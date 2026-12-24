@@ -4,7 +4,7 @@ from parti.backend import Backend, style_patch_diff
 from parti.examples import house
 from parti.ir import BuildingPlan
 from parti.solver import solve
-from parti.tools import ToolSession
+from parti.tools import PROTOCOL_VERSION, ToolSession, envelope
 
 
 def make_backend(mock=False):
@@ -63,6 +63,38 @@ class TestBackend(unittest.TestCase):
         b = make_backend()
         r = b.handle(msg("critique_views_ready", {"session_id": "s1"}))
         self.assertEqual(r["payload"]["status"], "capability_gap")
+
+    def test_full_round_over_envelopes(self):
+        # Mock-WS end-to-end (increment 13): one full round through
+        # the frozen envelope, no UE, no socket.
+        b = make_backend()
+
+        def send(action, payload):
+            env = envelope("COMMAND", action, payload,
+                           msg_id=f"m-{action}", timestamp="t")
+            resp = b.handle(env)
+            self.assertEqual(resp["msg_id"], env["msg_id"])
+            self.assertEqual(resp["protocol_version"],
+                             PROTOCOL_VERSION)
+            return resp["payload"]
+
+        r = send("init_session", {"session_id": "s1"})
+        self.assertEqual((r["status"], r["state_version"]),
+                         ("applied", 0))
+        r = send("user_directive", {
+            "session_id": "s1",
+            "tool_calls": [{"tool": "switch_style_preset",
+                            "args": {"preset_id": "neo_chinese"},
+                            "reason": "round test"}]})
+        self.assertEqual((r["status"], r["state_version"]),
+                         ("applied", 1))
+        self.assertEqual(r["receipts"][0]["status"], "applied")
+        r = send("critique_views_ready", {"session_id": "s1"})
+        self.assertEqual(r["status"], "capability_gap")
+        r = send("sync_rollback",
+                 {"session_id": "s1", "state_version": 0})
+        self.assertEqual((r["status"], r["style_id"]),
+                         ("applied", "plain"))
 
     def test_style_patch_diff_whitelist_only(self):
         ops = style_patch_diff(

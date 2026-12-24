@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "columns": {},
+    "cores": {},
+    "degradations": {},
+    "envelope_segments": {},
+    "grid_x_m": {},
+    "grid_y_m": {},
+    "levels": {},
+    "roof_zone": {
+      "additionalProperties": false,
+      "properties": {
+        "max_ridge_height_m": {
+          "type": "number"
+        },
+        "role": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "schema_version": {
+      "const": "1"
+    },
+    "site": {
+      "additionalProperties": false,
+      "properties": {
+        "access_edge": {
+          "type": "string"
+        },
+        "best_view_edge": {
+          "type": "string"
+        },
+        "ground_elevation_m": {
+          "type": "number"
+        },
+        "noise_edge": {
+          "type": "string"
+        },
+        "north_vector": {}
+      },
+      "type": "object"
+    },
+    "slabs": {},
+    "zones": {}
+  },
+  "required": [
+    "site",
+    "levels",
+    "grid_x_m",
+    "grid_y_m",
+    "columns",
+    "cores",
+    "zones",
+    "envelope_segments",
+    "slabs",
+    "schema_version"
+  ],
+  "schema_version": "1",
+  "title": "Parti Semantic Skeleton",
+  "type": "object"
+}

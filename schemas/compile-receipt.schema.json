@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "compile_ms": {
+      "type": "number"
+    },
+    "data_source": {
+      "type": "string"
+    },
+    "degradations": {},
+    "element_counts": {},
+    "generation": {
+      "type": "integer"
+    },
+    "material_slots_bound": {},
+    "schema_version": {
+      "const": "1"
+    }
+  },
+  "required": [
+    "generation",
+    "schema_version"
+  ],
+  "schema_version": "1",
+  "title": "Parti compile receipt (material slots 0=slab, 1=primary_wall, 2=glass, 3=roof_surface, 4=trim)",
+  "type": "object"
+}

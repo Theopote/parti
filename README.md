@@ -57,7 +57,14 @@ mock-tested only, never run against a real provider), and roof /
 camera-adjustment contracts (height-limit ridge planning as a
 confirmed proposal, near-rectangle substitution and moved-camera
 receipts — increments 10)
-— in pure Python (standard library only), 230 tests. All worked examples (house, cafe,
+— in pure Python (standard library only), 241 tests. Cross-end
+contracts are machine-readable: `schemas/*.json` and
+`presets/*.json` are generated from the Python sources
+(`scripts/export_schemas.py`, drift-guarded by tests), the
+transport envelope is frozen with a protocol version
+([docs/ws-protocol.md](docs/ws-protocol.md)), and the UE side is
+decided as a thin compiler over Python-compiled geometry, never a
+second rule engine ([docs/external-review-evaluation.md](docs/external-review-evaluation.md)). All worked examples (house, cafe,
 office, two-floor office) currently solve with zero degradations; that
 is a statement about these programs, not a general quality claim. The
 LLM layer has never been run against a real provider. Architect
@@ -135,7 +142,9 @@ pleased loops, silent conflict arbitration, merged aesthetic grades.
 All nineteen external concepts synthesised in
 [docs/inspiration-synthesis-19.md](docs/inspiration-synthesis-19.md)
 (adoption ledger, queue judgement: SiteContext first, UE S0 prepared
-in parallel, no new C++ drafts before S0 runs).
+in parallel, no new C++ drafts before S0 runs). CompiledGeometry
+document (absolute-geometry hand-off to the thin UE compiler) joins
+the S0-preparation track (increment 13).
 
 ## Relation to FormaCraft
 

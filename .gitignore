@@ -1,2 +1,24 @@
+# Python
 __pycache__/
 *.pyc
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Secrets / local config — keys are BYOK env vars, never committed
+.env
+.env.*
+!.env.example
+
+# Capture output (visual review images travel by path, not git)
+Captures/
+
+# Unreal Engine (ue-skeleton/ drafts today; plugin build artefacts
+# once S0 runs on a machine with UE installed)
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+*.uasset
+*.umap

@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "arch_rise_ratio": {
+      "type": "number"
+    },
+    "base_plinth_height_m": {
+      "type": "number"
+    },
+    "cantilever_strategy": {
+      "type": "string"
+    },
+    "climate_affinity": {},
+    "column_entasis": {
+      "type": "number"
+    },
+    "column_radius_ratio": {
+      "type": "number"
+    },
+    "column_shape": {
+      "type": "string"
+    },
+    "composition": {
+      "type": "string"
+    },
+    "corner_treatment": {
+      "type": "string"
+    },
+    "cornice_profile_2d": {},
+    "eave_depth_m": {
+      "type": "number"
+    },
+    "emphasis": {
+      "type": "number"
+    },
+    "era_reference": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "lighting_accent_targets": {},
+    "lighting_wash_temp_k": {
+      "type": "number"
+    },
+    "material_roughness": {},
+    "materials": {
+      "additionalProperties": false,
+      "properties": {
+        "accent": {
+          "type": "string"
+        },
+        "floor": {
+          "type": "string"
+        },
+        "roof": {
+          "type": "string"
+        },
+        "wall": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "molding_complexity": {
+      "type": "number"
+    },
+    "name": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    },
+    "opening_aspect_ratio": {
+      "type": "number"
+    },
+    "ornament_density": {
+      "type": "number"
+    },
+    "ornament_nodes": {},
+    "panel_joint_groove_m": {
+      "type": "number"
+    },
+    "panel_joint_module_m": {
+      "type": "number"
+    },
+    "relief_depth_m": {
+      "type": "number"
+    },
+    "rhythm_pattern": {
+      "type": "string"
+    },
+    "ridge_ornament": {
+      "type": "boolean"
+    },
+    "roof": {
+      "type": "string"
+    },
+    "roof_curve_concavity": {
+      "type": "number"
+    },
+    "roof_pitch_deg": {
+      "type": "number"
+    },
+    "schema_version": {
+      "const": "1"
+    },
+    "shading_apply_to_uses": {},
+    "shading_depth_m": {
+      "type": "number"
+    },
+    "shading_spacing_m": {
+      "type": "number"
+    },
+    "shading_type": {
+      "type": "string"
+    },
+    "structure_exposure": {
+      "type": "string"
+    },
+    "symmetry": {
+      "type": "string"
+    },
+    "symmetry_bias": {
+      "type": "number"
+    },
+    "tripartite_ratio": {},
+    "unsupported_traits": {},
+    "wall_reveal_depth_m": {
+      "type": "number"
+    },
+    "weathering_edge_wear": {
+      "type": "number"
+    },
+    "weathering_moss_height_m": {
+      "type": "number"
+    },
+    "weathering_rain_streak": {
+      "type": "number"
+    },
+    "window_height_m": {
+      "type": "number"
+    },
+    "window_ratio_target": {
+      "type": "number"
+    },
+    "window_sill_m": {
+      "type": "number"
+    },
+    "window_widths_m": {},
+    "wwr_by_orientation": {}
+  },
+  "required": [
+    "id",
+    "name",
+    "schema_version"
+  ],
+  "schema_version": "1",
+  "title": "Parti Style DNA (flat document form)",
+  "type": "object"
+}

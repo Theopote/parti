@@ -1,0 +1,100 @@
+{
+  "arch_rise_ratio": 0.5,
+  "base_plinth_height_m": 0.6,
+  "cantilever_strategy": "none",
+  "climate_affinity": [],
+  "column_entasis": 0.0,
+  "column_radius_ratio": 0.0,
+  "column_shape": "none",
+  "composition": "tripartite",
+  "corner_treatment": "plain",
+  "cornice_profile_2d": [
+    [
+      0,
+      0
+    ],
+    [
+      0.2,
+      0
+    ],
+    [
+      0.25,
+      0.1
+    ],
+    [
+      0.6,
+      0.15
+    ],
+    [
+      0.6,
+      0.3
+    ],
+    [
+      0,
+      0.3
+    ]
+  ],
+  "eave_depth_m": 0.6,
+  "emphasis": 0.4,
+  "era_reference": "",
+  "id": "classical",
+  "lighting_accent_targets": [],
+  "lighting_wash_temp_k": 0.0,
+  "material_roughness": {},
+  "materials": {
+    "accent": "bronze",
+    "floor": "oak",
+    "roof": "slate_grey",
+    "wall": "limestone"
+  },
+  "molding_complexity": 0.7,
+  "name": "Classical tripartite",
+  "note": "",
+  "opening_aspect_ratio": 0.0,
+  "ornament_density": 0.6,
+  "ornament_nodes": [
+    {
+      "anchor": "column_capital",
+      "kind": "volute_capital",
+      "scale_m": 0.6
+    }
+  ],
+  "panel_joint_groove_m": 0.0,
+  "panel_joint_module_m": 0.0,
+  "relief_depth_m": 0.15,
+  "rhythm_pattern": "A-B-A-B-A",
+  "ridge_ornament": false,
+  "roof": "hip",
+  "roof_curve_concavity": 0.0,
+  "roof_pitch_deg": 30.0,
+  "schema_version": "1",
+  "shading_apply_to_uses": [],
+  "shading_depth_m": 0.0,
+  "shading_spacing_m": 0.0,
+  "shading_type": "none",
+  "structure_exposure": "concealed",
+  "symmetry": "axial",
+  "symmetry_bias": 0.9,
+  "tripartite_ratio": [
+    0.2,
+    0.65,
+    0.15
+  ],
+  "unsupported_traits": [
+    "arched openings",
+    "column orders",
+    "rusticated base"
+  ],
+  "wall_reveal_depth_m": 0.25,
+  "weathering_edge_wear": 0.0,
+  "weathering_moss_height_m": 0.0,
+  "weathering_rain_streak": 0.0,
+  "window_height_m": 1.8,
+  "window_ratio_target": 0.22,
+  "window_sill_m": 1.0,
+  "window_widths_m": [
+    0.9,
+    1.2
+  ],
+  "wwr_by_orientation": {}
+}

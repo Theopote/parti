@@ -17,7 +17,7 @@ boundaries demand it):
 
 | Module | Type | Responsibility |
 |---|---|---|
-| `PartiCore` | Runtime (no editor deps) | BuildingPlan IR / skeleton / StyleDNA types, JSON parsing (single m→cm conversion point), geometry-compiler core (polygon-with-holes extrusion, DynamicMesh building), WebSocket signalling client. Solver port vs local backend process undecided (S0/S5). |
+| `PartiCore` | Runtime (no editor deps) | **Thin compiler** (decided 2026-12-25, docs/external-review-evaluation.md): consumes the Python-compiled geometry document (absolute geometry / material slots / PolyGroups / vertex-colour rules / receipt), builds DynamicMesh/ISM, binds materials, collision, compile receipt. It does **not** re-derive openings/roof/style rules — Python is the single source, C++ executes. JSON parsing (single m→cm conversion point), WebSocket signalling client. Solver is not ported; local backend process (S5 verifies round-trip). |
 | `PartiEditor` | Editor | Panel (Slate), EdMode/semantic brush, preview actor group, confirm via `FScopedTransaction`, capture, bake to StaticMesh (Nanite) + ISM assembly, asset staging → promotion, orphan cleanup, BYOK LLM clients (keys never ship in Runtime). PCG site layer M2 only. |
 
 Generated content must land as native actors/components; uninstalling
@@ -60,7 +60,9 @@ doors) ships as a separate opt-in module later.
    ISM vs HISM under Lumen measured, not assumed.
 5. S4: Preview → confirm → save → reopen → undo → abandon-cleanup loop,
    zero orphan assets.
-6. S5: One LLM provider, structured output → Program, 20 house prompts:
+6. S5: backend-process round trip (editor launches/monitors the
+   local Python backend; slider recompile latency measured) + one
+   LLM provider, structured output → Program, 20 house prompts:
    legal-plan rate, capability-gap rate, key-destination matrix test.
 7. S6: PCG site probe (plots + placement) or explicit scope cut.
 

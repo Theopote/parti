@@ -34,7 +34,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from .ir import BuildingPlan, Degradation, Facade, MaterialPalette, RoomUse
+from .ir import (DOCUMENT_SCHEMA_VERSION, BuildingPlan, Degradation,
+                 Facade, MaterialPalette, RoomUse)
 from .massing import MassingParams, derive_massing
 from .openings import (OpeningParams, evaluate_openings,
                        generate_openings)
@@ -434,6 +435,14 @@ def parse_style_dna(data: dict) -> StyleDNA:
     if not isinstance(data, dict):
         raise ValueError("style DNA must be a JSON object")
     errs = []
+    # Serialised documents carry schema_version (presets/*.json,
+    # schemas/); absent is pre-freeze input, unknown is rejected
+    # by name rather than guessed at.
+    version = data.get("schema_version")
+    if version is not None and version != DOCUMENT_SCHEMA_VERSION:
+        errs.append(f"unknown schema_version {version!r}; this "
+                    f"parser speaks {DOCUMENT_SCHEMA_VERSION!r}")
+    data = {k: v for k, v in data.items() if k != "schema_version"}
     if any(k[0].isdigit() for k in data) or "style_id" in data:
         data = _nested_to_flat(data, errs)
     errs += [f"unknown field {k!r}" for k in data if k not in _FIELDS]

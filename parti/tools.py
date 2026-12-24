@@ -135,15 +135,21 @@ class ToolSession:
             self.dna = PRESETS["plain"]
 
 
+PROTOCOL_VERSION = "1"
+
+
 def envelope(msg_type: str, action: str, payload: dict,
              msg_id: str, timestamp: str) -> dict:
     """Transport envelope contract (COMMAND|EVENT|STREAM|RESPONSE).
     Images never ride the envelope: payloads carry file paths or
-    URLs, per the source concept's one unambiguously right call."""
+    URLs, per the source concept's one unambiguously right call.
+    Frozen in docs/ws-protocol.md (increment 13); consumers reject
+    an unknown protocol_version by name, never guess."""
     if msg_type not in ("COMMAND", "EVENT", "STREAM", "RESPONSE"):
         raise ValueError(f"bad envelope type {msg_type!r}")
     return {"msg_id": msg_id, "type": msg_type, "action": action,
-            "timestamp": timestamp, "payload": payload}
+            "timestamp": timestamp, "payload": payload,
+            "protocol_version": PROTOCOL_VERSION}
 
 
 def _validate_call(name: str, args: dict, reason: str) -> list:

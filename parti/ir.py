@@ -14,6 +14,10 @@ from dataclasses import dataclass, field, asdict
 from enum import Enum
 from typing import Optional
 
+# Version of the serialised document form (schemas/*.json, presets/).
+# Consumers reject an unknown version by name, never guess.
+DOCUMENT_SCHEMA_VERSION = "1"
+
 
 class Source(str, Enum):
     LLM = "llm"

@@ -172,3 +172,22 @@
   S0 前停新增 C++ 草案、评审 mock 不提前、美术馆暂不纳入
   examples）、定夺清单五项注默认。
 - 本条为 Muse 综合判断，Navi 可否决。
+
+## 2026-12-25 外部评审（目录推断）：IR 薄编译器定案 + 工程 P0
+
+- 背景：外部评审仅凭目录清单指出双端逻辑漂移为核心分水岭，
+  并列工程缺口清单。逐项核实见 docs/external-review-evaluation.md。
+- 定案：单向链 意图 → Program+StyleDNA → BuildingPlan IR +
+  Semantic Skeleton（语义层）→ Python 确定性编译 →
+  CompiledGeometry 文档（绝对几何，待建）→ UE PartiCore 薄
+  编译器（只执行不推导规则）。C++ Facade/Roof 草案的规则推导
+  定位降级，S0 后按薄编译器重写；solver 不移植 C++（S5 改验
+  后端进程往返）；滑块预览走参数重编译不在 C++ 复刻规则。
+- 落地：pyproject（零依赖）/.gitignore/.env.example/CI、
+  schemas/ 单一源导出带 schema_version、presets/ 生成导出、
+  protocol_version、docs/ws-protocol.md 冻结、Mock WS 全程测试。
+- 登记不执行：六子包拆分（触发条件：模块 >25 或 server 落地）、
+  SVG/OBJ 预览、violations 聚合、trace 落盘、UE 清单（S0 纪律
+  不变）、scene-sensing（与 SiteContext 同批）。
+- 拒绝：锁文件/uv（零依赖）、test_*_v1 归并（推断错误，是分工
+  不是覆盖）。本条 Muse 评估采纳，Navi 可否决。

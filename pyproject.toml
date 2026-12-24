@@ -1,0 +1,26 @@
+# Parti prototype core. Standard library only, by decision
+# (docs/decisions.md): no runtime dependencies, no lock file needed
+# until that changes. uv/pip both read this; neither is required —
+# `python3 -m parti` and `python3 -m unittest discover -s tests`
+# work from a bare checkout.
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "parti"
+version = "0.1.0"
+description = "AI architecture for Unreal Engine: functional program -> deterministic plan solver -> evaluation receipt (prototype core)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+parti = "parti.__main__:main"
+
+[tool.setuptools]
+packages = ["parti"]
+
+# No pytest/ruff/mypy config yet: the suite is unittest (stdlib),
+# and adding linters nobody runs would be decoration. CI runs the
+# real suite; see .github/workflows/tests.yml.

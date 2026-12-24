@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "candidate_index": {
+      "type": "integer"
+    },
+    "capability_gaps": {},
+    "facade": {
+      "additionalProperties": false,
+      "properties": {
+        "entrance_edge": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
+        },
+        "window_ratio_target": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "massing": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "floor_height_m": {
+              "type": "number"
+            },
+            "floors": {
+              "type": "integer"
+            },
+            "footprint_d_m": {
+              "type": "number"
+            },
+            "footprint_w_m": {
+              "type": "number"
+            },
+            "roof": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "footprint_w_m",
+            "footprint_d_m",
+            "floors",
+            "floor_height_m"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "materials": {
+      "additionalProperties": false,
+      "properties": {
+        "accent": {
+          "type": "string"
+        },
+        "floor": {
+          "type": "string"
+        },
+        "roof": {
+          "type": "string"
+        },
+        "wall": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "plan": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "degradations": {},
+            "rooms": {},
+            "site": {
+              "additionalProperties": false,
+              "properties": {
+                "depth_m": {
+                  "type": "number"
+                },
+                "entrance_edge": {
+                  "type": "string"
+                },
+                "floor_height_m": {
+                  "type": "number"
+                },
+                "max_floors": {
+                  "type": "integer"
+                },
+                "width_m": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "width_m",
+                "depth_m"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "rooms",
+            "site"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "program": {
+      "additionalProperties": false,
+      "properties": {
+        "building_type": {
+          "type": "string"
+        },
+        "corridor_width_m": {
+          "type": "number"
+        },
+        "rooms": {},
+        "site": {
+          "additionalProperties": false,
+          "properties": {
+            "depth_m": {
+              "type": "number"
+            },
+            "entrance_edge": {
+              "type": "string"
+            },
+            "floor_height_m": {
+              "type": "number"
+            },
+            "max_floors": {
+              "type": "integer"
+            },
+            "width_m": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "width_m",
+            "depth_m"
+          ],
+          "type": "object"
+        },
+        "stair_core": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "anchor": {
+                  "type": "string"
+                },
+                "depth_m": {
+                  "type": "number"
+                },
+                "width_m": {
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "building_type",
+        "rooms",
+        "site"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": "1"
+    },
+    "seed": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "program",
+    "schema_version"
+  ],
+  "schema_version": "1",
+  "title": "Parti BuildingPlan IR (semantic layers; absolute geometry is derived, see docs/decisions.md thin-compiler entry)",
+  "type": "object"
+}

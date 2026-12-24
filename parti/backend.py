@@ -26,7 +26,8 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass, field
 
-from .tools import PATCHABLE_PATHS, ToolSession, _dna_to_dict, execute_tool
+from .tools import (PATCHABLE_PATHS, PROTOCOL_VERSION, ToolSession,
+                    _dna_to_dict, execute_tool)
 
 HISTORY_LIMIT = 50
 
@@ -73,8 +74,19 @@ class Backend:
         action = msg.get("action", "")
         payload = msg.get("payload") or {}
         session_id = payload.get("session_id", "")
+        # Unknown protocol_version is rejected by name, not guessed
+        # at (docs/ws-protocol.md). Absent means pre-freeze caller;
+        # the response still stamps the current version.
+        version = msg.get("protocol_version")
         base = {"msg_id": msg.get("msg_id", ""), "type": "RESPONSE",
-                "action": action}
+                "action": action,
+                "protocol_version": PROTOCOL_VERSION}
+        if version is not None and version != PROTOCOL_VERSION:
+            return {**base, "payload": {
+                "status": "rejected",
+                "detail": f"unknown protocol_version {version!r}; "
+                          f"this backend speaks "
+                          f"{PROTOCOL_VERSION!r}"}}
         if action not in ("init_session", "user_directive",
                           "sync_rollback", "critique_views_ready"):
             return {**base, "payload": {
