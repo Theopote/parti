@@ -2,6 +2,8 @@
 from .ir import (BuildingPlan, Degradation, Facade, FloorPlan, Massing,
                  MaterialPalette, PlacedRoom, Program, RoomProgram, RoomUse,
                  Site, Source, StairCore)
+from .massing import (MassingMetrics, MassingParams, MassingResult,
+                      apply_massing, derive_massing)
 from .llm import (PROGRAM_JSON_SCHEMA, SYSTEM_PROMPT, CapabilityGap,
                   GapKind, LlmConfig, LlmConfigError, LlmTransportError,
                   ProgramParseError, parse_program_json, to_building_plan,
@@ -25,4 +27,6 @@ __all__ = [
     "OpeningResult", "RoomOpeningMetrics", "WallEdge",
     "evaluate_openings", "exterior_segments", "generate_openings",
     "render_elevation",
+    "MassingMetrics", "MassingParams", "MassingResult",
+    "apply_massing", "derive_massing",
 ]

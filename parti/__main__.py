@@ -5,12 +5,13 @@ import json
 import sys
 
 from .examples import cafe, house, office, office_two_floor
+from .massing import MassingParams, derive_massing
 from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .solver import candidates, layout_distance, render_ascii, score, solve
 
 
-def _show(program, plan) -> None:
+def _show(program, plan, roof="flat") -> None:
     for floor in plan.floors:
         if len(plan.floors) > 1:
             print(f"--- floor {floor} ---")
@@ -20,6 +21,17 @@ def _show(program, plan) -> None:
         print(f"{r.id:16s} f{r.floor} {r.w:5.2f} x {r.d:5.2f} m  "
               f"= {r.area_m2:6.1f} m2")
     print("\nscore:", json.dumps(score(program, plan)))
+    massing = derive_massing(program, plan, MassingParams(roof=roof))
+    m = massing.metrics
+    print(f"massing: {m.footprint_w_m:.1f} x {m.footprint_d_m:.1f} m "
+          f"footprint, {m.floors} floor(s), eaves {m.eaves_height_m:.1f} m, "
+          f"ridge {m.ridge_height_m:.1f} m ({roof}), "
+          f"GFA {m.gross_floor_area_m2:.0f} m2, "
+          f"efficiency {m.efficiency:.2f}, "
+          f"envelope {m.envelope_area_m2:.0f} m2, "
+          f"form factor {m.form_factor:.2f} /m")
+    for d in massing.degradations:
+        print(f"  [massing:{d.kind}] {d.element_id}: {d.detail}")
     if plan.degradations:
         print("degradations (must be shown to the user):")
         for d in plan.degradations:
@@ -35,6 +47,9 @@ def main(argv=None) -> None:
     parser.add_argument("--candidates", type=int, default=0,
                         help="generate 2-3 candidates and compare them")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--roof", default="flat",
+                        choices=["flat", "gable", "hip"],
+                        help="roof form for the massing summary")
     parser.add_argument("--describe", metavar="TEXT", default=None,
                         help="translate a natural-language description via "
                              "the BYOK LLM layer (PARTI_LLM_* env), then "
@@ -55,21 +70,21 @@ def main(argv=None) -> None:
         else:
             print("capability gaps: none reported by the model")
         print()
-        _show(program, solve(program, seed=args.seed))
+        _show(program, solve(program, seed=args.seed), roof=args.roof)
         return
 
     program = {"house": house, "cafe": cafe, "office": office,
                "office2": office_two_floor}[args.name]()
 
     if not args.candidates:
-        _show(program, solve(program, seed=args.seed))
+        _show(program, solve(program, seed=args.seed), roof=args.roof)
         return
 
     cands = candidates(program, count=args.candidates, seed=args.seed)
     for c in cands:
         print(f"\n=== candidate {c.index} "
               f"(strategy={c.strategy}, seed={c.seed}) ===")
-        _show(program, c.plan)
+        _show(program, c.plan, roof=args.roof)
 
     # Comparison: metrics side by side, no merged total grade.
     print("\n=== comparison (no merged grade; read the trade-offs) ===")

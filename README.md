@@ -16,10 +16,14 @@ merged grade), a self-evaluation layer, an LLM translation layer
 (BYOK, OpenAI-compatible; strict parser, capability-gap receipt, no
 silent fallback — see [docs/llm-translation.md](docs/llm-translation.md)),
 multi-floor solving with an aligned stair core (small-office examples,
-one and two floors), and an openings layer v0 (windows/entrance door by
+one and two floors), an openings layer v0 (windows/entrance door by
 daylight need and orientation, window-to-floor evaluation, ASCII
-elevation — see [docs/openings.md](docs/openings.md)) — in pure Python
-(standard library only), 78 tests. All worked examples (house, cafe,
+elevation — see [docs/openings.md](docs/openings.md)), and a massing
+layer v0 (volume derived from the plan: height, GFA, net-to-gross
+efficiency, envelope/form factor, flat/gable/hip roof geometry,
+unassigned floor area named instead of absorbed — see
+[docs/massing.md](docs/massing.md)) — in pure Python
+(standard library only), 96 tests. All worked examples (house, cafe,
 office, two-floor office) currently solve with zero degradations; that
 is a statement about these programs, not a general quality claim. The
 LLM layer has never been run against a real provider. Architect
@@ -96,6 +100,7 @@ rooms are first-class, and evaluation is built before vocabulary.
 cd ~/workspace/parti
 python3 -m parti house                 # or: cafe | office | office2
 python3 -m parti house --candidates 3  # 2-3 candidates + comparison
+python3 -m parti house --roof gable    # massing summary, pitched roof
 python3 -m parti --describe "a small house..."  # BYOK: PARTI_LLM_* env
 python3 -m unittest discover -s tests
 ```
