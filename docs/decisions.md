@@ -147,3 +147,28 @@
   异步默认待 S1b。契约 parti/compile.py，9 测试。
 - 不采信：「完整可编译」、数十毫秒耗时。本条 Muse 采纳，
   Navi 可否决。
+
+## 2026-12-24 外部构思六至八份：视觉评审/做旧/UI（增量 12 补账）
+
+- 背景：Navi 转发视觉评审工作流、顶点色做旧、Slate UI 三份；
+  全文评估 docs/visual-review.md、docs/weathering-and-ui.md，
+  落地 parti/review.py、weathering.py、selection.py（增量 6）。
+  此条为增量 12 综合时对表补记。
+- 采纳：四机位自动布机、Set-of-Mark 双通道、防震荡历史；
+  HeightLerp 破形公式与顶点色写入规则（默认近零可关）；
+  UI 信息架构、@语义引用、快照时间轴分列指标。
+- 拒绝/改造：overall_score/8.5 达标/Best-of-N 自动回滚/
+  提案自动执行（改分项量表+确认门+用户选轮）；推演剧场
+  表演性思考流与淡出自动改（播真实日志、经确认）；做旧
+  默认脏旧审美（近零默认，风格预设显式选择除外）。
+- 本条为 Muse 评估采纳，Navi 可否决。
+
+## 2026-12-24 十九份整体综合（增量 12）
+
+- 全文 docs/inspiration-synthesis-19.md：TectonicAI 是 Parti
+  下游三层施工图、缺上游程序求解与验收；采纳总账、共同病
+  （静默面/可编译声称/魔法常数/总分诱惑/单源漂移）与对症
+  机制、队列判断（SiteContext 仍第一、S0 提前准备并行、
+  S0 前停新增 C++ 草案、评审 mock 不提前、美术馆暂不纳入
+  examples）、定夺清单五项注默认。
+- 本条为 Muse 综合判断，Navi 可否决。

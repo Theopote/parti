@@ -132,6 +132,10 @@ verification) then S1-S6.
 Rejected there, with reasons: 3D-GenAI ornament assets,
 LangGraph/RAG orchestration, iterate-until-the-vision-model-is-
 pleased loops, silent conflict arbitration, merged aesthetic grades.
+All nineteen external concepts synthesised in
+[docs/inspiration-synthesis-19.md](docs/inspiration-synthesis-19.md)
+(adoption ledger, queue judgement: SiteContext first, UE S0 prepared
+in parallel, no new C++ drafts before S0 runs).
 
 ## Relation to FormaCraft
 
