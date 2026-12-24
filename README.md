@@ -8,8 +8,14 @@
 
 **Status: prototype core only.** What exists today is the engine-agnostic
 heart — a strong-typed BuildingPlan IR, a deterministic floor-plan solver
-v0, and a self-evaluation layer — in pure Python (standard library only),
-with tests. The Unreal C++ editor plugin does **not** exist yet; see
+v1 (constraint-aware slicing: adjacency groups merged before cutting,
+daylight rooms ordered to the exterior, minimum width clamped into split
+ratios, seeded multi-start search), candidate generation (2-3 genuinely
+different layouts per program, compared on separate metrics with no
+merged grade), and a self-evaluation layer — in pure Python (standard
+library only), with tests. Both worked examples (house, cafe) currently
+solve with zero degradations; that is a statement about these two
+programs, not a general quality claim. The Unreal C++ editor plugin does **not** exist yet; see
 [docs/ue-plugin-plan.md](docs/ue-plugin-plan.md) for module plan and spike
 list. Nothing here has been run inside Unreal Engine, and no generation
 quality claim is made beyond what the tests and examples show.
@@ -79,14 +85,18 @@ rooms are first-class, and evaluation is built before vocabulary.
 
 ```bash
 cd ~/workspace/parti
-python3 -m parti house   # or: cafe
+python3 -m parti house                 # or: cafe
+python3 -m parti house --candidates 3  # 2-3 candidates + comparison
 python3 -m unittest discover -s tests
 ```
 
-Output: ASCII floor plan, room areas, a coarse score, and the degradation
-list. The house example currently reports two honest shortfalls (living
-room daylight, kids' bedroom width) — that is the system working as
-designed, and the solver's next improvement target.
+Output: ASCII floor plan, room areas, separate quality metrics (area
+error / adjacency / daylight / minimum width / aspect — never one merged
+grade), and the degradation list. Solver v0 reported two honest
+shortfalls on the house example (living-room daylight, kids' bedroom
+width) and missed the cafe counter/kitchen adjacency; v1 clears all
+three on these examples. Programs it cannot satisfy still report every
+shortfall by name.
 
 ## Name check (2026-12-24)
 
