@@ -342,6 +342,37 @@ def derive_skeleton(doc: BuildingPlan, requests: SkeletonRequests = None,
         degradations=degradations)
 
 
+def segment_endpoints_m(seg: EnvelopeSegment, width_m: float,
+                        depth_m: float) -> tuple:
+    """World endpoints (x, y) of an envelope segment, ordered so the
+    wall-local frame U (start->end), V (up), W = U x V has W pointing
+    OUTWARD on every edge. That ordering is CCW around the footprint
+    viewed from above: south W->E, east S->N, north E->W, west N->S.
+
+    The start_m/end_m offsets keep the openings convention (always
+    increasing along +x/+y); under that convention alone U x V points
+    outward only on south/east and inward on north/west, so a builder
+    that trusts endpoint order would extrude north/west walls into
+    the building. Exporters must use these endpoints, not raw
+    offsets. Pinned by tests/test_ue_skeleton.py."""
+    s, e = seg.start_m, seg.end_m
+    if seg.edge == "south":
+        return (s, 0.0), (e, 0.0)
+    if seg.edge == "east":
+        return (width_m, s), (width_m, e)
+    if seg.edge == "north":
+        return (e, depth_m), (s, depth_m)
+    if seg.edge == "west":
+        return (0.0, e), (0.0, s)
+    raise ValueError(f"unknown edge {seg.edge!r}")
+
+
+def outward_normal(edge: str) -> tuple:
+    """Unit outward normal (x, y) per edge, IR convention."""
+    return {"south": (0.0, -1.0), "north": (0.0, 1.0),
+            "west": (-1.0, 0.0), "east": (1.0, 0.0)}[edge]
+
+
 def diff_skeletons(before: SemanticSkeleton,
                    after: SemanticSkeleton) -> list:
     """Dirty set: segment ids added, removed, or hash-changed between

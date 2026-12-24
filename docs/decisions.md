@@ -53,3 +53,32 @@
   信令演进）、Pydantic 依赖（标准库校验）、性能声称未实测
   不采信、UE API 名未装机核实不写 C++。
 - 本条为 Muse 评估采纳，Navi 可否决。
+
+## 2026-12-24 外部构思九至十三份：UE 骨架/头文件/FacadeBuilder/后端
+
+- 背景：Navi 转发 TectonicAI 工程目录+配置、Skeleton/StyleDNA
+  USTRUCT 头文件、FacadeBuilder 完整代码三份。全文评估
+  docs/ue-plugin-skeleton.md，草案 ue-skeleton/（未编译验证）。
+- 采纳：Runtime/Editor 两模块（Backends/LLM 并入，密钥不进
+  Runtime）、命名全映射 Parti、FPartiPolygon2D 包装+显式解析、
+  GridIndex 整数索引、段端点 CCW 序使 U×V 四边朝外（Python
+  已落地测试）、Y 翻转绕序归一化（Python 已验证）。
+- 拒绝/改造：「可直接编译」声称不采信（无实现代码、本机无 UE）；
+  UE5.7 不锁版（Fab 目标版 Navi 定夺）；CanContainContent 先
+  false（无 Content 资产不假装）；bEnableExceptions 不设；
+  WebSockets 懒加载不用 LoadModuleChecked；Substrate 不静默改
+  用户 ini、标准材质降级点名；枚举静默回退与硬取字段改为
+  错误收集点名；FacadeBuilder 静默 return/无窗改为回执降级，
+  其排窗缺锚点避让/rhythm/daylight/采光下限，C++ 须实现
+  Python 契约而非第二套设计。
+- 本条为 Muse 评估采纳，Navi 可否决。
+
+- 第十二份后端脚手架：状态机结构采纳落地 parti/backend.py；
+  FastAPI/Pydantic/jsonpatch 三依赖不引入（标准库已有等价）；
+  任意路径 patch、未命中静默 no-op、关键词假 Agent+sleep
+  假思考、单全局会话、无上限 history 全部改造（白名单/
+  点名拒绝/mock 标注默认关/会话隔离/有界历史）。
+- 第十三份 WebSocket 客户端：委托解耦/ticker 重连结构采纳；
+  无退避无限重连（su2mc 教训）、未连接静默丢弃、未知 action
+  静默忽略全部改造（预算退避/发送回执排队/协议错误上抛/
+  心跳+seq+重连 resync），编码进声明草案接口。

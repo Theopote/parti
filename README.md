@@ -42,8 +42,14 @@ critique schema with merged grades rejected by name — see
 [docs/visual-review.md](docs/visual-review.md)), and weathering /
 selection contracts (vertex-colour writing rules, semantic brush
 context, snapshot timeline — see
-[docs/weathering-and-ui.md](docs/weathering-and-ui.md))
-— in pure Python (standard library only), 152 tests. All worked examples (house, cafe,
+[docs/weathering-and-ui.md](docs/weathering-and-ui.md)), and
+unverified UE plugin skeleton drafts (two-module split, uplugin/
+Build.cs/header contracts, segment-direction and winding rules —
+see [docs/ue-plugin-skeleton.md](docs/ue-plugin-skeleton.md);
+never compiled, no UE install on the authoring machine), and a
+backend session state machine (isolated sessions, bounded history,
+labelled mock agent off by default — parti/backend.py)
+— in pure Python (standard library only), 165 tests. All worked examples (house, cafe,
 office, two-floor office) currently solve with zero degradations; that
 is a statement about these programs, not a general quality claim. The
 LLM layer has never been run against a real provider. Architect
@@ -112,7 +118,9 @@ visual-review contract and tool registry landed in increment 6):
 SiteContext IR v0 (typed site facts, plot/footprint split, main-room
 orientation frontage metric) → structure layer v0 (column-grid
 overlay, span/cantilever checks, rhythm-composing openings) →
-multi-box massing (cantilever/setback/atrium) → UE spikes S0-S6.
+multi-box massing (cantilever/setback/atrium) → UE spike S0
+(version decision + skeleton drafts actually compiling + module-name
+verification) then S1-S6.
 Rejected there, with reasons: 3D-GenAI ornament assets,
 LangGraph/RAG orchestration, iterate-until-the-vision-model-is-
 pleased loops, silent conflict arbitration, merged aesthetic grades.

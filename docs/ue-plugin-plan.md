@@ -2,17 +2,23 @@
 
 Honest status: no C++ code exists. This machine cannot compile Unreal
 Engine plugins, so this document is the module plan and spike list to
-execute on a machine with UE 5.8 installed. Source research:
+execute on a machine with UE installed (version not yet decided —
+external concepts claim 5.7, earlier research assumed 5.8; Fab target
+version is Navi's call, see docs/ue-plugin-skeleton.md). Unverified
+skeleton drafts (uplugin/Build.cs/header contracts) live in
+`ue-skeleton/`; they have never been compiled. Source research:
 `~/workspace/ue-building-plugin/tech-route-2026-12-24.md`.
 
 ## Module division
 
+Two modules for M1 (merged 2026-12-24 with the external skeleton
+concept; Backends/LLM fold in, split later only if compile/packaging
+boundaries demand it):
+
 | Module | Type | Responsibility |
 |---|---|---|
-| `PartiCore` | Runtime (no editor deps) | BuildingPlan IR types, solver port, evaluation. Pure logic, unit-testable outside the editor. |
-| `PartiEditor` | Editor | Panel (Slate/EUW), preview actor group, confirm via `FScopedTransaction`, asset staging → promotion, orphan cleanup. |
-| `PartiBackends` | Editor | Geometry Script shell generation + bake to StaticMesh (Nanite); ISM+Nanite component assembly (doors/windows/furniture); PCG site layer for M2 only. |
-| `PartiLLM` | Editor | BYOK provider clients, structured output into Program, key↔destination binding, usage receipt, retry budget. |
+| `PartiCore` | Runtime (no editor deps) | BuildingPlan IR / skeleton / StyleDNA types, JSON parsing (single m→cm conversion point), geometry-compiler core (polygon-with-holes extrusion, DynamicMesh building), WebSocket signalling client. Solver port vs local backend process undecided (S0/S5). |
+| `PartiEditor` | Editor | Panel (Slate), EdMode/semantic brush, preview actor group, confirm via `FScopedTransaction`, capture, bake to StaticMesh (Nanite) + ISM assembly, asset staging → promotion, orphan cleanup, BYOK LLM clients (keys never ship in Runtime). PCG site layer M2 only. |
 
 Generated content must land as native actors/components; uninstalling
 Parti must not break a level. Optional runtime behaviour (interactive
@@ -28,9 +34,16 @@ doors) ships as a separate opt-in module later.
 
 ## Spike list (before M1 commitment)
 
-1. S0: UE 5.8 + empty C++ plugin panel; read City Sample PCG building
-   subgraph, note where its semantics stop.
+1. S0: decide installed UE version (Fab target = Navi's call) + empty
+   two-module plugin from `ue-skeleton/` drafts actually compiling;
+   verify every module/plugin name against engine headers and plugin
+   list (GeometryCore/GeometryFramework/DynamicMesh existence,
+   GeometryScripting/ModelingTools plugin names, EditorFramework/ITF
+   modules) and collect real UHT errors on the draft headers. Read
+   City Sample PCG building subgraph, note where its semantics stop.
+   S0 failure invalidates all API assumptions below.
 2. S1: Geometry Script shell with **2D polygon-with-holes extrusion**
+   (winding after y-flip normalised at parse, builder re-checks)
    for door/window openings (iron law adopted 2026-12-24, see
    docs/ue-compiler-evaluation.md; 3D boolean only as a control group
    to measure failure rate). Verify actual GeometryCore/
@@ -41,6 +54,8 @@ doors) ships as a separate opt-in module later.
 3. S2: Bake + Nanite + Lumen interior look (leaks, surface-cache
    holes); MaterialID/PolyGroups, world-scale planar UV, vertex-
    colour channels (weathering contract in parti/geometry.py).
+   S2b: Substrate detection + standard-material fallback measured;
+   plugin never edits host DefaultEngine.ini silently (opt-in only).
 4. S3: ISM component instancing, incremental add/remove at 1k+ scale;
    ISM vs HISM under Lumen measured, not assumed.
 5. S4: Preview → confirm → save → reopen → undo → abandon-cleanup loop,

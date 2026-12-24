@@ -34,6 +34,32 @@ def to_ue_cm(x_m: float, y_m: float, z_m: float) -> tuple:
     return (x_m * 100.0, -y_m * 100.0, z_m * 100.0)
 
 
+def signed_area(points) -> float:
+    """Shoelace signed area: positive = CCW in x-east/y-north."""
+    total = 0.0
+    n = len(points)
+    for i in range(n):
+        x1, y1 = points[i]
+        x2, y2 = points[(i + 1) % n]
+        total += x1 * y2 - x2 * y1
+    return total / 2.0
+
+
+def to_ue_polygon_cm(points_m) -> list:
+    """Convert an IR polygon (metres, CCW) to UE cm points.
+
+    The y-flip in to_ue_cm reverses winding (CCW -> CW), which would
+    flip face normals in a triangulator that trusts ring order. The
+    parser therefore normalises: converted ring is reversed when its
+    signed area shows the flip, restoring CCW in UE xy. The C++
+    builder still checks orientation before triangulating (defence
+    in depth, docs/ue-plugin-skeleton.md)."""
+    pts = [(x * 100.0, -y * 100.0) for x, y in points_m]
+    if signed_area(points_m) * signed_area(pts) < 0:
+        pts.reverse()
+    return pts
+
+
 def polygon_area(points) -> float:
     """Shoelace area (absolute) of a simple polygon, m2."""
     total = 0.0
