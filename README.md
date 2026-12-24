@@ -12,10 +12,19 @@ v1 (constraint-aware slicing: adjacency groups merged before cutting,
 daylight rooms ordered to the exterior, minimum width clamped into split
 ratios, seeded multi-start search), candidate generation (2-3 genuinely
 different layouts per program, compared on separate metrics with no
-merged grade), and a self-evaluation layer — in pure Python (standard
-library only), with tests. Both worked examples (house, cafe) currently
-solve with zero degradations; that is a statement about these two
-programs, not a general quality claim. The Unreal C++ editor plugin does **not** exist yet; see
+merged grade), a self-evaluation layer, an LLM translation layer
+(BYOK, OpenAI-compatible; strict parser, capability-gap receipt, no
+silent fallback — see [docs/llm-translation.md](docs/llm-translation.md)),
+multi-floor solving with an aligned stair core (small-office examples,
+one and two floors), and an openings layer v0 (windows/entrance door by
+daylight need and orientation, window-to-floor evaluation, ASCII
+elevation — see [docs/openings.md](docs/openings.md)) — in pure Python
+(standard library only), 78 tests. All worked examples (house, cafe,
+office, two-floor office) currently solve with zero degradations; that
+is a statement about these programs, not a general quality claim. The
+LLM layer has never been run against a real provider. Architect
+judgment calls on candidates/weights are recorded in
+[docs/decisions.md](docs/decisions.md). The Unreal C++ editor plugin does **not** exist yet; see
 [docs/ue-plugin-plan.md](docs/ue-plugin-plan.md) for module plan and spike
 list. Nothing here has been run inside Unreal Engine, and no generation
 quality claim is made beyond what the tests and examples show.
@@ -85,8 +94,9 @@ rooms are first-class, and evaluation is built before vocabulary.
 
 ```bash
 cd ~/workspace/parti
-python3 -m parti house                 # or: cafe
+python3 -m parti house                 # or: cafe | office | office2
 python3 -m parti house --candidates 3  # 2-3 candidates + comparison
+python3 -m parti --describe "a small house..."  # BYOK: PARTI_LLM_* env
 python3 -m unittest discover -s tests
 ```
 

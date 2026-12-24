@@ -1,16 +1,24 @@
-"""Demo: python -m parti [house|cafe] [--candidates 2|3] [--seed N]"""
+"""Demo: python -m parti [house|cafe|office|office2] [--candidates 2|3] [--seed N]
+       python -m parti --describe "a small house..."   (BYOK, PARTI_LLM_*)"""
 import argparse
 import json
+import sys
 
-from .examples import cafe, house
+from .examples import cafe, house, office, office_two_floor
+from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
+                  translate_description)
 from .solver import candidates, layout_distance, render_ascii, score, solve
 
 
 def _show(program, plan) -> None:
-    print(render_ascii(plan))
-    print()
+    for floor in plan.floors:
+        if len(plan.floors) > 1:
+            print(f"--- floor {floor} ---")
+        print(render_ascii(plan, floor=floor))
+        print()
     for r in plan.rooms:
-        print(f"{r.id:10s} {r.w:5.2f} x {r.d:5.2f} m  = {r.area_m2:6.1f} m2")
+        print(f"{r.id:16s} f{r.floor} {r.w:5.2f} x {r.d:5.2f} m  "
+              f"= {r.area_m2:6.1f} m2")
     print("\nscore:", json.dumps(score(program, plan)))
     if plan.degradations:
         print("degradations (must be shown to the user):")
@@ -20,15 +28,38 @@ def _show(program, plan) -> None:
         print("degradations: none")
 
 
-def main() -> None:
+def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="parti")
     parser.add_argument("name", nargs="?", default="house",
-                        choices=["house", "cafe"])
+                        choices=["house", "cafe", "office", "office2"])
     parser.add_argument("--candidates", type=int, default=0,
                         help="generate 2-3 candidates and compare them")
     parser.add_argument("--seed", type=int, default=0)
-    args = parser.parse_args()
-    program = {"house": house, "cafe": cafe}[args.name]()
+    parser.add_argument("--describe", metavar="TEXT", default=None,
+                        help="translate a natural-language description via "
+                             "the BYOK LLM layer (PARTI_LLM_* env), then "
+                             "solve it; capability gaps are printed first")
+    args = parser.parse_args(argv)
+
+    if args.describe is not None:
+        try:
+            program, gaps = translate_description(args.describe)
+        except (LlmConfigError, LlmTransportError,
+                ProgramParseError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            raise SystemExit(2) from None
+        if gaps:
+            print("capability gaps (intent not turned into program):")
+            for g in gaps:
+                print(f"  [{g.kind.value}] {g.source_text!r}: {g.detail}")
+        else:
+            print("capability gaps: none reported by the model")
+        print()
+        _show(program, solve(program, seed=args.seed))
+        return
+
+    program = {"house": house, "cafe": cafe, "office": office,
+               "office2": office_two_floor}[args.name]()
 
     if not args.candidates:
         _show(program, solve(program, seed=args.seed))

@@ -1,0 +1,596 @@
+"""LLM translation layer: natural language -> Program (BYOK).
+
+The LLM only translates language into a functional program; it never
+places geometry (see README). This module is split in two:
+
+- Transport: one OpenAI-compatible ``POST {base_url}/chat/completions``
+  call via the standard library (``urllib``). Bring your own key: config
+  comes from explicit arguments or ``PARTI_LLM_*`` environment variables.
+  The key is only ever sent to the configured ``base_url``. There is no
+  fallback: no key, an HTTP error, or a malformed response raises an
+  explicit error -- never a rule-based guess or a mock in disguise.
+- Parsing: :func:`parse_program_json` is a pure function from model text
+  to ``(Program, capability_gaps)``. It is strict, mirroring the IR rule
+  that unknown fields are rejected, never silently kept: unknown fields,
+  unknown enum values, duplicate room ids, dangling ``adjacent_to``
+  references and non-positive areas are all collected and reported
+  together. Nothing is guessed or repaired. Intent the IR cannot express
+  must arrive through the sanctioned ``capability_gaps`` channel, where
+  it is carried as structured receipts, not dropped.
+
+Decision (unknown fields): an extra field the model invents is an
+*error*, not a capability gap. An invented field may carry intent we
+would silently drop by ignoring it, and quietly re-filing it as a gap
+would hide that the model broke the contract. Rejecting forces the
+failure to be seen; ``capability_gaps`` is where extra intent belongs.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Callable, Optional
+from urllib.parse import urlparse
+
+from .ir import BuildingPlan, Program, RoomProgram, RoomUse, Site, Source
+
+BUILDING_TYPES = ("house", "cafe", "small_office")
+ENTRANCE_EDGES = ("south", "north", "east", "west")
+
+
+class GapKind(str, Enum):
+    """Why a piece of the request could not become program."""
+    UNSUPPORTED_FEATURE = "unsupported_feature"  # IR/solver cannot express it
+    AMBIGUOUS = "ambiguous"                      # request admits >1 reading
+    MISSING_INFO = "missing_info"                # assumed; assumption stated
+
+
+@dataclass(frozen=True)
+class CapabilityGap:
+    """One receipt for intent that did not become program. ``source_text``
+    quotes the user's words; ``detail`` says what was not done and, for
+    assumptions, what was assumed instead. Carried on
+    ``BuildingPlan.capability_gaps`` so it reaches the user."""
+    kind: GapKind
+    source_text: str
+    detail: str
+
+    def to_dict(self) -> dict:
+        return {"kind": self.kind.value, "source_text": self.source_text,
+                "detail": self.detail}
+
+
+class LlmConfigError(ValueError):
+    """Missing/invalid BYOK configuration. Raised before any network call."""
+
+
+class LlmTransportError(RuntimeError):
+    """The endpoint call failed or its response was not usable."""
+
+
+class ProgramParseError(ValueError):
+    """Model output broke the program contract. ``errors`` lists every
+    problem found, not just the first."""
+    def __init__(self, errors: list):
+        self.errors = list(errors)
+        super().__init__("invalid program JSON: " + "; ".join(self.errors))
+
+
+# --------------------------------------------------------------------------
+# Configuration (BYOK)
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class LlmConfig:
+    """BYOK endpoint configuration. All three fields are required; there
+    are deliberately no defaults for model or key, so a missing key can
+    never silently become some other provider."""
+    base_url: str = ""
+    model: str = ""
+    api_key: str = field(default="", repr=False)
+    timeout_s: float = 60.0
+
+    def __post_init__(self):
+        problems = []
+        base = (self.base_url or "").strip().rstrip("/")
+        if not base:
+            problems.append("base_url is missing "
+                            "(set PARTI_LLM_BASE_URL or pass base_url=)")
+        else:
+            parsed = urlparse(base)
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                problems.append(f"base_url {base!r} is not an http(s) URL")
+            if parsed.username or parsed.password:
+                problems.append("base_url must not embed credentials")
+            if parsed.query or parsed.fragment:
+                problems.append("base_url must not carry a query/fragment")
+        model = (self.model or "").strip()
+        if not model:
+            problems.append("model is missing "
+                            "(set PARTI_LLM_MODEL or pass model=)")
+        elif any(c in model for c in "\r\n"):
+            problems.append("model must not contain newlines")
+        key = self.api_key or ""
+        if not key.strip():
+            problems.append("api_key is missing "
+                            "(set PARTI_LLM_API_KEY or pass api_key=); "
+                            "Parti has no built-in key and no fallback")
+        elif key != key.strip() or any(c in key for c in " \t\r\n"):
+            problems.append("api_key contains whitespace")
+        if not (isinstance(self.timeout_s, (int, float))
+                and not isinstance(self.timeout_s, bool)
+                and math.isfinite(self.timeout_s) and self.timeout_s > 0):
+            problems.append("timeout_s must be a positive number")
+        if problems:
+            raise LlmConfigError("LLM configuration incomplete: "
+                                 + "; ".join(problems))
+        object.__setattr__(self, "base_url", base)
+        object.__setattr__(self, "model", model)
+
+    @classmethod
+    def from_env(cls, env: Optional[dict] = None) -> "LlmConfig":
+        """Read PARTI_LLM_BASE_URL / PARTI_LLM_MODEL / PARTI_LLM_API_KEY.
+
+        Only Parti-specific names are read -- deliberately not generic
+        OPENAI_* variables -- so a key meant for one provider is never
+        picked up and sent to a different configured endpoint.
+        """
+        env = os.environ if env is None else env
+        return cls(base_url=env.get("PARTI_LLM_BASE_URL", ""),
+                   model=env.get("PARTI_LLM_MODEL", ""),
+                   api_key=env.get("PARTI_LLM_API_KEY", ""))
+
+    @property
+    def chat_completions_url(self) -> str:
+        if self.base_url.endswith("/chat/completions"):
+            return self.base_url
+        return self.base_url + "/chat/completions"
+
+
+# --------------------------------------------------------------------------
+# Prompt + JSON schema (the contract the parser enforces)
+# --------------------------------------------------------------------------
+
+PROGRAM_JSON_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["building_type", "site", "rooms"],
+    "properties": {
+        "building_type": {"type": "string", "enum": list(BUILDING_TYPES)},
+        "site": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["width_m", "depth_m"],
+            "properties": {
+                "width_m": {"type": "number", "exclusiveMinimum": 0},
+                "depth_m": {"type": "number", "exclusiveMinimum": 0},
+                "entrance_edge": {"type": "string",
+                                  "enum": list(ENTRANCE_EDGES)},
+                "max_floors": {"type": "integer", "minimum": 1},
+                "floor_height_m": {"type": "number", "exclusiveMinimum": 0},
+            },
+        },
+        "corridor_width_m": {"type": "number", "minimum": 0},
+        "rooms": {
+            "type": "array", "minItems": 1,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["id", "use", "target_area_m2"],
+                "properties": {
+                    "id": {"type": "string"},
+                    "use": {"type": "string",
+                            "enum": [u.value for u in RoomUse]},
+                    "target_area_m2": {"type": "number",
+                                       "exclusiveMinimum": 0},
+                    "min_width_m": {"type": "number", "exclusiveMinimum": 0},
+                    "needs_daylight": {"type": "boolean"},
+                    "adjacent_to": {"type": "array",
+                                    "items": {"type": "string"}},
+                },
+            },
+        },
+        "capability_gaps": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["kind", "source_text", "detail"],
+                "properties": {
+                    "kind": {"type": "string",
+                             "enum": [k.value for k in GapKind]},
+                    "source_text": {"type": "string"},
+                    "detail": {"type": "string"},
+                },
+            },
+        },
+    },
+}
+
+SYSTEM_PROMPT = """\
+You are the translation layer of Parti, an AI architecture tool. Your only
+job is to translate the user's building description into a functional
+program as JSON. You never place geometry, coordinates, walls, doors or
+windows; a deterministic solver does that later.
+
+Output ONLY one JSON object, no markdown fences, no commentary, matching
+exactly this JSON schema (unknown fields are rejected):
+
+{schema}
+
+Rules:
+- Units are metres and square metres. Room ids are short snake_case and
+  unique. "use" must be one of the schema enum values; "adjacent_to" may
+  only reference ids of rooms in your own output, never the room itself.
+- Emit every field you can determine, including optional ones
+  (min_width_m, needs_daylight, adjacent_to, corridor_width_m,
+  entrance_edge, max_floors, floor_height_m). Bathrooms, WCs, storage and
+  utility rooms normally have needs_daylight=false.
+- capability_gaps is mandatory honesty, not an error: list EVERY part of
+  the request you cannot express in this schema, one entry per item,
+  quoting the user's words in "source_text" and explaining in "detail"
+  (in the user's language). Kinds:
+  * "unsupported_feature": e.g. curved walls, roof form, style, materials,
+    furniture, exact room dimensions (only area + min width exist),
+    multi-floor layout, views/orientation beyond entrance_edge/daylight,
+    a room use or building type outside the enums (then use the closest
+    enum value AND record the substitution here).
+  * "ambiguous": the request admits more than one reading; state the
+    reading you chose.
+  * "missing_info": the user did not specify something you had to assume
+    (site size, areas, room count...); state the assumed value. Never
+    invent a value silently.
+- If everything is expressible, capability_gaps is an empty list. An empty
+  list while dropping a requirement is the one unforgivable failure.
+""".format(schema=json.dumps(PROGRAM_JSON_SCHEMA, indent=2))
+
+
+def build_messages(description: str) -> list:
+    return [{"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": description}]
+
+
+# --------------------------------------------------------------------------
+# Parsing (pure; strict; collects every error)
+# --------------------------------------------------------------------------
+
+_TOP_FIELDS = {"building_type", "site", "rooms", "corridor_width_m",
+               "capability_gaps"}
+_SITE_FIELDS = {"width_m", "depth_m", "entrance_edge", "max_floors",
+                "floor_height_m"}
+_ROOM_FIELDS = {"id", "use", "target_area_m2", "min_width_m",
+                "needs_daylight", "adjacent_to"}
+_GAP_FIELDS = {"kind", "source_text", "detail"}
+
+
+def _unknown_fields(obj: dict, allowed: set, path: str, errors: list):
+    for key in sorted(set(obj) - allowed):
+        errors.append(f"{path}: unknown field {key!r} (rejected, not kept; "
+                      "extra intent belongs in capability_gaps)")
+
+
+def _string(obj: dict, key: str, path: str, errors: list,
+            required: bool = True):
+    if key not in obj:
+        if required:
+            errors.append(f"{path}.{key}: missing required field")
+        return None
+    value = obj[key]
+    if not isinstance(value, str) or not value.strip():
+        errors.append(f"{path}.{key}: must be a non-empty string")
+        return None
+    return value
+
+
+def _number(obj: dict, key: str, path: str, errors: list,
+            required: bool = True, minimum: float = 0.0,
+            exclusive: bool = True):
+    if key not in obj:
+        if required:
+            errors.append(f"{path}.{key}: missing required field")
+        return None
+    value = obj[key]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or not math.isfinite(value):
+        errors.append(f"{path}.{key}: must be a finite number")
+        return None
+    if (value <= minimum) if exclusive else (value < minimum):
+        errors.append(f"{path}.{key}: must be "
+                      f"{'>' if exclusive else '>='} {minimum}, got {value}")
+        return None
+    return float(value)
+
+
+def _parse_site(raw, errors: list) -> Optional[Site]:
+    if not isinstance(raw, dict):
+        errors.append("site: must be an object")
+        return None
+    _unknown_fields(raw, _SITE_FIELDS, "site", errors)
+    width = _number(raw, "width_m", "site", errors)
+    depth = _number(raw, "depth_m", "site", errors)
+    entrance = _string(raw, "entrance_edge", "site", errors, required=False)
+    if entrance is not None and entrance not in ENTRANCE_EDGES:
+        errors.append(f"site.entrance_edge: {entrance!r} not one of "
+                      f"{list(ENTRANCE_EDGES)}")
+        entrance = None
+    max_floors = 1
+    if "max_floors" in raw:
+        value = raw["max_floors"]
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            errors.append("site.max_floors: must be an integer >= 1")
+        else:
+            max_floors = value
+    floor_height = _number(raw, "floor_height_m", "site", errors,
+                           required=False)
+    if width is None or depth is None:
+        return None
+    # Omitted optional fields take the IR defaults (documented, not a
+    # repair of invalid values -- invalid values already errored above).
+    return Site(width_m=width, depth_m=depth,
+                entrance_edge=entrance or "south", max_floors=max_floors,
+                floor_height_m=floor_height if floor_height is not None
+                else 3.0)
+
+
+def _parse_rooms(raw, errors: list) -> list:
+    if not isinstance(raw, list) or not raw:
+        errors.append("rooms: must be a non-empty array")
+        return []
+    rooms, seen_ids = [], set()
+    for i, item in enumerate(raw):
+        path = f"rooms[{i}]"
+        if not isinstance(item, dict):
+            errors.append(f"{path}: must be an object")
+            continue
+        _unknown_fields(item, _ROOM_FIELDS, path, errors)
+        rid = _string(item, "id", path, errors)
+        if rid is not None:
+            if rid in seen_ids:
+                errors.append(f"{path}.id: duplicate room id {rid!r}")
+            seen_ids.add(rid)
+        use_raw = _string(item, "use", path, errors)
+        use = None
+        if use_raw is not None:
+            try:
+                use = RoomUse(use_raw)
+            except ValueError:
+                errors.append(
+                    f"{path}.use: unknown use {use_raw!r}; expected one of "
+                    f"{[u.value for u in RoomUse]} (an unsupported use "
+                    "belongs in capability_gaps, not invented here)")
+        area = _number(item, "target_area_m2", path, errors)
+        min_width = _number(item, "min_width_m", path, errors,
+                            required=False)
+        daylight = True
+        if "needs_daylight" in item:
+            if isinstance(item["needs_daylight"], bool):
+                daylight = item["needs_daylight"]
+            else:
+                errors.append(f"{path}.needs_daylight: must be a boolean")
+        adjacent = []
+        if "adjacent_to" in item:
+            raw_adj = item["adjacent_to"]
+            if not isinstance(raw_adj, list):
+                errors.append(f"{path}.adjacent_to: must be an array of "
+                              "room ids")
+            else:
+                for a in raw_adj:
+                    if not isinstance(a, str) or not a.strip():
+                        errors.append(f"{path}.adjacent_to: entries must be "
+                                      "non-empty room id strings")
+                    elif a in adjacent:
+                        errors.append(f"{path}.adjacent_to: duplicate "
+                                      f"entry {a!r}")
+                    else:
+                        adjacent.append(a)
+                if rid is not None and rid in adjacent:
+                    errors.append(f"{path}.adjacent_to: room cannot be "
+                                  "adjacent to itself")
+        if rid is None or use is None or area is None:
+            continue
+        rooms.append(RoomProgram(
+            id=rid, use=use, target_area_m2=area,
+            min_width_m=min_width if min_width is not None else 2.4,
+            needs_daylight=daylight, adjacent_to=tuple(adjacent),
+            source=Source.LLM))
+    # Dangling references can only be judged once every id is known.
+    for room in rooms:
+        for a in room.adjacent_to:
+            if a not in seen_ids:
+                errors.append(f"room {room.id!r}: adjacent_to unknown "
+                              f"room {a!r}")
+    return rooms
+
+
+def _parse_gaps(raw, errors: list) -> list:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        errors.append("capability_gaps: must be an array")
+        return []
+    gaps = []
+    for i, item in enumerate(raw):
+        path = f"capability_gaps[{i}]"
+        if not isinstance(item, dict):
+            errors.append(f"{path}: must be an object")
+            continue
+        _unknown_fields(item, _GAP_FIELDS, path, errors)
+        kind_raw = _string(item, "kind", path, errors)
+        kind = None
+        if kind_raw is not None:
+            try:
+                kind = GapKind(kind_raw)
+            except ValueError:
+                errors.append(f"{path}.kind: unknown kind {kind_raw!r}; "
+                              f"expected one of {[k.value for k in GapKind]}")
+        source_text = _string(item, "source_text", path, errors)
+        detail = _string(item, "detail", path, errors)
+        if kind is not None and source_text and detail:
+            gaps.append(CapabilityGap(kind=kind, source_text=source_text,
+                                      detail=detail))
+    return gaps
+
+
+def parse_program_json(text: str) -> tuple:
+    """Parse model output into ``(Program, list[CapabilityGap])``.
+
+    Pure and strict: collects every contract violation and raises
+    :class:`ProgramParseError` listing them all. Markdown fences, prose
+    around the JSON, duplicate keys and NaN/Infinity are rejected, not
+    cleaned up -- the prompt demands bare JSON, and quietly repairing
+    output would hide a model that is not following the contract.
+    """
+    if not isinstance(text, str) or not text.strip():
+        raise ProgramParseError(["model output is empty"])
+    duplicates: list = []
+
+    def _no_duplicate_keys(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                duplicates.append(key)
+            obj[key] = value
+        return obj
+
+    def _no_constants(name):
+        raise ProgramParseError(
+            [f"model output contains non-JSON constant {name}"])
+
+    try:
+        data = json.loads(text, object_pairs_hook=_no_duplicate_keys,
+                          parse_constant=_no_constants)
+    except ProgramParseError:
+        raise
+    except json.JSONDecodeError as exc:
+        raise ProgramParseError(
+            [f"model output is not valid JSON ({exc.msg} at line "
+             f"{exc.lineno} column {exc.colno}); bare JSON object required, "
+             "no markdown fences or commentary"]) from None
+    errors = [f"duplicate JSON key {key!r}" for key in duplicates]
+    if not isinstance(data, dict):
+        raise ProgramParseError(errors + ["top level must be a JSON object"])
+
+    _unknown_fields(data, _TOP_FIELDS, "$", errors)
+    building_type = _string(data, "building_type", "$", errors)
+    if building_type is not None and building_type not in BUILDING_TYPES:
+        errors.append(f"$.building_type: {building_type!r} not one of "
+                      f"{list(BUILDING_TYPES)} (an unsupported type belongs "
+                      "in capability_gaps with the substitution stated)")
+    if "site" not in data:
+        errors.append("$.site: missing required field")
+        site = None
+    else:
+        site = _parse_site(data["site"], errors)
+    if "rooms" not in data:
+        errors.append("$.rooms: missing required field")
+        rooms = []
+    else:
+        rooms = _parse_rooms(data["rooms"], errors)
+    corridor = _number(data, "corridor_width_m", "$", errors,
+                       required=False, minimum=0.0, exclusive=False)
+    gaps = _parse_gaps(data.get("capability_gaps"), errors)
+
+    if errors:
+        raise ProgramParseError(errors)
+    program = Program(building_type=building_type, rooms=rooms, site=site,
+                      corridor_width_m=corridor if corridor is not None
+                      else 1.2)
+    # Backstop: the IR's own validation must agree before this Program is
+    # allowed anywhere near the solver.
+    ir_errors = program.validate()
+    if ir_errors:
+        raise ProgramParseError(ir_errors)
+    return program, gaps
+
+
+def to_building_plan(program: Program, capability_gaps: list) -> BuildingPlan:
+    """Attach translation receipts to the IR document, where the receipt
+    shown to the user picks them up alongside solver degradations."""
+    return BuildingPlan(program=program,
+                        capability_gaps=list(capability_gaps))
+
+
+# --------------------------------------------------------------------------
+# Transport (OpenAI-compatible chat completions, stdlib only)
+# --------------------------------------------------------------------------
+
+# A transport takes (config, request payload) and returns the decoded
+# response JSON object. Tests inject a fake; production uses urllib.
+Transport = Callable[[LlmConfig, dict], dict]
+
+
+def _redact(text: str, config: LlmConfig) -> str:
+    return text.replace(config.api_key, "***") if config.api_key else text
+
+
+def _urllib_transport(config: LlmConfig, payload: dict) -> dict:
+    request = urllib.request.Request(
+        config.chat_completions_url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json",
+                 "Accept": "application/json",
+                 "Authorization": f"Bearer {config.api_key}"},
+        method="POST")
+    try:
+        with urllib.request.urlopen(request,
+                                    timeout=config.timeout_s) as response:
+            body = response.read().decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        excerpt = ""
+        try:
+            excerpt = exc.read().decode("utf-8", "replace")[:500]
+        except Exception:
+            pass
+        raise LlmTransportError(
+            f"LLM endpoint {config.chat_completions_url} returned HTTP "
+            f"{exc.code}: {_redact(excerpt, config)}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise LlmTransportError(
+            f"could not reach LLM endpoint "
+            f"{config.chat_completions_url}: "
+            f"{_redact(str(exc), config)}") from None
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        raise LlmTransportError(
+            "LLM endpoint returned a non-JSON response body: "
+            + _redact(body[:500], config)) from None
+    if not isinstance(data, dict):
+        raise LlmTransportError("LLM endpoint response is not a JSON object")
+    return data
+
+
+def translate_description(description: str,
+                          config: Optional[LlmConfig] = None,
+                          transport: Optional[Transport] = None) -> tuple:
+    """Translate a natural-language description into
+    ``(Program, list[CapabilityGap])``.
+
+    Raises LlmConfigError before any network call if BYOK config is
+    incomplete, LlmTransportError if the call/response fails, and
+    ProgramParseError if the model broke the contract. No silent
+    fallback, no retry-and-repair loop (a later, explicit decision).
+    """
+    if not isinstance(description, str) or not description.strip():
+        raise ValueError("description must be a non-empty string")
+    cfg = config if config is not None else LlmConfig.from_env()
+    payload = {"model": cfg.model,
+               "messages": build_messages(description),
+               "temperature": 0}
+    send = transport if transport is not None else _urllib_transport
+    response = send(cfg, payload)
+    try:
+        content = response["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise LlmTransportError(
+            "LLM response has no choices[0].message.content; keys present: "
+            f"{sorted(response) if isinstance(response, dict) else type(response).__name__}"
+        ) from None
+    if not isinstance(content, str):
+        raise LlmTransportError(
+            "LLM response choices[0].message.content is not a string")
+    return parse_program_json(content)

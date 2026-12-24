@@ -37,6 +37,12 @@ class RoomUse(str, Enum):
     MEETING = "meeting"
     WC = "wc"
     UTILITY = "utility"
+    # Added for small-office / multi-floor programs. PANTRY is distinct
+    # from UTILITY: a tea point people gather at (adjacency to open
+    # office matters), not plant/storage. STAIR is the vertical core:
+    # solver-placed, identical footprint on every floor.
+    PANTRY = "pantry"
+    STAIR = "stair"
 
 
 @dataclass
@@ -50,6 +56,7 @@ class RoomProgram:
     adjacent_to: tuple = ()          # room ids the user asked to be next to
     source: Source = Source.LLM
     locked: bool = False             # hand-edited: solver must not move it
+    floor: int = 0                   # storey this room belongs to (0=ground)
 
     def validate(self) -> list:
         errs = []
@@ -57,6 +64,9 @@ class RoomProgram:
             errs.append(f"room {self.id}: target_area_m2 must be > 0")
         if self.min_width_m <= 0:
             errs.append(f"room {self.id}: min_width_m must be > 0")
+        if not isinstance(self.floor, int) or isinstance(self.floor, bool) \
+                or self.floor < 0:
+            errs.append(f"room {self.id}: floor must be an int >= 0")
         return errs
 
 
@@ -74,6 +84,10 @@ class Site:
             errs.append("site dimensions must be > 0")
         if self.entrance_edge not in ("south", "north", "east", "west"):
             errs.append(f"bad entrance_edge {self.entrance_edge!r}")
+        if self.max_floors < 1:
+            errs.append("max_floors must be >= 1")
+        if self.floor_height_m <= 0:
+            errs.append("floor_height_m must be > 0")
         return errs
 
     @property
@@ -82,22 +96,73 @@ class Site:
 
 
 @dataclass
+class StairCore:
+    """Vertical circulation core, reserved as a strip on one side.
+
+    The solver reserves a full-depth strip of ``width_m`` along the
+    ``anchor`` edge (east|west) on every floor; the stair itself
+    (``width_m`` x ``depth_m``, default 2.4 x 5.4 m — a dog-leg stair
+    footprint) sits at the strip's north end, identical x/y/w/d on
+    every floor, and the rest of the strip is the landing. Rooms are
+    sliced in the remaining rectangle, so nothing can overlap the core.
+    """
+    width_m: float = 2.4
+    depth_m: float = 5.4
+    anchor: str = "east"             # east | west (strip edge)
+
+    def validate(self, site: "Site") -> list:
+        errs = []
+        if self.width_m <= 0 or self.depth_m <= 0:
+            errs.append("stair core dimensions must be > 0")
+        if self.anchor not in ("east", "west"):
+            errs.append(f"bad stair core anchor {self.anchor!r}")
+        if self.width_m >= site.width_m:
+            errs.append("stair core width must leave room width "
+                        f"(< site width {site.width_m} m)")
+        if self.depth_m > site.depth_m:
+            errs.append("stair core depth exceeds site depth "
+                        f"({self.depth_m} > {site.depth_m} m)")
+        return errs
+
+
+@dataclass
 class Program:
     building_type: str               # house | cafe | small_office (v0)
     rooms: list                      # list[RoomProgram]
     site: Site
     corridor_width_m: float = 1.2    # 0 = no dedicated corridor strip
+    stair_core: Optional[StairCore] = None  # None + multi-floor = default
+                                            # core inserted, and reported
+
+    @property
+    def floors(self) -> list:
+        """Sorted storeys the program occupies (at least [0])."""
+        return sorted({r.floor for r in self.rooms}) or [0]
 
     def validate(self) -> list:
         errs = list(self.site.validate())
         ids = [r.id for r in self.rooms]
         if len(ids) != len(set(ids)):
             errs.append("duplicate room ids")
+        by_id = {r.id: r for r in self.rooms}
         for r in self.rooms:
             errs += r.validate()
+            if isinstance(r.floor, int) and r.floor >= self.site.max_floors:
+                errs.append(
+                    f"room {r.id}: floor {r.floor} exceeds site "
+                    f"max_floors {self.site.max_floors}")
             for a in r.adjacent_to:
                 if a not in ids:
                     errs.append(f"room {r.id}: adjacent_to unknown {a!r}")
+                elif by_id[a].floor != r.floor:
+                    # A shared wall cannot span storeys; say so instead
+                    # of letting the solver chase an impossible wish.
+                    errs.append(
+                        f"room {r.id}: adjacent_to {a!r} is on floor "
+                        f"{by_id[a].floor}, not floor {r.floor} "
+                        "(cross-floor adjacency is not a shared wall)")
+        if self.stair_core is not None:
+            errs += self.stair_core.validate(self.site)
         return errs
 
 
@@ -118,7 +183,11 @@ class PlacedRoom:
         return self.w * self.d
 
     def touches(self, other: "PlacedRoom", eps: float = 0.01) -> bool:
-        """Share a wall segment (not just a corner point)."""
+        """Share a wall segment (not just a corner point). Rooms on
+        different floors never touch, however their footprints overlap
+        in plan projection — vertical connection is the stair's job."""
+        if self.floor != other.floor:
+            return False
         x_overlap = min(self.x + self.w, other.x + other.w) - max(self.x, other.x)
         y_overlap = min(self.y + self.d, other.y + other.d) - max(self.y, other.y)
         side_by_side = (abs(self.x + self.w - other.x) < eps or
@@ -132,7 +201,11 @@ class PlacedRoom:
 class Degradation:
     """A place where reality fell short of the program. Must be shown."""
     kind: str            # area_shortfall | adjacency_missed | no_daylight |
-                         # min_width_violated | unreachable | site_overflow
+                         # min_width_violated | unreachable | site_overflow |
+                         # core_misaligned | stair_missing |
+                         # stair_unreachable | room_overlap | room_missing |
+                         # floor_overflow | floor_mismatch | empty_floor |
+                         # stair_core_defaulted | capability_gap
     element_id: str
     detail: str
 
@@ -148,6 +221,13 @@ class FloorPlan:
             if r.id == rid:
                 return r
         return None
+
+    @property
+    def floors(self) -> list:
+        return sorted({r.floor for r in self.rooms}) or [0]
+
+    def rooms_on_floor(self, floor: int) -> list:
+        return [r for r in self.rooms if r.floor == floor]
 
     def to_dict(self) -> dict:
         return {
