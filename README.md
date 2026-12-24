@@ -1,0 +1,99 @@
+# Parti — AI architecture for Unreal Engine
+
+> *Parti*: the organising idea of a building — its plan logic before its form.
+> Parti generates single buildings and building groups in Unreal Engine from
+> a functional program, not from a pile of parameters: you describe how the
+> building should work, a deterministic solver lays out the plan, and every
+> shortfall is reported instead of hidden.
+
+**Status: prototype core only.** What exists today is the engine-agnostic
+heart — a strong-typed BuildingPlan IR, a deterministic floor-plan solver
+v0, and a self-evaluation layer — in pure Python (standard library only),
+with tests. The Unreal C++ editor plugin does **not** exist yet; see
+[docs/ue-plugin-plan.md](docs/ue-plugin-plan.md) for module plan and spike
+list. Nothing here has been run inside Unreal Engine, and no generation
+quality claim is made beyond what the tests and examples show.
+
+## Why
+
+Existing UE building generators split in two: procedural tools with no
+natural language and no floor-plan logic, and LLM/MCP demos with language
+but no architectural semantics — unrepeatable and unverifiable. Parti's
+bet (see `~/workspace/ue-building-plugin/` research, 2026-12-24):
+**functional program as a first-class citizen; the LLM only translates
+language into a program; a deterministic solver owns geometry; evaluation
+ships on day one; degradation always speaks.**
+
+Primary audience: ArchViz / architects. First building types: house,
+small office, cafe — everyday buildings with interiors you can walk
+through and edit, not landmarks.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[User: language + parameters] --> LLM[LLM translator<br/>BYOK, structured output]
+    LLM --> P[Program<br/>rooms / areas / adjacency]
+    U -. form input, no key needed .-> P
+    P --> S[Deterministic solver<br/>plan layout]
+    S --> IR[BuildingPlan IR<br/>program/plan/massing/facade/material]
+    IR --> E[Evaluation<br/>area / adjacency / daylight / reachability]
+    E --> R[Receipt: score + degradations<br/>2-3 candidates to compare]
+    IR --> UE[UE backends, planned<br/>Geometry Script shell + ISM components<br/>PCG for site layer only]
+    R --> U
+```
+
+Rules that are not negotiable:
+
+- **No silent degradation.** Anything unmet — area shortfall, missed
+  adjacency, no daylight, unreachable room, inexpressible intent — is a
+  named entry in the receipt.
+- **Deterministic core.** Same program + seed → same plan. The LLM never
+  places geometry.
+- **Hand edits are locked.** Elements the user touched survive
+  regeneration; conflicts are reported, not overwritten.
+- **Keys stay bound to their destination.** Each provider key only ever
+  goes to that provider's endpoint (lesson imported from FormaCraft).
+
+## Roadmap
+
+- **M1 — single building with interior program** (house / small office /
+  cafe): IR + solver + evaluation (this repo, growing), then the UE
+  editor plugin: preview / confirm / undo, shell baking, component
+  assembly, local edits, candidate comparison.
+- **M2 — building groups**: plot subdivision, street edge, style
+  coherence across buildings; PCG as the site layer.
+- **M3 — SketchUp channel**: context import and round-trip with the
+  tools architects already use.
+
+## Relation to FormaCraft
+
+FormaCraft (Minecraft) proved the interaction skeleton — language → plan
+→ preview/confirm/undo — and, over ten review rounds, where it breaks:
+a loose plan schema compensated by repair logic, no interior program, a
+thin evaluation layer, silent degradation. Parti reuses the skeleton and
+the lessons, not the schema: BuildingPlan is strong-typed from day one,
+rooms are first-class, and evaluation is built before vocabulary.
+
+## Try the prototype
+
+```bash
+cd ~/workspace/parti
+python3 -m parti house   # or: cafe
+python3 -m unittest discover -s tests
+```
+
+Output: ASCII floor plan, room areas, a coarse score, and the degradation
+list. The house example currently reports two honest shortfalls (living
+room daylight, kids' bedroom width) — that is the system working as
+designed, and the solver's next improvement target.
+
+## Name check (2026-12-24)
+
+Fab: no plugin named Parti found. GitHub `Theopote/parti`: free.
+PyPI `parti`: free. npm `parti`: taken (inactive package, ~4 downloads/
+week). `parti.app`: registered; `parti.ai`: inconclusive via RDAP.
+Note: Google's text-to-image model is also called Parti — different
+field, but expect search noise; a qualifier (e.g. "Parti for Unreal")
+may be wise for the Fab listing. Details in
+[docs/name-check.md](docs/name-check.md).
