@@ -14,6 +14,8 @@ from .openings import (Opening, OpeningEvaluation, OpeningKind,
                        generate_openings, render_elevation)
 from .solver import (STRATEGIES, Candidate, candidates, evaluate,
                      layout_distance, render_ascii, score, solve)
+from .style import (PRESETS, StyleDNA, StyleResult, apply_style,
+                    parse_style_dna)
 
 __all__ = [
     "BuildingPlan", "Degradation", "Facade", "FloorPlan", "Massing",
@@ -29,4 +31,6 @@ __all__ = [
     "render_elevation",
     "MassingMetrics", "MassingParams", "MassingResult",
     "apply_massing", "derive_massing",
+    "PRESETS", "StyleDNA", "StyleResult", "apply_style",
+    "parse_style_dna",
 ]

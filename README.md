@@ -22,8 +22,12 @@ elevation — see [docs/openings.md](docs/openings.md)), and a massing
 layer v0 (volume derived from the plan: height, GFA, net-to-gross
 efficiency, envelope/form factor, flat/gable/hip roof geometry,
 unassigned floor area named instead of absorbed — see
-[docs/massing.md](docs/massing.md)) — in pure Python
-(standard library only), 96 tests. All worked examples (house, cafe,
+[docs/massing.md](docs/massing.md)), and a Style DNA layer v0 (style
+as parametric law over facade/material/massing/openings; traits the
+engine cannot express are named capability gaps, plan logic invariant
+under style translation — see
+[docs/inspiration-ue-agent-studio.md](docs/inspiration-ue-agent-studio.md))
+— in pure Python (standard library only), 107 tests. All worked examples (house, cafe,
 office, two-floor office) currently solve with zero degradations; that
 is a statement about these programs, not a general quality claim. The
 LLM layer has never been run against a real provider. Architect
@@ -84,6 +88,17 @@ Rules that are not negotiable:
   coherence across buildings; PCG as the site layer.
 - **M3 — SketchUp channel**: context import and round-trip with the
   tools architects already use.
+
+Near-term increment queue (from the 2026-12-24 external-concept
+review, [docs/inspiration-ue-agent-studio.md](docs/inspiration-ue-agent-studio.md)):
+style-translation loop (regenerate openings/massing under a StyleDNA
++ before/after evaluation) → SiteContext IR v0 (typed site facts,
+plot/footprint split, main-room orientation frontage metric) →
+structure layer v0 (column-grid overlay, span/cantilever checks) →
+visual-review contract + mock (fixed viewpoints, itemised rubric,
+read-only receipt, no auto-iteration by default). Rejected there,
+with reasons: 3D-GenAI ornament assets, LangGraph/RAG orchestration,
+iterate-until-the-vision-model-is-pleased loops.
 
 ## Relation to FormaCraft
 
