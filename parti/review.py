@@ -1,0 +1,318 @@
+"""Visual review contract v0 — cameras, marks, critique receipt.
+
+Adopted 2026-12-24 from an external visual-review workflow concept
+(see docs/visual-review.md). The genuinely good parts are adopted
+because they are deterministic and testable: semantic auto-camera
+placement derived from the skeleton, and Set-of-Mark anchoring
+(clean image + ID-labelled image side by side, so critique points at
+segment/zone ids instead of vague regions).
+
+The scoring loop is *not* adopted as proposed. Parti's standing
+discipline (docs/inspiration-ue-agent-studio.md): visual review is a
+read-only second opinion — itemised rubric, no merged grade, no
+auto-iteration by default. Concretely:
+
+- ``overall_score`` / ``pass_threshold`` in a critique are rejected
+  by the schema validator, by name. A vision model's aesthetic total
+  has no ground truth and drifts across models/versions; iterating
+  until it says 8.5 is expensive slot-machine, and Best-of-N rollback
+  by that score lets the model's taste silently pick the design.
+  Instead: dimension scores stay separate, every round's snapshot is
+  retained, and the *user* picks the round.
+- ``proposed_tool_calls`` are validated against the tool registry
+  and returned as proposals. Nothing auto-executes; the caller
+  confirms, then execute_tool runs them with reasons logged.
+- Anti-oscillation history is adopted: a proposal that reverses the
+  previous round's same-target adjustment is flagged, not executed.
+- Cost is stated up front: viewpoints x images-per-view x rounds
+  vision calls, estimated before any call is made. BYOK means the
+  user's money; a review that hides its price is a silent cost.
+
+Camera placement is pure geometry from the skeleton/plan, verified
+here; rendering (SceneCapture2D, Lumen warm-up frames, LineTrace
+occlusion avoidance) is UE-side spike work, unmeasured.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from .ir import BuildingPlan, Degradation
+from .skeleton import derive_skeleton
+from .tools import TOOLS
+
+RUBRIC_DIMENSIONS = (
+    "entrance_presence",     # 主入口仪式感/压抑感
+    "facade_rhythm",         # 立面韵律/琐碎度
+    "massing_site_fit",      # 体块与场地衔接
+    "daylight_feel",         # 室内采光感
+    "proportion",            # 比例
+    "material_coherence",    # 材质协调
+)
+MAX_ROUNDS = 3
+
+
+@dataclass(frozen=True)
+class CameraView:
+    name: str                # entrance_eye | aerial | interior_out | facade_closeup
+    position_m: tuple        # (x, y, z) Parti metres, z up
+    look_at_m: tuple
+    focal_mm: float
+    purpose: str
+
+
+@dataclass
+class CameraPlan:
+    views: list = field(default_factory=list)
+    degradations: list = field(default_factory=list)
+    # Set-of-Mark targets: id -> kind, projected by the UE backend
+    # onto the labelled twin image.
+    mark_targets: dict = field(default_factory=dict)
+
+
+def _edge_outward(edge: str) -> tuple:
+    return {"south": (0.0, -1.0), "north": (0.0, 1.0),
+            "east": (1.0, 0.0), "west": (-1.0, 0.0)}[edge]
+
+
+def plan_cameras(doc: BuildingPlan) -> CameraPlan:
+    """Derive the four critique viewpoints from the skeleton.
+
+    Formulas adopted from the source concept, made deterministic:
+    entrance eye-level at D=max(12, H*1.4) from the entrance anchor,
+    offset 15 degrees for two-point perspective, height 1.65 m,
+    looking at 0.35H, 35 mm; aerial from best-view edge (access edge
+    when best view unknown — stated, not invented) offset 35
+    degrees, depression 32.5 degrees, distance for ~70% frame fill,
+    50 mm; interior-out from the largest daylight-high zone centroid,
+    24 mm; facade closeup normal to the largest primary segment at
+    8 m, 85 mm."""
+    if doc.plan is None:
+        raise ValueError("BuildingPlan has no floor plan yet; solve first")
+    skeleton = derive_skeleton(doc)
+    site = doc.program.site
+    floors = max(skeleton.levels, key=lambda lv: lv.index).index + 1 \
+        if skeleton.levels else 1
+    height = floors * site.floor_height_m
+    cx, cy = site.width_m / 2.0, site.depth_m / 2.0
+    radius = math.hypot(site.width_m, site.depth_m) / 2.0
+    degradations = []
+    views = []
+
+    # Entrance eye-level.
+    entrance_seg = next(
+        (s for s in skeleton.envelope_segments
+         if any(a.kind == "entrance" for a in s.anchors)), None)
+    if entrance_seg is None:
+        degradations.append(Degradation(
+            "capability_gap", "camera_entrance",
+            "no entrance anchor in skeleton; entrance viewpoint "
+            "falls back to access-edge centre"))
+        edge = site.entrance_edge
+        anchor_xy = (cx, 0.0) if edge == "south" else \
+            (cx, site.depth_m) if edge == "north" else \
+            (site.width_m, cy) if edge == "east" else (0.0, cy)
+    else:
+        edge = entrance_seg.edge
+        mid = (entrance_seg.start_m + entrance_seg.end_m) / 2.0
+        anchor_xy = (mid, 0.0) if edge == "south" else \
+            (mid, site.depth_m) if edge == "north" else \
+            (site.width_m, mid) if edge == "east" else (0.0, mid)
+    ox, oy = _edge_outward(edge)
+    dist = max(12.0, height * 1.4)
+    # 15-degree offset for two-point perspective.
+    ang = math.radians(15.0)
+    dx = ox * math.cos(ang) - oy * math.sin(ang)
+    dy = ox * math.sin(ang) + oy * math.cos(ang)
+    views.append(CameraView(
+        name="entrance_eye",
+        position_m=(anchor_xy[0] + dx * dist,
+                    anchor_xy[1] + dy * dist, 1.65),
+        look_at_m=(anchor_xy[0], anchor_xy[1], 0.35 * height),
+        focal_mm=35.0,
+        purpose="main entrance presence at eye level"))
+
+    # Aerial.
+    view_edge = skeleton.site.best_view_edge or site.entrance_edge
+    if skeleton.site.best_view_edge is None:
+        degradations.append(Degradation(
+            "capability_gap", "camera_aerial",
+            "best-view edge unknown in site semantics; aerial uses "
+            "access edge (stated fallback, not a site claim)"))
+    ox, oy = _edge_outward(view_edge)
+    ang = math.radians(35.0)
+    dx = ox * math.cos(ang) - oy * math.sin(ang)
+    dy = ox * math.sin(ang) + oy * math.cos(ang)
+    fov_half = math.radians(24.0)     # ~50 mm vertical half-FOV proxy
+    aerial_dist = radius / math.sin(fov_half) * 1.2
+    depression = math.radians(32.5)
+    horiz = aerial_dist * math.cos(depression)
+    views.append(CameraView(
+        name="aerial",
+        position_m=(cx + dx * horiz, cy + dy * horiz,
+                    height / 2.0 + aerial_dist * math.sin(depression)),
+        look_at_m=(cx, cy, height / 2.0), focal_mm=50.0,
+        purpose="massing/site fit, ~70% frame fill"))
+
+    # Interior looking out, from largest daylight-high zone.
+    zones = [z for z in skeleton.zones
+             if z.daylight_priority == "high" and z.floor == 0]
+    if zones:
+        zone = max(zones, key=lambda z: (z.polygon[2][0] - z.polygon[0][0])
+                   * (z.polygon[2][1] - z.polygon[0][1]))
+        zx = (zone.polygon[0][0] + zone.polygon[2][0]) / 2.0
+        zy = (zone.polygon[0][1] + zone.polygon[2][1]) / 2.0
+        # Look toward the zone's exterior segment if it has one.
+        seg = next((s for s in skeleton.envelope_segments
+                    if s.adjacent_zone == zone.id), None)
+        if seg is not None:
+            ox, oy = _edge_outward(seg.edge)
+            look = (zx + ox * 10.0, zy + oy * 10.0, 1.6)
+        else:
+            look = (zx, zy + 10.0, 1.6)
+            degradations.append(Degradation(
+                "capability_gap", "camera_interior",
+                f"largest daylight zone {zone.id} touches no exterior "
+                "wall; interior view direction is nominal"))
+        views.append(CameraView(
+            name="interior_out", position_m=(zx, zy, 1.6),
+            look_at_m=look, focal_mm=24.0,
+            purpose=f"daylight feel from {zone.id}"))
+    else:
+        degradations.append(Degradation(
+            "capability_gap", "camera_interior",
+            "no daylight-high ground zone; interior viewpoint skipped"))
+
+    # Facade closeup on largest primary segment.
+    primary = [s for s in skeleton.envelope_segments
+               if s.facade_hierarchy == "primary"]
+    if primary:
+        seg = max(primary, key=lambda s: s.length_m)
+        mid = (seg.start_m + seg.end_m) / 2.0
+        base = (mid, 0.0) if seg.edge == "south" else \
+            (mid, site.depth_m) if seg.edge == "north" else \
+            (site.width_m, mid) if seg.edge == "east" else (0.0, mid)
+        ox, oy = _edge_outward(seg.edge)
+        views.append(CameraView(
+            name="facade_closeup",
+            position_m=(base[0] + ox * 8.0, base[1] + oy * 8.0,
+                        height / 2.0),
+            look_at_m=(base[0], base[1], height / 2.0),
+            focal_mm=85.0,
+            purpose=f"primary facade detail ({seg.id})"))
+    else:
+        degradations.append(Degradation(
+            "capability_gap", "camera_facade",
+            "no primary facade segment; closeup skipped"))
+
+    marks = {s.id: "wall_segment" for s in skeleton.envelope_segments}
+    marks.update({z.id: "zone" for z in skeleton.zones})
+    marks.update({c.grid_ref: "column" for c in skeleton.columns})
+    marks["roof"] = "roof"
+    return CameraPlan(views=views, degradations=degradations,
+                      mark_targets=marks)
+
+
+def estimate_review_cost(views: int = 4, images_per_view: int = 2,
+                         rounds: int = 1) -> dict:
+    """Vision-call count stated before spending: clean+labelled twin
+    images per viewpoint per round. Price per call is the caller's
+    provider fact; Parti states the count, never invents a price."""
+    if rounds > MAX_ROUNDS:
+        raise ValueError(f"rounds capped at {MAX_ROUNDS} "
+                         "(anti-oscillation bound)")
+    return {"viewpoints": views, "images_per_view": images_per_view,
+            "rounds": rounds,
+            "vision_calls": views * images_per_view * rounds,
+            "note": "BYOK: multiply by your provider's per-image "
+                    "price; Parti does not invent one"}
+
+
+@dataclass
+class CritiqueReceipt:
+    dimension_scores: dict           # rubric dimension -> 0..10
+    critique_summary: str
+    annotations: list                # [{target_id, severity, label}]
+    proposed_tool_calls: list        # validated, NOT executed
+    degradations: list = field(default_factory=list)
+
+
+def parse_critique(data: dict, mark_targets: dict) -> CritiqueReceipt:
+    """Strict critique schema. Rejects merged grades by name,
+    unknown rubric dimensions, annotations pointing at ids that do
+    not exist in the skeleton marks, and proposed calls to unknown
+    tools or without reasons. Proposals are returned for caller
+    confirmation — this function executes nothing."""
+    if not isinstance(data, dict):
+        raise ValueError("critique must be a JSON object")
+    errs = []
+    for banned in ("overall_score", "pass_threshold", "total_score",
+                   "grade"):
+        if banned in data:
+            errs.append(
+                f"{banned!r} rejected: Parti review is itemised, "
+                "no merged grade / pass threshold (model taste is "
+                "not a ground truth)")
+    scores = data.get("dimension_scores") or {}
+    if not isinstance(scores, dict) or not scores:
+        errs.append("dimension_scores must be a non-empty object")
+    for dim, value in scores.items():
+        if dim not in RUBRIC_DIMENSIONS:
+            errs.append(f"unknown rubric dimension {dim!r}; "
+                        f"known: {list(RUBRIC_DIMENSIONS)}")
+        elif not isinstance(value, (int, float)) \
+                or not 0.0 <= value <= 10.0:
+            errs.append(f"dimension_scores[{dim!r}] must lie in "
+                        "[0, 10]")
+    annotations = data.get("visual_annotations_3d") or []
+    for ann in annotations:
+        if not isinstance(ann, dict) \
+                or ann.get("target_id") not in mark_targets:
+            errs.append(
+                f"annotation target {ann.get('target_id')!r} is not "
+                "a skeleton mark id (Set-of-Mark anchoring required)")
+        elif ann.get("severity") not in ("low", "medium", "high"):
+            errs.append("annotation severity must be "
+                        "low|medium|high")
+    proposals = data.get("proposed_tool_calls") or []
+    for call in proposals:
+        if not isinstance(call, dict) \
+                or call.get("tool") not in TOOLS:
+            errs.append(f"proposed tool {call.get('tool')!r} unknown")
+        elif not str(call.get("reason", "")).strip():
+            errs.append(f"proposed tool {call['tool']!r} lacks the "
+                        "mandatory reason")
+        elif TOOLS[call["tool"]].status == "rejected":
+            errs.append(f"proposed tool {call['tool']!r} is rejected "
+                        "by standing decision")
+    if errs:
+        raise ValueError("invalid critique: " + "; ".join(errs))
+    return CritiqueReceipt(
+        dimension_scores=dict(scores),
+        critique_summary=str(data.get("critique_summary", "")),
+        annotations=list(annotations),
+        proposed_tool_calls=list(proposals))
+
+
+def check_oscillation(history: list, proposals: list) -> list:
+    """Flag proposals reversing the previous round's same-target
+    adjustment. History entries: {tool, target, direction} with
+    direction +1/-1 on a numeric law (e.g. eave deeper/shallower).
+    Adopted from the source concept's anti-oscillation rule; flagged
+    proposals need explicit caller confirmation, not silent drops."""
+    flags = []
+    if not history:
+        return flags
+    last = {(h["tool"], h.get("target")): h.get("direction")
+            for h in history}
+    for call in proposals:
+        key = (call.get("tool"), call.get("target"))
+        if key in last and call.get("direction") is not None \
+                and last[key] is not None \
+                and call["direction"] * last[key] < 0:
+            flags.append(Degradation(
+                "review_oscillation", str(key[1]),
+                f"proposal reverses previous round's {key[0]} "
+                f"adjustment on {key[1]}; confirm explicitly or "
+                "drop — rounds must converge, not ping-pong"))
+    return flags

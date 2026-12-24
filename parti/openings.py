@@ -147,6 +147,11 @@ class OpeningParams:
     bathroom_window_height_m: float = 0.6
     bathroom_window_sill_m: float = 1.8
     facade_ratio_tolerance: float = 0.05   # absolute, vs target
+    # Style DNA v1: per-orientation window/wall target (edge value ->
+    # ratio in [0, 0.9]). When set for an edge, desired glazed area
+    # for a room segment is at least segment wall area x ratio, still
+    # never below the daylight minimum. Empty = v0 behaviour.
+    target_wwr_by_edge: dict = field(default_factory=dict)
 
     def __post_init__(self):
         if not self.window_widths_m or any(w <= 0 for w in
@@ -173,6 +178,12 @@ class OpeningParams:
             raise ValueError("entrance door height must be > 0")
         if self.facade_ratio_tolerance < 0:
             raise ValueError("facade ratio tolerance must be >= 0")
+        for edge, ratio in self.target_wwr_by_edge.items():
+            if edge not in ("north", "south", "east", "west"):
+                raise ValueError(f"target_wwr_by_edge: bad edge {edge!r}")
+            if not 0.0 <= ratio <= 0.9:
+                raise ValueError(
+                    f"target_wwr_by_edge[{edge!r}] must lie in [0, 0.9]")
 
 
 @dataclass
@@ -511,6 +522,13 @@ def generate_openings(program_or_plan, plan: FloorPlan = None,
         required_area = room.area_m2 \
             * params.daylight_min_window_floor_ratio
         desired_area = required_area * params.orientation_factors[edge]
+        wwr = params.target_wwr_by_edge.get(edge.value)
+        if wwr is not None:
+            # Style target for this orientation; daylight minimum
+            # above still wins when the style asks for less glass.
+            desired_area = max(
+                desired_area,
+                (seg_end - seg_start) * floor_height * wwr)
         desired_width = desired_area / params.window_height_m
         placed = _choose_windows(desired_width, usable, params)
         if not placed:

@@ -30,10 +30,19 @@ doors) ships as a separate opt-in module later.
 
 1. S0: UE 5.8 + empty C++ plugin panel; read City Sample PCG building
    subgraph, note where its semantics stop.
-2. S1: Geometry Script shell with boolean door/window openings —
-   success rate and failure modes on a typical house.
-3. S2: Bake + Nanite + Lumen interior look (leaks, surface-cache holes).
-4. S3: ISM component instancing, incremental add/remove at 1k+ scale.
+2. S1: Geometry Script shell with **2D polygon-with-holes extrusion**
+   for door/window openings (iron law adopted 2026-12-24, see
+   docs/ue-compiler-evaluation.md; 3D boolean only as a control group
+   to measure failure rate). Verify actual GeometryCore/
+   GeometryScript API names against 5.8 headers — names in external
+   concept docs are unverified until then.
+   S1b: thread model — build DynamicMesh off game thread, submit on
+   it; measure submission cost, async collision visibility.
+3. S2: Bake + Nanite + Lumen interior look (leaks, surface-cache
+   holes); MaterialID/PolyGroups, world-scale planar UV, vertex-
+   colour channels (weathering contract in parti/geometry.py).
+4. S3: ISM component instancing, incremental add/remove at 1k+ scale;
+   ISM vs HISM under Lumen measured, not assumed.
 5. S4: Preview → confirm → save → reopen → undo → abandon-cleanup loop,
    zero orphan assets.
 6. S5: One LLM provider, structured output → Program, 20 house prompts:

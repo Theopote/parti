@@ -8,7 +8,9 @@ from .examples import cafe, house, office, office_two_floor
 from .massing import MassingParams, derive_massing
 from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
+from .ir import BuildingPlan
 from .solver import candidates, layout_distance, render_ascii, score, solve
+from .style import PRESETS, translate_style
 
 
 def _show(program, plan, roof="flat") -> None:
@@ -50,6 +52,10 @@ def main(argv=None) -> None:
     parser.add_argument("--roof", default="flat",
                         choices=["flat", "gable", "hip"],
                         help="roof form for the massing summary")
+    parser.add_argument("--style", default=None, choices=sorted(PRESETS),
+                        help="re-tectonize under a Style DNA preset; "
+                             "prints before/after WWR, conflicts and "
+                             "every capability gap")
     parser.add_argument("--describe", metavar="TEXT", default=None,
                         help="translate a natural-language description via "
                              "the BYOK LLM layer (PARTI_LLM_* env), then "
@@ -77,7 +83,24 @@ def main(argv=None) -> None:
                "office2": office_two_floor}[args.name]()
 
     if not args.candidates:
-        _show(program, solve(program, seed=args.seed), roof=args.roof)
+        plan = solve(program, seed=args.seed)
+        _show(program, plan, roof=args.roof)
+        if args.style:
+            doc = BuildingPlan(program=program, plan=plan)
+            res = translate_style(doc, PRESETS[args.style])
+            print(f"\nstyle translation -> {args.style}: WWR "
+                  f"{res.evaluation_before.building_window_wall_ratio:.3f}"
+                  f" -> "
+                  f"{res.evaluation_after.building_window_wall_ratio:.3f}"
+                  f", openings {len(res.openings_before.openings)} -> "
+                  f"{len(res.openings_after.openings)}, roof "
+                  f"{res.massing_after.massing.roof}")
+            for c in res.conflicts:
+                print(f"  [conflict:{c.kind}] {c.detail}; "
+                      f"proposal: {c.proposal} "
+                      f"(applied={c.applied})")
+            for d in res.degradations:
+                print(f"  [{d.kind}] {d.element_id}: {d.detail}")
         return
 
     cands = candidates(program, count=args.candidates, seed=args.seed)

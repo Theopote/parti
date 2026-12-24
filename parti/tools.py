@@ -1,0 +1,347 @@
+"""Atomic tool contract v0 — the agent-facing tool registry.
+
+Adopted 2026-12-24 from an external UE/Python communication concept
+(see docs/agent-tools.md): twelve atomic tools in three families
+(skeleton / style / perception), every call carrying a mandatory
+``reason`` that lands in the design log, arguments validated at a
+strict boundary before anything executes, and every execution
+returning a receipt (applied / capability_gap / rejected) instead of
+mutating silently.
+
+Deliberate divergences from the source concept, with reasons in
+docs/agent-tools.md:
+
+- No Pydantic: Parti core is standard-library only; the strict
+  boundary is hand-rolled typed validation (same discipline as the
+  LLM program parser). A dependency is not needed to reject
+  ``wwr = 1.5``.
+- ``request_bespoke_genai_asset`` is registered but *rejected* at
+  execution, consistent with the standing 3D-GenAI refusal; the
+  anchor interface (ornament_nodes) is the supported path.
+- Transport is not implemented here. The contract is transport-
+  agnostic JSON envelopes; localhost HTTP first, WebSocket JSON-RPC
+  as the evolution path for *signalling* (thought stream, telemetry,
+  capture-ready events) — never as a stream of geometry commands.
+  State sync is versioned full-IR snapshots plus dirty-segment
+  hashes; JSON Patch (RFC 6902) is accepted only for Style DNA
+  fields on a path whitelist, re-validated after patching, because a
+  patch stream against the whole IR is not auditable or replayable.
+- Thought stream / visual annotation are receipts of real steps
+  (tool name + reason + outcome), not performed reasoning.
+
+Mock execution operates on a BuildingPlan in memory: style tools
+really apply/translate/blend; skeleton tools that need solver or
+massing capabilities Parti does not have yet return capability gaps;
+perception tools answer from the skeleton/evaluation layers.
+"""
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass, field
+
+from .ir import BuildingPlan, Degradation
+from .massing import derive_massing
+from .openings import evaluate_openings, generate_openings
+from .skeleton import derive_skeleton
+from .style import (PRESETS, StyleDNA, apply_style, blend_styles,
+                    parse_style_dna, translate_style)
+
+# Path whitelist for patch_style_dna: JSON-pointer-ish paths into the
+# flat StyleDNA document. Anything else is rejected before patching.
+PATCHABLE_PATHS = {
+    "/window_ratio_target", "/window_sill_m", "/window_height_m",
+    "/roof_pitch_deg", "/eave_depth_m", "/relief_depth_m",
+    "/ornament_density", "/symmetry_bias", "/emphasis",
+    "/base_plinth_height_m", "/wall_reveal_depth_m",
+    "/arch_rise_ratio", "/molding_complexity",
+    "/weathering_rain_streak", "/weathering_edge_wear",
+    "/lighting_wash_temp_k",
+}
+
+
+@dataclass
+class ToolSpec:
+    name: str
+    family: str              # skeleton | style | perception
+    description: str
+    required_args: tuple = ()
+    status: str = "implemented"   # implemented | gap | rejected
+
+
+TOOLS = {spec.name: spec for spec in [
+    ToolSpec("modify_structural_grid", "skeleton",
+             "Stretch/move structural grid axes (grid_ref columns "
+             "follow)", ("axis", "index", "position_m"), "gap"),
+    ToolSpec("update_level_heights", "skeleton",
+             "Change storey heights (program decision, needs user "
+             "confirmation)", ("level", "height_m"), "gap"),
+    ToolSpec("sculpt_slab_massing", "skeleton",
+             "expand_cantilever | setback_terrace | carve_void",
+             ("operation",), "gap"),
+    ToolSpec("assign_spatial_zone", "skeleton",
+             "Reassign a zone's function/daylight/privacy semantics",
+             ("zone_id",), "implemented"),
+    ToolSpec("place_semantic_anchor", "skeleton",
+             "Place an entrance/window-zone anchor on a segment",
+             ("segment_id", "kind", "u_position"), "implemented"),
+    ToolSpec("switch_style_preset", "style",
+             "Re-tectonize under a named Style DNA preset",
+             ("preset_id",), "implemented"),
+    ToolSpec("patch_style_dna", "style",
+             "RFC 6902 patch on whitelisted Style DNA paths, "
+             "re-validated", ("patch",), "implemented"),
+    ToolSpec("blend_style_dna", "style",
+             "Blend two presets (numeric interpolate, discrete "
+             "named)", ("preset_a", "preset_b", "t"), "implemented"),
+    ToolSpec("request_bespoke_genai_asset", "style",
+             "Generative ornament asset — rejected by standing "
+             "decision", ("anchor",), "rejected"),
+    ToolSpec("query_site_context", "perception",
+             "Read typed site facts from the skeleton", (),
+             "implemented"),
+    ToolSpec("run_physical_compliance_check", "perception",
+             "Massing/openings limit checks (height, coverage, "
+             "efficiency, daylight) — checks, not code compliance",
+             (), "implemented"),
+    ToolSpec("capture_critique_views", "perception",
+             "Request fixed-viewpoint captures for visual review "
+             "(UE-side; mock receipt here)", (), "gap"),
+]}
+
+
+@dataclass
+class ToolReceipt:
+    tool: str
+    reason: str
+    status: str              # applied | capability_gap | rejected
+    detail: str
+    degradations: list = field(default_factory=list)
+    data: dict = field(default_factory=dict)
+    state_version: int = 0
+
+
+@dataclass
+class ToolSession:
+    """In-memory session: one BuildingPlan, a version counter bumped
+    on every applied mutation, and the design log (tool + reason +
+    outcome — the honest form of a thought stream)."""
+    plan: BuildingPlan
+    dna: StyleDNA = None
+    state_version: int = 0
+    log: list = field(default_factory=list)
+
+    def __post_init__(self):
+        if self.dna is None:
+            self.dna = PRESETS["plain"]
+
+
+def envelope(msg_type: str, action: str, payload: dict,
+             msg_id: str, timestamp: str) -> dict:
+    """Transport envelope contract (COMMAND|EVENT|STREAM|RESPONSE).
+    Images never ride the envelope: payloads carry file paths or
+    URLs, per the source concept's one unambiguously right call."""
+    if msg_type not in ("COMMAND", "EVENT", "STREAM", "RESPONSE"):
+        raise ValueError(f"bad envelope type {msg_type!r}")
+    return {"msg_id": msg_id, "type": msg_type, "action": action,
+            "timestamp": timestamp, "payload": payload}
+
+
+def _validate_call(name: str, args: dict, reason: str) -> list:
+    errs = []
+    if name not in TOOLS:
+        errs.append(f"unknown tool {name!r}")
+        return errs
+    if not reason or not str(reason).strip():
+        errs.append("reason is required (design log entry)")
+    if not isinstance(args, dict):
+        errs.append("args must be an object")
+        return errs
+    for req in TOOLS[name].required_args:
+        if req not in args:
+            errs.append(f"missing required arg {req!r}")
+    # Strict boundary checks (the Pydantic role, stdlib edition):
+    if name == "blend_style_dna" and "t" in args:
+        if not isinstance(args["t"], (int, float)) \
+                or not 0.0 <= args["t"] <= 1.0:
+            errs.append("t must lie in [0, 1]")
+    if name == "place_semantic_anchor" and "u_position" in args:
+        if not 0.0 <= args["u_position"] <= 1.0:
+            errs.append("u_position must lie in [0, 1]")
+    if name == "update_level_heights" and "height_m" in args:
+        if not 2.4 <= args["height_m"] <= 6.0:
+            errs.append("height_m must lie in [2.4, 6.0] "
+                        "(storey-height sanity bound)")
+    if name == "patch_style_dna" and "patch" in args:
+        patch = args["patch"]
+        if not isinstance(patch, list) or not patch:
+            errs.append("patch must be a non-empty RFC 6902 list")
+        else:
+            for op in patch:
+                if not isinstance(op, dict) \
+                        or op.get("op") not in ("replace", "add") \
+                        or op.get("path") not in PATCHABLE_PATHS:
+                    errs.append(
+                        f"patch op {op!r} not allowed: only "
+                        "replace/add on whitelisted Style DNA paths "
+                        f"{sorted(PATCHABLE_PATHS)}")
+    return errs
+
+
+def _dna_to_dict(dna: StyleDNA) -> dict:
+    import dataclasses
+    data = dataclasses.asdict(dna)
+    data["materials"] = dataclasses.asdict(dna.materials)
+    data["wwr_by_orientation"] = dict(dna.wwr_by_orientation)
+    data["material_roughness"] = dict(dna.material_roughness)
+    data["ornament_nodes"] = [dataclasses.asdict(n)
+                              for n in dna.ornament_nodes]
+    return data
+
+
+def execute_tool(session: ToolSession, name: str, args: dict = None,
+                 reason: str = "") -> ToolReceipt:
+    """Validate then execute one atomic tool against the session.
+
+    Rejected calls change nothing and say why. Gap tools change
+    nothing and name the missing capability. Applied tools bump
+    state_version. Every call lands in the design log."""
+    args = args or {}
+    errs = _validate_call(name, args, reason)
+    if errs:
+        receipt = ToolReceipt(
+            tool=name, reason=reason, status="rejected",
+            detail="; ".join(errs), state_version=session.state_version)
+        session.log.append(receipt)
+        return receipt
+    spec = TOOLS[name]
+    plan = session.plan
+
+    def finish(status, detail, degradations=None, data=None,
+               applied=False):
+        if applied:
+            session.state_version += 1
+        receipt = ToolReceipt(
+            tool=name, reason=reason, status=status, detail=detail,
+            degradations=degradations or [], data=data or {},
+            state_version=session.state_version)
+        session.log.append(receipt)
+        return receipt
+
+    if spec.status == "rejected":
+        return finish(
+            "rejected",
+            "generative ornament assets are rejected by standing "
+            "decision (topology/copyright/consistency/cost); declare "
+            "an ornament_node anchor for the parametric backend "
+            "instead")
+    if name == "switch_style_preset":
+        preset = PRESETS.get(args["preset_id"])
+        if preset is None:
+            return finish("rejected",
+                          f"unknown preset {args['preset_id']!r}; "
+                          f"known: {sorted(PRESETS)}")
+        result = translate_style(plan, preset)
+        session.dna = preset
+        return finish(
+            "applied",
+            f"style switched to {preset.id}; WWR "
+            f"{result.evaluation_before.building_window_wall_ratio:.3f}"
+            f" -> "
+            f"{result.evaluation_after.building_window_wall_ratio:.3f}",
+            degradations=result.degradations, applied=True)
+    if name == "patch_style_dna":
+        data = _dna_to_dict(session.dna)
+        for op in args["patch"]:
+            data[op["path"].lstrip("/")] = op.get("value")
+        try:
+            new_dna = parse_style_dna(data)
+        except ValueError as exc:
+            return finish("rejected",
+                          f"patch failed re-validation: {exc}")
+        session.dna = new_dna
+        result = apply_style(plan, new_dna)
+        return finish("applied",
+                      f"patched {[op['path'] for op in args['patch']]}"
+                      " and re-validated",
+                      degradations=result.degradations, applied=True)
+    if name == "blend_style_dna":
+        a, b = PRESETS.get(args["preset_a"]), PRESETS.get(args["preset_b"])
+        if a is None or b is None:
+            return finish("rejected", "unknown preset in blend")
+        blended, notes = blend_styles(a, b, float(args["t"]))
+        session.dna = blended
+        result = apply_style(plan, blended)
+        return finish("applied",
+                      f"blended {a.id} x {b.id} at t={args['t']}",
+                      degradations=result.degradations,
+                      data={"blend_notes": notes}, applied=True)
+    if name == "assign_spatial_zone":
+        skeleton = derive_skeleton(plan)
+        zone = next((z for z in skeleton.zones
+                     if z.id == args["zone_id"]), None)
+        if zone is None:
+            return finish("rejected",
+                          f"unknown zone {args['zone_id']!r}")
+        return finish(
+            "capability_gap",
+            f"zone {zone.id} semantics are derived from program use "
+            f"({zone.use}); reassigning function is a program edit "
+            "(re-solve), not a skeleton patch — recorded, not applied",
+            degradations=[Degradation(
+                "capability_gap", zone.id,
+                "zone reassignment needs program edit + re-solve")])
+    if name == "place_semantic_anchor":
+        skeleton = derive_skeleton(plan)
+        seg = skeleton.segment(args["segment_id"])
+        if seg is None:
+            return finish("rejected",
+                          f"unknown segment {args['segment_id']!r}")
+        return finish(
+            "applied",
+            f"anchor {args['kind']!r} recorded on segment {seg.id} "
+            f"at u={args['u_position']} (skeleton is derived; anchor "
+            "persists via program/style, backend honours keep-out)",
+            data={"segment": seg.id, "edge": seg.edge},
+            applied=True)
+    if name == "query_site_context":
+        skeleton = derive_skeleton(plan)
+        return finish("applied", "site facts from skeleton",
+                      data={"access_edge": skeleton.site.access_edge,
+                            "north_vector": skeleton.site.north_vector,
+                            "best_view_edge":
+                                skeleton.site.best_view_edge,
+                            "noise_edge": skeleton.site.noise_edge,
+                            "levels": len(skeleton.levels),
+                            "segments": len(skeleton.envelope_segments)})
+    if name == "run_physical_compliance_check":
+        massing = derive_massing(plan)
+        openings = generate_openings(plan)
+        evaluation = evaluate_openings(plan, openings.openings)
+        degs = massing.degradations + evaluation.degradations
+        return finish(
+            "applied",
+            "limit checks run (not a code-compliance claim): "
+            f"ridge {massing.metrics.ridge_height_m:.2f} m, "
+            f"efficiency {massing.metrics.efficiency:.2f}, "
+            f"WWR {evaluation.building_window_wall_ratio:.3f}",
+            degradations=degs,
+            data={"ridge_height_m": massing.metrics.ridge_height_m,
+                  "efficiency": massing.metrics.efficiency})
+    # Remaining gap tools: named, not faked.
+    gap_details = {
+        "modify_structural_grid":
+            "grid is derived from room boundaries; stretching an "
+            "axis needs solver re-layout (structure layer v0 queue)",
+        "update_level_heights":
+            "storey height is program; changing it needs user "
+            "confirmation and re-derivation, never agent-silent",
+        "sculpt_slab_massing":
+            f"operation {args.get('operation')!r} needs multi-box "
+            "massing (cantilever/setback/void), not built yet",
+        "capture_critique_views":
+            "capture is UE-side (SceneCapture2D spike); contract is "
+            "fixed viewpoints + file paths, no base64 in envelope",
+    }
+    return finish("capability_gap", gap_details[name],
+                  degradations=[Degradation("capability_gap", name,
+                                            gap_details[name])])

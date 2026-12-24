@@ -33,3 +33,23 @@
 - 原则：凡能落成强类型 IR 字段、确定性规则、评估指标的采纳；
   只能落成「模型觉得好看」的，改造为有界可审计版本或拒绝。
   本条为 Muse 评估采纳，Navi 可否决。
+
+## 2026-12-24 外部构思二至五份：骨架/DNA v1/编译器契约/原子工具
+
+- 背景：Navi 逐份转发 Style DNA schema、Semantic Skeleton、UE
+  Geometry Script 编译器、通信+原子工具四份构思，要求详细消化。
+  全文评估：docs/style-dna.md、docs/ue-compiler-evaluation.md、
+  docs/agent-tools.md。
+- 采纳落地（增量 6）：语义骨架派生层（envelope_segments/锚点/
+  daylight_priority 含 diffused_only/立面主次/脏段哈希）、Style
+  DNA v1 六维度（嵌套 schema 解析、cm 只在边界换算、朝向 WWR
+  打通生成、转译全回路、冲突提案、诚实杂交）、几何契约层
+  （2D 带洞/节奏排窗避 keep-out/拱采样/miter/举折公式/坐标
+  换算/做旧顶点色）、12 原子工具注册表（reason 必填、白名单
+  patch、state_version、设计日志）。
+- 拒绝/暂缓：bespoke GenAI 节点（保留 ornament anchor 接口）、
+  Agent 静默仲裁（挑檐收窄须确认、降层高永不自动）、参考图
+  提取自动声称（只作起草入口）、流式建模指令（WebSocket 只作
+  信令演进）、Pydantic 依赖（标准库校验）、性能声称未实测
+  不采信、UE API 名未装机核实不写 C++。
+- 本条为 Muse 评估采纳，Navi 可否决。

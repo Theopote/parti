@@ -22,12 +22,28 @@ elevation — see [docs/openings.md](docs/openings.md)), and a massing
 layer v0 (volume derived from the plan: height, GFA, net-to-gross
 efficiency, envelope/form factor, flat/gable/hip roof geometry,
 unassigned floor area named instead of absorbed — see
-[docs/massing.md](docs/massing.md)), and a Style DNA layer v0 (style
-as parametric law over facade/material/massing/openings; traits the
-engine cannot express are named capability gaps, plan logic invariant
-under style translation — see
-[docs/inspiration-ue-agent-studio.md](docs/inspiration-ue-agent-studio.md))
-— in pure Python (standard library only), 107 tests. All worked examples (house, cafe,
+[docs/massing.md](docs/massing.md)), a Style DNA layer v1 (six-
+dimension parametric law over facade/material/massing/openings,
+per-orientation window ratios in generation, full re-tectonizing
+loop with before/after evaluation, conflict proposals never silently
+applied, honest style blending — see
+[docs/style-dna.md](docs/style-dna.md)), a Semantic Skeleton layer
+(style-invariant envelope segments with semantic labels/anchors,
+daylight priorities, facade hierarchy, dirty-segment hashes), a
+geometry-contract layer (2D polygon-with-holes, rhythm window layout
+with keep-outs, arch sampling, miter/roof-curve formulas, the single
+UE coordinate conversion — see
+[docs/ue-compiler-evaluation.md](docs/ue-compiler-evaluation.md)),
+an atomic tool registry (12 tools, mandatory reason, strict
+boundary validation, receipts — see
+[docs/agent-tools.md](docs/agent-tools.md)), a visual-review
+contract (semantic auto-cameras, Set-of-Mark anchoring, itemised
+critique schema with merged grades rejected by name — see
+[docs/visual-review.md](docs/visual-review.md)), and weathering /
+selection contracts (vertex-colour writing rules, semantic brush
+context, snapshot timeline — see
+[docs/weathering-and-ui.md](docs/weathering-and-ui.md))
+— in pure Python (standard library only), 152 tests. All worked examples (house, cafe,
 office, two-floor office) currently solve with zero degradations; that
 is a statement about these programs, not a general quality claim. The
 LLM layer has never been run against a real provider. Architect
@@ -90,15 +106,16 @@ Rules that are not negotiable:
   tools architects already use.
 
 Near-term increment queue (from the 2026-12-24 external-concept
-review, [docs/inspiration-ue-agent-studio.md](docs/inspiration-ue-agent-studio.md)):
-style-translation loop (regenerate openings/massing under a StyleDNA
-+ before/after evaluation) → SiteContext IR v0 (typed site facts,
-plot/footprint split, main-room orientation frontage metric) →
-structure layer v0 (column-grid overlay, span/cantilever checks) →
-visual-review contract + mock (fixed viewpoints, itemised rubric,
-read-only receipt, no auto-iteration by default). Rejected there,
-with reasons: 3D-GenAI ornament assets, LangGraph/RAG orchestration,
-iterate-until-the-vision-model-is-pleased loops.
+reviews, [docs/inspiration-ue-agent-studio.md](docs/inspiration-ue-agent-studio.md)
+and [docs/style-dna.md](docs/style-dna.md); style-translation loop,
+visual-review contract and tool registry landed in increment 6):
+SiteContext IR v0 (typed site facts, plot/footprint split, main-room
+orientation frontage metric) → structure layer v0 (column-grid
+overlay, span/cantilever checks, rhythm-composing openings) →
+multi-box massing (cantilever/setback/atrium) → UE spikes S0-S6.
+Rejected there, with reasons: 3D-GenAI ornament assets,
+LangGraph/RAG orchestration, iterate-until-the-vision-model-is-
+pleased loops, silent conflict arbitration, merged aesthetic grades.
 
 ## Relation to FormaCraft
 
@@ -116,6 +133,7 @@ cd ~/workspace/parti
 python3 -m parti house                 # or: cafe | office | office2
 python3 -m parti house --candidates 3  # 2-3 candidates + comparison
 python3 -m parti house --roof gable    # massing summary, pitched roof
+python3 -m parti house --style neo_chinese  # re-tectonize + gaps
 python3 -m parti --describe "a small house..."  # BYOK: PARTI_LLM_* env
 python3 -m unittest discover -s tests
 ```
