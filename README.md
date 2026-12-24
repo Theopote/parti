@@ -48,8 +48,13 @@ Build.cs/header contracts, segment-direction and winding rules —
 see [docs/ue-plugin-skeleton.md](docs/ue-plugin-skeleton.md);
 never compiled, no UE install on the authoring machine), and a
 backend session state machine (isolated sessions, bounded history,
-labelled mock agent off by default — parti/backend.py)
-— in pure Python (standard library only), 165 tests. All worked examples (house, cafe,
+labelled mock agent off by default — parti/backend.py), and a
+multi-provider tool-calling layer (OpenAI-compatible / Gemini /
+Anthropic adapters over stdlib HTTP, provider-bound BYOK keys,
+transactional multi-tool batches, confirmation-gated critique
+loop — see [docs/multi-provider-tools.md](docs/multi-provider-tools.md);
+mock-tested only, never run against a real provider)
+— in pure Python (standard library only), 183 tests. All worked examples (house, cafe,
 office, two-floor office) currently solve with zero degradations; that
 is a statement about these programs, not a general quality claim. The
 LLM layer has never been run against a real provider. Architect

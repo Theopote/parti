@@ -82,3 +82,24 @@
   无退避无限重连（su2mc 教训）、未连接静默丢弃、未知 action
   静默忽略全部改造（预算退避/发送回执排队/协议错误上抛/
   心跳+seq+重连 resync），编码进声明草案接口。
+
+## 2026-12-24 外部构思十四、十五份：多供应商 Tool Calling 与评审闭环
+
+- 背景：Navi 转发 Gemini Tool Calling（明示需多供应商）与
+  critique_views_ready 多模态评审闭环。全文评估
+  docs/multi-provider-tools.md，落地 parti/providers.py。
+- 采纳：接管 function_calls 不自动执行、单指令多工具、reason
+  进设计日志、arguments_json 结构化输出适配、双通道图。
+- 改造：不引入各家 SDK（标准库适配器 OpenAI 兼容/Gemini/
+  Anthropic，schema 单一事实源导出三格式）；密钥每供应商独立
+  env、命名供应商拒自定义端点、key 只进 header；多工具
+  atomic 全预校验+中途拒绝整批回滚（未知工具/id 编造点名、
+  错误全收集）；上下文轻量化+截断明示；text_only 回执；
+  usage 进回执、金额只按调用方价目表。
+- 拒绝：overall_score/8.5 达标/Best-of-N 自动回滚/提案自动
+  执行/sleep 表演/全局 critique_session/print 静默跳过/
+  图片缺失静默 continue/硬编码模型名。DimensionScores 未被
+  引用且维度名与 rubric 不一致，点名不采。评审改每会话
+  CritiqueLoop：确认门、快照建筑师选轮、读图路径边界。
+- 未连真实 provider，冒烟需 Navi key。本条 Muse 采纳，
+  Navi 可否决。

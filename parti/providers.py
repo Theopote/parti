@@ -1,0 +1,761 @@
+"""Multi-provider tool-calling layer — BYOK, stdlib only, mock-first.
+
+Adopted 2026-12-24 from external concepts 14-15 (Gemini tool calling
+as the worked example; the user explicitly requires many AI API
+providers), merged with the existing LLM translation layer
+(parti/llm.py) and tool registry (parti/tools.py). See
+docs/multi-provider-tools.md for the full evaluation.
+
+Discipline carried over, unchanged:
+
+- No vendor SDK in core. Each provider is a pure request-builder +
+  response-parser pair over stdlib HTTP; adding a provider is adding
+  an adapter, not a dependency. OpenAI-compatible endpoints (the
+  llm.py route) cover many vendors already; Gemini and Anthropic
+  get native adapters because their tool-calling wire formats differ.
+- Key/endpoint binding: every provider reads ONLY its own
+  ``PARTI_LLM_<PROVIDER>_API_KEY`` (the legacy generic
+  ``PARTI_LLM_API_KEY`` belongs to openai_compatible only). A Gemini
+  key can never be picked up for an Anthropic endpoint or vice
+  versa, and a custom base_url is only accepted for
+  openai_compatible — pointing a named provider's key at a foreign
+  endpoint is rejected before any network call. Keys travel in
+  headers, never in URL query strings (URLs land in logs).
+- No key / unknown provider / malformed reply: named error, no
+  fallback to another provider, no mock in disguise. MockProvider
+  exists for tests/demos and labels every receipt ``mock_provider``.
+- Tool schema single source: TOOL_ARG_SCHEMAS below, exported to
+  OpenAI / Gemini / Anthropic formats. The registry in tools.py
+  stays the authority on which tools exist and their status.
+- Multi-tool rounds are transactional by default: ALL calls are
+  validated first (unknown tool named, every error collected, ids
+  checked against the skeleton — prompt pleading is not a check),
+  then executed; any rejection rolls the batch back (dna, plan
+  facade/materials, state_version) and the receipt says so.
+  ``best_effort`` mode exists but partial success is explicit.
+- A text-only reply applies nothing and is receipted as such
+  (capability-gap channel), never silently dropped.
+- Usage is receipted (calls + tokens when the provider reports
+  them); money cost is computed only from a caller-supplied price
+  table — Parti never invents a price or hardcodes a model name.
+
+Nothing here has been run against a real provider; real smoke
+needs the user's key. Wire formats follow the vendors' public
+shapes as of writing and must be verified at first real call.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import math
+import os
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Optional
+from urllib.parse import urlparse
+
+from .llm import LlmConfigError, LlmTransportError
+from .review import MAX_ROUNDS, estimate_review_cost, parse_critique
+from .skeleton import derive_skeleton
+from .style import PRESETS
+from .tools import TOOLS, ToolSession, _validate_call, execute_tool
+
+# --------------------------------------------------------------------------
+# Tool argument schemas — single source, exported per provider
+# --------------------------------------------------------------------------
+
+_S = {"type": "string"}
+_N = {"type": "number"}
+
+
+def _obj(props: dict, required: list) -> dict:
+    return {"type": "object", "additionalProperties": False,
+            "properties": props, "required": required}
+
+
+# Every tool also carries the mandatory reason (design-log entry);
+# it is part of the wire schema so models emit it natively.
+_REASON = {"reason": {"type": "string",
+                      "description": "architectural rationale; shown "
+                                     "in the design log / viewport"}}
+
+TOOL_ARG_SCHEMAS = {
+    "modify_structural_grid": _obj(
+        {"axis": {"type": "string", "enum": ["x", "y"]},
+         "index": {"type": "integer"}, "position_m": _N, **_REASON},
+        ["axis", "index", "position_m", "reason"]),
+    "update_level_heights": _obj(
+        {"level": _S, "height_m": _N, **_REASON},
+        ["level", "height_m", "reason"]),
+    "sculpt_slab_massing": _obj(
+        {"operation": {"type": "string",
+                       "enum": ["expand_cantilever",
+                                "setback_terrace", "carve_void"]},
+         "level_id": _S, **_REASON}, ["operation", "reason"]),
+    "assign_spatial_zone": _obj(
+        {"zone_id": _S, "function": _S,
+         "daylight_priority": _S, "privacy_level": _S, **_REASON},
+        ["zone_id", "reason"]),
+    "place_semantic_anchor": _obj(
+        {"segment_id": _S, "kind": _S,
+         "u_position": {"type": "number", "minimum": 0, "maximum": 1},
+         **_REASON}, ["segment_id", "kind", "u_position", "reason"]),
+    "switch_style_preset": _obj(
+        {"preset_id": {"type": "string", "enum": sorted(PRESETS)},
+         **_REASON}, ["preset_id", "reason"]),
+    "patch_style_dna": _obj(
+        {"patch": {"type": "array", "items": _obj(
+            {"op": {"type": "string", "enum": ["replace", "add"]},
+             "path": _S, "value": {}}, ["op", "path", "value"])},
+         **_REASON}, ["patch", "reason"]),
+    "blend_style_dna": _obj(
+        {"preset_a": _S, "preset_b": _S,
+         "t": {"type": "number", "minimum": 0, "maximum": 1},
+         **_REASON}, ["preset_a", "preset_b", "t", "reason"]),
+    "request_bespoke_genai_asset": _obj(
+        {"anchor": _S, **_REASON}, ["anchor", "reason"]),
+    "query_site_context": _obj({**_REASON}, ["reason"]),
+    "run_physical_compliance_check": _obj({**_REASON}, ["reason"]),
+    "capture_critique_views": _obj({**_REASON}, ["reason"]),
+}
+
+assert set(TOOL_ARG_SCHEMAS) == set(TOOLS), \
+    "tool schema registry drifted from tools.TOOLS"
+
+
+def export_tool_schemas(provider: str) -> list:
+    """Registry -> provider wire format. One source, three shapes."""
+    if provider == "openai_compatible":
+        return [{"type": "function",
+                 "function": {"name": name,
+                              "description": TOOLS[name].description,
+                              "parameters": TOOL_ARG_SCHEMAS[name]}}
+                for name in TOOLS]
+    if provider == "gemini":
+        return [{"function_declarations": [
+            {"name": name, "description": TOOLS[name].description,
+             "parameters_json_schema": TOOL_ARG_SCHEMAS[name]}
+            for name in TOOLS]}]
+    if provider == "anthropic":
+        return [{"name": name, "description": TOOLS[name].description,
+                 "input_schema": TOOL_ARG_SCHEMAS[name]}
+                for name in TOOLS]
+    raise LlmConfigError(f"unknown provider {provider!r}; known: "
+                         f"{sorted(PROVIDERS)}")
+
+
+# --------------------------------------------------------------------------
+# Provider configuration (BYOK, key bound to provider)
+# --------------------------------------------------------------------------
+
+PROVIDERS = {
+    # provider -> (default endpoint template, key env var)
+    "openai_compatible": (None, "PARTI_LLM_API_KEY"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta",
+               "PARTI_LLM_GEMINI_API_KEY"),
+    "anthropic": ("https://api.anthropic.com/v1",
+                  "PARTI_LLM_ANTHROPIC_API_KEY"),
+}
+
+
+@dataclass(frozen=True)
+class ProviderConfig:
+    provider: str = ""
+    model: str = ""
+    api_key: str = field(default="", repr=False)
+    base_url: str = ""          # openai_compatible only
+    temperature: float = 0.2
+    timeout_s: float = 60.0
+
+    def __post_init__(self):
+        problems = []
+        if self.provider not in PROVIDERS:
+            problems.append(
+                f"provider {self.provider!r} unknown; known: "
+                f"{sorted(PROVIDERS)} (set PARTI_LLM_PROVIDER)")
+        if not (self.model or "").strip():
+            problems.append("model is missing (set PARTI_LLM_MODEL); "
+                            "no hardcoded default model")
+        if not (self.api_key or "").strip():
+            env_name = PROVIDERS.get(self.provider, (None, "?"))[1]
+            problems.append(
+                f"api_key is missing (set {env_name}); keys are "
+                "provider-bound and never borrowed across providers")
+        elif any(c in self.api_key for c in " \t\r\n"):
+            problems.append("api_key contains whitespace")
+        if self.base_url and self.provider != "openai_compatible":
+            problems.append(
+                "custom base_url is only allowed for "
+                "openai_compatible; a named provider's key must not "
+                "be sent to a foreign endpoint")
+        if self.provider == "openai_compatible":
+            base = (self.base_url or "").strip().rstrip("/")
+            parsed = urlparse(base)
+            if parsed.scheme not in ("http", "https") \
+                    or not parsed.netloc:
+                problems.append("openai_compatible needs an http(s) "
+                                "base_url (PARTI_LLM_BASE_URL)")
+            elif parsed.username or parsed.password \
+                    or parsed.query or parsed.fragment:
+                problems.append("base_url must not embed credentials "
+                                "or carry a query/fragment")
+            object.__setattr__(self, "base_url", base)
+        if not (isinstance(self.temperature, (int, float))
+                and math.isfinite(self.temperature)
+                and 0.0 <= self.temperature <= 2.0):
+            problems.append("temperature must lie in [0, 2]")
+        if problems:
+            raise LlmConfigError("provider configuration incomplete: "
+                                 + "; ".join(problems))
+
+    @classmethod
+    def from_env(cls, env: Optional[dict] = None) -> "ProviderConfig":
+        env = os.environ if env is None else env
+        provider = env.get("PARTI_LLM_PROVIDER", "openai_compatible")
+        key_env = PROVIDERS.get(provider, (None, ""))[1]
+        return cls(provider=provider,
+                   model=env.get("PARTI_LLM_MODEL", ""),
+                   api_key=env.get(key_env, "") if key_env else "",
+                   base_url=env.get("PARTI_LLM_BASE_URL", ""))
+
+
+# --------------------------------------------------------------------------
+# Wire adapters: pure build/parse, transport injectable
+# --------------------------------------------------------------------------
+
+@dataclass
+class ProviderReply:
+    text: str = ""
+    tool_calls: list = field(default_factory=list)  # [{name,args,reason}]
+    usage: dict = field(default_factory=dict)       # tokens if reported
+    mock_provider: bool = False
+
+
+def build_request(cfg: ProviderConfig, system: str, user: str,
+                  images: Optional[list] = None) -> tuple:
+    """(url, headers, payload). Images: [(mime, base64)] vision input.
+    Key always in a header, never in the URL."""
+    tools = export_tool_schemas(cfg.provider)
+    if cfg.provider == "openai_compatible":
+        content = [{"type": "text", "text": user}]
+        for mime, b64 in images or []:
+            content.append({"type": "image_url", "image_url": {
+                "url": f"data:{mime};base64,{b64}"}})
+        url = cfg.base_url
+        if not url.endswith("/chat/completions"):
+            url += "/chat/completions"
+        return url, {"Authorization": f"Bearer {cfg.api_key}"}, {
+            "model": cfg.model, "temperature": cfg.temperature,
+            "messages": [{"role": "system", "content": system},
+                         {"role": "user", "content": content}],
+            "tools": tools}
+    if cfg.provider == "gemini":
+        parts = [{"text": user}]
+        for mime, b64 in images or []:
+            parts.append({"inline_data": {"mime_type": mime,
+                                          "data": b64}})
+        base = PROVIDERS["gemini"][0]
+        return (f"{base}/models/{cfg.model}:generateContent",
+                {"x-goog-api-key": cfg.api_key}, {
+                    "system_instruction": {"parts": [{"text": system}]},
+                    "contents": [{"role": "user", "parts": parts}],
+                    "tools": tools,
+                    "generationConfig":
+                        {"temperature": cfg.temperature}})
+    # anthropic
+    content = [{"type": "text", "text": user}]
+    for mime, b64 in images or []:
+        content.append({"type": "image", "source": {
+            "type": "base64", "media_type": mime, "data": b64}})
+    base = PROVIDERS["anthropic"][0]
+    return (f"{base}/messages",
+            {"x-api-key": cfg.api_key,
+             "anthropic-version": "2023-06-01"}, {
+                "model": cfg.model, "temperature": cfg.temperature,
+                "max_tokens": 4096, "system": system,
+                "messages": [{"role": "user", "content": content}],
+                "tools": tools})
+
+
+def _split_reason(args: dict) -> tuple:
+    args = dict(args or {})
+    return args, str(args.pop("reason", "") or "")
+
+
+def parse_reply(provider: str, data: dict) -> ProviderReply:
+    """Provider JSON -> ProviderReply. Malformed shapes raise named
+    transport errors; unknown tool names are KEPT (the batch layer
+    names and rejects them — never silently skipped here)."""
+    if not isinstance(data, dict):
+        raise LlmTransportError("provider response is not an object")
+    reply = ProviderReply()
+    try:
+        if provider == "openai_compatible":
+            msg = data["choices"][0]["message"]
+            reply.text = msg.get("content") or ""
+            for call in msg.get("tool_calls") or []:
+                fn = call["function"]
+                raw = fn.get("arguments") or "{}"
+                args = json.loads(raw) if isinstance(raw, str) else raw
+                args, reason = _split_reason(args)
+                reply.tool_calls.append(
+                    {"name": fn["name"], "args": args,
+                     "reason": reason})
+            u = data.get("usage") or {}
+            reply.usage = {"input_tokens": u.get("prompt_tokens"),
+                           "output_tokens": u.get("completion_tokens")}
+        elif provider == "gemini":
+            parts = data["candidates"][0]["content"]["parts"]
+            for part in parts:
+                if "text" in part:
+                    reply.text += part["text"]
+                elif "functionCall" in part:
+                    fc = part["functionCall"]
+                    args, reason = _split_reason(fc.get("args"))
+                    reply.tool_calls.append(
+                        {"name": fc["name"], "args": args,
+                         "reason": reason})
+            u = data.get("usageMetadata") or {}
+            reply.usage = {"input_tokens": u.get("promptTokenCount"),
+                           "output_tokens":
+                               u.get("candidatesTokenCount")}
+        elif provider == "anthropic":
+            for block in data["content"]:
+                if block.get("type") == "text":
+                    reply.text += block.get("text", "")
+                elif block.get("type") == "tool_use":
+                    args, reason = _split_reason(block.get("input"))
+                    reply.tool_calls.append(
+                        {"name": block["name"], "args": args,
+                         "reason": reason})
+            u = data.get("usage") or {}
+            reply.usage = {"input_tokens": u.get("input_tokens"),
+                           "output_tokens": u.get("output_tokens")}
+        else:
+            raise LlmConfigError(f"unknown provider {provider!r}")
+    except LlmConfigError:
+        raise
+    except (KeyError, IndexError, TypeError, json.JSONDecodeError) \
+            as exc:
+        raise LlmTransportError(
+            f"{provider} response shape not recognised ({exc}); "
+            f"top-level keys: {sorted(data)}") from None
+    return reply
+
+
+# Transport: (url, headers, payload, timeout) -> decoded JSON dict.
+HttpTransport = Callable[[str, dict, dict, float], dict]
+
+
+def _urllib_post(url, headers, payload, timeout):
+    request = urllib.request.Request(
+        url, data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json",
+                 "Accept": "application/json", **headers},
+        method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) \
+                as response:
+            body = response.read().decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        excerpt = ""
+        try:
+            excerpt = exc.read().decode("utf-8", "replace")[:500]
+        except Exception:
+            pass
+        raise LlmTransportError(
+            f"provider endpoint returned HTTP {exc.code}: "
+            f"{excerpt}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise LlmTransportError(
+            f"could not reach provider endpoint: {exc}") from None
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError:
+        raise LlmTransportError(
+            "provider returned a non-JSON body") from None
+
+
+class HttpProvider:
+    """Real provider client. Never exercised without the user's key;
+    tests inject a fake transport or use MockProvider."""
+
+    def __init__(self, cfg: ProviderConfig,
+                 transport: Optional[HttpTransport] = None):
+        self.cfg = cfg
+        self.transport = transport or _urllib_post
+        self.calls = 0
+
+    def complete(self, system: str, user: str,
+                 images: Optional[list] = None) -> ProviderReply:
+        url, headers, payload = build_request(
+            self.cfg, system, user, images)
+        self.calls += 1
+        data = self.transport(url, headers, payload, self.cfg.timeout_s)
+        return parse_reply(self.cfg.provider, data)
+
+
+class MockProvider:
+    """Scripted replies for tests/demos. Labelled in every receipt;
+    not an agent and never a silent fallback."""
+
+    def __init__(self, replies: list):
+        self.replies = list(replies)
+        self.calls = 0
+
+    def complete(self, system: str, user: str,
+                 images: Optional[list] = None) -> ProviderReply:
+        if not self.replies:
+            raise LlmTransportError(
+                "mock provider script exhausted (labelled mock, "
+                "not a real provider failure)")
+        self.calls += 1
+        reply = self.replies.pop(0)
+        reply.mock_provider = True
+        return reply
+
+
+# --------------------------------------------------------------------------
+# Agent context: light, id-complete, truncation named
+# --------------------------------------------------------------------------
+
+def build_agent_context(session: ToolSession,
+                        selected_ids: Optional[list] = None,
+                        max_segments: int = 64) -> dict:
+    """What the model may reference. Style DNA travels as id + key
+    laws, not the full document (token cost); every id the model is
+    allowed to name is listed, and execution re-checks existence —
+    the prompt rule 'do not invent ids' is backed by a check, not
+    trusted. Truncation, if any, is stated in the context itself."""
+    skeleton = derive_skeleton(session.plan)
+    segments = [{"id": s.id, "edge": s.edge,
+                 "orientation": s.edge,
+                 "hierarchy": s.facade_hierarchy, "floor": s.floor}
+                for s in skeleton.envelope_segments]
+    truncated = max(0, len(segments) - max_segments)
+    dna = session.dna
+    context = {
+        "style_id": dna.id,
+        "style_key_laws": {
+            "window_ratio_target": dna.window_ratio_target,
+            "roof": dna.roof,
+            "roof_pitch_deg": dna.roof_pitch_deg,
+            "eave_depth_m": dna.eave_depth_m,
+            "wall_reveal_depth_m": dna.wall_reveal_depth_m},
+        "levels": [{"index": lv.index,
+                    "elevation_m": lv.elevation_m,
+                    "floor_height_m": lv.floor_height_m}
+                   for lv in skeleton.levels],
+        "segments": segments[:max_segments],
+        "zones": [{"id": z.id, "use": z.use,
+                   "daylight_priority": z.daylight_priority}
+                  for z in skeleton.zones],
+        "selected_ids": list(selected_ids or []),
+        "state_version": session.state_version,
+    }
+    if truncated:
+        context["segments_truncated"] = (
+            f"{truncated} further segments omitted from context; "
+            "they exist and remain addressable by id")
+    context["approx_context_tokens"] = \
+        len(json.dumps(context)) // 4  # chars/4 estimate, labelled
+    return context
+
+
+AGENT_SYSTEM = """\
+You are Parti's design agent, operating a parametric building through
+atomic tools. Rules:
+- Use tools for every design change; one directive may need several
+  tool calls in one round. Every call carries a short architectural
+  `reason` (shown to the architect).
+- Only reference ids present in the context. Invented level/segment/
+  zone ids are rejected at execution and reported.
+- If the request cannot be expressed with these tools, reply in text
+  saying exactly what cannot be done; do not approximate silently.
+- Storey-height changes and other program decisions are proposals:
+  the tool layer will record them as capability gaps needing the
+  architect's confirmation, never apply them silently."""
+
+
+# --------------------------------------------------------------------------
+# Multi-tool batch: validate-all-first, transactional by default
+# --------------------------------------------------------------------------
+
+def _prevalidate(session: ToolSession, calls: list) -> list:
+    """Every error, collected: unknown tools named (not skipped),
+    boundary validation, and id existence against the skeleton."""
+    skeleton = derive_skeleton(session.plan)
+    seg_ids = {s.id for s in skeleton.envelope_segments}
+    zone_ids = {z.id for z in skeleton.zones}
+    errors = []
+    for i, call in enumerate(calls):
+        name, args = call.get("name", ""), call.get("args") or {}
+        for err in _validate_call(name, args, call.get("reason", "")):
+            errors.append(f"call[{i}] {name or '?'}: {err}")
+        if name == "place_semantic_anchor" \
+                and args.get("segment_id") not in seg_ids:
+            errors.append(
+                f"call[{i}] place_semantic_anchor: unknown segment "
+                f"{args.get('segment_id')!r} (not in skeleton)")
+        if name == "assign_spatial_zone" \
+                and args.get("zone_id") not in zone_ids:
+            errors.append(
+                f"call[{i}] assign_spatial_zone: unknown zone "
+                f"{args.get('zone_id')!r} (not in skeleton)")
+        if name == "switch_style_preset" \
+                and args.get("preset_id") not in PRESETS:
+            errors.append(
+                f"call[{i}] switch_style_preset: unknown preset "
+                f"{args.get('preset_id')!r}; known {sorted(PRESETS)}")
+        if name == "blend_style_dna":
+            for key in ("preset_a", "preset_b"):
+                if args.get(key) not in PRESETS:
+                    errors.append(
+                        f"call[{i}] blend_style_dna: unknown preset "
+                        f"{args.get(key)!r}")
+    return errors
+
+
+def execute_tool_batch(session: ToolSession, calls: list,
+                       mode: str = "atomic") -> dict:
+    """Execute one round of tool calls with a batch receipt.
+
+    atomic (default): validate all first; on any validation error
+    nothing executes. If execution still rejects mid-batch, dna /
+    plan facade+materials / state_version roll back and the receipt
+    says ``rolled_back`` — earlier calls in the round do not stay
+    applied behind the architect's back. Capability gaps do not
+    roll back (they applied nothing) but are itemised.
+    best_effort: sequential, partial success explicit in the receipt.
+    """
+    if mode not in ("atomic", "best_effort"):
+        raise ValueError(f"unknown batch mode {mode!r}")
+    if mode == "atomic":
+        errors = _prevalidate(session, calls)
+        if errors:
+            return {"status": "rejected", "mode": mode,
+                    "detail": "batch validation failed; nothing "
+                              "executed",
+                    "errors": errors, "receipts": [],
+                    "state_version": session.state_version}
+    snapshot = (copy.deepcopy(session.dna),
+                copy.deepcopy(session.plan.facade),
+                copy.deepcopy(session.plan.materials),
+                session.state_version)
+    receipts = []
+    for call in calls:
+        r = execute_tool(session, call.get("name", ""),
+                         call.get("args") or {},
+                         reason=call.get("reason", ""))
+        receipts.append({"tool": r.tool, "status": r.status,
+                         "detail": r.detail, "reason": r.reason,
+                         "state_version": r.state_version})
+    rejected = [r for r in receipts if r["status"] == "rejected"]
+    applied = [r for r in receipts if r["status"] == "applied"]
+    gaps = [r for r in receipts if r["status"] == "capability_gap"]
+    if mode == "atomic" and rejected:
+        (session.dna, session.plan.facade, session.plan.materials,
+         session.state_version) = snapshot
+        return {"status": "rolled_back", "mode": mode,
+                "detail": f"{len(rejected)} call(s) rejected during "
+                          "execution; whole batch rolled back to "
+                          f"state_version {session.state_version}",
+                "receipts": receipts,
+                "state_version": session.state_version}
+    status = ("applied" if applied and not rejected else
+              "partial" if applied else
+              "capability_gap" if gaps and not rejected else
+              "rejected")
+    return {"status": status, "mode": mode,
+            "detail": f"{len(applied)} applied, {len(gaps)} "
+                      f"capability_gap, {len(rejected)} rejected",
+            "receipts": receipts,
+            "state_version": session.state_version}
+
+
+def run_agent_directive(session: ToolSession, directive: str,
+                        provider, selected_ids: Optional[list] = None,
+                        mode: str = "atomic",
+                        price_table: Optional[dict] = None) -> dict:
+    """One natural-language directive -> provider -> tool batch ->
+    receipt. Text-only replies apply nothing and say so. Cost is
+    computed only from a caller price table
+    {input_per_1k, output_per_1k}; otherwise tokens+calls only."""
+    if not directive or not directive.strip():
+        raise ValueError("directive must be non-empty")
+    context = build_agent_context(session, selected_ids)
+    user = ("Current building context (JSON):\n"
+            + json.dumps(context, ensure_ascii=False)
+            + f"\n\nArchitect directive: {directive}")
+    reply = provider.complete(AGENT_SYSTEM, user)
+    receipt = {"mock_provider": reply.mock_provider,
+               "provider_calls": 1, "usage": reply.usage,
+               "model_text": reply.text}
+    if price_table and reply.usage.get("input_tokens") is not None:
+        receipt["cost"] = round(
+            reply.usage["input_tokens"] / 1000
+            * price_table.get("input_per_1k", 0)
+            + (reply.usage.get("output_tokens") or 0) / 1000
+            * price_table.get("output_per_1k", 0), 6)
+    else:
+        receipt["cost"] = None
+        receipt["cost_note"] = ("no caller price table / no usage "
+                                "reported; Parti does not invent "
+                                "prices")
+    if not reply.tool_calls:
+        receipt.update(
+            status="text_only",
+            detail="model replied without tool calls; nothing "
+                   "applied. If the reply declines or cannot "
+                   "express the request, treat it as a capability "
+                   "gap for the architect, not a silent no-op",
+            state_version=session.state_version)
+        return receipt
+    batch = execute_tool_batch(session, reply.tool_calls, mode=mode)
+    receipt.update(batch)
+    return receipt
+
+
+# --------------------------------------------------------------------------
+# Visual critique loop (concept 15) — per-session, confirmation-gated
+# --------------------------------------------------------------------------
+
+def decode_proposed_calls(raw_calls: list) -> list:
+    """Structured-output adapters: some providers' response_schema
+    forbids free-form dicts, so arguments travel as a JSON string
+    (``arguments_json``) and are decoded + re-validated here. The
+    string trick is adopted; what it must not become is a bypass —
+    decoded args go through the same batch validation as any call.
+    Decode failures are collected, not printed and skipped."""
+    calls, errors = [], []
+    for i, raw in enumerate(raw_calls or []):
+        if not isinstance(raw, dict):
+            errors.append(f"proposal[{i}]: not an object")
+            continue
+        args = raw.get("args")
+        if args is None and "arguments_json" in raw:
+            try:
+                args = json.loads(raw["arguments_json"])
+            except (json.JSONDecodeError, TypeError) as exc:
+                errors.append(
+                    f"proposal[{i}] arguments_json undecodable: {exc}")
+                continue
+        calls.append({"name": raw.get("tool") or raw.get("name", ""),
+                      "args": args or {},
+                      "reason": raw.get("reason", "")})
+    return calls, errors
+
+
+def load_capture_images(paths: list, allowed_root: str) -> tuple:
+    """Local capture files -> [(mime, base64)]. Path safety: every
+    path must resolve inside allowed_root (the UE Saved/captures
+    dir); traversal or outside paths are named errors, missing
+    files are named errors — never silently skipped. Cloud mode
+    (signed URLs) is a different adapter, not this function."""
+    import base64
+    root = Path(allowed_root).resolve()
+    images, errors = [], []
+    for p in paths or []:
+        resolved = (root / p).resolve() if not Path(p).is_absolute() \
+            else Path(p).resolve()
+        if root not in resolved.parents and resolved != root:
+            errors.append(f"capture path {p!r} escapes allowed root "
+                          f"{str(root)!r}; refused")
+            continue
+        if not resolved.is_file():
+            errors.append(f"capture image missing: {p!r}")
+            continue
+        mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                ".png": "image/png"}.get(resolved.suffix.lower())
+        if mime is None:
+            errors.append(f"capture image {p!r}: unsupported type "
+                          f"{resolved.suffix!r}")
+            continue
+        images.append((mime, base64.b64encode(
+            resolved.read_bytes()).decode("ascii")))
+    return images, errors
+
+
+@dataclass
+class CritiqueLoop:
+    """Per-session critique state (the source concept's global
+    critique_session would cross-contaminate editor windows).
+
+    Standing discipline, not negotiable by code completeness:
+    itemised dimension scores only (overall_score / pass threshold
+    rejected by parse_critique), proposals execute ONLY after
+    explicit confirmation, snapshots are kept for the architect to
+    pick (no Best-of-N auto-rollback by model score), no sleep
+    theatre, round cap + cost estimate stated before spending."""
+    session: ToolSession
+    mark_targets: dict
+    round: int = 0
+    history: list = field(default_factory=list)   # confirmed rounds
+    pending: Optional[dict] = None                # unconfirmed critique
+    snapshots: list = field(default_factory=list)  # (round, version, dna)
+
+    def submit_critique(self, data: dict) -> dict:
+        """Validate one critique payload; store as pending proposals.
+        Executes nothing."""
+        if self.round >= MAX_ROUNDS:
+            return {"status": "rejected",
+                    "detail": f"round cap {MAX_ROUNDS} reached; "
+                              "architect picks a snapshot or starts "
+                              "a new loop explicitly"}
+        calls, decode_errors = decode_proposed_calls(
+            data.get("proposed_tool_calls"))
+        if decode_errors:
+            return {"status": "rejected", "errors": decode_errors,
+                    "detail": "proposal arguments undecodable; "
+                              "nothing stored, nothing executed"}
+        normalised = dict(data)
+        normalised["proposed_tool_calls"] = [
+            {"tool": c["name"], "args": c["args"],
+             "reason": c["reason"]} for c in calls]
+        receipt = parse_critique(normalised, self.mark_targets)
+        self.pending = {"receipt": receipt, "calls": calls}
+        return {"status": "pending_confirmation",
+                "round": self.round + 1,
+                "dimension_scores": receipt.dimension_scores,
+                "annotations": receipt.annotations,
+                "proposals": calls,
+                "cost_estimate": estimate_review_cost(
+                    rounds=self.round + 1),
+                "detail": "proposals NOT executed; confirm "
+                          "explicitly to apply"}
+
+    def confirm_pending(self, mode: str = "atomic") -> dict:
+        if self.pending is None:
+            return {"status": "rejected",
+                    "detail": "no pending critique to confirm"}
+        calls = self.pending["calls"]
+        batch = execute_tool_batch(self.session, calls, mode=mode)
+        self.snapshots.append(
+            (self.round + 1, self.session.state_version,
+             copy.deepcopy(self.session.dna)))
+        self.history.append(
+            {"round": self.round + 1,
+             "dimension_scores":
+                 self.pending["receipt"].dimension_scores,
+             "batch_status": batch["status"]})
+        self.round += 1
+        self.pending = None
+        return {"status": batch["status"], "round": self.round,
+                "batch": batch,
+                "detail": "snapshot kept; architect may pick any "
+                          "round — no auto-rollback by score"}
+
+    def pick_snapshot(self, round_no: int) -> dict:
+        for rnd, version, dna in self.snapshots:
+            if rnd == round_no:
+                self.session.dna = copy.deepcopy(dna)
+                self.session.state_version = version
+                return {"status": "applied", "round": rnd,
+                        "state_version": version,
+                        "detail": "architect-selected snapshot "
+                                  "restored"}
+        return {"status": "rejected",
+                "detail": f"no snapshot for round {round_no}; kept: "
+                          f"{[s[0] for s in self.snapshots]}"}
