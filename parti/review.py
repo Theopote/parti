@@ -316,3 +316,138 @@ def check_oscillation(history: list, proposals: list) -> list:
                 f"adjustment on {key[1]}; confirm explicitly or "
                 "drop — rounds must converge, not ping-pong"))
     return flags
+
+
+# --- Capture / Set-of-Mark projection contract (increment 9) --------
+# From the sixteenth external concept (UE SceneCapture2D warm-up +
+# SoM overlay). The UE mechanics (bAlwaysPersistRenderingState,
+# warm-up frames, canvas overlay) are spike work, unverified. What
+# is contract here, and testable in Python: focal length -> FOV
+# conversion must match plan_cameras, and every mark that is NOT
+# drawn on the labelled twin must be named with a reason. A label
+# silently dropped (behind camera, out of frame, safe-zone filter)
+# makes the reviewer believe the element does not exist; a label
+# drawn for an occluded element actively misleads it. Both are
+# silent-failure forms Parti rejects.
+
+SENSOR_WIDTH_MM = 36.0    # full-frame reference for focal_mm values
+SENSOR_HEIGHT_MM = 24.0
+
+
+def focal_to_hfov_deg(focal_mm: float) -> float:
+    """Horizontal FOV for a focal length (UE FOVAngle is horizontal).
+
+    plan_cameras speaks focal_mm (24/35/50/85); the UE capture
+    request speaks FovDegrees. This is the single conversion point
+    so the two never drift (a hardcoded 60 in the source concept
+    matches none of the four planned views)."""
+    if focal_mm <= 0:
+        raise ValueError("focal_mm must be positive")
+    return math.degrees(2.0 * math.atan(SENSOR_WIDTH_MM / 2.0
+                                        / focal_mm))
+
+
+def _sub(a, b):
+    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0])
+
+
+def _norm(a):
+    n = math.sqrt(sum(c * c for c in a))
+    if n == 0:
+        raise ValueError("zero-length camera basis vector")
+    return tuple(c / n for c in a)
+
+
+def project_marks(view: CameraView, mark_points_m: dict,
+                  width_px: int = 1280, height_px: int = 720,
+                  margin_px: float = 20.0,
+                  occluded_ids=frozenset()) -> dict:
+    """Project SoM mark centres into one view, naming every drop.
+
+    mark_points_m: id -> (x, y, z) Parti metres. occluded_ids: ids
+    the UE side found depth-occluded (LineTrace/depth test) — they
+    are reported occluded, never drawn as if visible. Returns
+    {labels: [{id, status, screen_px}], degradations: [...]} with
+    status visible|behind|out_of_frame|edge_clipped|occluded.
+    Only visible labels may be drawn; every other status produces
+    a degradation naming the id, so the critique receipt can state
+    which marks the reviewer could not see in this view."""
+    forward = _norm(_sub(view.look_at_m, view.position_m))
+    right = _norm(_cross(forward, (0.0, 0.0, 1.0)))
+    up = _cross(right, forward)
+    tan_h = math.tan(math.radians(focal_to_hfov_deg(view.focal_mm))
+                     / 2.0)
+    tan_v = tan_h * height_px / width_px
+    labels, degradations = [], []
+    for mark_id in sorted(mark_points_m):
+        rel = _sub(mark_points_m[mark_id], view.position_m)
+        depth = sum(rel[i] * forward[i] for i in range(3))
+        if depth <= 0:
+            status, screen = "behind", None
+        else:
+            ndc_x = sum(rel[i] * right[i] for i in range(3)) \
+                / (depth * tan_h)
+            ndc_y = sum(rel[i] * up[i] for i in range(3)) \
+                / (depth * tan_v)
+            screen = ((ndc_x + 1.0) / 2.0 * width_px,
+                      (1.0 - ndc_y) / 2.0 * height_px)
+            if not (-1.0 <= ndc_x <= 1.0 and -1.0 <= ndc_y <= 1.0):
+                status = "out_of_frame"
+            elif screen[0] < margin_px \
+                    or screen[0] > width_px - margin_px \
+                    or screen[1] < margin_px \
+                    or screen[1] > height_px - margin_px:
+                status = "edge_clipped"
+            elif mark_id in occluded_ids:
+                status = "occluded"
+            else:
+                status = "visible"
+        labels.append({"id": mark_id, "status": status,
+                       "screen_px": screen})
+        if status != "visible":
+            degradations.append(Degradation(
+                "capability_gap", f"som_label:{mark_id}",
+                f"mark {mark_id} not labelled in view {view.name} "
+                f"({status}); reviewer must not infer it absent"))
+    return {"labels": labels, "degradations": degradations}
+
+
+def validate_capture_results(results: list, expected_views: list) -> list:
+    """Receipt check for a UE capture batch.
+
+    results: [{view, clean_path, som_path, clean_saved, som_saved,
+    error}] as reported by the capturer. A path present in the
+    result is not proof the file was written — the source concept
+    ignored SaveRenderTargetToJpg's return value and reported the
+    path anyway. Missing views, unsaved images and capturer errors
+    are each named; an empty list means the batch is whole."""
+    degradations = []
+    by_view = {r.get("view"): r for r in results if isinstance(r, dict)}
+    for name in expected_views:
+        r = by_view.get(name)
+        if r is None:
+            degradations.append(Degradation(
+                "capability_gap", f"capture:{name}",
+                f"view {name} missing from capture batch results"))
+            continue
+        if r.get("error"):
+            degradations.append(Degradation(
+                "capability_gap", f"capture:{name}",
+                f"view {name} capturer error: {r['error']}"))
+        for kind in ("clean", "som"):
+            if not r.get(f"{kind}_saved") or not r.get(f"{kind}_path"):
+                degradations.append(Degradation(
+                    "capability_gap", f"capture:{name}",
+                    f"view {name} {kind} image not saved "
+                    "(path alone is not proof of a written file)"))
+    for name in sorted(set(by_view) - set(expected_views)):
+        degradations.append(Degradation(
+            "capability_gap", f"capture:{name}",
+            f"unexpected view {name} in capture batch results"))
+    return degradations

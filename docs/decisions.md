@@ -103,3 +103,16 @@
   CritiqueLoop：确认门、快照建筑师选轮、读图路径边界。
 - 未连真实 provider，冒烟需 Navi key。本条 Muse 采纳，
   Navi 可否决。
+
+## 2026-12-24 外部构思第十六份：LumenCapturer
+
+- 背景：Navi 转发 SceneCapture2D 预热+SoM 投影 C++ 代码。
+  全文判定 docs/visual-review.md 增量 9 节。
+- 采纳：编辑器无 PIE 投影路线、预热保 Lumen 历史方向、双
+  通道图结构，进 ue-skeleton 声明草案（UNVERIFIED）。
+- 改造：Save 结果逐图回执、Spawn 失败点名、标签丢弃逐 id
+  带原因、遮挡不标注、FOV 单一换算点、文件名防覆盖、
+  Cancel 回调恰好一次、GC 所有权契约。Python 投影/回执
+  契约落地 review.py，11 测试。
+- 不采信：「完整可编译」、150KB/1.5 秒耗时、8 帧必然收敛，
+  全部装机 spike 实测。本条 Muse 采纳，Navi 可否决。

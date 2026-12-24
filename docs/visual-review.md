@@ -58,3 +58,50 @@
 estimate_review_cost、parse_critique 严格 schema（总分按名拒绝、
 无锚批注拒绝、提案校验）、check_oscillation。测试
 tests/test_review.py。UE 侧渲染/投影/预热进 spike，未实测。
+
+## 第十六份：LumenCapturer 代码判定（增量 9）
+
+外部构思第十六份给出 SceneCapture2D 8 帧预热+SoM 投影的
+「完整可编译」C++。判定：结构采纳进草案
+（ue-skeleton/.../Capture/PartiLumenCapturer.h，声明 only，
+UNVERIFIED），代码不采纳、声称不采信——本机无 UE，
+bAlwaysPersistRenderingState、SCS_FinalToneCurveHDR、
+GetViewProjectionMatrix、ProjectWorldToScreen、Canvas 绘制、
+ImageWrapper 等 API 名与「720p 单张约 150KB、3 机位 1.5 秒」
+耗时全部装机 spike 实测后才算事实。编辑器无 PIE 不用
+PlayerController 投影、预热保 Lumen 历史两个要点方向采纳，
+帧数是待测参数不是常数。
+
+失败静默面逐项改造（编码进草案接口+Python 契约）：
+
+- **Save 返回值不查、路径照样进结果**：最重。存盘失败时评审
+  拿到不存在的文件路径。改每图 bCleanSaved/bSoMSaved+Error，
+  Python validate_capture_results 校验回执（路径不是存盘证明）。
+- **Spawn 失败/组件为空**：源代码直接解引用。改整批点名错误
+  结束，不静默空结果。
+- **标签静默丢弃**：背后/画面外/安全区过滤全部 continue，
+  评审会以为构件不存在。改 DroppedLabels 逐 id 带原因返回；
+  Python project_marks 同契约，降级逐条点名。
+- **被墙挡住仍标注**：无深度遮挡测试，背立面标签画在正立面
+  图上误导评审。改 occluded 状态：UE 侧深度/LineTrace 判定，
+  被遮挡不画、点名出声。
+- **标签重叠**：源代码无处理，密集墙段标签互相覆盖。spike
+  时定避让/聚合策略，未定前在回执里报重叠数，不假装可读。
+- **FOV 硬编码 60°**：与 plan_cameras 四焦段（24/35/50/85mm
+  → 水平 FOV 约 73.7/54.4/39.6/23.9°）无一对应。改单一换算点
+  focal_to_hfov_deg，请求带 HorizontalFovDegrees。
+- **时间戳秒级文件名**：同机位同秒重抓覆盖上一轮图，评审
+  对照失效。改轮次+机位+内容哈希命名。
+- **ReadPixels 同步读**：卡主线程，与 Async 命名不符。spike
+  实测卡顿，异步读回或明示同步代价，二选一不含糊。
+- **CaptureSource HDR + RGBA8 RT**：搭配是否截断/色调映射
+  重复，spike 对照实测，不预设正确。
+- **Cancel 后回调不触发**：调用方无限等待。改 Completed/
+  Cancelled 恰好触发其一、恰好一次，编码进接口注释。
+- **GC 保护**：UPROPERTY 持有为契约，AddToRoot 不替代所有者。
+
+Python 落地：review.py 新增 focal_to_hfov_deg、project_marks
+（visible/behind/out_of_frame/edge_clipped/occluded 五状态，
+非 visible 逐条降级点名）、validate_capture_results；
+tests/test_capture_contract.py 11 测试。费用口径不变：
+4 机位×双图×轮次，抓图本身不产生视觉调用费。
