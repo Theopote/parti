@@ -59,6 +59,12 @@ class CameraView:
     look_at_m: tuple
     focal_mm: float
     purpose: str
+    # Named deviations from the standard placement (occlusion yaw
+    # search, terrain snap, fallback selection...). A moved camera
+    # the reviewer does not know about is a silent change of the
+    # evidence; every adjustment is recorded here and in the plan
+    # degradations (increment 10, eighteenth concept).
+    adjustments: tuple = ()
 
 
 @dataclass
@@ -451,3 +457,104 @@ def validate_capture_results(results: list, expected_views: list) -> list:
             "capability_gap", f"capture:{name}",
             f"unexpected view {name} in capture batch results"))
     return degradations
+
+
+# --- Camera adjustment receipt (increment 10, eighteenth concept) ---
+# The external CameraDirector resolves occlusion by trying yaw
+# offsets, then degrading to the farthest unoccluded distance, and
+# falls back through entrance-wall / interior-zone selection tiers
+# — all silently. The search itself is adopted (deterministic
+# candidate order, clearance buffer); the silence is not. Every
+# deviation from the standard four-view placement is recorded on
+# the view and named in the plan degradations, so the critique
+# receipt states which evidence was gathered from a moved camera.
+
+EXPECTED_VIEWS = ("entrance_eye", "aerial", "interior_out",
+                  "facade_closeup")
+
+# Interior-zone scoring weights from the source concept. These are
+# conventions, not measurements: named here so a change is a
+# visible decision, and the chosen zone + score go in the receipt.
+INTERIOR_DAYLIGHT_WEIGHTS = {"high": 10, "diffused_only": 6,
+                             "low": 2, "none": 0}
+INTERIOR_SCENIC_WEIGHT = 8
+INTERIOR_MAIN_ENTRANCE_WEIGHT = 4
+INTERIOR_EXTERIOR_WALL_WEIGHT = 3
+
+
+def adjust_camera(view: CameraView, reason: str,
+                  position_m: tuple = None,
+                  look_at_m: tuple = None):
+    """Move a planned camera, recording why. Returns (view,
+    degradation). Occlusion yaw search, terrain snap and distance
+    degradation all go through here — never a silent edit."""
+    if not reason.strip():
+        raise ValueError("camera adjustment needs a stated reason")
+    from dataclasses import replace
+    moved = replace(
+        view,
+        position_m=position_m or view.position_m,
+        look_at_m=look_at_m or view.look_at_m,
+        adjustments=view.adjustments + (reason,))
+    return moved, Degradation(
+        "camera_adjusted", f"camera_{view.name}",
+        f"view {view.name} deviates from standard placement: "
+        f"{reason}")
+
+
+def validate_camera_plan(plan: CameraPlan,
+                         expected: tuple = EXPECTED_VIEWS) -> list:
+    """Name missing/duplicate views. The source concept returned an
+    empty array on invalid bounds with no receipt at all; an empty
+    or partial plan must say so, view by view."""
+    degradations = []
+    names = [v.name for v in plan.views]
+    for name in expected:
+        if name not in names:
+            degradations.append(Degradation(
+                "capability_gap", f"camera_{name}",
+                f"standard view {name} missing from camera plan; "
+                "review evidence is incomplete"))
+    for name in sorted(set(names)):
+        if names.count(name) > 1:
+            degradations.append(Degradation(
+                "capability_gap", f"camera_{name}",
+                f"view {name} appears {names.count(name)} times"))
+    return degradations
+
+
+def choose_interior_zone(candidates: list):
+    """Pick the interior-out zone by stated scoring, naming any
+    fallback. candidates: [{id, daylight_priority, area_m2,
+    has_scenic_anchor, has_main_entrance, touches_exterior}].
+    Returns (chosen_or_None, degradations). Ties break by area
+    then id (deterministic). Choosing a non-high-daylight zone is
+    a named fallback, not a silent substitution; no candidate at
+    all is a named gap."""
+    if not candidates:
+        return None, [Degradation(
+            "capability_gap", "camera_interior",
+            "no interior zone candidates; interior viewpoint "
+            "skipped")]
+    def score(c):
+        return (INTERIOR_DAYLIGHT_WEIGHTS.get(
+                    c.get("daylight_priority"), 0)
+                + (INTERIOR_SCENIC_WEIGHT
+                   if c.get("has_scenic_anchor") else 0)
+                + (INTERIOR_MAIN_ENTRANCE_WEIGHT
+                   if c.get("has_main_entrance") else 0)
+                + (INTERIOR_EXTERIOR_WALL_WEIGHT
+                   if c.get("touches_exterior") else 0))
+    ranked = sorted(candidates,
+                    key=lambda c: (-score(c), -c.get("area_m2", 0.0),
+                                   str(c.get("id"))))
+    chosen = ranked[0]
+    degradations = []
+    if chosen.get("daylight_priority") != "high":
+        degradations.append(Degradation(
+            "camera_adjusted", "camera_interior",
+            f"interior view falls back to zone {chosen.get('id')} "
+            f"(daylight {chosen.get('daylight_priority')}, score "
+            f"{score(chosen)}); no daylight-high zone available — "
+            "daylight evidence from this view is weaker"))
+    return chosen, degradations

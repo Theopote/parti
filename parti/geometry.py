@@ -292,3 +292,283 @@ def weathering_vertex_color(height_m: float, under_drip: bool,
         if moss_height_m > 0 else 0.0
     b = edge_wear if sharp_edge else 0.0
     return (min(1.0, r), min(1.0, g), min(1.0, b))
+
+
+# --- Roof geometry contract (increment 10, seventeenth concept) ---
+#
+# The external RoofBuilder .cpp is not adopted as code (unverified
+# API names, "complete compilable" claim not credited). What is
+# adopted is pinned here: slope-curve height, height-limit ridge
+# planning as a *proposal* (never a silent clamp), near-rectangle
+# substitution reporting, polygon normalisation and offset with
+# self-intersection detection. Every shortfall is a Degradation in
+# the receipt; nothing returns silently, and no half-built roof is
+# committed (validate all parts before building any).
+
+#: Monotonicity bound for the 举折 curve: dZ/dt at the eave is
+#: H*(4k-1), so k < 0.25 keeps the slope descending to the eave.
+#: StyleDNA validation allows concavity up to 0.5 (a wish); the
+#: builder must not silently clamp it to 0.24 — see roof_slope_z.
+ROOF_CONCAVITY_MONOTONIC_MAX = 0.24
+
+
+def roof_slope_z(t_from_ridge: float, rise_m: float,
+                 concavity: float) -> float:
+    """举折 slope height above eave level: t=0 ridge, t=1 eave.
+
+    Z(t) = H(1-t) - k*H*4t(1-t). Same curve as
+    roof_curve_deflection (t measured from the other end; the
+    deflection term is symmetric). Concavity above the monotonic
+    bound is a caller error here, not silently clamped: a style
+    asking k=0.4 wants 反宇飞翘 (upturned eaves), which is a
+    different, unbuilt feature — it must surface as a capability
+    gap at the style layer, not become k=0.24 without a word."""
+    if not 0.0 <= t_from_ridge <= 1.0:
+        raise ValueError("t_from_ridge must lie in [0, 1]")
+    if rise_m < 0:
+        raise ValueError("rise_m must be >= 0")
+    if not 0.0 <= concavity <= ROOF_CONCAVITY_MONOTONIC_MAX:
+        raise ValueError(
+            f"concavity {concavity} outside [0, "
+            f"{ROOF_CONCAVITY_MONOTONIC_MAX}]; above the monotonic "
+            "bound the eave turns up (反宇飞翘, unbuilt) — report "
+            "a capability gap instead of clamping")
+    t = t_from_ridge
+    return rise_m * (1.0 - t) - concavity * rise_m * 4.0 * t * (1.0 - t)
+
+
+@dataclass
+class RoofRidgePlan:
+    desired_rise_m: float
+    applied_rise_m: float
+    desired_pitch_deg: float
+    effective_pitch_deg: float
+    degradations: list = field(default_factory=list)
+
+
+def plan_roof_ridge(span_m: float, pitch_deg: float,
+                    base_elevation_m: float = 0.0,
+                    ground_elevation_m: float = 0.0,
+                    max_total_height_m: float = None,
+                    confirm_clamp: bool = False) -> RoofRidgePlan:
+    """Ridge rise from pitch, against an optional total height
+    limit (relative to ground, matching skeleton RoofZone
+    max_ridge_height_m semantics).
+
+    Discipline (mirrors style.translate_style): exceeding the
+    limit produces a named conflict and a proposal; the pitch is
+    lowered only when the caller confirms, and the amount is
+    recorded. The external builder instead clamped silently, did
+    not clamp at all when headroom was under 30 cm (breaching the
+    limit it claimed to enforce), and floored the rise at 40 cm
+    (also able to breach it). None of that survives: no floor, no
+    headroom exception, no silent change. Pitch outside [5, 60]
+    is a validation error (StyleDNA/massing already reject it),
+    not a clamp."""
+    if span_m <= 0:
+        raise ValueError("span_m must be > 0")
+    if not 5.0 <= pitch_deg <= 60.0:
+        raise ValueError(
+            f"pitch_deg {pitch_deg} outside [5, 60]; fix the style, "
+            "do not clamp it in the builder")
+    desired = (span_m / 2.0) * math.tan(math.radians(pitch_deg))
+    degradations = []
+    applied = desired
+    if max_total_height_m is not None:
+        headroom = max_total_height_m - (base_elevation_m
+                                         - ground_elevation_m)
+        if headroom <= 0:
+            degradations.append(Degradation(
+                "height_limit_exceeded", "roof",
+                f"roof base already {base_elevation_m - ground_elevation_m:.2f} m "
+                f"above ground vs total limit {max_total_height_m:.2f} m; "
+                "no pitched roof fits — reduce storeys or raise the "
+                "limit, nothing was clamped"))
+        elif desired > headroom:
+            if confirm_clamp:
+                applied = headroom
+                degradations.append(Degradation(
+                    "style_compromise_applied", "roof",
+                    f"ridge rise clamped {desired:.2f} -> "
+                    f"{applied:.2f} m to meet total height limit "
+                    f"{max_total_height_m:.2f} m (confirmed by caller)"))
+            else:
+                degradations.append(Degradation(
+                    "style_conflict_unresolved", "roof",
+                    f"ridge rise {desired:.2f} m at {pitch_deg:.0f} deg "
+                    f"exceeds headroom {headroom:.2f} m under total "
+                    f"height limit {max_total_height_m:.2f} m; proposal: "
+                    f"clamp rise to {headroom:.2f} m — not applied "
+                    "without caller confirmation"))
+    effective = math.degrees(math.atan2(applied, span_m / 2.0))
+    return RoofRidgePlan(desired_rise_m=desired, applied_rise_m=applied,
+                         desired_pitch_deg=pitch_deg,
+                         effective_pitch_deg=effective,
+                         degradations=degradations)
+
+
+@dataclass
+class RoofFramePlan:
+    length_m: float
+    width_m: float
+    area_ratio: float        # polygon area / dominant-frame box area
+    is_near_rectangle: bool
+    degradations: list = field(default_factory=list)
+
+
+def plan_roof_frame(points, near_rectangle_ratio: float = 0.96
+                    ) -> RoofFramePlan:
+    """Dominant-axis frame (longest edge = ridge direction) and the
+    near-rectangle test the rectangular hip/gable builders need.
+
+    The external builder replaced any 4-gon with area ratio > 0.96
+    by its bounding rectangle without a word — the true footprint
+    silently became a different shape. Here substitution is named
+    whenever the ratio is below exact, and a non-rectangle falling
+    back to the concentric-ring roof is named too; the caller
+    decides, the receipt says which form was used."""
+    pts = [(float(x), float(y)) for x, y in points]
+    if len(pts) < 3:
+        raise ValueError("roof boundary needs >= 3 points")
+    best_len, ux, uy = -1.0, 1.0, 0.0
+    for i in range(len(pts)):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % len(pts)]
+        length = math.hypot(x2 - x1, y2 - y1)
+        if length > best_len:
+            best_len, ux, uy = length, (x2 - x1) / length, \
+                (y2 - y1) / length
+    vx, vy = -uy, ux
+    us = [x * ux + y * uy for x, y in pts]
+    vs = [x * vx + y * vy for x, y in pts]
+    span_u, span_v = max(us) - min(us), max(vs) - min(vs)
+    length_m, width_m = max(span_u, span_v), min(span_u, span_v)
+    box = span_u * span_v
+    ratio = polygon_area(pts) / box if box > 0 else 0.0
+    near = len(pts) == 4 and ratio > near_rectangle_ratio
+    degradations = []
+    if near and ratio < 0.999:
+        degradations.append(Degradation(
+            "roof_shape_substituted", "roof",
+            f"boundary is a near-rectangle (area ratio {ratio:.3f}); "
+            f"rectangular roof builder uses the {length_m:.2f} x "
+            f"{width_m:.2f} m dominant frame, not the true outline"))
+    elif not near:
+        degradations.append(Degradation(
+            "roof_form_fallback", "roof",
+            f"boundary is not a near-rectangle (vertices "
+            f"{len(pts)}, area ratio {ratio:.3f}); rectangular "
+            "hip/gable builder does not apply — concentric-ring "
+            "fallback or straight-skeleton (unbuilt) required"))
+    return RoofFramePlan(length_m=length_m, width_m=width_m,
+                         area_ratio=ratio, is_near_rectangle=near,
+                         degradations=degradations)
+
+
+def normalize_polygon(points, eps_m: float = 0.005):
+    """Dedupe adjacent/closing points and restore CCW winding,
+    naming every change. Returns (points, degradations); fewer
+    than 3 surviving points is a named failure with an empty list,
+    never a silent early return leaving a half-built roof."""
+    degradations = []
+    pts = []
+    for x, y in points:
+        p = (float(x), float(y))
+        if pts and math.hypot(p[0] - pts[-1][0],
+                              p[1] - pts[-1][1]) < eps_m:
+            degradations.append(Degradation(
+                "roof_boundary_normalised", "roof",
+                f"duplicate boundary point {p} dropped"))
+            continue
+        pts.append(p)
+    if len(pts) > 2 and math.hypot(pts[0][0] - pts[-1][0],
+                                   pts[0][1] - pts[-1][1]) < eps_m:
+        pts.pop()
+        degradations.append(Degradation(
+            "roof_boundary_normalised", "roof",
+            "closing boundary point dropped"))
+    if len(pts) < 3:
+        degradations.append(Degradation(
+            "roof_boundary_invalid", "roof",
+            f"roof boundary has {len(pts)} distinct point(s); "
+            "no roof built"))
+        return [], degradations
+    if signed_area(pts) < 0:
+        pts.reverse()
+        degradations.append(Degradation(
+            "roof_boundary_normalised", "roof",
+            "boundary winding was CW; reversed to CCW"))
+    return pts, degradations
+
+
+def _segments_cross(a, b, c, d) -> bool:
+    def orient(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) \
+            - (q[1] - p[1]) * (r[0] - p[0])
+    o1, o2 = orient(a, b, c), orient(a, b, d)
+    o3, o4 = orient(c, d, a), orient(c, d, b)
+    return (o1 > 0) != (o2 > 0) and (o3 > 0) != (o4 > 0) \
+        and o1 != 0 and o2 != 0 and o3 != 0 and o4 != 0
+
+
+def offset_polygon(points, offset_m: float,
+                   miter_limit_factor: float = 4.0):
+    """Miter-limited polygon offset (CCW input: positive = outward
+    eave, negative = inward parapet). Returns (points,
+    degradations).
+
+    The external builder offset without any validity check: an
+    inward offset past a narrow bay self-intersects and the
+    triangulator eats it silently. Here self-intersection and
+    collapse (winding flip / area sign) are detected and named;
+    the caller must not build from a flagged ring."""
+    pts, degradations = normalize_polygon(points)
+    if not pts:
+        return [], degradations
+    if offset_m == 0:
+        return pts, degradations
+    n = len(pts)
+    out = []
+    limit = abs(offset_m) * miter_limit_factor
+    for i in range(n):
+        prev, curr, nxt = pts[i - 1], pts[i], pts[(i + 1) % n]
+        d0 = (curr[0] - prev[0], curr[1] - prev[1])
+        d1 = (nxt[0] - curr[0], nxt[1] - curr[1])
+        l0 = math.hypot(*d0) or 1.0
+        l1 = math.hypot(*d1) or 1.0
+        d0 = (d0[0] / l0, d0[1] / l0)
+        d1 = (d1[0] / l1, d1[1] / l1)
+        n0 = (d0[1], -d0[0])          # CCW outward normal
+        n1 = (d1[1], -d1[0])
+        p0 = (curr[0] + n0[0] * offset_m, curr[1] + n0[1] * offset_m)
+        p1 = (curr[0] + n1[0] * offset_m, curr[1] + n1[1] * offset_m)
+        cross = d0[0] * d1[1] - d0[1] * d1[0]
+        if abs(cross) < 1e-9:
+            new = p0
+        else:
+            delta = (p1[0] - p0[0], p1[1] - p0[1])
+            t = (delta[0] * d1[1] - delta[1] * d1[0]) / cross
+            new = (p0[0] + d0[0] * t, p0[1] + d0[1] * t)
+            miter = (new[0] - curr[0], new[1] - curr[1])
+            mlen = math.hypot(*miter)
+            if mlen > limit:
+                new = (curr[0] + miter[0] / mlen * limit,
+                       curr[1] + miter[1] / mlen * limit)
+                degradations.append(Degradation(
+                    "roof_offset_miter_limited", "roof",
+                    f"miter at boundary point {curr} limited to "
+                    f"{limit:.2f} m; corner will be bevelled, not "
+                    "sharp"))
+        out.append(new)
+    crossed = any(
+        _segments_cross(out[i], out[(i + 1) % n],
+                        out[j], out[(j + 1) % n])
+        for i in range(n) for j in range(i + 2, n)
+        if not (i == 0 and j == n - 1))
+    if crossed or signed_area(out) <= 0:
+        degradations.append(Degradation(
+            "roof_offset_invalid", "roof",
+            f"offset {offset_m:+.2f} m self-intersects or collapses "
+            "the boundary (narrow bay / concave corner); ring must "
+            "not be built from"))
+    return out, degradations

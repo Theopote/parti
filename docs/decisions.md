@@ -116,3 +116,34 @@
   契约落地 review.py，11 测试。
 - 不采信：「完整可编译」、150KB/1.5 秒耗时、8 帧必然收敛，
   全部装机 spike 实测。本条 Muse 采纳，Navi 可否决。
+
+## 2026-12-24 外部构思第十七、十八份：RoofBuilder + CameraDirector
+
+- 背景：Navi 转发屋顶编译器与自动布机防遮挡 C++。全文判定
+  docs/ue-compiler-evaluation.md（十七）、docs/visual-review.md
+  （十八）增量 10 节。
+- 采纳：MatID 3/4、举折公式对表、限高总高语义、miter 限幅；
+  防遮挡确定性候选序、室内评分选区、地形贴合门槛。草案头
+  文件 PartiRoofBuilder.h / PartiCameraDirector.h（UNVERIFIED）。
+- 改造：限高压坡改冲突提案确认（无 30cm 例外/40cm 地板）、
+  半成品 return 改原子校验+回执、近矩形替换/非矩形回退点名、
+  offset 自交检测、k>0.24 飞翘出 gap 不钳、歇山名不副实保持
+  unsupported；机位偏离/兜底/缺失逐项回执、best-view 优先于
+  主立面偏转、第四机位不许省、外法线校验变断言、
+  ActorsToIgnore 接口强制。Python 契约 geometry.py 屋顶节 +
+  review.py 机位回执，27 测试。
+- 不采信：「完整可编译」、魔法常数出处、屋顶 Z 限高×0.85
+  估算。本条 Muse 采纳，Navi 可否决。
+
+## 2026-12-24 外部构思第十九份：BuildingActor 串联层
+
+- 背景：Navi 转发 Actor 串联编译 C++。全文判定
+  docs/ue-plugin-skeleton.md 增量 11 节。
+- 采纳：纯数据载荷、代数丢弃、Worker 零 UObject、GameThread
+  提交、MID 复用、5 材质槽单一槽表。
+- 改造：演示兜底显式 opt-in+明示、部分成功返回回执、越界/
+  失败/自动屋顶/空材质槽逐项点名、回执含降级清单与丢弃
+  计数、预设 Python 单一事实源导出（安藤 WWR 已漂移）、
+  异步默认待 S1b。契约 parti/compile.py，9 测试。
+- 不采信：「完整可编译」、数十毫秒耗时。本条 Muse 采纳，
+  Navi 可否决。

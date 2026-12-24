@@ -105,3 +105,47 @@ Python 落地：review.py 新增 focal_to_hfov_deg、project_marks
 非 visible 逐条降级点名）、validate_capture_results；
 tests/test_capture_contract.py 11 测试。费用口径不变：
 4 机位×双图×轮次，抓图本身不产生视觉调用费。
+
+## 第十八份：CameraDirector（增量 10）
+
+自动布机+LineTrace 防遮挡的完整 C++。**可编译不采信**，只留
+声明草案 `ue-skeleton/.../PartiCameraDirector.h`（UNVERIFIED）；
+回执契约进 `parti/review.py`，测试 `tests/test_camera_receipt.py`。
+
+与四机位契约对表：人视点（锚点外法线偏 15°、D=max(12,H×1.4)、
+看 0.35H、35mm）、鸟瞰（偏 35° 俯 32°、50mm）、室内（质心
++1.6m、24mm）公式与 plan_cameras 一致，采纳。差异三处点名：
+**缺 facade_detail_crop 第四机位**（85mm 特写不许省，评审证据
+少一类）；鸟瞰改主立面偏转、不用 best_view_dir——与既有
+「best view 未知即 stated fallback」冲突，改回 best-view 优先；
+移轴/垂直矫正未做，列 gap 不假装。FOV 换算走
+focal_to_hfov_deg 单一换算点（增量 9），鸟瞰系数是可调质量
+参数、spike 实测构图再定，不写死为事实。
+
+采纳的工程：防遮挡确定性候选序（小角度 yaw 备选→最远无遮挡
+距离退化+缓冲）、室内球扫横移避让、地形贴合（法线/落差门槛）、
+质心面积加权、标签点位结构。
+
+静默面逐项改造：
+
+- Bounds 无效 `return` 空数组无回执——`validate_camera_plan`
+  逐机位点名缺失，空计划必须说话。
+- 兜底选墙三级、室内评分选空间、退化机位、地形贴合失败、
+  横移失败、GetLevelElevation 未找到回地坪——全部不报，评审
+  不知道机位已偏离标准。改 `adjust_camera`：每次偏离带理由
+  记录在机位 adjustments + 计划降级，评审回执写明哪张证据
+  来自挪过的机位。
+- 外法线双重校验（Orientation 映射+包围盒中心向量、dot 0.35
+  切换判据）：段方向 CCW 契约增量 7 已钉死（U×V 四边朝外），
+  校验应变**断言报警**而非猜——双判据切换恰好掩盖契约破裂。
+  Y 翻转在坐标换算一处处理，不在布机层再猜一次。
+- 评分魔法权重（High10/Diffused6/Low2+关联墙3+scenic8+
+  main4）：标注约定非测量，进 review.py 命名常数；
+  `choose_interior_zone` 选中与分数进回执，非 high 采光兜底
+  点名。屋顶 Z 取限高×0.85 估算不采——高度来自 massing
+  真值，估算值进布机是编造场地事实。
+- 标签点位：楼板标签取「最南边中点」实现取的是顶点非边中点，
+  点名修正；墙/屋顶标签点位与 project_marks 契约一致，
+  遮挡标签不画且点名（增量 9）。
+- ActorsToIgnore 靠用户记得填、漏填建筑自遮挡误判——接口
+  强制必填参数，无默认空表；TraceChannel 同理。

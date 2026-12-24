@@ -83,3 +83,49 @@ C++ 后端是这些契约的实现，不是第二套设计；契约变更先改 
 
 S1 改带洞拉伸、新增 S1b 线程模型、S2 加 MaterialID/Planar UV/
 顶点色、S3 加 ISM/HISM 对照。详见 ue-plugin-plan.md。
+
+## 第十七份：RoofBuilder（增量 10）
+
+平屋顶女儿墙+压顶、四坡/双坡举折、非矩形同心内缩兜底的完整
+C++。**「完整可编译」不采信**，只留声明草案
+`ue-skeleton/.../PartiRoofBuilder.h`（UNVERIFIED）；几何契约进
+`parti/geometry.py` 屋顶节，测试 `tests/test_roof_contract.py`。
+
+采纳：MatID 3 屋面/4 Trim 扩展立面契约（1 墙 2 玻璃）；硬面
+法线+盒投影 UV、举折坡面独立顶点平滑法线保脊线锐利、UV 沿
+坡流向；顶点色 R 滴水/G 苔/B 脊边磨损与既有通道契约一致；
+MaxAllowedRidgeHeight 为相对地坪总限高（与骨架 RoofZone 语义
+一致）；举折公式与 geometry 对表一致（t 起点互镜、挠度项
+对称）；miter 限幅、去重点+绕序修正、攒尖退化、退化三角
+跳过。
+
+静默面逐项改造（本份最重的问题）：
+
+- Normalize 失败 `return` 无回执、女儿墙高 <10cm 或内缩失败在
+  屋面板已提交后 `return` 留半成品——改回执点名，且**先校验
+  全部部件再提交任何几何**（原子性），不留半个屋顶。
+- 限高压坡不报，且两处自相矛盾：净空 <30cm 时不压、起坡
+  地板 40cm，两者都能突破它声称执行的限高。改
+  `plan_roof_ridge`：超限是冲突提案，确认才压、压多少记账
+  （与 translate_style 同纪律）；无地板、无净空例外；屋顶基底
+  已超限单独点名。pitch 出 [5,60] 是校验错误（StyleDNA/
+  massing 已拒），不在 builder 里钳。
+- 近矩形判定（4 顶点且面积比 >0.96）把真轮廓换成包围矩形
+  不报——`plan_roof_frame` 替换必点名（roof_shape_substituted），
+  非矩形走同心内缩/回退平屋顶同样点名（roof_form_fallback），
+  回执写明实际用的形态。
+- offset 无自交检测：内缩过窄开间自交后三角化静默吃掉。
+  `offset_polygon` 检测自交/塌陷并点名，标记过的环不得建。
+- k 钳 [0,0.24] 与 StyleDNA 校验 [0,0.5] 不一致：k≥0.25 是
+  反宇飞翘（檐口上翘），是未建功能不是数值错误——
+  `roof_slope_z` 超界报错，风格层出 capability gap，不静默
+  钳成 0.24。CornerUplift 飞翘列 V2 未建，接口不堵。
+- 歇山名不副实：四坡实现无山花面，是四坡（庑殿式）不是
+  歇山。`hip_and_gable_curved` 映射 hip 的既有判定不变，歇山
+  保持 unsupported trait，命名诚实。
+- 魔法常数（板厚 32/瓦厚 24/女儿墙 28/压顶 10+5/脊梁
+  18×30/山墙 30/Subdiv 12 与 140cm 步距）：标注为约定非常规
+  声称，进草案头文件注释；第二个风格需要不同值时升 StyleDNA
+  字段。Subdiv 是质量参数，spike 实测面数/耗时再定。
+- 凹多边形直骨架/OBB 切分 V2 方向认同，排期在多盒体量后；
+  RemoveVertex 版本差异类 API 名全部装机核实。

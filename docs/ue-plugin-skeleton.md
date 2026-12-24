@@ -275,3 +275,45 @@ ue-skeleton/Source/PartiCore/Public/Network/PartiWebSocketClient.h，
 - clean 关闭不重连、Disconnect 停重连清委托：采纳。
   绑定示例三步（应用 patch/FScopedTransaction/后台重编译）
   未实现部分仍是 spike 工作，不因注释存在算完成。
+
+## 第十九份：BuildingActor 串联层（增量 11）
+
+Actor 把骨架/风格 JSON 编译成 DynamicMesh+百叶 ISM+MID 的完整
+C++。**可编译与「数十毫秒」耗时不采信**，只留声明草案
+`ue-skeleton/.../Actors/PartiBuildingActor.h`（UNVERIFIED）；
+回执契约 `parti/compile.py`，测试 `tests/test_compile_receipt.py`。
+
+采纳结构：CompiledResult 纯数据载荷、代数计数丢弃过期异步
+结果、Worker 按值拷贝零 UObject、GameThread 提交、MID 复用、
+PolyGroup→SemanticId 反查与语义包围盒（笔刷/批注共用）、
+5 材质槽 0 楼板 1 墙 2 玻璃 3 屋面 4 Trim（与立面/屋顶契约
+拼成单一槽表，compile.py MATERIAL_SLOTS 为源）。
+
+静默面逐项改造（本份问题最集中）：
+
+- 解析失败保留旧/演示数据只打 Warning、文件不存在静默演示
+  兜底——用户以为加载成功、看着美术馆演示。改
+  `resolve_data_source`：请求文件不存在是可见错误，演示兜底
+  须显式 opt-in 且回执/UI 明示 data_source=demo。
+- ApplyJsonStrings 部分成功返回 true——改返回回执，部分成功
+  是降级清单不是布尔。
+- 柱 GridIndex 越界 continue、楼板多边形失败 return、屋顶
+  兜底 roof_auto（限高+500cm 编造）不报、材质槽 nullptr
+  静默——逐项进回执 degradations；roof_auto 须写明假设的
+  限高，编造的限高不许冒充骨架事实。
+- 编译回执只有耗时——回执以回执纪律为准：降级清单、代数、
+  丢弃的过期结果计数（GenerationGuard，丢弃也计数出声）、
+  数据来源、材质槽绑定表，耗时只是其中一项且须实测。
+- 演示骨架与双预设硬编码进 Actor：数值已漂移（安藤南向 WWR
+  外部 0.35，style.py 无逐向 WWR、总比 0.18；唐风挑檐 1.8/
+  举折 0.18/南 0.48 与 neo_chinese 一致，ID 命名不同）。
+  预设与演示数据由 Python 单一事实源导出，C++ 不重打一份。
+- bUseAsyncCompile 默认 false 同步卡 GameThread——线程 spike
+  S1b 验证所有权后默认异步，同步是显式调试选择。
+- 百叶 ISM 无碰撞与防遮挡射线交互：射线须忽略百叶或计入
+  遮挡，二选一写进布机契约，不留给现场发现。
+- JsonParser 提醒属实且已在契约内：roof_zones 未读、
+  shading enabled 硬编码 true 误启——解析错误全收集、字段
+  缺失点名（增量 7），不靠提醒清单。
+- 验收「拖入关卡点按钮看日志」不够：验收看回执（降级清单
+  为空或逐项可解释）+ 视口实物，日志不是证据。
