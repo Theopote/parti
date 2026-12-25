@@ -22,11 +22,23 @@
         "face_count": {
           "type": "integer"
         },
+        "interior_door_count": {
+          "type": "integer"
+        },
         "material_slots_used": {},
         "opening_cut_area_m2": {
           "type": "number"
         },
+        "partition_cut_area_m2": {
+          "type": "number"
+        },
+        "partition_gross_area_m2": {
+          "type": "number"
+        },
         "partition_length_m": {
+          "type": "number"
+        },
+        "partition_net_area_m2": {
           "type": "number"
         },
         "roof_area_m2": {
@@ -47,6 +59,10 @@
         "exterior_wall_net_area_m2",
         "opening_cut_area_m2",
         "partition_length_m",
+        "interior_door_count",
+        "partition_gross_area_m2",
+        "partition_net_area_m2",
+        "partition_cut_area_m2",
         "roof_area_m2"
       ],
       "type": "object"

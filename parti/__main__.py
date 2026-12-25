@@ -176,7 +176,9 @@ def main(argv=None) -> None:
             print(f"  exterior wall gross {m.exterior_wall_gross_area_m2:.1f} "
                   f"= net {m.exterior_wall_net_area_m2:.1f} + opening cuts "
                   f"{m.opening_cut_area_m2:.1f} m2; partitions "
-                  f"{m.partition_length_m:.1f} m; roof "
+                  f"{m.partition_length_m:.1f} m with "
+                  f"{m.interior_door_count} interior doors "
+                  f"(cut {m.partition_cut_area_m2:.1f} m2); roof "
                   f"{m.roof_area_m2:.1f} m2; bbox cm "
                   f"{[round(v) for v in m.bbox_min_cm]}.."
                   f"{[round(v) for v in m.bbox_max_cm]}")

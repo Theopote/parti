@@ -63,7 +63,10 @@ real document instead of a guess.
 - Interior partitions derive from placed-room edges, unioned per
   line: two rooms sharing a wall compile one partition, not two
   coincident ones (test-pinned: each partition semantic id owns
-  exactly its 6 box faces).
+  exactly its 6 box faces). Since increment 19 they are cut
+  around interior doorways (piers + header, area conservation
+  test-pinned, `interior_door_leaf` boxes) — see
+  [interior-doors.md](interior-doors.md).
 - One slab box per storey, top at floor level. Flat roof is a slab
   with its top at the eaves line; gable/hip are sloped facets plus
   gable triangles. Rise and ridge direction follow
@@ -74,16 +77,15 @@ real document instead of a guess.
 - Deterministic: same plan + openings + params → byte-identical
   `to_dict()` (test-pinned), JSON-serialisable as-is.
 
-Worked example (house, gable): 298 vertices, 268 faces; exterior
-wall gross 132.0 m² = net 112.8 + opening cuts 19.2; partitions
-48.3 m; roof 138.6 m²; bbox cm [-10, -1010, -20]..[1210, 10, 589].
+Worked example (house, gable, increment 19): 458 vertices, 412
+faces; exterior wall gross 132.0 m² = net 112.8 + opening cuts
+19.2; partitions 48.3 m with 8 interior doors (cut 15.1 m²);
+roof 138.6 m²; bbox cm [-10, -1010, -20]..[1210, 10, 589].
 
 ## Honest limits (named in every result)
 
-- **Interior doors are not in the IR**, so partitions compile
-  solid. Adding doorway cuts needs an interior-opening concept in
-  the semantic layer first — compiling them from adjacency guesses
-  would be exactly the silent inference this project refuses.
+- **Door swing / furniture clearance unchecked**, open-plan pairs
+  get a standard leaf (increment 19; `compiled:door_swing`).
 - **Stair flights are not modelled**; the core compiles as its
   room partitions and slabs, named when a stair room is present.
 - No roof overhang, wall finish layers, or collision proxies;

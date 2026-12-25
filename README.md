@@ -84,16 +84,22 @@ thin UE compiler: deduplicated UE-cm vertices, faces carrying kind
 openings with exact area conservation, partitions unioned per
 shared line, roof facets agreeing with the massing layer, compile
 receipt with every gap named — see
-[docs/compiled-geometry.md](docs/compiled-geometry.md); interior
-doors and stair flights are named gaps, not silently absent),
+[docs/compiled-geometry.md](docs/compiled-geometry.md); stair flights are a named gap, not silently absent),
 and bay-rhythm openings (opt-in `structure_params`: openings
 laid out inside the structural bays at generation time,
 daylight minimum outranking bay clearance outranking desired
 area, entrance door scored jointly with the windows, every
 trade-off named — conflicts on the worked examples house 5→3,
 cafe 5→4, office 2→2, office2 6→6 with no daylight regression;
-see [docs/openings.md](docs/openings.md))
-— in pure Python (standard library only), 324 tests. Cross-end
+see [docs/openings.md](docs/openings.md)), and interior doors
+v0 (requested adjacencies get doorways, remaining rooms connect
+via a circulation-preferring spanning tree from the entrance,
+too-short shared walls and unreachable rooms named per room;
+partitions cut with area conservation — see
+[docs/interior-doors.md](docs/interior-doors.md); it exposed that
+the house example's corridor reaches only three rooms, recorded
+there as an architect call, not silently re-weighted)
+— in pure Python (standard library only), 339 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -169,7 +175,7 @@ visual-review contract and tool registry landed in increment 6,
 SiteContext IR v0 in increment 14, structure layer v0 in
 increment 15, multi-box massing v0 in increment 16,
 CompiledGeometry v0 in increment 17, bay-rhythm openings in
-increment 18): UE spike S0
+increment 18, interior doors in increment 19): UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.
 Rejected there, with reasons: 3D-GenAI ornament assets,

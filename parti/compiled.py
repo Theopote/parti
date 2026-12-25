@@ -39,18 +39,25 @@ Compilation rules (all here, none on the UE side):
   the opening void itself is the gap in the wall decomposition.
 - Interior partitions are derived from placed-room edges: interior
   edge segments on a shared line are unioned, so two rooms sharing
-  a wall compile one partition, not two coincident ones.
+  a wall compile one partition, not two coincident ones. Interior
+  doorways (parti.interior_doors) cut the partition into piers and
+  a header with the same area conservation as exterior walls, and
+  compile a leaf box (kind ``interior_door_leaf``) the consumer
+  may hide or animate; a doorway that does not fit its partition
+  interval is named and skipped, never clamped.
 - One slab box per storey, top at the floor level; flat roof is a
   slab whose top is the eaves line, gable/hip roofs are sloped
   facets plus gable triangles, ridge along the longer axis exactly
   as parti.massing computes rise — same convention, no re-derivation
   with different numbers.
 
-Honest limits, named in every result: interior door openings are
-not in the IR, so partitions compile solid; stair flights are not
-modelled (the core compiles as its room partitions only); no roof
-overhang, no wall finish layers, no collision proxies (the UE side
-derives those from faces, or S0 says otherwise).
+Honest limits, named in every result: door swing/furniture
+clearance and open-plan cased openings are not modelled (every
+doorway gets the same leaf); stair flights are not modelled (the
+core compiles as its room partitions only); no roof overhang, no
+wall finish layers, no collision proxies (the UE side derives
+those from faces, or S0 says otherwise). Rooms no doorway can
+reach are named per room by the door layer, not hidden here.
 """
 from __future__ import annotations
 
@@ -60,6 +67,7 @@ from dataclasses import asdict, dataclass, field
 from .compile import MATERIAL_SLOTS, CompileReceipt
 from .geometry import to_ue_cm
 from .ir import DOCUMENT_SCHEMA_VERSION, BuildingPlan, Degradation
+from .interior_doors import generate_interior_doors
 from .massing import MassingParams
 from .openings import OpeningKind, WallEdge, generate_openings
 
@@ -110,6 +118,10 @@ class CompiledMetrics:
     exterior_wall_net_area_m2: float     # after opening cuts
     opening_cut_area_m2: float           # gross - net, by construction
     partition_length_m: float            # unioned interior wall length
+    interior_door_count: int             # doorway cuts compiled
+    partition_gross_area_m2: float       # length x floor height
+    partition_net_area_m2: float         # after doorway cuts
+    partition_cut_area_m2: float         # gross - net, by construction
     roof_area_m2: float                  # sloped surface compiled
 
 
@@ -317,9 +329,12 @@ def _compile_exterior_walls(builder, program, plan, openings,
     return gross, net, cut
 
 
-def _compile_partitions(builder, program, plan, params):
+def _compile_partitions(builder, program, plan, params, doors,
+                        degradations):
     """Interior partitions from room edges, unioned per line so a
-    shared wall compiles once. Returns total partition length m."""
+    shared wall compiles once, cut around interior doorways.
+    Returns (total_length_m, gross_area, net_area, cut_area,
+    doors_compiled)."""
     site = program.site
     floor_h = site.floor_height_m
     # (floor, orientation, line_coord) -> [(start, end), ...]
@@ -341,8 +356,14 @@ def _compile_partitions(builder, program, plan, params):
                 continue  # exterior wall already compiled
             lines.setdefault((room.floor, orient, round(coord, 6)),
                              []).append((start, end))
-    total_length = 0.0
+    cuts = {}
+    for door in doors:
+        key = (door.floor, door.orientation, round(door.coord, 6))
+        cuts.setdefault(key, []).append(door)
+    total_length = gross = net = cut = 0.0
+    compiled_doors = 0
     t = params.partition_thickness_m / 2.0
+    leaf_t = params.door_leaf_thickness_m / 2.0
     for (floor, orient, coord), intervals in sorted(lines.items()):
         merged = []
         for start, end in sorted(intervals):
@@ -351,19 +372,93 @@ def _compile_partitions(builder, program, plan, params):
             else:
                 merged.append((start, end))
         z0, z1 = floor * floor_h, (floor + 1) * floor_h
+        line_doors = sorted(cuts.pop((floor, orient, coord), []),
+                            key=lambda d: d.offset_m)
+        matched = set()
         for start, end in merged:
             if end - start <= _EPS:
                 continue
-            semantic_id = (f"partition:{orient}{coord:.2f}"
-                           f":f{floor}:{start:.2f}-{end:.2f}")
-            if orient == "v":
-                box = (coord - t, start, z0, coord + t, end, z1)
-            else:
-                box = (start, coord - t, z0, end, coord + t, z1)
-            if builder.box("partition", semantic_id, "primary_wall",
-                           *box):
-                total_length += end - start
-    return total_length
+            total_length += end - start
+            gross += (end - start) * floor_h
+            base_id = (f"partition:{orient}{coord:.2f}"
+                       f":f{floor}:{start:.2f}-{end:.2f}")
+            here = [d for d in line_doors
+                    if start - _EPS <= d.offset_m
+                    and d.offset_m + d.width_m <= end + _EPS]
+            matched.update(d.id for d in here)
+            accepted = []
+            cursor_end = start
+            for door in here:
+                if door.offset_m < cursor_end - _EPS or \
+                        door.height_m >= floor_h - _EPS or \
+                        door.width_m <= _EPS or door.height_m <= _EPS:
+                    degradations.append(Degradation(
+                        "capability_gap", door.id,
+                        f"doorway {door.id} does not fit partition "
+                        f"{base_id} (along {door.offset_m:.2f}.."
+                        f"{door.offset_m + door.width_m:.2f}, height "
+                        f"{door.height_m:.2f} of {floor_h:.2f} m) or "
+                        "overlaps the previous doorway; skipped, "
+                        "partition compiled solid there"))
+                    continue
+                cursor_end = door.offset_m + door.width_m
+                accepted.append(door)
+
+            def piece(a, b, za, zb, suffix):
+                if b - a <= _EPS or zb - za <= _EPS:
+                    return 0.0
+                if orient == "v":
+                    box = (coord - t, a, za, coord + t, b, zb)
+                else:
+                    box = (a, coord - t, za, b, coord + t, zb)
+                if builder.box("partition", base_id + suffix,
+                               "primary_wall", *box):
+                    return (b - a) * (zb - za)
+                return 0.0
+
+            if not accepted:
+                net += piece(start, end, z0, z1, "")
+                continue
+            along = start
+            for i, door in enumerate(accepted):
+                a0 = door.offset_m
+                a1 = a0 + door.width_m
+                net += piece(along, a0, z0, z1, f":p{i}")
+                net += piece(a0, a1, z0 + door.height_m, z1,
+                             f":h{i}")
+                cut += door.width_m * door.height_m
+                compiled_doors += 1
+                if orient == "v":
+                    leaf = (coord - leaf_t, a0, z0,
+                            coord + leaf_t, a1, z0 + door.height_m)
+                else:
+                    leaf = (a0, coord - leaf_t, z0,
+                            a1, coord + leaf_t, z0 + door.height_m)
+                builder.box("interior_door_leaf", door.id, "trim",
+                            *leaf)
+                along = a1
+            net += piece(along, end, z0, z1,
+                         f":p{len(accepted)}")
+        for door in line_doors:
+            if door.id not in matched:
+                degradations.append(Degradation(
+                    "capability_gap", door.id,
+                    f"doorway {door.id} at along "
+                    f"{door.offset_m:.2f}.."
+                    f"{door.offset_m + door.width_m:.2f} falls "
+                    f"outside every partition interval on line "
+                    f"{orient}{coord:.2f} floor {floor}; skipped, "
+                    "not clamped into place"))
+    # Doors whose partition line does not exist in the plan at all
+    # (stale/hand-made input) are named, not dropped.
+    for key, leftover in sorted(cuts.items()):
+        for door in leftover:
+            degradations.append(Degradation(
+                "capability_gap", door.id,
+                f"doorway {door.id} names partition line "
+                f"{key[1]}{key[2]:.2f} on floor {key[0]}, which no "
+                "placed room edge produces; skipped"))
+    return total_length, gross, net, cut, compiled_doors
 
 
 def _compile_roof(builder, program, plan, params, massing_params):
@@ -446,11 +541,12 @@ def _compile_roof(builder, program, plan, params, massing_params):
 
 
 def compile_geometry(program_or_doc, plan=None, openings=None,
+                     interior_doors=None,
                      params: CompiledParams = None,
                      massing_params: MassingParams = None,
                      generation: int = 0) -> CompiledGeometry:
-    """Compile a solved plan (+ openings; generated when not given)
-    into the absolute-geometry document. Deterministic: same input,
+    """Compile a solved plan (+ openings and interior doors;
+    generated when not given) into the absolute-geometry document. Deterministic: same input,
     byte-identical dict. ``generation`` feeds the compile receipt's
     stale-result guard on the consumer side."""
     program, plan = _resolve(program_or_doc, plan)
@@ -470,11 +566,23 @@ def compile_geometry(program_or_doc, plan=None, openings=None,
             "plan has no placed rooms; envelope/slabs/roof compiled "
             "from the footprint only, no partitions"))
 
+    if interior_doors is None:
+        door_result = generate_interior_doors(program, plan)
+        interior_doors = door_result.doors
+        degradations.extend(door_result.degradations)
+    elif not interior_doors and len(plan.rooms) > 1:
+        degradations.append(Degradation(
+            "capability_gap", "compiled:interior_doors",
+            "caller supplied no interior doors; partitions compile "
+            "solid (no doorway cuts)"))
+
     builder = _MeshBuilder()
     gross, net, cut = _compile_exterior_walls(
         builder, program, plan, openings, params, degradations)
-    partition_length = _compile_partitions(builder, program, plan,
-                                           params)
+    (partition_length, partition_gross, partition_net,
+     partition_cut, door_count) = _compile_partitions(
+        builder, program, plan, params, interior_doors,
+        degradations)
     for floor in plan.floors:
         z_top = floor * site.floor_height_m
         builder.box("slab", f"slab:f{floor}", "slab",
@@ -483,10 +591,12 @@ def compile_geometry(program_or_doc, plan=None, openings=None,
     roof_area = _compile_roof(builder, program, plan, params,
                               massing_params)
 
-    degradations.append(Degradation(
-        "capability_gap", "compiled:interior_doors",
-        "interior door openings are not in the IR; partitions "
-        "compile solid (no doorway cuts)"))
+    if door_count:
+        degradations.append(Degradation(
+            "capability_gap", "compiled:door_swing",
+            "door swing and furniture clearance are not checked, "
+            "and open-plan pairs get the same leaf as a bedroom "
+            "door; cased openings are not modelled"))
     if any(r.use.value == "stair" for r in plan.rooms):
         degradations.append(Degradation(
             "capability_gap", "compiled:stair",
@@ -520,6 +630,10 @@ def compile_geometry(program_or_doc, plan=None, openings=None,
         exterior_wall_net_area_m2=net,
         opening_cut_area_m2=cut,
         partition_length_m=partition_length,
+        interior_door_count=door_count,
+        partition_gross_area_m2=partition_gross,
+        partition_net_area_m2=partition_net,
+        partition_cut_area_m2=partition_cut,
         roof_area_m2=roof_area)
     receipt = CompileReceipt(
         generation=generation,

@@ -123,7 +123,10 @@ class TestCompiledHouse(unittest.TestCase):
 
     def test_gaps_named_in_result_and_receipt(self):
         ids = {d.element_id for d in self.cg.degradations}
-        self.assertIn("compiled:interior_doors", ids)
+        # Increment 19 landed interior doors: the old blanket gap
+        # is gone, replaced by the narrower swing/clearance gap.
+        self.assertNotIn("compiled:interior_doors", ids)
+        self.assertIn("compiled:door_swing", ids)
         self.assertIn("compiled:finishes", ids)
         self.assertEqual(self.cg.receipt.data_source, "inline")
         self.assertEqual(
