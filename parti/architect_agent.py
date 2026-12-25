@@ -32,6 +32,7 @@ from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
 from .style import PRESETS
+from .style_genes import gene_brief_for_style
 from .typology import TYPOLOGIES, solve_typology
 
 MAX_SNAPSHOTS = 50
@@ -538,8 +539,29 @@ class ArchitectSession:
                     "LLM planning requested but prompt is empty; "
                     "deterministic rule planner used"))
             if should_llm and brief.prompt.strip():
+                # Style culture genes for the resolved style go
+                # into the LLM prompt as design knowledge; styles
+                # without a gene set say so instead of borrowing
+                # another style's. Recorded either way so the
+                # decision shows what the AI architect consulted.
+                gene_ctx = gene_brief_for_style(decision.style_id)
+                if gene_ctx is not None:
+                    style_context, gene_count, gene_set = gene_ctx
+                    decision.assumptions.append(
+                        f"style genes: {gene_set} gene brief "
+                        f"({gene_count} genes, {len(style_context)} "
+                        f"chars) supplied to the LLM prompt as "
+                        f"design knowledge for style "
+                        f"{decision.style_id!r}")
+                else:
+                    style_context = None
+                    decision.assumptions.append(
+                        f"style genes: no gene set yet for style "
+                        f"{decision.style_id!r}; LLM prompt carries "
+                        f"no style culture context")
                 try:
-                    llm_prog, gaps = translate_description(brief.prompt)
+                    llm_prog, gaps = translate_description(
+                        brief.prompt, style_context=style_context)
                     prog = llm_prog
                     decision.source = "llm_planner"
                     decision.capability_gaps = [g.detail for g in gaps]

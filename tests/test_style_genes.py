@@ -11,8 +11,11 @@ from dataclasses import replace
 from pathlib import Path
 
 from parti.style import PRESETS
-from parti.style_genes import (CHINESE_GENES, GENE_SETS, StyleGene,
-                               gene_brief, genes_for_dimension,
+from parti.style_genes import (CHINESE_GENES, GENE_SETS,
+                               KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
+                               StyleGene, gene_brief,
+                               gene_brief_for_style,
+                               genes_for_dimension, genes_for_style,
                                preset_gene_report, validate_genes)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -111,6 +114,130 @@ class TestChineseGenes(unittest.TestCase):
                      preset_gene_report(PRESETS["plain"],
                                         CHINESE_GENES))
         self.assertEqual(plain["roof_curve_eave"], "fields_default")
+
+
+KYOTO_DOC = (ROOT / "docs" / "style-genes" /
+             "kyoto-machiya.md").read_text(encoding="utf-8")
+
+
+class TestKyotoMachiyaGenes(unittest.TestCase):
+    """Second station (increment 46) + gene_brief wired into the
+    LLM prompt: genes are knowledge the AI architect consults,
+    recorded in the decision, never borrowed across styles."""
+
+    def test_genes_validate_and_cover_dimensions(self):
+        self.assertEqual(validate_genes(KYOTO_MACHIYA_GENES), [])
+        self.assertEqual(GENE_SETS["kyoto_machiya"],
+                         KYOTO_MACHIYA_GENES)
+        self.assertEqual(len(KYOTO_MACHIYA_GENES), 12)
+        for dim in ("spatial", "roof", "structure", "facade",
+                    "material", "ornament"):
+            self.assertTrue(
+                genes_for_dimension(KYOTO_MACHIYA_GENES, dim), dim)
+
+    def test_capability_honesty(self):
+        by_id = {g.id: g for g in KYOTO_MACHIYA_GENES}
+        for gid in ("tori_niwa", "tsuboniwa", "shoji_fusuma"):
+            self.assertEqual(by_id[gid].capability, "gap", gid)
+            self.assertEqual(by_id[gid].parti_fields, (), gid)
+        counts = {}
+        for g in KYOTO_MACHIYA_GENES:
+            counts[g.capability] = counts.get(g.capability, 0) + 1
+            self.assertTrue(g.sources and g.taboos and g.variants,
+                            g.id)
+        self.assertEqual(counts,
+                         {"expressed": 1, "partial": 8, "gap": 3})
+
+    def test_doc_mirrors_code(self):
+        for g in KYOTO_MACHIYA_GENES:
+            self.assertIn(g.id, KYOTO_DOC)
+            self.assertIn(g.name_zh, KYOTO_DOC)
+            self.assertIn(g.capability, KYOTO_DOC)
+        self.assertIn("gene_brief", KYOTO_DOC)
+        self.assertIn("capability_gap", KYOTO_DOC)
+
+    def test_preset_coverage_read_not_assumed(self):
+        report = dict((gid, status) for gid, status, _f in
+                      preset_gene_report(PRESETS["kyoto_machiya"],
+                                         KYOTO_MACHIYA_GENES))
+        self.assertEqual(report["koshi_lattice"], "fields_set")
+        self.assertEqual(report["tsuboniwa"], "no_fields")
+        plain = dict((gid, status) for gid, status, _f in
+                     preset_gene_report(PRESETS["plain"],
+                                        KYOTO_MACHIYA_GENES))
+        self.assertEqual(plain["koshi_lattice"], "fields_default")
+
+    def test_style_mapping_never_borrows(self):
+        self.assertEqual(genes_for_style("neo_chinese"),
+                         CHINESE_GENES)
+        self.assertEqual(genes_for_style("kyoto_machiya"),
+                         KYOTO_MACHIYA_GENES)
+        # Styles without a gene set get None, not another style's.
+        for style_id in ("classical", "ando_concrete", "plain",
+                         "no_such_style"):
+            self.assertIsNone(genes_for_style(style_id), style_id)
+            self.assertIsNone(gene_brief_for_style(style_id),
+                              style_id)
+        brief, count, name = gene_brief_for_style("kyoto_machiya")
+        self.assertEqual((count, name), (12, "kyoto_machiya"))
+        for g in KYOTO_MACHIYA_GENES:
+            self.assertIn(g.id, brief)
+        self.assertEqual(set(STYLE_GENE_SETS),
+                         {"neo_chinese", "kyoto_machiya"})
+
+    def test_brief_injected_into_llm_messages(self):
+        from parti.llm import build_messages
+        brief, _count, _name = gene_brief_for_style("kyoto_machiya")
+        msgs = build_messages("京都町家茶室", style_context=brief)
+        self.assertIn("tsuboniwa", msgs[0]["content"])
+        self.assertIn("capability_gaps", msgs[0]["content"])
+        self.assertEqual(msgs[1]["content"], "京都町家茶室")
+        # No context: prompt unchanged, no gene text leaks in.
+        plain = build_messages("京都町家茶室")
+        self.assertNotIn("tsuboniwa", plain[0]["content"])
+        # Empty context refused by name, not silently dropped.
+        with self.assertRaises(ValueError):
+            build_messages("x", style_context="  ")
+
+    def test_session_records_genes_consulted(self):
+        from unittest import mock
+        import parti.architect_agent as agent
+        from parti.architect_agent import (ArchitectSession,
+                                          DesignBrief)
+        from parti.examples import house
+        from parti.ir import Program, Site
+        base = house()
+        llm_prog = Program(
+            building_type=base.building_type, rooms=list(base.rooms),
+            site=Site(width_m=14.0, depth_m=12.0, max_floors=1),
+            corridor_width_m=base.corridor_width_m,
+            stair_core=base.stair_core)
+        captured = {}
+
+        def fake_translate(prompt, style_context=None):
+            captured["style_context"] = style_context
+            return llm_prog, []
+
+        s = ArchitectSession("genes")
+        with mock.patch.object(agent, "translate_description",
+                               fake_translate):
+            r = s.design(DesignBrief(
+                prompt="京都町家住宅", use_llm=True,
+                site_width_m=14.0, site_depth_m=12.0, max_floors=1))
+        self.assertIn("koshi_lattice", captured["style_context"])
+        self.assertTrue(any("style genes: kyoto_machiya" in a
+                            for a in r.decision.assumptions))
+        # Style without genes: named, and no context sent.
+        captured.clear()
+        with mock.patch.object(agent, "translate_description",
+                               fake_translate):
+            r2 = s.design(DesignBrief(
+                prompt="古典住宅", use_llm=True,
+                preferred_style="classical",
+                site_width_m=14.0, site_depth_m=12.0, max_floors=1))
+        self.assertIsNone(captured["style_context"])
+        self.assertTrue(any("no gene set yet" in a
+                            for a in r2.decision.assumptions))
 
 
 if __name__ == "__main__":

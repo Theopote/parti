@@ -26,9 +26,12 @@ from .geometry import (WallLayout, WallWindow, arch_points,
 from .style import (PRESETS, OrnamentNode, StyleConflict, StyleDNA,
                     StyleResult, TranslationResult, apply_style,
                     blend_styles, parse_style_dna, translate_style)
-from .style_genes import (CHINESE_GENES, GENE_SETS, StyleGene,
-                          gene_brief, genes_for_dimension,
-                          preset_gene_report, validate_genes)
+from .style_genes import (CHINESE_GENES, GENE_SETS,
+                          KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
+                          StyleGene, gene_brief,
+                          gene_brief_for_style, genes_for_dimension,
+                          genes_for_style, preset_gene_report,
+                          validate_genes)
 from .review import (MAX_ROUNDS, RUBRIC_DIMENSIONS, CameraPlan,
                      CameraView, CritiqueReceipt, check_oscillation,
                      estimate_review_cost, parse_critique, plan_cameras)
@@ -111,7 +114,9 @@ __all__ = [
     "PRESETS", "StyleDNA", "StyleResult", "apply_style",
     "parse_style_dna", "OrnamentNode", "StyleConflict",
     "TranslationResult", "blend_styles", "translate_style",
-    "CHINESE_GENES", "GENE_SETS", "StyleGene", "gene_brief",
+    "CHINESE_GENES", "GENE_SETS", "KYOTO_MACHIYA_GENES",
+    "STYLE_GENE_SETS", "StyleGene", "gene_brief",
+    "gene_brief_for_style", "genes_for_style",
     "genes_for_dimension", "preset_gene_report", "validate_genes",
     "Column", "Core", "EnvelopeSegment", "Level", "RoofZone",
     "SemanticAnchor", "SemanticSkeleton", "SiteSemantics",

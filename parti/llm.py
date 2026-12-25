@@ -249,8 +249,32 @@ Rules:
 """.format(schema=json.dumps(PROGRAM_JSON_SCHEMA, indent=2))
 
 
-def build_messages(description: str) -> list:
-    return [{"role": "system", "content": SYSTEM_PROMPT},
+def build_messages(description: str,
+                   style_context: Optional[str] = None) -> list:
+    """Messages for one translation. ``style_context`` is the style
+    culture-gene brief (parti.style_genes.gene_brief) for the style
+    the architect session resolved: design knowledge the model
+    reasons with, not a template. A gene marked gap/partial that
+    the design leans on must come back as a capability_gap naming
+    the gene id — the brief is never a licence to fake it. An
+    empty context is refused by name instead of silently dropped.
+    """
+    system = SYSTEM_PROMPT
+    if style_context is not None:
+        if not isinstance(style_context, str) or not style_context.strip():
+            raise ValueError(
+                "style_context must be a non-empty string or None")
+        system += (
+            "\nStyle culture genes for the resolved style follow. "
+            "Use them as an architect uses cultural knowledge: "
+            "apply the principles and taboos with judgement to "
+            "this brief, do not copy them as a template, and do "
+            "not invent dimensions the schema cannot hold. If "
+            "your program leans on a gene whose engine boundary "
+            "is partial/gap, add a capability_gaps entry "
+            "(unsupported_feature) naming that gene id.\n\n"
+            + style_context)
+    return [{"role": "system", "content": system},
             {"role": "user", "content": description}]
 
 
@@ -566,7 +590,8 @@ def _urllib_transport(config: LlmConfig, payload: dict) -> dict:
 
 def translate_description(description: str,
                           config: Optional[LlmConfig] = None,
-                          transport: Optional[Transport] = None) -> tuple:
+                          transport: Optional[Transport] = None,
+                          style_context: Optional[str] = None) -> tuple:
     """Translate a natural-language description into
     ``(Program, list[CapabilityGap])``.
 
@@ -579,7 +604,7 @@ def translate_description(description: str,
         raise ValueError("description must be a non-empty string")
     cfg = config if config is not None else LlmConfig.from_env()
     payload = {"model": cfg.model,
-               "messages": build_messages(description),
+               "messages": build_messages(description, style_context),
                "temperature": 0}
     send = transport if transport is not None else _urllib_transport
     response = send(cfg, payload)
