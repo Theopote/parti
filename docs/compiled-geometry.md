@@ -1,0 +1,104 @@
+# CompiledGeometry v0 (increment 17)
+
+`parti/compiled.py` is the middle step of the thin-compiler chain
+(docs/external-review-evaluation.md, docs/decisions.md 2026-12-25):
+
+```
+intent -> Program + Style DNA
+       -> BuildingPlan IR + Semantic Skeleton   (semantic, Python)
+       -> Python deterministic compile          (this module)
+       -> CompiledGeometry document             (absolute geometry)
+       -> UE PartiCore thin compiler            (executes only)
+```
+
+Until now the document was "待建" — the UE skeleton drafts had no
+defined input, which is exactly how rule logic creeps back into
+C++. Now the input is defined, generated and schema-pinned
+(`schemas/compiled-geometry.schema.json`, drift-guarded like the
+other schemas), and the S0 spike can verify the consumer against a
+real document instead of a guess.
+
+## The document
+
+- `frame: "ue_cm:x_east,y_south,z_up"`, `units: "cm"`,
+  `schema_version` — stated in the document, never guessed by the
+  consumer. Vertices are converted once, in Python, through the
+  single conversion point `geometry.to_ue_cm`; the UE side
+  converts nothing.
+- `vertices_cm`: deduplicated absolute vertices.
+- `faces`: polygons (quads; roof/gable triangles) over vertex
+  indices, each with `kind` (`exterior_wall | partition | slab |
+  roof | gable | glazing | door_leaf`), `semantic_id` (the IR
+  element it came from: `wall:south:f0`, an opening id,
+  `partition:v3.60:f0:0.00-4.20`, `slab:f1`, `roof:south`) and
+  `material_slot` from the one table in `parti/compile.py`
+  (0 slab, 1 primary_wall, 2 glass, 3 roof_surface, 4 trim).
+  Semantic ids are what selection, weathering and the compile
+  receipt key on — geometry without provenance is not shipped.
+- Face rings are reversed after the y-flip conversion so the
+  right-hand-rule normal stays outward in document coordinates
+  (pinned by test on the slab). **Unverified against UE:** whether
+  DynamicMesh's triangulator wants exactly this winding is an S0
+  check. If S0 flips it, the flip happens in this module, once —
+  not per-builder in C++.
+- `metrics`: vertex/face counts, counts by kind, slots used,
+  bounding box (cm), exterior-wall gross/net/opening-cut areas,
+  unioned partition length, compiled roof area.
+- `degradations` + `receipt`: every gap below, named, and a
+  `CompileReceipt` (generation, element counts, bound slots,
+  `data_source: "inline"`) satisfying the increment-11 contract.
+
+## Compilation rules (all in Python)
+
+- Exterior walls: boxes of `wall_thickness_m` (default 0.2 m)
+  centred on the footprint edge, decomposed around openings into
+  piers / sill panels / headers. Net wall area + opening area =
+  gross wall area exactly (test-pinned against an independent
+  perimeter computation and the openings' own areas).
+- Openings that do not fit their wall, or overlap a neighbour, are
+  named in `degradations` and skipped — never clamped or nudged
+  into place. Windows compile to a glazing box (glass slot);
+  entrance doors to a door-leaf box (trim slot) the consumer may
+  hide or animate. The void is the gap in the wall decomposition.
+- Interior partitions derive from placed-room edges, unioned per
+  line: two rooms sharing a wall compile one partition, not two
+  coincident ones (test-pinned: each partition semantic id owns
+  exactly its 6 box faces).
+- One slab box per storey, top at floor level. Flat roof is a slab
+  with its top at the eaves line; gable/hip are sloped facets plus
+  gable triangles. Rise and ridge direction follow
+  `parti.massing` exactly — compiled roof area and ridge height
+  agree with the massing layer for all three forms on both worked
+  examples (test-pinned). One convention, two computations, no
+  drift.
+- Deterministic: same plan + openings + params → byte-identical
+  `to_dict()` (test-pinned), JSON-serialisable as-is.
+
+Worked example (house, gable): 298 vertices, 268 faces; exterior
+wall gross 132.0 m² = net 112.8 + opening cuts 19.2; partitions
+48.3 m; roof 138.6 m²; bbox cm [-10, -1010, -20]..[1210, 10, 589].
+
+## Honest limits (named in every result)
+
+- **Interior doors are not in the IR**, so partitions compile
+  solid. Adding doorway cuts needs an interior-opening concept in
+  the semantic layer first — compiling them from adjacency guesses
+  would be exactly the silent inference this project refuses.
+- **Stair flights are not modelled**; the core compiles as its
+  room partitions and slabs, named when a stair room is present.
+- No roof overhang, wall finish layers, or collision proxies;
+  faces are the structural envelope. Whether collision derives
+  from faces on the UE side is an S0 question.
+- Rectangular footprint only (the solver's current world);
+  multi-box stacks (increment 16) are evaluated, not yet compiled
+  — compiling a podium/tower stack is the natural v1 once S0
+  proves the consumer.
+- Nothing here has run inside Unreal Engine. The document is the
+  contract S0 verifies; it is not evidence the UE side works.
+
+## Try it
+
+```bash
+python3 -m parti house --roof gable --compiled
+python3 -m parti office2 --compiled
+```

@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "degradations": {},
+    "faces": {},
+    "frame": {
+      "type": "string"
+    },
+    "metrics": {
+      "additionalProperties": false,
+      "properties": {
+        "bbox_max_cm": {},
+        "bbox_min_cm": {},
+        "element_counts": {},
+        "exterior_wall_gross_area_m2": {
+          "type": "number"
+        },
+        "exterior_wall_net_area_m2": {
+          "type": "number"
+        },
+        "face_count": {
+          "type": "integer"
+        },
+        "material_slots_used": {},
+        "opening_cut_area_m2": {
+          "type": "number"
+        },
+        "partition_length_m": {
+          "type": "number"
+        },
+        "roof_area_m2": {
+          "type": "number"
+        },
+        "vertex_count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "vertex_count",
+        "face_count",
+        "element_counts",
+        "material_slots_used",
+        "bbox_min_cm",
+        "bbox_max_cm",
+        "exterior_wall_gross_area_m2",
+        "exterior_wall_net_area_m2",
+        "opening_cut_area_m2",
+        "partition_length_m",
+        "roof_area_m2"
+      ],
+      "type": "object"
+    },
+    "receipt": {
+      "additionalProperties": false,
+      "properties": {
+        "compile_ms": {
+          "type": "number"
+        },
+        "data_source": {
+          "type": "string"
+        },
+        "degradations": {},
+        "element_counts": {},
+        "generation": {
+          "type": "integer"
+        },
+        "material_slots_bound": {}
+      },
+      "required": [
+        "generation"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": "1"
+    },
+    "units": {
+      "type": "string"
+    },
+    "vertices_cm": {}
+  },
+  "required": [
+    "schema_version",
+    "frame",
+    "units",
+    "vertices_cm",
+    "faces",
+    "metrics"
+  ],
+  "schema_version": "1",
+  "title": "Parti CompiledGeometry (absolute geometry hand-off to the thin UE compiler; UE cm, material slots, receipt)",
+  "type": "object"
+}

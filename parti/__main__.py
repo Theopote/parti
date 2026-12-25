@@ -11,6 +11,7 @@ from .multibox import (MultiBoxParams, evaluate_multibox,
 from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .ir import BuildingPlan
+from .compiled import compile_geometry
 from .openings import generate_openings
 from .solver import candidates, layout_distance, render_ascii, score, solve
 from .structure import evaluate_structure
@@ -66,6 +67,11 @@ def main(argv=None) -> None:
                              "(1 podium floor, upper floors inset "
                              "1.5 m) over the example footprint; "
                              "prints terrace/envelope/support metrics")
+    parser.add_argument("--compiled", action="store_true",
+                        help="compile absolute geometry (the UE "
+                             "thin-compiler hand-off); prints "
+                             "vertex/face counts by kind, wall area "
+                             "conservation and every named gap")
     parser.add_argument("--style", default=None, choices=sorted(PRESETS),
                         help="re-tectonize under a Style DNA preset; "
                              "prints before/after WWR, conflicts and "
@@ -152,6 +158,24 @@ def main(argv=None) -> None:
                           f"{d.detail}")
                 if not result.degradations:
                     print("  [multibox] no findings")
+        if args.compiled:
+            cg = compile_geometry(
+                program, plan,
+                massing_params=MassingParams(roof=args.roof))
+            m = cg.metrics
+            print(f"\ncompiled geometry ({cg.frame}): "
+                  f"{m.vertex_count} vertices, {m.face_count} faces "
+                  f"{m.element_counts}")
+            print(f"  exterior wall gross {m.exterior_wall_gross_area_m2:.1f} "
+                  f"= net {m.exterior_wall_net_area_m2:.1f} + opening cuts "
+                  f"{m.opening_cut_area_m2:.1f} m2; partitions "
+                  f"{m.partition_length_m:.1f} m; roof "
+                  f"{m.roof_area_m2:.1f} m2; bbox cm "
+                  f"{[round(v) for v in m.bbox_min_cm]}.."
+                  f"{[round(v) for v in m.bbox_max_cm]}")
+            for d in cg.degradations:
+                print(f"  [compiled:{d.kind}] {d.element_id}: "
+                      f"{d.detail}")
         if args.style:
             doc = BuildingPlan(program=program, plan=plan)
             res = translate_style(doc, PRESETS[args.style])

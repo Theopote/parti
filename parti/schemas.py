@@ -20,6 +20,7 @@ import enum
 import typing
 
 from .compile import CompileReceipt, MATERIAL_SLOTS
+from .compiled import CompiledGeometry
 from .ir import DOCUMENT_SCHEMA_VERSION, BuildingPlan, Program
 from .site import SiteContext
 from .skeleton import SemanticSkeleton
@@ -148,6 +149,10 @@ def export_schemas() -> dict:
             "Parti StructureParams (column-grid overlay rules of "
             "thumb; coordination only, no structural-design claim)",
             _dataclass_schema(StructureParams)),
+        "compiled-geometry.schema.json": _document(
+            "Parti CompiledGeometry (absolute geometry hand-off to "
+            "the thin UE compiler; UE cm, material slots, receipt)",
+            _dataclass_schema(CompiledGeometry)),
         "compile-receipt.schema.json": _document(
             "Parti compile receipt (material slots "
             + ", ".join(f"{k}={v}" for k, v in

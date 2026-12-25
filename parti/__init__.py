@@ -43,6 +43,9 @@ from .multibox import (BoxMetrics, BoxSpec, MultiBoxMetrics,
                        MultiBoxParams, MultiBoxResult, VoidMetrics,
                        VoidSpec, centered_atrium_void,
                        evaluate_multibox, podium_tower_boxes)
+from .compiled import (CompiledFace, CompiledGeometry,
+                       CompiledMetrics, CompiledParams,
+                       compile_geometry)
 from .structure import (Bay, CantileverSpec, StructureColumn,
                         StructureMetrics, StructureParams,
                         StructureResult, choose_bay_count,
@@ -88,6 +91,8 @@ __all__ = [
     "BoxMetrics", "BoxSpec", "MultiBoxMetrics", "MultiBoxParams",
     "MultiBoxResult", "VoidMetrics", "VoidSpec",
     "centered_atrium_void", "evaluate_multibox", "podium_tower_boxes",
+    "CompiledFace", "CompiledGeometry", "CompiledMetrics",
+    "CompiledParams", "compile_geometry",
     "Bay", "CantileverSpec", "StructureColumn", "StructureMetrics",
     "StructureParams", "StructureResult", "choose_bay_count",
     "evaluate_structure",

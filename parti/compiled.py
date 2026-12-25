@@ -1,0 +1,538 @@
+"""CompiledGeometry v0 — absolute geometry hand-off (increment 17).
+
+The thin-compiler decision (docs/external-review-evaluation.md,
+docs/decisions.md 2026-12-25) splits the system in three: the
+semantic BuildingPlan IR is the single source of truth, Python
+compiles it deterministically, and the UE PartiCore side only
+executes the result — DynamicMesh / ISM / materials / collision /
+receipt, never a second rule engine. This module is the middle
+step that was missing: the CompiledGeometry document.
+
+What the document contains, and nothing else:
+
+- ``vertices_cm``: absolute vertices already converted through the
+  single conversion point (``geometry.to_ue_cm``): UE centimetres,
+  x east, y south, z up. The consumer converts nothing.
+- ``faces``: polygons (quads, roof triangles) over those vertices,
+  each carrying ``kind``, ``semantic_id`` (the IR element it came
+  from — wall edge/floor, opening id, room partition line, slab,
+  roof facet) and ``material_slot`` (parti.compile.MATERIAL_SLOTS,
+  the one slot table). Face order is reversed after the y-flip
+  conversion so the right-hand-rule normal stays outward; whether
+  UE's triangulator wants that exact winding is an S0 check, named
+  in docs/compiled-geometry.md, not assumed here.
+- ``metrics`` / ``degradations`` / ``receipt``: counts, area
+  conservation for exterior walls, and every place compilation
+  could not honour the IR, named. A compile that hides a shortfall
+  is the failure mode the receipt contract exists to prevent.
+
+Compilation rules (all here, none on the UE side):
+
+- Exterior walls are boxes of ``wall_thickness_m`` centred on the
+  footprint edge line, decomposed around openings into piers, sill
+  panels and headers, so net wall face area + opening area equals
+  gross wall area exactly (pinned by test). Openings that fall
+  outside their wall or overlap a neighbour are named and skipped,
+  never clamped into place.
+- Windows compile to a glazing box (glass slot), entrance doors to
+  a door-leaf box (trim slot) the consumer may hide or animate;
+  the opening void itself is the gap in the wall decomposition.
+- Interior partitions are derived from placed-room edges: interior
+  edge segments on a shared line are unioned, so two rooms sharing
+  a wall compile one partition, not two coincident ones.
+- One slab box per storey, top at the floor level; flat roof is a
+  slab whose top is the eaves line, gable/hip roofs are sloped
+  facets plus gable triangles, ridge along the longer axis exactly
+  as parti.massing computes rise — same convention, no re-derivation
+  with different numbers.
+
+Honest limits, named in every result: interior door openings are
+not in the IR, so partitions compile solid; stair flights are not
+modelled (the core compiles as its room partitions only); no roof
+overhang, no wall finish layers, no collision proxies (the UE side
+derives those from faces, or S0 says otherwise).
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import asdict, dataclass, field
+
+from .compile import MATERIAL_SLOTS, CompileReceipt
+from .geometry import to_ue_cm
+from .ir import DOCUMENT_SCHEMA_VERSION, BuildingPlan, Degradation
+from .massing import MassingParams
+from .openings import OpeningKind, WallEdge, generate_openings
+
+_EPS = 1e-9
+
+# Slot numbers come from the one table; names resolved here so a
+# renumbering there cannot drift from this module.
+_SLOT = {name: number for number, name in MATERIAL_SLOTS.items()}
+
+
+@dataclass
+class CompiledParams:
+    """Stated thicknesses (metres). Defaults are common ArchViz
+    values, argued here rather than buried in geometry code."""
+    wall_thickness_m: float = 0.2        # exterior wall
+    partition_thickness_m: float = 0.1   # interior partition
+    slab_thickness_m: float = 0.2        # floor / flat-roof slab
+    glazing_thickness_m: float = 0.02    # window pane box
+    door_leaf_thickness_m: float = 0.05  # entrance door leaf box
+
+    def validate(self) -> None:
+        for name in ("wall_thickness_m", "partition_thickness_m",
+                     "slab_thickness_m", "glazing_thickness_m",
+                     "door_leaf_thickness_m"):
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name} must be > 0, "
+                                 f"got {getattr(self, name)}")
+
+
+@dataclass
+class CompiledFace:
+    kind: str            # exterior_wall | partition | slab | roof |
+                         # gable | glazing | door_leaf
+    semantic_id: str     # IR element this face came from
+    material_slot: int   # parti.compile.MATERIAL_SLOTS key
+    vertices: list       # indices into CompiledGeometry.vertices_cm
+
+
+@dataclass
+class CompiledMetrics:
+    vertex_count: int
+    face_count: int
+    element_counts: dict          # kind -> face count
+    material_slots_used: tuple    # sorted slot numbers present
+    bbox_min_cm: tuple
+    bbox_max_cm: tuple
+    exterior_wall_gross_area_m2: float   # all storeys, before cuts
+    exterior_wall_net_area_m2: float     # after opening cuts
+    opening_cut_area_m2: float           # gross - net, by construction
+    partition_length_m: float            # unioned interior wall length
+    roof_area_m2: float                  # sloped surface compiled
+
+
+@dataclass
+class CompiledGeometry:
+    """The hand-off document. ``frame``/``units`` are stated in the
+    document itself so a consumer never guesses the convention."""
+    schema_version: str
+    frame: str                    # "ue_cm:x_east,y_south,z_up"
+    units: str                    # "cm"
+    vertices_cm: list             # list[[x, y, z], ...]
+    faces: list                   # list[CompiledFace]
+    metrics: CompiledMetrics
+    degradations: list = field(default_factory=list)
+    receipt: CompileReceipt = None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+class _MeshBuilder:
+    """Vertex-deduping face accumulator in Parti metres; conversion
+    to UE cm happens once, at emission, through to_ue_cm."""
+
+    def __init__(self):
+        self._vertices = []       # metre tuples, insertion order
+        self._index = {}
+        self.faces = []
+
+    def _vertex(self, point_m) -> int:
+        key = tuple(round(c, 6) for c in point_m)
+        idx = self._index.get(key)
+        if idx is None:
+            idx = len(self._vertices)
+            self._index[key] = idx
+            self._vertices.append(key)
+        return idx
+
+    def face(self, kind, semantic_id, slot_name, points_m):
+        # Points arrive CCW seen from outside (right-hand normal
+        # outward) in Parti metres. The y-flip in to_ue_cm is a
+        # reflection and would invert that; reversing the ring
+        # restores the outward normal in document coordinates.
+        indices = [self._vertex(p) for p in reversed(points_m)]
+        self.faces.append(CompiledFace(
+            kind=kind, semantic_id=semantic_id,
+            material_slot=_SLOT[slot_name], vertices=indices))
+
+    def box(self, kind, semantic_id, slot_name,
+            x0, y0, z0, x1, y1, z1):
+        """Axis-aligned box, six outward faces. Degenerate boxes
+        (zero extent on any axis) emit nothing and return False so
+        the caller can name the skip instead of shipping a sliver."""
+        if x1 - x0 <= _EPS or y1 - y0 <= _EPS or z1 - z0 <= _EPS:
+            return False
+        c = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+             (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+        for ring in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4),
+                     (2, 3, 7, 6), (0, 4, 7, 3), (1, 2, 6, 5)):
+            self.face(kind, semantic_id, slot_name,
+                      [c[i] for i in ring])
+        return True
+
+    def vertices_cm(self):
+        return [list(to_ue_cm(x, y, z)) for x, y, z in self._vertices]
+
+
+def _resolve(program_or_doc, plan):
+    if isinstance(program_or_doc, BuildingPlan):
+        doc = program_or_doc
+        if doc.plan is None:
+            raise ValueError("BuildingPlan has no floor plan yet; "
+                             "solve before compiling geometry")
+        return doc.program, doc.plan
+    if plan is None:
+        raise ValueError("pass (program, plan) or a BuildingPlan")
+    return program_or_doc, plan
+
+
+def _wall_box(builder, edge, site, floor, z0, z1, along0, along1,
+              thickness, semantic_id):
+    """One exterior-wall box segment. ``along`` is the Opening
+    offset convention: x on north/south walls, y on east/west."""
+    t = thickness / 2.0
+    if edge is WallEdge.SOUTH:
+        box = (along0, -t, z0, along1, t, z1)
+    elif edge is WallEdge.NORTH:
+        box = (along0, site.depth_m - t, z0, along1,
+               site.depth_m + t, z1)
+    elif edge is WallEdge.WEST:
+        box = (-t, along0, z0, t, along1, z1)
+    else:  # EAST
+        box = (site.width_m - t, along0, z0, site.width_m + t,
+               along1, z1)
+    return builder.box("exterior_wall", semantic_id, "primary_wall",
+                       *box)
+
+
+def _opening_box(builder, opening, site, z_base, thickness,
+                 kind, slot_name):
+    t = thickness / 2.0
+    a0 = opening.offset_m
+    a1 = opening.offset_m + opening.width_m
+    z0 = z_base + opening.sill_m
+    z1 = z0 + opening.height_m
+    if opening.edge is WallEdge.SOUTH:
+        box = (a0, -t, z0, a1, t, z1)
+    elif opening.edge is WallEdge.NORTH:
+        box = (a0, site.depth_m - t, z0, a1, site.depth_m + t, z1)
+    elif opening.edge is WallEdge.WEST:
+        box = (-t, a0, z0, t, a1, z1)
+    else:
+        box = (site.width_m - t, a0, z0, site.width_m + t, a1, z1)
+    return builder.box(kind, opening.id, slot_name, *box)
+
+
+def _compile_exterior_walls(builder, program, plan, openings,
+                            params, degradations):
+    """Returns (gross_area, net_area, cut_area) in m2 of wall face."""
+    site = program.site
+    floor_h = site.floor_height_m
+    gross = net = cut = 0.0
+    by_wall = {}
+    for opening in openings:
+        by_wall.setdefault((opening.floor, opening.edge),
+                           []).append(opening)
+    for floor in plan.floors:
+        z_base = floor * floor_h
+        for edge in (WallEdge.SOUTH, WallEdge.NORTH,
+                     WallEdge.WEST, WallEdge.EAST):
+            length = site.width_m if edge in (WallEdge.SOUTH,
+                                              WallEdge.NORTH) \
+                else site.depth_m
+            gross += length * floor_h
+            wall_id = f"wall:{edge.value}:f{floor}"
+            wall_openings = sorted(
+                by_wall.get((floor, edge), []),
+                key=lambda o: o.offset_m)
+            accepted = []
+            cursor_end = 0.0
+            for opening in wall_openings:
+                a0, a1 = opening.offset_m, \
+                    opening.offset_m + opening.width_m
+                top = opening.sill_m + opening.height_m
+                if a0 < -_EPS or a1 > length + _EPS or \
+                        opening.sill_m < -_EPS or top > floor_h + _EPS \
+                        or opening.width_m <= _EPS \
+                        or opening.height_m <= _EPS:
+                    degradations.append(Degradation(
+                        "capability_gap", opening.id,
+                        f"opening {opening.id} does not fit its "
+                        f"{edge.value} wall on floor {floor} "
+                        f"(along {a0:.2f}..{a1:.2f} of {length:.2f} m, "
+                        f"top {top:.2f} of {floor_h:.2f} m); skipped, "
+                        "not clamped into place"))
+                    continue
+                if a0 < cursor_end - _EPS:
+                    degradations.append(Degradation(
+                        "capability_gap", opening.id,
+                        f"opening {opening.id} overlaps the previous "
+                        f"opening on the {edge.value} wall floor "
+                        f"{floor}; skipped, wall compiled without it"))
+                    continue
+                cursor_end = a1
+                accepted.append(opening)
+            # Piers between openings, sill below, header above: the
+            # decomposition whose areas sum back to gross - cut.
+            along = 0.0
+            for opening in accepted:
+                a0 = opening.offset_m
+                a1 = a0 + opening.width_m
+                if a0 > along + _EPS:
+                    _wall_box(builder, edge, site, floor, z_base,
+                              z_base + floor_h, along, a0,
+                              params.wall_thickness_m, wall_id)
+                    net += (a0 - along) * floor_h
+                if opening.sill_m > _EPS:
+                    _wall_box(builder, edge, site, floor, z_base,
+                              z_base + opening.sill_m, a0, a1,
+                              params.wall_thickness_m, wall_id)
+                    net += opening.width_m * opening.sill_m
+                header = floor_h - (opening.sill_m + opening.height_m)
+                if header > _EPS:
+                    _wall_box(builder, edge, site, floor,
+                              z_base + opening.sill_m
+                              + opening.height_m,
+                              z_base + floor_h, a0, a1,
+                              params.wall_thickness_m, wall_id)
+                    net += opening.width_m * header
+                cut += opening.width_m * opening.height_m
+                along = a1
+                if opening.kind is OpeningKind.WINDOW:
+                    _opening_box(builder, opening, site, z_base,
+                                 params.glazing_thickness_m,
+                                 "glazing", "glass")
+                else:
+                    _opening_box(builder, opening, site, z_base,
+                                 params.door_leaf_thickness_m,
+                                 "door_leaf", "trim")
+            if along < length - _EPS:
+                _wall_box(builder, edge, site, floor, z_base,
+                          z_base + floor_h, along, length,
+                          params.wall_thickness_m, wall_id)
+                net += (length - along) * floor_h
+    return gross, net, cut
+
+
+def _compile_partitions(builder, program, plan, params):
+    """Interior partitions from room edges, unioned per line so a
+    shared wall compiles once. Returns total partition length m."""
+    site = program.site
+    floor_h = site.floor_height_m
+    # (floor, orientation, line_coord) -> [(start, end), ...]
+    lines = {}
+    for room in plan.rooms:
+        edges = (
+            ("v", room.x, room.y, room.y + room.d),
+            ("v", room.x + room.w, room.y, room.y + room.d),
+            ("h", room.y, room.x, room.x + room.w),
+            ("h", room.y + room.d, room.x, room.x + room.w),
+        )
+        for orient, coord, start, end in edges:
+            on_boundary = (
+                (orient == "v" and (coord < _EPS
+                                    or coord > site.width_m - _EPS))
+                or (orient == "h" and (coord < _EPS
+                                       or coord > site.depth_m - _EPS)))
+            if on_boundary:
+                continue  # exterior wall already compiled
+            lines.setdefault((room.floor, orient, round(coord, 6)),
+                             []).append((start, end))
+    total_length = 0.0
+    t = params.partition_thickness_m / 2.0
+    for (floor, orient, coord), intervals in sorted(lines.items()):
+        merged = []
+        for start, end in sorted(intervals):
+            if merged and start <= merged[-1][1] + _EPS:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+            else:
+                merged.append((start, end))
+        z0, z1 = floor * floor_h, (floor + 1) * floor_h
+        for start, end in merged:
+            if end - start <= _EPS:
+                continue
+            semantic_id = (f"partition:{orient}{coord:.2f}"
+                           f":f{floor}:{start:.2f}-{end:.2f}")
+            if orient == "v":
+                box = (coord - t, start, z0, coord + t, end, z1)
+            else:
+                box = (start, coord - t, z0, end, coord + t, z1)
+            if builder.box("partition", semantic_id, "primary_wall",
+                           *box):
+                total_length += end - start
+    return total_length
+
+
+def _compile_roof(builder, program, plan, params, massing_params):
+    """Sloped facets + gable triangles; rise and ridge direction
+    follow parti.massing._roof_geometry exactly. Returns the
+    compiled sloped roof area m2 (gable triangles excluded — they
+    are wall, and massing counts them as wall too)."""
+    site = program.site
+    w, d = site.width_m, site.depth_m
+    floors = max(plan.floors) + 1
+    eaves = floors * site.floor_height_m
+    if massing_params.roof == "flat":
+        builder.box("roof", "roof:flat", "roof_surface",
+                    0.0, 0.0, eaves - params.slab_thickness_m,
+                    w, d, eaves)
+        return w * d
+    pitch = math.radians(massing_params.roof_pitch_deg)
+    span = min(w, d)
+    rise = (span / 2.0) * math.tan(pitch)
+    ridge_z = eaves + rise
+    area = 0.0
+
+    def facet(semantic_id, points, kind="roof", slot="roof_surface"):
+        nonlocal area
+        builder.face(kind, semantic_id, slot, points)
+        if kind == "roof":
+            # Fan triangulation area in metres.
+            p0 = points[0]
+            for i in range(1, len(points) - 1):
+                a = [points[i][k] - p0[k] for k in range(3)]
+                b = [points[i + 1][k] - p0[k] for k in range(3)]
+                cross = (a[1] * b[2] - a[2] * b[1],
+                         a[2] * b[0] - a[0] * b[2],
+                         a[0] * b[1] - a[1] * b[0])
+                area += 0.5 * math.sqrt(sum(c * c for c in cross))
+
+    if massing_params.roof == "gable":
+        if w >= d:  # ridge east-west, gables east/west
+            r0, r1 = (0.0, d / 2.0, ridge_z), (w, d / 2.0, ridge_z)
+            facet("roof:south", [(0, 0, eaves), (w, 0, eaves), r1, r0])
+            facet("roof:north", [(w, d, eaves), (0, d, eaves), r0, r1])
+            facet("gable:west", [(0, d, eaves), (0, 0, eaves), r0],
+                  kind="gable", slot="primary_wall")
+            facet("gable:east", [(w, 0, eaves), (w, d, eaves), r1],
+                  kind="gable", slot="primary_wall")
+        else:       # ridge north-south, gables north/south
+            r0, r1 = (w / 2.0, 0.0, ridge_z), (w / 2.0, d, ridge_z)
+            facet("roof:east", [(w, 0, eaves), (w, d, eaves), r1, r0])
+            facet("roof:west", [(0, d, eaves), (0, 0, eaves), r0, r1])
+            facet("gable:south", [(0, 0, eaves), (w, 0, eaves), r0],
+                  kind="gable", slot="primary_wall")
+            facet("gable:north", [(w, d, eaves), (0, d, eaves), r1],
+                  kind="gable", slot="primary_wall")
+        return area
+    # Hip: ridge segment inset span/2 from each short end; a square
+    # footprint degenerates to a pyramid point, still four facets.
+    inset = span / 2.0
+    if w >= d:
+        r0 = (inset, d / 2.0, ridge_z)
+        r1 = (w - inset, d / 2.0, ridge_z)
+    else:
+        r0 = (w / 2.0, inset, ridge_z)
+        r1 = (w / 2.0, d - inset, ridge_z)
+    corners = [(0, 0, eaves), (w, 0, eaves), (w, d, eaves),
+               (0, d, eaves)]
+    # Each eaves edge faces the nearer ridge end(s): long edges get
+    # trapezoids, short edges triangles (quad with a repeated ridge
+    # point collapses to a triangle when r0 == r1, square plan).
+    if w >= d:
+        facet("roof:south", [corners[0], corners[1], r1, r0])
+        facet("roof:east", [corners[1], corners[2], r1])
+        facet("roof:north", [corners[2], corners[3], r0, r1])
+        facet("roof:west", [corners[3], corners[0], r0])
+    else:
+        facet("roof:south", [corners[0], corners[1], r0])
+        facet("roof:east", [corners[1], corners[2], r1, r0])
+        facet("roof:north", [corners[2], corners[3], r1])
+        facet("roof:west", [corners[3], corners[0], r0, r1])
+    return area
+
+
+def compile_geometry(program_or_doc, plan=None, openings=None,
+                     params: CompiledParams = None,
+                     massing_params: MassingParams = None,
+                     generation: int = 0) -> CompiledGeometry:
+    """Compile a solved plan (+ openings; generated when not given)
+    into the absolute-geometry document. Deterministic: same input,
+    byte-identical dict. ``generation`` feeds the compile receipt's
+    stale-result guard on the consumer side."""
+    program, plan = _resolve(program_or_doc, plan)
+    params = params or CompiledParams()
+    params.validate()
+    # MassingParams validates itself in __post_init__.
+    massing_params = massing_params or MassingParams()
+    site = program.site
+    degradations = []
+    if openings is None:
+        result = generate_openings(program, plan)
+        openings = result.openings
+        degradations.extend(result.degradations)
+    if not plan.rooms:
+        degradations.append(Degradation(
+            "capability_gap", "compiled",
+            "plan has no placed rooms; envelope/slabs/roof compiled "
+            "from the footprint only, no partitions"))
+
+    builder = _MeshBuilder()
+    gross, net, cut = _compile_exterior_walls(
+        builder, program, plan, openings, params, degradations)
+    partition_length = _compile_partitions(builder, program, plan,
+                                           params)
+    for floor in plan.floors:
+        z_top = floor * site.floor_height_m
+        builder.box("slab", f"slab:f{floor}", "slab",
+                    0.0, 0.0, z_top - params.slab_thickness_m,
+                    site.width_m, site.depth_m, z_top)
+    roof_area = _compile_roof(builder, program, plan, params,
+                              massing_params)
+
+    degradations.append(Degradation(
+        "capability_gap", "compiled:interior_doors",
+        "interior door openings are not in the IR; partitions "
+        "compile solid (no doorway cuts)"))
+    if any(r.use.value == "stair" for r in plan.rooms):
+        degradations.append(Degradation(
+            "capability_gap", "compiled:stair",
+            "stair flights are not modelled; the core compiles as "
+            "its room partitions and slabs only"))
+    degradations.append(Degradation(
+        "capability_gap", "compiled:finishes",
+        "no roof overhang, wall finish layers or collision proxies "
+        "in v0; faces are the structural envelope only"))
+
+    vertices_cm = builder.vertices_cm()
+    element_counts = {}
+    for face in builder.faces:
+        element_counts[face.kind] = element_counts.get(face.kind, 0) + 1
+    slots_used = tuple(sorted({f.material_slot
+                               for f in builder.faces}))
+    if vertices_cm:
+        bbox_min = tuple(min(v[k] for v in vertices_cm)
+                         for k in range(3))
+        bbox_max = tuple(max(v[k] for v in vertices_cm)
+                         for k in range(3))
+    else:
+        bbox_min = bbox_max = (0.0, 0.0, 0.0)
+    metrics = CompiledMetrics(
+        vertex_count=len(vertices_cm),
+        face_count=len(builder.faces),
+        element_counts=element_counts,
+        material_slots_used=slots_used,
+        bbox_min_cm=bbox_min, bbox_max_cm=bbox_max,
+        exterior_wall_gross_area_m2=gross,
+        exterior_wall_net_area_m2=net,
+        opening_cut_area_m2=cut,
+        partition_length_m=partition_length,
+        roof_area_m2=roof_area)
+    receipt = CompileReceipt(
+        generation=generation,
+        degradations=list(degradations),
+        element_counts=dict(element_counts),
+        material_slots_bound=slots_used,
+        data_source="inline")
+    return CompiledGeometry(
+        schema_version=DOCUMENT_SCHEMA_VERSION,
+        frame="ue_cm:x_east,y_south,z_up",
+        units="cm",
+        vertices_cm=vertices_cm,
+        faces=builder.faces,
+        metrics=metrics,
+        degradations=degradations,
+        receipt=receipt)

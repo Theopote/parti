@@ -77,8 +77,16 @@ terrace, cantilever support ratio/soffit, atrium voids with
 enclosed-void naming; exact rectilinear union metrics by
 coordinate compression, single box reproducing massing v0 —
 see [docs/multibox.md](docs/multibox.md); it evaluates a stated
-stack and does not reshape solved rooms to fit it)
-— in pure Python (standard library only), 293 tests. Cross-end
+stack and does not reshape solved rooms to fit it), and a
+CompiledGeometry layer v0 (the absolute-geometry hand-off to the
+thin UE compiler: deduplicated UE-cm vertices, faces carrying kind
+/ semantic id / material slot, exterior walls decomposed around
+openings with exact area conservation, partitions unioned per
+shared line, roof facets agreeing with the massing layer, compile
+receipt with every gap named — see
+[docs/compiled-geometry.md](docs/compiled-geometry.md); interior
+doors and stair flights are named gaps, not silently absent)
+— in pure Python (standard library only), 313 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -152,7 +160,10 @@ reviews, [docs/inspiration-ue-agent-studio.md](docs/inspiration-ue-agent-studio.
 and [docs/style-dna.md](docs/style-dna.md); style-translation loop,
 visual-review contract and tool registry landed in increment 6,
 SiteContext IR v0 in increment 14, structure layer v0 in
-increment 15, multi-box massing v0 in increment 16):
+increment 15, multi-box massing v0 in increment 16,
+CompiledGeometry v0 in increment 17): openings laid out on the
+structural bay rhythm (repairing the increment-15 opening-vs-column
+conflicts at generation time instead of only reporting them), then
 UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.
@@ -163,8 +174,8 @@ All nineteen external concepts synthesised in
 [docs/inspiration-synthesis-19.md](docs/inspiration-synthesis-19.md)
 (adoption ledger, queue judgement: SiteContext first, UE S0 prepared
 in parallel, no new C++ drafts before S0 runs). CompiledGeometry
-document (absolute-geometry hand-off to the thin UE compiler) joins
-the S0-preparation track (increment 13).
+document (absolute-geometry hand-off to the thin UE compiler)
+landed in increment 17 on the S0-preparation track.
 
 ## Relation to FormaCraft
 
@@ -185,6 +196,7 @@ python3 -m parti house --roof gable    # massing summary, pitched roof
 python3 -m parti house --style neo_chinese  # re-tectonize + gaps
 python3 -m parti house --structure     # column grid + conflicts
 python3 -m parti office2 --multibox    # podium/tower stack metrics
+python3 -m parti house --roof gable --compiled  # absolute geometry
 python3 -m parti --describe "a small house..."  # BYOK: PARTI_LLM_* env
 python3 -m unittest discover -s tests
 ```
