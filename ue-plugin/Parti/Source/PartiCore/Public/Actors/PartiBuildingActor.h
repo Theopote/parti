@@ -7,6 +7,7 @@
 
 class UDynamicMeshComponent;
 class UInstancedStaticMeshComponent;
+class UPointLightComponent;
 
 /**
  * Native UE5 Actor that hosts a Parti single building or multi-building
@@ -28,6 +29,17 @@ public:
 
 	UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Components")
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> KitISMComponents;
+
+	UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Components")
+	TArray<TObjectPtr<UPointLightComponent>> AccentLightComponents;
+
+	/** Automatically sample UE5 Landscape / WorldStatic ground elevation for Masterplans. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Site")
+	bool bSampleWorldTerrain = true;
+
+	/** Spawn subtle 2700K architectural wash lights at StyleDNA accent_light anchors. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Lighting")
+	bool bSpawnArchitecturalLights = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
 	FString BackendUrl = TEXT("http://127.0.0.1:18765");

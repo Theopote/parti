@@ -18,6 +18,7 @@ foundational long-term guarantees:
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import asdict, dataclass, field
 from typing import Optional
@@ -26,11 +27,20 @@ from .examples import cafe, house, office, office_two_floor
 from .hybrid_compiler import (HybridCompiledScene, compile_masterplan_hybrid,
                               compile_typology_hybrid)
 from .ir import Degradation, Program, Site
+from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
+                  translate_description)
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
 from .style import PRESETS
 from .typology import TYPOLOGIES, solve_typology
 
 MAX_SNAPSHOTS = 50
+
+
+def llm_configured() -> bool:
+    """Return True iff BYOK PARTI_LLM_* env vars are all set."""
+    return all(os.environ.get(k, "").strip() for k in (
+        "PARTI_LLM_BASE_URL", "PARTI_LLM_API_KEY", "PARTI_LLM_MODEL",
+    ))
 
 
 @dataclass
@@ -44,6 +54,7 @@ class DesignBrief:
     is_masterplan: Optional[bool] = None
     masterplan_layout: Optional[str] = None
     seed: int = 0
+    use_llm: Optional[bool] = None   # None = auto if PARTI_LLM_* configured
 
 
 @dataclass
@@ -279,21 +290,37 @@ class ArchitectSession:
             degs.extend(scene.degradations)
             metrics_summary = asdict(mp.metrics)
         else:
-            base_prog = examples[decision.example_program]()
-            site = Site(
-                width_m=decision.site_width_m,
-                depth_m=decision.site_depth_m,
-                entrance_edge=base_prog.site.entrance_edge,
-                max_floors=decision.max_floors,
-                floor_height_m=base_prog.site.floor_height_m,
-            )
-            prog = Program(
-                building_type=base_prog.building_type,
-                rooms=list(base_prog.rooms),
-                site=site,
-                corridor_width_m=base_prog.corridor_width_m,
-                stair_core=base_prog.stair_core,
-            )
+            prog: Optional[Program] = None
+            should_llm = brief.use_llm if brief.use_llm is not None else llm_configured()
+            if should_llm and brief.prompt.strip():
+                try:
+                    llm_prog, gaps = translate_description(brief.prompt)
+                    prog = llm_prog
+                    decision.source = "llm_planner"
+                    decision.capability_gaps = [g.detail for g in gaps]
+                    for g in gaps:
+                        degs.append(Degradation("capability_gap", "llm_planner", g.detail))
+                except (LlmConfigError, LlmTransportError, ProgramParseError) as exc:
+                    degs.append(Degradation(
+                        "capability_gap", "llm_planner",
+                        f"LLM planning unavailable ({exc}); fell back to deterministic rule_planner"))
+
+            if prog is None:
+                base_prog = examples[decision.example_program]()
+                site = Site(
+                    width_m=decision.site_width_m,
+                    depth_m=decision.site_depth_m,
+                    entrance_edge=base_prog.site.entrance_edge,
+                    max_floors=decision.max_floors,
+                    floor_height_m=base_prog.site.floor_height_m,
+                )
+                prog = Program(
+                    building_type=base_prog.building_type,
+                    rooms=list(base_prog.rooms),
+                    site=site,
+                    corridor_width_m=base_prog.corridor_width_m,
+                    stair_core=base_prog.stair_core,
+                )
             tp = solve_typology(prog, typology=decision.typology, seed=brief.seed)
             scene = compile_typology_hybrid(
                 tp, dna=PRESETS[decision.style_id],

@@ -27,12 +27,65 @@ void FPartiBackendClient::RequestMasterplan(
 	float SiteWidthM,
 	float SiteDepthM,
 	int32 Seed,
+	FOnPartiSceneReceived OnComplete,
+	const FString& OptionalTerrainJson)
+{
+	FString Payload;
+	if (!OptionalTerrainJson.IsEmpty())
+	{
+		Payload = FString::Printf(
+			TEXT("{\"layout\":\"%s\",\"style_family\":\"%s\",\"site_width_m\":%.2f,\"site_depth_m\":%.2f,\"seed\":%d,\"terrain\":%s}"),
+			*Layout, *StyleFamily, SiteWidthM, SiteDepthM, Seed, *OptionalTerrainJson);
+	}
+	else
+	{
+		Payload = FString::Printf(
+			TEXT("{\"layout\":\"%s\",\"style_family\":\"%s\",\"site_width_m\":%.2f,\"site_depth_m\":%.2f,\"seed\":%d}"),
+			*Layout, *StyleFamily, SiteWidthM, SiteDepthM, Seed);
+	}
+	PostJsonAndParseScene(BackendUrl + TEXT("/v1/masterplan"), Payload, MoveTemp(OnComplete));
+}
+
+void FPartiBackendClient::RequestHealthCheck(
+	const FString& BackendUrl,
+	FOnPartiTextReceived OnComplete)
+{
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
+	Req->SetURL(BackendUrl + TEXT("/health"));
+	Req->SetVerb(TEXT("GET"));
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		{
+			if (!bOk || !Resp.IsValid() || Resp->GetResponseCode() >= 300)
+			{
+				Callback.ExecuteIfBound(false, TEXT("Offline — click 'Start Local Backend' or run: python -m parti --serve 18765"));
+				return;
+			}
+			TSharedPtr<FJsonObject> Root;
+			if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Resp->GetContentAsString()), Root) && Root.IsValid())
+			{
+				const bool bLlm = Root->GetBoolField(TEXT("llm_configured"));
+				Callback.ExecuteIfBound(true, FString::Printf(
+					TEXT("Connected (Hybrid v%s | Planner: %s)"),
+					*Root->GetStringField(TEXT("hybrid_schema_version")),
+					bLlm ? TEXT("BYOK LLM Active") : TEXT("Deterministic Rule Planner")));
+				return;
+			}
+			Callback.ExecuteIfBound(true, TEXT("Connected."));
+		});
+	Req->ProcessRequest();
+}
+
+void FPartiBackendClient::RequestRollback(
+	const FString& BackendUrl,
+	const FString& SessionId,
+	int32 TargetVersion,
 	FOnPartiSceneReceived OnComplete)
 {
 	const FString Payload = FString::Printf(
-		TEXT("{\"layout\":\"%s\",\"style_family\":\"%s\",\"site_width_m\":%.2f,\"site_depth_m\":%.2f,\"seed\":%d}"),
-		*Layout, *StyleFamily, SiteWidthM, SiteDepthM, Seed);
-	PostJsonAndParseScene(BackendUrl + TEXT("/v1/masterplan"), Payload, MoveTemp(OnComplete));
+		TEXT("{\"session_id\":\"%s\",\"version\":%d}"),
+		*SessionId, TargetVersion);
+	PostJsonAndParseScene(BackendUrl + TEXT("/v1/session/rollback"), Payload, MoveTemp(OnComplete));
 }
 
 void FPartiBackendClient::RequestDesignFromPrompt(

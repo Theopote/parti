@@ -3,6 +3,7 @@
 
 #include "Components/DynamicMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMesh/MeshNormals.h"
@@ -125,7 +126,9 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 	UDynamicMeshComponent* ShellMeshComp,
 	const FPartiHybridScene& Scene,
 	const UPartiTectonicKitDataAsset* KitAsset,
-	TArray<TObjectPtr<UInstancedStaticMeshComponent>>& OutISMComponents)
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>>& OutISMComponents,
+	TArray<TObjectPtr<UPointLightComponent>>* OutAccentLights,
+	bool bSpawnAccentLights)
 {
 	const double StartTime = FPlatformTime::Seconds();
 	FPartiCompileReceipt Receipt;
@@ -143,7 +146,7 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 		return Receipt;
 	}
 
-	// Clear previous dynamic mesh and ISMs
+	// Clear previous dynamic mesh, ISMs, and accent lights
 	DynMesh->Reset();
 	for (UInstancedStaticMeshComponent* OldISM : OutISMComponents)
 	{
@@ -153,6 +156,17 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 		}
 	}
 	OutISMComponents.Reset();
+	if (OutAccentLights)
+	{
+		for (UPointLightComponent* OldLight : *OutAccentLights)
+		{
+			if (OldLight)
+			{
+				OldLight->DestroyComponent();
+			}
+		}
+		OutAccentLights->Reset();
+	}
 
 	// Collect instances that have no custom KitAsset mesh and should compile as
 	// crisp procedural architectural assemblies (windows, doors, slatted louvers).
@@ -414,6 +428,29 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 		}
 
 		OutISMComponents.Add(ISM);
+	}
+
+	// Optional warm architectural wash lights (capped at 12 for Lumen performance)
+	if (bSpawnAccentLights && OutAccentLights)
+	{
+		int32 LightCount = 0;
+		for (const FPartiKitInstance& Inst : Scene.Instances)
+		{
+			if (Inst.SemanticRole != TEXT("accent_light") || LightCount >= 12) continue;
+			UPointLightComponent* Light = NewObject<UPointLightComponent>(
+				OwnerActor, *FString::Printf(TEXT("PartiLight_%d"), LightCount));
+			Light->SetupAttachment(OwnerActor->GetRootComponent());
+			Light->SetRelativeLocation(Inst.LocationCm);
+			Light->SetIntensity(800.0f);
+			Light->SetAttenuationRadius(550.0f);
+			Light->SetSourceRadius(25.0f);
+			Light->SetLightColor(FLinearColor(1.0f, 0.78f, 0.54f));
+			Light->SetCastShadows(false);
+			Light->SetMobility(EComponentMobility::Movable);
+			Light->RegisterComponent();
+			OutAccentLights->Add(Light);
+			++LightCount;
+		}
 	}
 
 	Receipt.bSuccess = true;

@@ -1,10 +1,12 @@
 #include "Actors/PartiBuildingActor.h"
 #include "Compiler/PartiHybridCompiler.h"
+#include "Data/PartiTerrainSampler.h"
 #include "Network/PartiBackendClient.h"
 #include "PartiCoreModule.h"
 
 #include "Components/DynamicMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "UDynamicMesh.h"
 
 APartiBuildingActor::APartiBuildingActor()
@@ -41,7 +43,14 @@ void APartiBuildingActor::GenerateFromBackend()
 
 	if (bMasterplanMode)
 	{
-		FPartiBackendClient::RequestMasterplan(BackendUrl, MasterplanLayout, StyleId, 48.0f, 42.0f, Seed, MoveTemp(Handler));
+		FString TerrainJson;
+		if (bSampleWorldTerrain && GetWorld())
+		{
+			TerrainJson = FPartiTerrainSampler::SampleWorldTerrainJson(
+				GetWorld(), this, GetActorLocation(), 48.0f, 42.0f, 5);
+		}
+		FPartiBackendClient::RequestMasterplan(
+			BackendUrl, MasterplanLayout, StyleId, 48.0f, 42.0f, Seed, MoveTemp(Handler), TerrainJson);
 	}
 	else
 	{
@@ -74,11 +83,13 @@ void APartiBuildingActor::DesignFromPrompt(const FString& Prompt, const FString&
 FPartiCompileReceipt APartiBuildingActor::ApplyHybridScene(const FPartiHybridScene& Scene)
 {
 	LastReceipt = FPartiHybridCompiler::CompileSceneToActor(
-		this, ShellMeshComponent, Scene, TectonicKit, KitISMComponents);
+		this, ShellMeshComponent, Scene, TectonicKit, KitISMComponents,
+		&AccentLightComponents, bSpawnArchitecturalLights);
 	LastStatusMessage = FString::Printf(
-		TEXT("Compiled '%s': %d tris, %d sweeps, %d ISM instances, %d degradations (%.1f ms)"),
+		TEXT("Compiled '%s': %d tris, %d sweeps, %d ISM/assemblies, %d lights, %d degradations (%.1f ms)"),
 		*Scene.SceneName, LastReceipt.ShellTriangles, LastReceipt.SweepsBuilt,
-		LastReceipt.InstancesPlaced, Scene.Degradations.Num(), LastReceipt.CompileMs);
+		LastReceipt.InstancesPlaced, AccentLightComponents.Num(),
+		Scene.Degradations.Num(), LastReceipt.CompileMs);
 	return LastReceipt;
 }
 
@@ -97,5 +108,13 @@ void APartiBuildingActor::ClearGenerated()
 		}
 	}
 	KitISMComponents.Reset();
+	for (UPointLightComponent* Light : AccentLightComponents)
+	{
+		if (Light)
+		{
+			Light->DestroyComponent();
+		}
+	}
+	AccentLightComponents.Reset();
 	LastStatusMessage = TEXT("Cleared.");
 }

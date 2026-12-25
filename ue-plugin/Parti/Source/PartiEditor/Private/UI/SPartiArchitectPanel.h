@@ -20,6 +20,9 @@ private:
 	FReply OnDesignFromPromptClicked();
 	FReply OnCompareCandidatesClicked();
 	FReply OnLockCurrentStyleClicked();
+	FReply OnCheckBackendClicked();
+	FReply OnStartBackendClicked();
+	FReply OnRollbackClicked();
 	FReply OnBakeNaniteClicked();
 	APartiBuildingActor* FindOrSpawnPartiActor();
 

@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GeometryScript/CreateNewAssetUtilityFunctions.h"
+#include "HAL/PlatformProcess.h"
 #include "ScopedTransaction.h"
 #include "UDynamicMesh.h"
 #include "Widgets/Input/SButton.h"
@@ -84,6 +85,18 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 					{
 						BackendUrl = NewText.ToString();
 					})
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("CheckBtn", "Check"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnCheckBackendClicked)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("StartSrvBtn", "Start Backend"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnStartBackendClicked)
 				]
 			]
 
@@ -186,10 +199,20 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
 			[
-				SNew(SButton)
-				.HAlign(HAlign_Center)
-				.Text(LOCTEXT("BakeNanite", "Bake Preview Shell to Native Nanite StaticMesh"))
-				.OnClicked_Raw(this, &SPartiArchitectPanel::OnBakeNaniteClicked)
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+				[
+					SNew(SButton)
+					.HAlign(HAlign_Center)
+					.Text(LOCTEXT("BakeNanite", "Bake Preview Shell to Native Nanite StaticMesh"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnBakeNaniteClicked)
+				]
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("RollbackBtn", "Rollback v1"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnRollbackClicked)
+				]
 			]
 
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 10)
@@ -290,6 +313,73 @@ FReply SPartiArchitectPanel::OnLockCurrentStyleClicked()
 			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
 			{
 				Self->StatusText = Msg;
+			}
+		}));
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnCheckBackendClicked()
+{
+	StatusText = TEXT("Checking local Parti backend...");
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	FPartiBackendClient::RequestHealthCheck(
+		BackendUrl,
+		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
+		{
+			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
+			{
+				Self->StatusText = Msg;
+			}
+		}));
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnStartBackendClicked()
+{
+	FProcHandle Proc = FPlatformProcess::CreateProc(
+		TEXT("python"),
+		TEXT("-m parti --serve 18765"),
+		true, true, true, nullptr, 0,
+		TEXT("D:\\development\\parti"),
+		nullptr);
+	if (Proc.IsValid())
+	{
+		StatusText = TEXT("Launched local Parti backend (127.0.0.1:18765). Click 'Check' in 1s.");
+	}
+	else
+	{
+		StatusText = TEXT("Could not launch 'python -m parti --serve 18765'. Ensure Python is on PATH.");
+	}
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnRollbackClicked()
+{
+	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
+	if (!Actor)
+	{
+		StatusText = TEXT("No active Parti actor to roll back.");
+		return FReply::Handled();
+	}
+	StatusText = TEXT("Rolling back session 'ue_editor' to v1...");
+	TWeakObjectPtr<APartiBuildingActor> WeakActor(Actor);
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	FPartiBackendClient::RequestRollback(
+		BackendUrl, TEXT("ue_editor"), 1,
+		FOnPartiSceneReceived::CreateLambda([WeakActor, WeakSelf](bool bOk, const FPartiHybridScene& Scene, const FString& Err)
+		{
+			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
+			{
+				if (!bOk)
+				{
+					Self->StatusText = FString::Printf(TEXT("Rollback failed: %s"), *Err);
+					return;
+				}
+				if (APartiBuildingActor* A = WeakActor.Get())
+				{
+					A->ApplyHybridScene(Scene);
+					Self->StatusText = FString::Printf(TEXT("Rolled back to v1 -> %s"), *A->LastStatusMessage);
+				}
 			}
 		}));
 	return FReply::Handled();

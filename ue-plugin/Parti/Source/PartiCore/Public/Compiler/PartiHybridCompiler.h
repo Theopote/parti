@@ -6,6 +6,7 @@
 class AActor;
 class UDynamicMeshComponent;
 class UInstancedStaticMeshComponent;
+class UPointLightComponent;
 
 /**
  * 3-Channel UE 5.8 Thin Compiler:
@@ -23,5 +24,7 @@ public:
 		UDynamicMeshComponent* ShellMeshComp,
 		const FPartiHybridScene& Scene,
 		const UPartiTectonicKitDataAsset* KitAsset,
-		TArray<TObjectPtr<UInstancedStaticMeshComponent>>& OutISMComponents);
+		TArray<TObjectPtr<UInstancedStaticMeshComponent>>& OutISMComponents,
+		TArray<TObjectPtr<UPointLightComponent>>* OutAccentLights = nullptr,
+		bool bSpawnAccentLights = true);
 };

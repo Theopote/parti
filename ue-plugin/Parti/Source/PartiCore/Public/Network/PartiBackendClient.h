@@ -25,13 +25,24 @@ public:
 		float SiteWidthM,
 		float SiteDepthM,
 		int32 Seed,
-		FOnPartiSceneReceived OnComplete);
+		FOnPartiSceneReceived OnComplete,
+		const FString& OptionalTerrainJson = FString());
 
 	static void RequestDesignFromPrompt(
 		const FString& BackendUrl,
 		const FString& Prompt,
 		const FString& SessionId,
 		int32 Seed,
+		FOnPartiSceneReceived OnComplete);
+
+	static void RequestHealthCheck(
+		const FString& BackendUrl,
+		FOnPartiTextReceived OnComplete);
+
+	static void RequestRollback(
+		const FString& BackendUrl,
+		const FString& SessionId,
+		int32 TargetVersion,
 		FOnPartiSceneReceived OnComplete);
 
 	static void RequestCandidatesSummary(

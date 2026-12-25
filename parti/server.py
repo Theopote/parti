@@ -15,7 +15,7 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 
-from .architect_agent import ArchitectSession, DesignBrief
+from .architect_agent import ArchitectSession, DesignBrief, llm_configured
 from .backend import Backend
 from .examples import cafe, house, office, office_two_floor
 from .hybrid_compiler import (HYBRID_SCHEMA_VERSION,
@@ -190,6 +190,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                 self._send_json(200, {
                     "status": "ok",
                     "hybrid_schema_version": HYBRID_SCHEMA_VERSION,
+                    "llm_configured": llm_configured(),
                     "presets": sorted(PRESETS),
                     "typologies": list(TYPOLOGIES),
                     "layouts": list(MASTERPLAN_LAYOUTS),
