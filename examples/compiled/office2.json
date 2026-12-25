@@ -1,0 +1,13540 @@
+{
+ "degradations": [
+  {
+   "detail": "south segment 3.52 m cannot fit the smallest 0.90 m window module with piers; no window placed",
+   "element_id": "reception",
+   "kind": "window_segment_too_short"
+  },
+  {
+   "detail": "placed 8.55 m2 of window on the west wall; daylight minimum for 62.1 m2 floor is 8.88 m2 (window/floor >= 0.143, experience threshold)",
+   "element_id": "open_office",
+   "kind": "window_area_below_daylight_minimum"
+  },
+  {
+   "detail": "placed 7.20 m2 of window on the south wall; daylight minimum for 65.0 m2 floor is 9.29 m2 (window/floor >= 0.143, experience threshold)",
+   "element_id": "open_office_2",
+   "kind": "window_area_below_daylight_minimum"
+  },
+  {
+   "detail": "half landing is 3.03 m deep for a 1.20 m flight: the 5.40 m core run is about 1.83 m deeper than this stair needs at a comfort tread; surplus kept as landing, footprint not shrunk silently",
+   "element_id": "stair_0",
+   "kind": "stair_fit"
+  },
+  {
+   "detail": "door door:landing_0:stair_0 at 12.35..13.25 m does not fall inside the stair entry span 11.60..12.80 m of core stair_0; it straddles or misses the entry flight",
+   "element_id": "door:landing_0:stair_0",
+   "kind": "stair_fit"
+  },
+  {
+   "detail": "door door:landing_1:stair_1 at 12.35..13.25 m does not fall inside the stair arrival span 12.80..14.00 m of core stair_1; it straddles or misses the arrival flight",
+   "element_id": "door:landing_1:stair_1",
+   "kind": "stair_fit"
+  },
+  {
+   "detail": "door door:open_office_2:stair_1 serves stair core stair_1 from a wall that is not its south (entry) edge; it opens over the flight/well, not onto the arrival flight — door placement is the door layer's, named here so the flight is not blamed for it",
+   "element_id": "door:open_office_2:stair_1",
+   "kind": "stair_fit"
+  },
+  {
+   "detail": "stair stringer, handrail, balustrade and under-stair use are not modelled; tread slabs only and the well edge in the slab above is unguarded in the document",
+   "element_id": "compiled:stair_detail",
+   "kind": "capability_gap"
+  },
+  {
+   "detail": "door swing and furniture clearance are not checked, and open-plan pairs get the same leaf as a bedroom door; cased openings are not modelled",
+   "element_id": "compiled:door_swing",
+   "kind": "capability_gap"
+  },
+  {
+   "detail": "no roof overhang, wall finish layers or collision proxies in v0; faces are the structural envelope only",
+   "element_id": "compiled:finishes",
+   "kind": "capability_gap"
+  }
+ ],
+ "faces": [
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    4,
+    5,
+    6,
+    7
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    7,
+    6,
+    0,
+    3
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    5,
+    4,
+    2,
+    1
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    2,
+    4,
+    7,
+    3
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    6,
+    5,
+    1,
+    0
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    8,
+    9,
+    10,
+    11
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    5,
+    12,
+    13,
+    6
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    6,
+    13,
+    8,
+    11
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    12,
+    5,
+    10,
+    9
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    10,
+    5,
+    6,
+    11
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    13,
+    12,
+    9,
+    8
+   ]
+  },
+  {
+   "kind": "door_leaf",
+   "material_slot": 4,
+   "semantic_id": "entrance_door",
+   "vertices": [
+    14,
+    15,
+    16,
+    17
+   ]
+  },
+  {
+   "kind": "door_leaf",
+   "material_slot": 4,
+   "semantic_id": "entrance_door",
+   "vertices": [
+    18,
+    19,
+    20,
+    21
+   ]
+  },
+  {
+   "kind": "door_leaf",
+   "material_slot": 4,
+   "semantic_id": "entrance_door",
+   "vertices": [
+    21,
+    20,
+    14,
+    17
+   ]
+  },
+  {
+   "kind": "door_leaf",
+   "material_slot": 4,
+   "semantic_id": "entrance_door",
+   "vertices": [
+    19,
+    18,
+    16,
+    15
+   ]
+  },
+  {
+   "kind": "door_leaf",
+   "material_slot": 4,
+   "semantic_id": "entrance_door",
+   "vertices": [
+    16,
+    18,
+    21,
+    17
+   ]
+  },
+  {
+   "kind": "door_leaf",
+   "material_slot": 4,
+   "semantic_id": "entrance_door",
+   "vertices": [
+    20,
+    19,
+    15,
+    14
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    22,
+    23,
+    24,
+    25
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    12,
+    26,
+    27,
+    13
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    13,
+    27,
+    22,
+    25
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    26,
+    12,
+    24,
+    23
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    24,
+    12,
+    13,
+    25
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f0",
+   "vertices": [
+    27,
+    26,
+    23,
+    22
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    28,
+    29,
+    30,
+    31
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    32,
+    33,
+    34,
+    35
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    35,
+    34,
+    28,
+    31
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    33,
+    32,
+    30,
+    29
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    30,
+    32,
+    35,
+    31
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    34,
+    33,
+    29,
+    28
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    36,
+    37,
+    29,
+    28
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    38,
+    39,
+    40,
+    41
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    41,
+    40,
+    36,
+    28
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    39,
+    38,
+    29,
+    37
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    29,
+    38,
+    41,
+    28
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    40,
+    39,
+    37,
+    36
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    42,
+    43,
+    44,
+    45
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    33,
+    46,
+    47,
+    34
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    34,
+    47,
+    42,
+    45
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    46,
+    33,
+    44,
+    43
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    44,
+    33,
+    34,
+    45
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    47,
+    46,
+    43,
+    42
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_1",
+   "vertices": [
+    48,
+    49,
+    50,
+    51
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_1",
+   "vertices": [
+    52,
+    53,
+    54,
+    55
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_1",
+   "vertices": [
+    55,
+    54,
+    48,
+    51
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_1",
+   "vertices": [
+    53,
+    52,
+    50,
+    49
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_1",
+   "vertices": [
+    50,
+    52,
+    55,
+    51
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_1",
+   "vertices": [
+    54,
+    53,
+    49,
+    48
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    56,
+    57,
+    37,
+    36
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    46,
+    58,
+    59,
+    47
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    47,
+    59,
+    56,
+    36
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    58,
+    46,
+    37,
+    57
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    37,
+    46,
+    47,
+    36
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    59,
+    58,
+    57,
+    56
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    60,
+    61,
+    57,
+    56
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    62,
+    63,
+    64,
+    65
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    65,
+    64,
+    60,
+    56
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    63,
+    62,
+    57,
+    61
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    57,
+    62,
+    65,
+    56
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    64,
+    63,
+    61,
+    60
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    66,
+    67,
+    68,
+    69
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    58,
+    70,
+    71,
+    59
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    59,
+    71,
+    66,
+    69
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    70,
+    58,
+    68,
+    67
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    68,
+    58,
+    59,
+    69
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    71,
+    70,
+    67,
+    66
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_2",
+   "vertices": [
+    72,
+    73,
+    74,
+    75
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_2",
+   "vertices": [
+    76,
+    77,
+    78,
+    79
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_2",
+   "vertices": [
+    79,
+    78,
+    72,
+    75
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_2",
+   "vertices": [
+    77,
+    76,
+    74,
+    73
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_2",
+   "vertices": [
+    74,
+    76,
+    79,
+    75
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_win_2",
+   "vertices": [
+    78,
+    77,
+    73,
+    72
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    80,
+    81,
+    61,
+    60
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    70,
+    82,
+    83,
+    71
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    71,
+    83,
+    80,
+    60
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    82,
+    70,
+    61,
+    81
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    61,
+    70,
+    71,
+    60
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f0",
+   "vertices": [
+    83,
+    82,
+    81,
+    80
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    84,
+    85,
+    86,
+    87
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    88,
+    89,
+    90,
+    91
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    91,
+    90,
+    84,
+    87
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    89,
+    88,
+    86,
+    85
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    86,
+    88,
+    91,
+    87
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    90,
+    89,
+    85,
+    84
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    85,
+    92,
+    93,
+    86
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    94,
+    95,
+    96,
+    97
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    97,
+    96,
+    85,
+    86
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    95,
+    94,
+    93,
+    92
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    93,
+    94,
+    97,
+    86
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    96,
+    95,
+    92,
+    85
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    98,
+    99,
+    100,
+    101
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    102,
+    103,
+    89,
+    88
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    88,
+    89,
+    98,
+    101
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    103,
+    102,
+    100,
+    99
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    100,
+    102,
+    88,
+    101
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    89,
+    103,
+    99,
+    98
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_1",
+   "vertices": [
+    104,
+    105,
+    106,
+    107
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_1",
+   "vertices": [
+    108,
+    109,
+    110,
+    111
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_1",
+   "vertices": [
+    111,
+    110,
+    104,
+    107
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_1",
+   "vertices": [
+    109,
+    108,
+    106,
+    105
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_1",
+   "vertices": [
+    106,
+    108,
+    111,
+    107
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_1",
+   "vertices": [
+    110,
+    109,
+    105,
+    104
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    92,
+    112,
+    113,
+    93
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    114,
+    115,
+    103,
+    102
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    102,
+    103,
+    92,
+    93
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    115,
+    114,
+    113,
+    112
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    113,
+    114,
+    102,
+    93
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    103,
+    115,
+    112,
+    92
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    112,
+    116,
+    117,
+    113
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    118,
+    119,
+    120,
+    121
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    121,
+    120,
+    112,
+    113
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    119,
+    118,
+    117,
+    116
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    117,
+    118,
+    121,
+    113
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    120,
+    119,
+    116,
+    112
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    122,
+    123,
+    124,
+    125
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    126,
+    127,
+    115,
+    114
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    114,
+    115,
+    122,
+    125
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    127,
+    126,
+    124,
+    123
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    124,
+    126,
+    114,
+    125
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    115,
+    127,
+    123,
+    122
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_2",
+   "vertices": [
+    128,
+    129,
+    130,
+    131
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_2",
+   "vertices": [
+    132,
+    133,
+    134,
+    135
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_2",
+   "vertices": [
+    135,
+    134,
+    128,
+    131
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_2",
+   "vertices": [
+    133,
+    132,
+    130,
+    129
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_2",
+   "vertices": [
+    130,
+    132,
+    135,
+    131
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_2",
+   "vertices": [
+    134,
+    133,
+    129,
+    128
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    116,
+    136,
+    137,
+    117
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    138,
+    139,
+    127,
+    126
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    126,
+    127,
+    116,
+    117
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    139,
+    138,
+    137,
+    136
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    137,
+    138,
+    126,
+    117
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    127,
+    139,
+    136,
+    116
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    136,
+    140,
+    141,
+    137
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    142,
+    143,
+    144,
+    145
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    145,
+    144,
+    136,
+    137
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    143,
+    142,
+    141,
+    140
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    141,
+    142,
+    145,
+    137
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    144,
+    143,
+    140,
+    136
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    146,
+    147,
+    148,
+    149
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    150,
+    151,
+    139,
+    138
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    138,
+    139,
+    146,
+    149
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    151,
+    150,
+    148,
+    147
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    148,
+    150,
+    138,
+    149
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    139,
+    151,
+    147,
+    146
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_3",
+   "vertices": [
+    152,
+    153,
+    154,
+    155
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_3",
+   "vertices": [
+    156,
+    157,
+    158,
+    159
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_3",
+   "vertices": [
+    159,
+    158,
+    152,
+    155
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_3",
+   "vertices": [
+    157,
+    156,
+    154,
+    153
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_3",
+   "vertices": [
+    154,
+    156,
+    159,
+    155
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_3",
+   "vertices": [
+    158,
+    157,
+    153,
+    152
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    140,
+    160,
+    161,
+    141
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    162,
+    163,
+    151,
+    150
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    150,
+    151,
+    140,
+    141
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    163,
+    162,
+    161,
+    160
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    161,
+    162,
+    150,
+    141
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    151,
+    163,
+    160,
+    140
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    160,
+    164,
+    165,
+    161
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    166,
+    167,
+    168,
+    169
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    169,
+    168,
+    160,
+    161
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    167,
+    166,
+    165,
+    164
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    165,
+    166,
+    169,
+    161
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    168,
+    167,
+    164,
+    160
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    170,
+    171,
+    172,
+    173
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    174,
+    175,
+    163,
+    162
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    162,
+    163,
+    170,
+    173
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    175,
+    174,
+    172,
+    171
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    172,
+    174,
+    162,
+    173
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    163,
+    175,
+    171,
+    170
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_4",
+   "vertices": [
+    176,
+    177,
+    178,
+    179
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_4",
+   "vertices": [
+    180,
+    181,
+    182,
+    183
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_4",
+   "vertices": [
+    183,
+    182,
+    176,
+    179
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_4",
+   "vertices": [
+    181,
+    180,
+    178,
+    177
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_4",
+   "vertices": [
+    178,
+    180,
+    183,
+    179
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_win_4",
+   "vertices": [
+    182,
+    181,
+    177,
+    176
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    164,
+    184,
+    185,
+    165
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    186,
+    187,
+    175,
+    174
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    174,
+    175,
+    164,
+    165
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    187,
+    186,
+    185,
+    184
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    185,
+    186,
+    174,
+    165
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f0",
+   "vertices": [
+    175,
+    187,
+    184,
+    164
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f0",
+   "vertices": [
+    188,
+    189,
+    190,
+    191
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f0",
+   "vertices": [
+    192,
+    193,
+    194,
+    195
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f0",
+   "vertices": [
+    195,
+    194,
+    188,
+    191
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f0",
+   "vertices": [
+    193,
+    192,
+    190,
+    189
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f0",
+   "vertices": [
+    190,
+    192,
+    195,
+    191
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f0",
+   "vertices": [
+    194,
+    193,
+    189,
+    188
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    196,
+    197,
+    4,
+    7
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    198,
+    199,
+    200,
+    201
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    201,
+    200,
+    196,
+    7
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    199,
+    198,
+    4,
+    197
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    4,
+    198,
+    201,
+    7
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    200,
+    199,
+    197,
+    196
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    202,
+    203,
+    197,
+    196
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    204,
+    205,
+    206,
+    207
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    207,
+    206,
+    202,
+    196
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    205,
+    204,
+    197,
+    203
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    197,
+    204,
+    207,
+    196
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    206,
+    205,
+    203,
+    202
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    208,
+    209,
+    210,
+    211
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    199,
+    212,
+    213,
+    200
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    200,
+    213,
+    208,
+    211
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    212,
+    199,
+    210,
+    209
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    210,
+    199,
+    200,
+    211
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    213,
+    212,
+    209,
+    208
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_1",
+   "vertices": [
+    214,
+    215,
+    216,
+    217
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_1",
+   "vertices": [
+    218,
+    219,
+    220,
+    221
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_1",
+   "vertices": [
+    221,
+    220,
+    214,
+    217
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_1",
+   "vertices": [
+    219,
+    218,
+    216,
+    215
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_1",
+   "vertices": [
+    216,
+    218,
+    221,
+    217
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_1",
+   "vertices": [
+    220,
+    219,
+    215,
+    214
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    222,
+    223,
+    203,
+    202
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    212,
+    224,
+    225,
+    213
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    213,
+    225,
+    222,
+    202
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    224,
+    212,
+    203,
+    223
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    203,
+    212,
+    213,
+    202
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    225,
+    224,
+    223,
+    222
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    226,
+    227,
+    223,
+    222
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    228,
+    229,
+    230,
+    231
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    231,
+    230,
+    226,
+    222
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    229,
+    228,
+    223,
+    227
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    223,
+    228,
+    231,
+    222
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    230,
+    229,
+    227,
+    226
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    232,
+    233,
+    234,
+    235
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    224,
+    236,
+    237,
+    225
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    225,
+    237,
+    232,
+    235
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    236,
+    224,
+    234,
+    233
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    234,
+    224,
+    225,
+    235
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    237,
+    236,
+    233,
+    232
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_2",
+   "vertices": [
+    238,
+    239,
+    240,
+    241
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_2",
+   "vertices": [
+    242,
+    243,
+    244,
+    245
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_2",
+   "vertices": [
+    245,
+    244,
+    238,
+    241
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_2",
+   "vertices": [
+    243,
+    242,
+    240,
+    239
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_2",
+   "vertices": [
+    240,
+    242,
+    245,
+    241
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "private_office_win_2",
+   "vertices": [
+    244,
+    243,
+    239,
+    238
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    246,
+    247,
+    227,
+    226
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    236,
+    248,
+    249,
+    237
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    237,
+    249,
+    246,
+    226
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    248,
+    236,
+    227,
+    247
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    227,
+    236,
+    237,
+    226
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    249,
+    248,
+    247,
+    246
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    250,
+    251,
+    247,
+    246
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    252,
+    253,
+    254,
+    255
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    255,
+    254,
+    250,
+    246
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    253,
+    252,
+    247,
+    251
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    247,
+    252,
+    255,
+    246
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    254,
+    253,
+    251,
+    250
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    256,
+    257,
+    258,
+    259
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    248,
+    260,
+    261,
+    249
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    249,
+    261,
+    256,
+    259
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    260,
+    248,
+    258,
+    257
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    258,
+    248,
+    249,
+    259
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    261,
+    260,
+    257,
+    256
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_1",
+   "vertices": [
+    262,
+    263,
+    264,
+    265
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_1",
+   "vertices": [
+    266,
+    267,
+    268,
+    269
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_1",
+   "vertices": [
+    269,
+    268,
+    262,
+    265
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_1",
+   "vertices": [
+    267,
+    266,
+    264,
+    263
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_1",
+   "vertices": [
+    264,
+    266,
+    269,
+    265
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_1",
+   "vertices": [
+    268,
+    267,
+    263,
+    262
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    270,
+    271,
+    251,
+    250
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    260,
+    272,
+    273,
+    261
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    261,
+    273,
+    270,
+    250
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    272,
+    260,
+    251,
+    271
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    251,
+    260,
+    261,
+    250
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    273,
+    272,
+    271,
+    270
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    274,
+    275,
+    271,
+    270
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    276,
+    277,
+    278,
+    279
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    279,
+    278,
+    274,
+    270
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    277,
+    276,
+    271,
+    275
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    271,
+    276,
+    279,
+    270
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    278,
+    277,
+    275,
+    274
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    280,
+    281,
+    282,
+    283
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    272,
+    284,
+    285,
+    273
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    273,
+    285,
+    280,
+    283
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    284,
+    272,
+    282,
+    281
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    282,
+    272,
+    273,
+    283
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    285,
+    284,
+    281,
+    280
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_2",
+   "vertices": [
+    286,
+    287,
+    288,
+    289
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_2",
+   "vertices": [
+    290,
+    291,
+    292,
+    293
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_2",
+   "vertices": [
+    293,
+    292,
+    286,
+    289
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_2",
+   "vertices": [
+    291,
+    290,
+    288,
+    287
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_2",
+   "vertices": [
+    288,
+    290,
+    293,
+    289
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_2",
+   "vertices": [
+    292,
+    291,
+    287,
+    286
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    294,
+    295,
+    275,
+    274
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    284,
+    296,
+    297,
+    285
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    285,
+    297,
+    294,
+    274
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    296,
+    284,
+    275,
+    295
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    275,
+    284,
+    285,
+    274
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    297,
+    296,
+    295,
+    294
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    298,
+    299,
+    295,
+    294
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    300,
+    301,
+    302,
+    303
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    303,
+    302,
+    298,
+    294
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    301,
+    300,
+    295,
+    299
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    295,
+    300,
+    303,
+    294
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    302,
+    301,
+    299,
+    298
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    304,
+    305,
+    306,
+    307
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    296,
+    308,
+    309,
+    297
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    297,
+    309,
+    304,
+    307
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    308,
+    296,
+    306,
+    305
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    306,
+    296,
+    297,
+    307
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    309,
+    308,
+    305,
+    304
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_3",
+   "vertices": [
+    310,
+    311,
+    312,
+    313
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_3",
+   "vertices": [
+    314,
+    315,
+    316,
+    317
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_3",
+   "vertices": [
+    317,
+    316,
+    310,
+    313
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_3",
+   "vertices": [
+    315,
+    314,
+    312,
+    311
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_3",
+   "vertices": [
+    312,
+    314,
+    317,
+    313
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "open_office_2_win_3",
+   "vertices": [
+    316,
+    315,
+    311,
+    310
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    27,
+    26,
+    299,
+    298
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    308,
+    318,
+    319,
+    309
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    309,
+    319,
+    27,
+    298
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    318,
+    308,
+    299,
+    26
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    299,
+    308,
+    309,
+    298
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:south:f1",
+   "vertices": [
+    319,
+    318,
+    26,
+    27
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    320,
+    321,
+    32,
+    35
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    322,
+    323,
+    324,
+    325
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    325,
+    324,
+    320,
+    35
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    323,
+    322,
+    32,
+    321
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    32,
+    322,
+    325,
+    35
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    324,
+    323,
+    321,
+    320
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    326,
+    327,
+    321,
+    320
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    328,
+    329,
+    330,
+    331
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    331,
+    330,
+    326,
+    320
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    329,
+    328,
+    321,
+    327
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    321,
+    328,
+    331,
+    320
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    330,
+    329,
+    327,
+    326
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    332,
+    333,
+    334,
+    335
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    323,
+    336,
+    337,
+    324
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    324,
+    337,
+    332,
+    335
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    336,
+    323,
+    334,
+    333
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    334,
+    323,
+    324,
+    335
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    337,
+    336,
+    333,
+    332
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_1",
+   "vertices": [
+    338,
+    339,
+    340,
+    341
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_1",
+   "vertices": [
+    342,
+    343,
+    344,
+    345
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_1",
+   "vertices": [
+    345,
+    344,
+    338,
+    341
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_1",
+   "vertices": [
+    343,
+    342,
+    340,
+    339
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_1",
+   "vertices": [
+    340,
+    342,
+    345,
+    341
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_1",
+   "vertices": [
+    344,
+    343,
+    339,
+    338
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    346,
+    347,
+    327,
+    326
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    336,
+    348,
+    349,
+    337
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    337,
+    349,
+    346,
+    326
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    348,
+    336,
+    327,
+    347
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    327,
+    336,
+    337,
+    326
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    349,
+    348,
+    347,
+    346
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    350,
+    351,
+    347,
+    346
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    352,
+    353,
+    354,
+    355
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    355,
+    354,
+    350,
+    346
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    353,
+    352,
+    347,
+    351
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    347,
+    352,
+    355,
+    346
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    354,
+    353,
+    351,
+    350
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    356,
+    357,
+    358,
+    359
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    348,
+    360,
+    361,
+    349
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    349,
+    361,
+    356,
+    359
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    360,
+    348,
+    358,
+    357
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    358,
+    348,
+    349,
+    359
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    361,
+    360,
+    357,
+    356
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_2",
+   "vertices": [
+    362,
+    363,
+    364,
+    365
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_2",
+   "vertices": [
+    366,
+    367,
+    368,
+    369
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_2",
+   "vertices": [
+    369,
+    368,
+    362,
+    365
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_2",
+   "vertices": [
+    367,
+    366,
+    364,
+    363
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_2",
+   "vertices": [
+    364,
+    366,
+    369,
+    365
+   ]
+  },
+  {
+   "kind": "glazing",
+   "material_slot": 2,
+   "semantic_id": "meeting_2_win_2",
+   "vertices": [
+    368,
+    367,
+    363,
+    362
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    83,
+    82,
+    351,
+    350
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    360,
+    370,
+    371,
+    361
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    361,
+    371,
+    83,
+    350
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    370,
+    360,
+    351,
+    82
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    351,
+    360,
+    361,
+    350
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:north:f1",
+   "vertices": [
+    371,
+    370,
+    82,
+    83
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f1",
+   "vertices": [
+    90,
+    187,
+    186,
+    91
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f1",
+   "vertices": [
+    372,
+    373,
+    374,
+    375
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f1",
+   "vertices": [
+    375,
+    374,
+    90,
+    91
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f1",
+   "vertices": [
+    373,
+    372,
+    186,
+    187
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f1",
+   "vertices": [
+    186,
+    372,
+    375,
+    91
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:west:f1",
+   "vertices": [
+    374,
+    373,
+    187,
+    90
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f1",
+   "vertices": [
+    194,
+    193,
+    192,
+    195
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f1",
+   "vertices": [
+    376,
+    377,
+    378,
+    379
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f1",
+   "vertices": [
+    379,
+    378,
+    194,
+    195
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f1",
+   "vertices": [
+    377,
+    376,
+    192,
+    193
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f1",
+   "vertices": [
+    192,
+    376,
+    379,
+    195
+   ]
+  },
+  {
+   "kind": "exterior_wall",
+   "material_slot": 1,
+   "semantic_id": "wall:east:f1",
+   "vertices": [
+    378,
+    377,
+    193,
+    194
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p0",
+   "vertices": [
+    380,
+    381,
+    382,
+    383
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p0",
+   "vertices": [
+    384,
+    385,
+    386,
+    387
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p0",
+   "vertices": [
+    387,
+    386,
+    380,
+    383
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p0",
+   "vertices": [
+    385,
+    384,
+    382,
+    381
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p0",
+   "vertices": [
+    382,
+    384,
+    387,
+    383
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p0",
+   "vertices": [
+    386,
+    385,
+    381,
+    380
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h0",
+   "vertices": [
+    388,
+    389,
+    390,
+    391
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h0",
+   "vertices": [
+    385,
+    392,
+    393,
+    386
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h0",
+   "vertices": [
+    386,
+    393,
+    388,
+    391
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h0",
+   "vertices": [
+    392,
+    385,
+    390,
+    389
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h0",
+   "vertices": [
+    390,
+    385,
+    386,
+    391
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h0",
+   "vertices": [
+    393,
+    392,
+    389,
+    388
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:wc_g",
+   "vertices": [
+    394,
+    395,
+    396,
+    397
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:wc_g",
+   "vertices": [
+    398,
+    399,
+    400,
+    401
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:wc_g",
+   "vertices": [
+    401,
+    400,
+    394,
+    397
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:wc_g",
+   "vertices": [
+    399,
+    398,
+    396,
+    395
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:wc_g",
+   "vertices": [
+    396,
+    398,
+    401,
+    397
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:wc_g",
+   "vertices": [
+    400,
+    399,
+    395,
+    394
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p1",
+   "vertices": [
+    402,
+    403,
+    404,
+    405
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p1",
+   "vertices": [
+    392,
+    406,
+    407,
+    393
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p1",
+   "vertices": [
+    393,
+    407,
+    402,
+    405
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p1",
+   "vertices": [
+    406,
+    392,
+    404,
+    403
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p1",
+   "vertices": [
+    404,
+    392,
+    393,
+    405
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p1",
+   "vertices": [
+    407,
+    406,
+    403,
+    402
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h1",
+   "vertices": [
+    408,
+    409,
+    410,
+    411
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h1",
+   "vertices": [
+    406,
+    412,
+    413,
+    407
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h1",
+   "vertices": [
+    407,
+    413,
+    408,
+    411
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h1",
+   "vertices": [
+    412,
+    406,
+    410,
+    409
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h1",
+   "vertices": [
+    410,
+    406,
+    407,
+    411
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:h1",
+   "vertices": [
+    413,
+    412,
+    409,
+    408
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:pantry",
+   "vertices": [
+    414,
+    415,
+    416,
+    417
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:pantry",
+   "vertices": [
+    418,
+    419,
+    420,
+    421
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:pantry",
+   "vertices": [
+    421,
+    420,
+    414,
+    417
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:pantry",
+   "vertices": [
+    419,
+    418,
+    416,
+    415
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:pantry",
+   "vertices": [
+    416,
+    418,
+    421,
+    417
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:pantry",
+   "vertices": [
+    420,
+    419,
+    415,
+    414
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p2",
+   "vertices": [
+    422,
+    423,
+    424,
+    425
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p2",
+   "vertices": [
+    412,
+    426,
+    427,
+    413
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p2",
+   "vertices": [
+    413,
+    427,
+    422,
+    425
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p2",
+   "vertices": [
+    426,
+    412,
+    424,
+    423
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p2",
+   "vertices": [
+    424,
+    412,
+    413,
+    425
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.31:f0:0.00-8.08:p2",
+   "vertices": [
+    427,
+    426,
+    423,
+    422
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p0",
+   "vertices": [
+    428,
+    429,
+    430,
+    431
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p0",
+   "vertices": [
+    432,
+    433,
+    434,
+    435
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p0",
+   "vertices": [
+    435,
+    434,
+    428,
+    431
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p0",
+   "vertices": [
+    433,
+    432,
+    430,
+    429
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p0",
+   "vertices": [
+    430,
+    432,
+    435,
+    431
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p0",
+   "vertices": [
+    434,
+    433,
+    429,
+    428
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:h0",
+   "vertices": [
+    436,
+    437,
+    438,
+    439
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:h0",
+   "vertices": [
+    433,
+    440,
+    441,
+    434
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:h0",
+   "vertices": [
+    434,
+    441,
+    436,
+    439
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:h0",
+   "vertices": [
+    440,
+    433,
+    438,
+    437
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:h0",
+   "vertices": [
+    438,
+    433,
+    434,
+    439
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:h0",
+   "vertices": [
+    441,
+    440,
+    437,
+    436
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:reception",
+   "vertices": [
+    442,
+    443,
+    444,
+    445
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:reception",
+   "vertices": [
+    446,
+    447,
+    448,
+    449
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:reception",
+   "vertices": [
+    449,
+    448,
+    442,
+    445
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:reception",
+   "vertices": [
+    447,
+    446,
+    444,
+    443
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:reception",
+   "vertices": [
+    444,
+    446,
+    449,
+    445
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:reception",
+   "vertices": [
+    448,
+    447,
+    443,
+    442
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p1",
+   "vertices": [
+    450,
+    451,
+    452,
+    453
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p1",
+   "vertices": [
+    440,
+    454,
+    455,
+    441
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p1",
+   "vertices": [
+    441,
+    455,
+    450,
+    453
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p1",
+   "vertices": [
+    454,
+    440,
+    452,
+    451
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p1",
+   "vertices": [
+    452,
+    440,
+    441,
+    453
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h3.53:f0:8.08-11.60:p1",
+   "vertices": [
+    455,
+    454,
+    451,
+    450
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p0",
+   "vertices": [
+    456,
+    457,
+    458,
+    459
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p0",
+   "vertices": [
+    460,
+    461,
+    462,
+    463
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p0",
+   "vertices": [
+    463,
+    462,
+    456,
+    459
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p0",
+   "vertices": [
+    461,
+    460,
+    458,
+    457
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p0",
+   "vertices": [
+    458,
+    460,
+    463,
+    459
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p0",
+   "vertices": [
+    462,
+    461,
+    457,
+    456
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:h0",
+   "vertices": [
+    464,
+    465,
+    466,
+    467
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:h0",
+   "vertices": [
+    461,
+    468,
+    469,
+    462
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:h0",
+   "vertices": [
+    462,
+    469,
+    464,
+    467
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:h0",
+   "vertices": [
+    468,
+    461,
+    466,
+    465
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:h0",
+   "vertices": [
+    466,
+    461,
+    462,
+    467
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:h0",
+   "vertices": [
+    469,
+    468,
+    465,
+    464
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:stair_0",
+   "vertices": [
+    470,
+    471,
+    472,
+    473
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:stair_0",
+   "vertices": [
+    474,
+    475,
+    476,
+    477
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:stair_0",
+   "vertices": [
+    477,
+    476,
+    470,
+    473
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:stair_0",
+   "vertices": [
+    475,
+    474,
+    472,
+    471
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:stair_0",
+   "vertices": [
+    472,
+    474,
+    477,
+    473
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:stair_0",
+   "vertices": [
+    476,
+    475,
+    471,
+    470
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p1",
+   "vertices": [
+    478,
+    479,
+    480,
+    481
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p1",
+   "vertices": [
+    468,
+    482,
+    483,
+    469
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p1",
+   "vertices": [
+    469,
+    483,
+    478,
+    481
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p1",
+   "vertices": [
+    482,
+    468,
+    480,
+    479
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p1",
+   "vertices": [
+    480,
+    468,
+    469,
+    481
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f0:11.60-14.00:p1",
+   "vertices": [
+    483,
+    482,
+    479,
+    478
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v3.59:f0:0.00-2.31",
+   "vertices": [
+    484,
+    485,
+    486,
+    487
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v3.59:f0:0.00-2.31",
+   "vertices": [
+    488,
+    489,
+    490,
+    491
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v3.59:f0:0.00-2.31",
+   "vertices": [
+    491,
+    490,
+    484,
+    487
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v3.59:f0:0.00-2.31",
+   "vertices": [
+    489,
+    488,
+    486,
+    485
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v3.59:f0:0.00-2.31",
+   "vertices": [
+    486,
+    488,
+    491,
+    487
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v3.59:f0:0.00-2.31",
+   "vertices": [
+    490,
+    489,
+    485,
+    484
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p0",
+   "vertices": [
+    492,
+    493,
+    494,
+    495
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p0",
+   "vertices": [
+    496,
+    497,
+    498,
+    499
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p0",
+   "vertices": [
+    499,
+    498,
+    492,
+    495
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p0",
+   "vertices": [
+    497,
+    496,
+    494,
+    493
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p0",
+   "vertices": [
+    494,
+    496,
+    499,
+    495
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p0",
+   "vertices": [
+    498,
+    497,
+    493,
+    492
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h0",
+   "vertices": [
+    500,
+    501,
+    502,
+    503
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h0",
+   "vertices": [
+    504,
+    505,
+    497,
+    496
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h0",
+   "vertices": [
+    496,
+    497,
+    500,
+    503
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h0",
+   "vertices": [
+    505,
+    504,
+    502,
+    501
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h0",
+   "vertices": [
+    502,
+    504,
+    496,
+    503
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h0",
+   "vertices": [
+    497,
+    505,
+    501,
+    500
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:reception",
+   "vertices": [
+    506,
+    507,
+    508,
+    509
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:reception",
+   "vertices": [
+    510,
+    511,
+    512,
+    513
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:reception",
+   "vertices": [
+    513,
+    512,
+    506,
+    509
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:reception",
+   "vertices": [
+    511,
+    510,
+    508,
+    507
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:reception",
+   "vertices": [
+    508,
+    510,
+    513,
+    509
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office:reception",
+   "vertices": [
+    512,
+    511,
+    507,
+    506
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p1",
+   "vertices": [
+    514,
+    515,
+    516,
+    517
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p1",
+   "vertices": [
+    518,
+    519,
+    505,
+    504
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p1",
+   "vertices": [
+    504,
+    505,
+    514,
+    517
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p1",
+   "vertices": [
+    519,
+    518,
+    516,
+    515
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p1",
+   "vertices": [
+    516,
+    518,
+    504,
+    517
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p1",
+   "vertices": [
+    505,
+    519,
+    515,
+    514
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h1",
+   "vertices": [
+    520,
+    521,
+    522,
+    523
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h1",
+   "vertices": [
+    524,
+    525,
+    519,
+    518
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h1",
+   "vertices": [
+    518,
+    519,
+    520,
+    523
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h1",
+   "vertices": [
+    525,
+    524,
+    522,
+    521
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h1",
+   "vertices": [
+    522,
+    524,
+    518,
+    523
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:h1",
+   "vertices": [
+    519,
+    525,
+    521,
+    520
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:open_office",
+   "vertices": [
+    526,
+    527,
+    528,
+    529
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:open_office",
+   "vertices": [
+    530,
+    531,
+    532,
+    533
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:open_office",
+   "vertices": [
+    533,
+    532,
+    526,
+    529
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:open_office",
+   "vertices": [
+    531,
+    530,
+    528,
+    527
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:open_office",
+   "vertices": [
+    528,
+    530,
+    533,
+    529
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting:open_office",
+   "vertices": [
+    532,
+    531,
+    527,
+    526
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p2",
+   "vertices": [
+    534,
+    535,
+    536,
+    537
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p2",
+   "vertices": [
+    538,
+    539,
+    525,
+    524
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p2",
+   "vertices": [
+    524,
+    525,
+    534,
+    537
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p2",
+   "vertices": [
+    539,
+    538,
+    536,
+    535
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p2",
+   "vertices": [
+    536,
+    538,
+    524,
+    537
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v8.08:f0:0.00-10.00:p2",
+   "vertices": [
+    525,
+    539,
+    535,
+    534
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p0",
+   "vertices": [
+    540,
+    541,
+    542,
+    543
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p0",
+   "vertices": [
+    544,
+    545,
+    546,
+    547
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p0",
+   "vertices": [
+    547,
+    546,
+    540,
+    543
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p0",
+   "vertices": [
+    545,
+    544,
+    542,
+    541
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p0",
+   "vertices": [
+    542,
+    544,
+    547,
+    543
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p0",
+   "vertices": [
+    546,
+    545,
+    541,
+    540
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:h0",
+   "vertices": [
+    548,
+    549,
+    550,
+    551
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:h0",
+   "vertices": [
+    552,
+    553,
+    545,
+    544
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:h0",
+   "vertices": [
+    544,
+    545,
+    548,
+    551
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:h0",
+   "vertices": [
+    553,
+    552,
+    550,
+    549
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:h0",
+   "vertices": [
+    550,
+    552,
+    544,
+    551
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:h0",
+   "vertices": [
+    545,
+    553,
+    549,
+    548
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:reception",
+   "vertices": [
+    554,
+    555,
+    556,
+    557
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:reception",
+   "vertices": [
+    558,
+    559,
+    560,
+    561
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:reception",
+   "vertices": [
+    561,
+    560,
+    554,
+    557
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:reception",
+   "vertices": [
+    559,
+    558,
+    556,
+    555
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:reception",
+   "vertices": [
+    556,
+    558,
+    561,
+    557
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_0:reception",
+   "vertices": [
+    560,
+    559,
+    555,
+    554
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p1",
+   "vertices": [
+    562,
+    563,
+    564,
+    565
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p1",
+   "vertices": [
+    566,
+    567,
+    553,
+    552
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p1",
+   "vertices": [
+    552,
+    553,
+    562,
+    565
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p1",
+   "vertices": [
+    567,
+    566,
+    564,
+    563
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p1",
+   "vertices": [
+    564,
+    566,
+    552,
+    565
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f0:0.00-10.00:p1",
+   "vertices": [
+    553,
+    567,
+    563,
+    562
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.94:f1:0.00-5.10",
+   "vertices": [
+    568,
+    569,
+    570,
+    571
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.94:f1:0.00-5.10",
+   "vertices": [
+    572,
+    573,
+    574,
+    575
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.94:f1:0.00-5.10",
+   "vertices": [
+    575,
+    574,
+    568,
+    571
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.94:f1:0.00-5.10",
+   "vertices": [
+    573,
+    572,
+    570,
+    569
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.94:f1:0.00-5.10",
+   "vertices": [
+    570,
+    572,
+    575,
+    571
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h2.94:f1:0.00-5.10",
+   "vertices": [
+    574,
+    573,
+    569,
+    568
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p0",
+   "vertices": [
+    462,
+    461,
+    460,
+    463
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p0",
+   "vertices": [
+    576,
+    577,
+    578,
+    579
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p0",
+   "vertices": [
+    579,
+    578,
+    462,
+    463
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p0",
+   "vertices": [
+    577,
+    576,
+    460,
+    461
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p0",
+   "vertices": [
+    460,
+    576,
+    579,
+    463
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p0",
+   "vertices": [
+    578,
+    577,
+    461,
+    462
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:h0",
+   "vertices": [
+    580,
+    581,
+    582,
+    583
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:h0",
+   "vertices": [
+    577,
+    584,
+    585,
+    578
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:h0",
+   "vertices": [
+    578,
+    585,
+    580,
+    583
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:h0",
+   "vertices": [
+    584,
+    577,
+    582,
+    581
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:h0",
+   "vertices": [
+    582,
+    577,
+    578,
+    583
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:h0",
+   "vertices": [
+    585,
+    584,
+    581,
+    580
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_1:stair_1",
+   "vertices": [
+    586,
+    587,
+    588,
+    589
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_1:stair_1",
+   "vertices": [
+    590,
+    591,
+    592,
+    593
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_1:stair_1",
+   "vertices": [
+    593,
+    592,
+    586,
+    589
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_1:stair_1",
+   "vertices": [
+    591,
+    590,
+    588,
+    587
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_1:stair_1",
+   "vertices": [
+    588,
+    590,
+    593,
+    589
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:landing_1:stair_1",
+   "vertices": [
+    592,
+    591,
+    587,
+    586
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p1",
+   "vertices": [
+    483,
+    482,
+    468,
+    469
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p1",
+   "vertices": [
+    584,
+    594,
+    595,
+    585
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p1",
+   "vertices": [
+    585,
+    595,
+    483,
+    469
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p1",
+   "vertices": [
+    594,
+    584,
+    468,
+    482
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p1",
+   "vertices": [
+    468,
+    584,
+    585,
+    469
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h4.60:f1:11.60-14.00:p1",
+   "vertices": [
+    595,
+    594,
+    482,
+    483
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h6.08:f1:0.00-5.10",
+   "vertices": [
+    596,
+    597,
+    598,
+    599
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h6.08:f1:0.00-5.10",
+   "vertices": [
+    600,
+    601,
+    602,
+    603
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h6.08:f1:0.00-5.10",
+   "vertices": [
+    603,
+    602,
+    596,
+    599
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h6.08:f1:0.00-5.10",
+   "vertices": [
+    601,
+    600,
+    598,
+    597
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h6.08:f1:0.00-5.10",
+   "vertices": [
+    598,
+    600,
+    603,
+    599
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:h6.08:f1:0.00-5.10",
+   "vertices": [
+    602,
+    601,
+    597,
+    596
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p0",
+   "vertices": [
+    604,
+    605,
+    606,
+    607
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p0",
+   "vertices": [
+    608,
+    609,
+    610,
+    611
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p0",
+   "vertices": [
+    611,
+    610,
+    604,
+    607
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p0",
+   "vertices": [
+    609,
+    608,
+    606,
+    605
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p0",
+   "vertices": [
+    606,
+    608,
+    611,
+    607
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p0",
+   "vertices": [
+    610,
+    609,
+    605,
+    604
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:h0",
+   "vertices": [
+    612,
+    613,
+    614,
+    615
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:h0",
+   "vertices": [
+    616,
+    617,
+    609,
+    608
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:h0",
+   "vertices": [
+    608,
+    609,
+    612,
+    615
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:h0",
+   "vertices": [
+    617,
+    616,
+    614,
+    613
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:h0",
+   "vertices": [
+    614,
+    616,
+    608,
+    615
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:h0",
+   "vertices": [
+    609,
+    617,
+    613,
+    612
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:pantry_2:wc_1",
+   "vertices": [
+    618,
+    619,
+    620,
+    621
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:pantry_2:wc_1",
+   "vertices": [
+    622,
+    623,
+    624,
+    625
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:pantry_2:wc_1",
+   "vertices": [
+    625,
+    624,
+    618,
+    621
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:pantry_2:wc_1",
+   "vertices": [
+    623,
+    622,
+    620,
+    619
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:pantry_2:wc_1",
+   "vertices": [
+    620,
+    622,
+    625,
+    621
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:pantry_2:wc_1",
+   "vertices": [
+    624,
+    623,
+    619,
+    618
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p1",
+   "vertices": [
+    626,
+    627,
+    628,
+    629
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p1",
+   "vertices": [
+    630,
+    631,
+    617,
+    616
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p1",
+   "vertices": [
+    616,
+    617,
+    626,
+    629
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p1",
+   "vertices": [
+    631,
+    630,
+    628,
+    627
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p1",
+   "vertices": [
+    628,
+    630,
+    616,
+    629
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v2.55:f1:2.94-6.08:p1",
+   "vertices": [
+    617,
+    631,
+    627,
+    626
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p0",
+   "vertices": [
+    632,
+    633,
+    634,
+    635
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p0",
+   "vertices": [
+    636,
+    637,
+    638,
+    639
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p0",
+   "vertices": [
+    639,
+    638,
+    632,
+    635
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p0",
+   "vertices": [
+    637,
+    636,
+    634,
+    633
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p0",
+   "vertices": [
+    634,
+    636,
+    639,
+    635
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p0",
+   "vertices": [
+    638,
+    637,
+    633,
+    632
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h0",
+   "vertices": [
+    640,
+    641,
+    642,
+    643
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h0",
+   "vertices": [
+    644,
+    645,
+    637,
+    636
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h0",
+   "vertices": [
+    636,
+    637,
+    640,
+    643
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h0",
+   "vertices": [
+    645,
+    644,
+    642,
+    641
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h0",
+   "vertices": [
+    642,
+    644,
+    636,
+    643
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h0",
+   "vertices": [
+    637,
+    645,
+    641,
+    640
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:private_office",
+   "vertices": [
+    646,
+    647,
+    648,
+    649
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:private_office",
+   "vertices": [
+    650,
+    651,
+    652,
+    653
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:private_office",
+   "vertices": [
+    653,
+    652,
+    646,
+    649
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:private_office",
+   "vertices": [
+    651,
+    650,
+    648,
+    647
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:private_office",
+   "vertices": [
+    648,
+    650,
+    653,
+    649
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:private_office",
+   "vertices": [
+    652,
+    651,
+    647,
+    646
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p1",
+   "vertices": [
+    654,
+    655,
+    656,
+    657
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p1",
+   "vertices": [
+    658,
+    659,
+    645,
+    644
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p1",
+   "vertices": [
+    644,
+    645,
+    654,
+    657
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p1",
+   "vertices": [
+    659,
+    658,
+    656,
+    655
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p1",
+   "vertices": [
+    656,
+    658,
+    644,
+    657
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p1",
+   "vertices": [
+    645,
+    659,
+    655,
+    654
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h1",
+   "vertices": [
+    660,
+    661,
+    662,
+    663
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h1",
+   "vertices": [
+    664,
+    665,
+    659,
+    658
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h1",
+   "vertices": [
+    658,
+    659,
+    660,
+    663
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h1",
+   "vertices": [
+    665,
+    664,
+    662,
+    661
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h1",
+   "vertices": [
+    662,
+    664,
+    658,
+    663
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h1",
+   "vertices": [
+    659,
+    665,
+    661,
+    660
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:pantry_2",
+   "vertices": [
+    666,
+    667,
+    668,
+    669
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:pantry_2",
+   "vertices": [
+    670,
+    671,
+    672,
+    673
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:pantry_2",
+   "vertices": [
+    673,
+    672,
+    666,
+    669
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:pantry_2",
+   "vertices": [
+    671,
+    670,
+    668,
+    667
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:pantry_2",
+   "vertices": [
+    668,
+    670,
+    673,
+    669
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:pantry_2",
+   "vertices": [
+    672,
+    671,
+    667,
+    666
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p2",
+   "vertices": [
+    674,
+    675,
+    676,
+    677
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p2",
+   "vertices": [
+    678,
+    679,
+    665,
+    664
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p2",
+   "vertices": [
+    664,
+    665,
+    674,
+    677
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p2",
+   "vertices": [
+    679,
+    678,
+    676,
+    675
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p2",
+   "vertices": [
+    676,
+    678,
+    664,
+    677
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p2",
+   "vertices": [
+    665,
+    679,
+    675,
+    674
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h2",
+   "vertices": [
+    680,
+    681,
+    682,
+    683
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h2",
+   "vertices": [
+    684,
+    685,
+    679,
+    678
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h2",
+   "vertices": [
+    678,
+    679,
+    680,
+    683
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h2",
+   "vertices": [
+    685,
+    684,
+    682,
+    681
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h2",
+   "vertices": [
+    682,
+    684,
+    678,
+    683
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:h2",
+   "vertices": [
+    679,
+    685,
+    681,
+    680
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting_2:open_office_2",
+   "vertices": [
+    686,
+    687,
+    688,
+    689
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting_2:open_office_2",
+   "vertices": [
+    690,
+    691,
+    692,
+    693
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting_2:open_office_2",
+   "vertices": [
+    693,
+    692,
+    686,
+    689
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting_2:open_office_2",
+   "vertices": [
+    691,
+    690,
+    688,
+    687
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting_2:open_office_2",
+   "vertices": [
+    688,
+    690,
+    693,
+    689
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:meeting_2:open_office_2",
+   "vertices": [
+    692,
+    691,
+    687,
+    686
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p3",
+   "vertices": [
+    694,
+    695,
+    696,
+    697
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p3",
+   "vertices": [
+    698,
+    699,
+    685,
+    684
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p3",
+   "vertices": [
+    684,
+    685,
+    694,
+    697
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p3",
+   "vertices": [
+    699,
+    698,
+    696,
+    695
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p3",
+   "vertices": [
+    696,
+    698,
+    684,
+    697
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v5.10:f1:0.00-10.00:p3",
+   "vertices": [
+    685,
+    699,
+    695,
+    694
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p0",
+   "vertices": [
+    546,
+    700,
+    701,
+    547
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p0",
+   "vertices": [
+    702,
+    703,
+    704,
+    705
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p0",
+   "vertices": [
+    705,
+    704,
+    546,
+    547
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p0",
+   "vertices": [
+    703,
+    702,
+    701,
+    700
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p0",
+   "vertices": [
+    701,
+    702,
+    705,
+    547
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p0",
+   "vertices": [
+    704,
+    703,
+    700,
+    546
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:h0",
+   "vertices": [
+    706,
+    707,
+    708,
+    709
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:h0",
+   "vertices": [
+    710,
+    711,
+    703,
+    702
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:h0",
+   "vertices": [
+    702,
+    703,
+    706,
+    709
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:h0",
+   "vertices": [
+    711,
+    710,
+    708,
+    707
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:h0",
+   "vertices": [
+    708,
+    710,
+    702,
+    709
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:h0",
+   "vertices": [
+    703,
+    711,
+    707,
+    706
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:stair_1",
+   "vertices": [
+    712,
+    713,
+    714,
+    715
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:stair_1",
+   "vertices": [
+    716,
+    717,
+    718,
+    719
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:stair_1",
+   "vertices": [
+    719,
+    718,
+    712,
+    715
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:stair_1",
+   "vertices": [
+    717,
+    716,
+    714,
+    713
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:stair_1",
+   "vertices": [
+    714,
+    716,
+    719,
+    715
+   ]
+  },
+  {
+   "kind": "interior_door_leaf",
+   "material_slot": 4,
+   "semantic_id": "door:open_office_2:stair_1",
+   "vertices": [
+    718,
+    717,
+    713,
+    712
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p1",
+   "vertices": [
+    720,
+    567,
+    566,
+    721
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p1",
+   "vertices": [
+    722,
+    723,
+    711,
+    710
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p1",
+   "vertices": [
+    710,
+    711,
+    720,
+    721
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p1",
+   "vertices": [
+    723,
+    722,
+    566,
+    567
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p1",
+   "vertices": [
+    566,
+    722,
+    710,
+    721
+   ]
+  },
+  {
+   "kind": "partition",
+   "material_slot": 1,
+   "semantic_id": "partition:v11.60:f1:0.00-10.00:p1",
+   "vertices": [
+    711,
+    723,
+    567,
+    720
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:0",
+   "vertices": [
+    724,
+    725,
+    726,
+    727
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:0",
+   "vertices": [
+    728,
+    729,
+    730,
+    731
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:0",
+   "vertices": [
+    731,
+    730,
+    724,
+    727
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:0",
+   "vertices": [
+    729,
+    728,
+    726,
+    725
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:0",
+   "vertices": [
+    726,
+    728,
+    731,
+    727
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:0",
+   "vertices": [
+    730,
+    729,
+    725,
+    724
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:1",
+   "vertices": [
+    732,
+    733,
+    734,
+    735
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:1",
+   "vertices": [
+    736,
+    737,
+    738,
+    739
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:1",
+   "vertices": [
+    739,
+    738,
+    732,
+    735
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:1",
+   "vertices": [
+    737,
+    736,
+    734,
+    733
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:1",
+   "vertices": [
+    734,
+    736,
+    739,
+    735
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:1",
+   "vertices": [
+    738,
+    737,
+    733,
+    732
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:2",
+   "vertices": [
+    740,
+    741,
+    742,
+    743
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:2",
+   "vertices": [
+    744,
+    745,
+    746,
+    747
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:2",
+   "vertices": [
+    747,
+    746,
+    740,
+    743
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:2",
+   "vertices": [
+    745,
+    744,
+    742,
+    741
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:2",
+   "vertices": [
+    742,
+    744,
+    747,
+    743
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:2",
+   "vertices": [
+    746,
+    745,
+    741,
+    740
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:3",
+   "vertices": [
+    748,
+    749,
+    750,
+    751
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:3",
+   "vertices": [
+    752,
+    753,
+    754,
+    755
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:3",
+   "vertices": [
+    755,
+    754,
+    748,
+    751
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:3",
+   "vertices": [
+    753,
+    752,
+    750,
+    749
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:3",
+   "vertices": [
+    750,
+    752,
+    755,
+    751
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:3",
+   "vertices": [
+    754,
+    753,
+    749,
+    748
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:4",
+   "vertices": [
+    756,
+    757,
+    758,
+    759
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:4",
+   "vertices": [
+    760,
+    761,
+    762,
+    763
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:4",
+   "vertices": [
+    763,
+    762,
+    756,
+    759
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:4",
+   "vertices": [
+    761,
+    760,
+    758,
+    757
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:4",
+   "vertices": [
+    758,
+    760,
+    763,
+    759
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:4",
+   "vertices": [
+    762,
+    761,
+    757,
+    756
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:5",
+   "vertices": [
+    764,
+    765,
+    766,
+    767
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:5",
+   "vertices": [
+    768,
+    769,
+    770,
+    771
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:5",
+   "vertices": [
+    771,
+    770,
+    764,
+    767
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:5",
+   "vertices": [
+    769,
+    768,
+    766,
+    765
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:5",
+   "vertices": [
+    766,
+    768,
+    771,
+    767
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:5",
+   "vertices": [
+    770,
+    769,
+    765,
+    764
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:6",
+   "vertices": [
+    772,
+    773,
+    774,
+    775
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:6",
+   "vertices": [
+    776,
+    777,
+    778,
+    779
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:6",
+   "vertices": [
+    779,
+    778,
+    772,
+    775
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:6",
+   "vertices": [
+    777,
+    776,
+    774,
+    773
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:6",
+   "vertices": [
+    774,
+    776,
+    779,
+    775
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:6",
+   "vertices": [
+    778,
+    777,
+    773,
+    772
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:7",
+   "vertices": [
+    780,
+    781,
+    782,
+    783
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:7",
+   "vertices": [
+    784,
+    785,
+    786,
+    787
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:7",
+   "vertices": [
+    787,
+    786,
+    780,
+    783
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:7",
+   "vertices": [
+    785,
+    784,
+    782,
+    781
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:7",
+   "vertices": [
+    782,
+    784,
+    787,
+    783
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight1:7",
+   "vertices": [
+    786,
+    785,
+    781,
+    780
+   ]
+  },
+  {
+   "kind": "stair_landing",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight0:0",
+   "vertices": [
+    788,
+    789,
+    790,
+    791
+   ]
+  },
+  {
+   "kind": "stair_landing",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight0:0",
+   "vertices": [
+    792,
+    793,
+    794,
+    795
+   ]
+  },
+  {
+   "kind": "stair_landing",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight0:0",
+   "vertices": [
+    795,
+    794,
+    788,
+    791
+   ]
+  },
+  {
+   "kind": "stair_landing",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight0:0",
+   "vertices": [
+    793,
+    792,
+    790,
+    789
+   ]
+  },
+  {
+   "kind": "stair_landing",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight0:0",
+   "vertices": [
+    790,
+    792,
+    795,
+    791
+   ]
+  },
+  {
+   "kind": "stair_landing",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight0:0",
+   "vertices": [
+    794,
+    793,
+    789,
+    788
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:0",
+   "vertices": [
+    796,
+    797,
+    798,
+    799
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:0",
+   "vertices": [
+    800,
+    801,
+    802,
+    803
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:0",
+   "vertices": [
+    803,
+    802,
+    796,
+    799
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:0",
+   "vertices": [
+    801,
+    800,
+    798,
+    797
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:0",
+   "vertices": [
+    798,
+    800,
+    803,
+    799
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:0",
+   "vertices": [
+    802,
+    801,
+    797,
+    796
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:1",
+   "vertices": [
+    804,
+    805,
+    806,
+    807
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:1",
+   "vertices": [
+    808,
+    809,
+    810,
+    811
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:1",
+   "vertices": [
+    811,
+    810,
+    804,
+    807
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:1",
+   "vertices": [
+    809,
+    808,
+    806,
+    805
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:1",
+   "vertices": [
+    806,
+    808,
+    811,
+    807
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:1",
+   "vertices": [
+    810,
+    809,
+    805,
+    804
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:2",
+   "vertices": [
+    812,
+    813,
+    814,
+    815
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:2",
+   "vertices": [
+    816,
+    817,
+    818,
+    819
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:2",
+   "vertices": [
+    819,
+    818,
+    812,
+    815
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:2",
+   "vertices": [
+    817,
+    816,
+    814,
+    813
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:2",
+   "vertices": [
+    814,
+    816,
+    819,
+    815
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:2",
+   "vertices": [
+    818,
+    817,
+    813,
+    812
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:3",
+   "vertices": [
+    820,
+    821,
+    822,
+    823
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:3",
+   "vertices": [
+    824,
+    825,
+    826,
+    827
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:3",
+   "vertices": [
+    827,
+    826,
+    820,
+    823
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:3",
+   "vertices": [
+    825,
+    824,
+    822,
+    821
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:3",
+   "vertices": [
+    822,
+    824,
+    827,
+    823
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:3",
+   "vertices": [
+    826,
+    825,
+    821,
+    820
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:4",
+   "vertices": [
+    828,
+    829,
+    830,
+    831
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:4",
+   "vertices": [
+    832,
+    833,
+    834,
+    835
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:4",
+   "vertices": [
+    835,
+    834,
+    828,
+    831
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:4",
+   "vertices": [
+    833,
+    832,
+    830,
+    829
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:4",
+   "vertices": [
+    830,
+    832,
+    835,
+    831
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:4",
+   "vertices": [
+    834,
+    833,
+    829,
+    828
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:5",
+   "vertices": [
+    836,
+    837,
+    838,
+    839
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:5",
+   "vertices": [
+    840,
+    841,
+    842,
+    843
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:5",
+   "vertices": [
+    843,
+    842,
+    836,
+    839
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:5",
+   "vertices": [
+    841,
+    840,
+    838,
+    837
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:5",
+   "vertices": [
+    838,
+    840,
+    843,
+    839
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:5",
+   "vertices": [
+    842,
+    841,
+    837,
+    836
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:6",
+   "vertices": [
+    844,
+    845,
+    846,
+    847
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:6",
+   "vertices": [
+    848,
+    849,
+    850,
+    851
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:6",
+   "vertices": [
+    851,
+    850,
+    844,
+    847
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:6",
+   "vertices": [
+    849,
+    848,
+    846,
+    845
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:6",
+   "vertices": [
+    846,
+    848,
+    851,
+    847
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:6",
+   "vertices": [
+    850,
+    849,
+    845,
+    844
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:7",
+   "vertices": [
+    852,
+    853,
+    854,
+    855
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:7",
+   "vertices": [
+    856,
+    857,
+    858,
+    859
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:7",
+   "vertices": [
+    859,
+    858,
+    852,
+    855
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:7",
+   "vertices": [
+    857,
+    856,
+    854,
+    853
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:7",
+   "vertices": [
+    854,
+    856,
+    859,
+    855
+   ]
+  },
+  {
+   "kind": "stair_step",
+   "material_slot": 0,
+   "semantic_id": "stair:stair_0:f0:flight2:7",
+   "vertices": [
+    858,
+    857,
+    853,
+    852
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    860,
+    861,
+    862,
+    863
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    864,
+    865,
+    866,
+    867
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    867,
+    866,
+    860,
+    863
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    865,
+    864,
+    862,
+    861
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    862,
+    864,
+    867,
+    863
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    866,
+    865,
+    861,
+    860
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    868,
+    869,
+    870,
+    871
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    872,
+    873,
+    874,
+    875
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    875,
+    874,
+    868,
+    871
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    873,
+    872,
+    870,
+    869
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    870,
+    872,
+    875,
+    871
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    874,
+    873,
+    869,
+    868
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    876,
+    877,
+    878,
+    868
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    879,
+    880,
+    881,
+    874
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    874,
+    881,
+    876,
+    868
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    880,
+    879,
+    878,
+    877
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    878,
+    879,
+    874,
+    868
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    881,
+    880,
+    877,
+    876
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    882,
+    883,
+    884,
+    885
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    886,
+    887,
+    888,
+    889
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    889,
+    888,
+    882,
+    885
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    887,
+    886,
+    884,
+    883
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    884,
+    886,
+    889,
+    885
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    888,
+    887,
+    883,
+    882
+   ]
+  }
+ ],
+ "frame": "ue_cm:x_east,y_south,z_up",
+ "metrics": {
+  "bbox_max_cm": [
+   1410.0,
+   10.0,
+   600.0
+  ],
+  "bbox_min_cm": [
+   -10.0,
+   -1010.0,
+   -20.0
+  ],
+  "element_counts": {
+   "door_leaf": 6,
+   "exterior_wall": 294,
+   "glazing": 78,
+   "interior_door_leaf": 78,
+   "partition": 228,
+   "roof": 6,
+   "slab": 18,
+   "stair_landing": 6,
+   "stair_step": 96
+  },
+  "exterior_wall_gross_area_m2": 288.0,
+  "exterior_wall_net_area_m2": 258.93,
+  "face_count": 810,
+  "interior_door_count": 13,
+  "material_slots_used": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "opening_cut_area_m2": 29.070000000000004,
+  "partition_cut_area_m2": 24.570000000000004,
+  "partition_gross_area_m2": 216.13484162895926,
+  "partition_length_m": 72.04494720965309,
+  "partition_net_area_m2": 191.56484162895924,
+  "roof_area_m2": 140.0,
+  "slab_opening_area_m2": 12.960000000000003,
+  "stair_flight_count": 1,
+  "stair_step_count": 17,
+  "vertex_count": 890
+ },
+ "receipt": {
+  "compile_ms": null,
+  "data_source": "inline",
+  "degradations": [
+   {
+    "detail": "south segment 3.52 m cannot fit the smallest 0.90 m window module with piers; no window placed",
+    "element_id": "reception",
+    "kind": "window_segment_too_short"
+   },
+   {
+    "detail": "placed 8.55 m2 of window on the west wall; daylight minimum for 62.1 m2 floor is 8.88 m2 (window/floor >= 0.143, experience threshold)",
+    "element_id": "open_office",
+    "kind": "window_area_below_daylight_minimum"
+   },
+   {
+    "detail": "placed 7.20 m2 of window on the south wall; daylight minimum for 65.0 m2 floor is 9.29 m2 (window/floor >= 0.143, experience threshold)",
+    "element_id": "open_office_2",
+    "kind": "window_area_below_daylight_minimum"
+   },
+   {
+    "detail": "half landing is 3.03 m deep for a 1.20 m flight: the 5.40 m core run is about 1.83 m deeper than this stair needs at a comfort tread; surplus kept as landing, footprint not shrunk silently",
+    "element_id": "stair_0",
+    "kind": "stair_fit"
+   },
+   {
+    "detail": "door door:landing_0:stair_0 at 12.35..13.25 m does not fall inside the stair entry span 11.60..12.80 m of core stair_0; it straddles or misses the entry flight",
+    "element_id": "door:landing_0:stair_0",
+    "kind": "stair_fit"
+   },
+   {
+    "detail": "door door:landing_1:stair_1 at 12.35..13.25 m does not fall inside the stair arrival span 12.80..14.00 m of core stair_1; it straddles or misses the arrival flight",
+    "element_id": "door:landing_1:stair_1",
+    "kind": "stair_fit"
+   },
+   {
+    "detail": "door door:open_office_2:stair_1 serves stair core stair_1 from a wall that is not its south (entry) edge; it opens over the flight/well, not onto the arrival flight — door placement is the door layer's, named here so the flight is not blamed for it",
+    "element_id": "door:open_office_2:stair_1",
+    "kind": "stair_fit"
+   },
+   {
+    "detail": "stair stringer, handrail, balustrade and under-stair use are not modelled; tread slabs only and the well edge in the slab above is unguarded in the document",
+    "element_id": "compiled:stair_detail",
+    "kind": "capability_gap"
+   },
+   {
+    "detail": "door swing and furniture clearance are not checked, and open-plan pairs get the same leaf as a bedroom door; cased openings are not modelled",
+    "element_id": "compiled:door_swing",
+    "kind": "capability_gap"
+   },
+   {
+    "detail": "no roof overhang, wall finish layers or collision proxies in v0; faces are the structural envelope only",
+    "element_id": "compiled:finishes",
+    "kind": "capability_gap"
+   }
+  ],
+  "element_counts": {
+   "door_leaf": 6,
+   "exterior_wall": 294,
+   "glazing": 78,
+   "interior_door_leaf": 78,
+   "partition": 228,
+   "roof": 6,
+   "slab": 18,
+   "stair_landing": 6,
+   "stair_step": 96
+  },
+  "generation": 0,
+  "material_slots_bound": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ]
+ },
+ "schema_version": "1",
+ "units": "cm",
+ "vertices_cm": [
+  [
+   923.9286,
+   10.0,
+   0.0
+  ],
+  [
+   923.9286,
+   -10.0,
+   0.0
+  ],
+  [
+   0.0,
+   -10.0,
+   0.0
+  ],
+  [
+   0.0,
+   10.0,
+   0.0
+  ],
+  [
+   0.0,
+   -10.0,
+   300.0
+  ],
+  [
+   923.9286,
+   -10.0,
+   300.0
+  ],
+  [
+   923.9286,
+   10.0,
+   300.0
+  ],
+  [
+   0.0,
+   10.0,
+   300.0
+  ],
+  [
+   1043.9286,
+   10.0,
+   210.0
+  ],
+  [
+   1043.9286,
+   -10.0,
+   210.0
+  ],
+  [
+   923.9286,
+   -10.0,
+   210.0
+  ],
+  [
+   923.9286,
+   10.0,
+   210.0
+  ],
+  [
+   1043.9286,
+   -10.0,
+   300.0
+  ],
+  [
+   1043.9286,
+   10.0,
+   300.0
+  ],
+  [
+   1043.9286,
+   2.5,
+   0.0
+  ],
+  [
+   1043.9286,
+   -2.5,
+   0.0
+  ],
+  [
+   923.9286,
+   -2.5,
+   0.0
+  ],
+  [
+   923.9286,
+   2.5,
+   0.0
+  ],
+  [
+   923.9286,
+   -2.5,
+   210.0
+  ],
+  [
+   1043.9286,
+   -2.5,
+   210.0
+  ],
+  [
+   1043.9286,
+   2.5,
+   210.0
+  ],
+  [
+   923.9286,
+   2.5,
+   210.0
+  ],
+  [
+   1400.0,
+   10.0,
+   0.0
+  ],
+  [
+   1400.0,
+   -10.0,
+   0.0
+  ],
+  [
+   1043.9286,
+   -10.0,
+   0.0
+  ],
+  [
+   1043.9286,
+   10.0,
+   0.0
+  ],
+  [
+   1400.0,
+   -10.0,
+   300.0
+  ],
+  [
+   1400.0,
+   10.0,
+   300.0
+  ],
+  [
+   841.4286000000001,
+   -990.0,
+   0.0
+  ],
+  [
+   841.4286000000001,
+   -1010.0,
+   0.0
+  ],
+  [
+   0.0,
+   -1010.0,
+   0.0
+  ],
+  [
+   0.0,
+   -990.0,
+   0.0
+  ],
+  [
+   0.0,
+   -1010.0,
+   300.0
+  ],
+  [
+   841.4286000000001,
+   -1010.0,
+   300.0
+  ],
+  [
+   841.4286000000001,
+   -990.0,
+   300.0
+  ],
+  [
+   0.0,
+   -990.0,
+   300.0
+  ],
+  [
+   991.4286000000001,
+   -990.0,
+   0.0
+  ],
+  [
+   991.4286000000001,
+   -1010.0,
+   0.0
+  ],
+  [
+   841.4286000000001,
+   -1010.0,
+   90.0
+  ],
+  [
+   991.4286000000001,
+   -1010.0,
+   90.0
+  ],
+  [
+   991.4286000000001,
+   -990.0,
+   90.0
+  ],
+  [
+   841.4286000000001,
+   -990.0,
+   90.0
+  ],
+  [
+   991.4286000000001,
+   -990.0,
+   240.0
+  ],
+  [
+   991.4286000000001,
+   -1010.0,
+   240.0
+  ],
+  [
+   841.4286000000001,
+   -1010.0,
+   240.0
+  ],
+  [
+   841.4286000000001,
+   -990.0,
+   240.0
+  ],
+  [
+   991.4286000000001,
+   -1010.0,
+   300.0
+  ],
+  [
+   991.4286000000001,
+   -990.0,
+   300.0
+  ],
+  [
+   991.4286000000001,
+   -999.0,
+   90.0
+  ],
+  [
+   991.4286000000001,
+   -1001.0,
+   90.0
+  ],
+  [
+   841.4286000000001,
+   -1001.0,
+   90.0
+  ],
+  [
+   841.4286000000001,
+   -999.0,
+   90.0
+  ],
+  [
+   841.4286000000001,
+   -1001.0,
+   240.0
+  ],
+  [
+   991.4286000000001,
+   -1001.0,
+   240.0
+  ],
+  [
+   991.4286000000001,
+   -999.0,
+   240.0
+  ],
+  [
+   841.4286000000001,
+   -999.0,
+   240.0
+  ],
+  [
+   1036.4286,
+   -990.0,
+   0.0
+  ],
+  [
+   1036.4286,
+   -1010.0,
+   0.0
+  ],
+  [
+   1036.4286,
+   -1010.0,
+   300.0
+  ],
+  [
+   1036.4286,
+   -990.0,
+   300.0
+  ],
+  [
+   1126.4286,
+   -990.0,
+   0.0
+  ],
+  [
+   1126.4286,
+   -1010.0,
+   0.0
+  ],
+  [
+   1036.4286,
+   -1010.0,
+   90.0
+  ],
+  [
+   1126.4286,
+   -1010.0,
+   90.0
+  ],
+  [
+   1126.4286,
+   -990.0,
+   90.0
+  ],
+  [
+   1036.4286,
+   -990.0,
+   90.0
+  ],
+  [
+   1126.4286,
+   -990.0,
+   240.0
+  ],
+  [
+   1126.4286,
+   -1010.0,
+   240.0
+  ],
+  [
+   1036.4286,
+   -1010.0,
+   240.0
+  ],
+  [
+   1036.4286,
+   -990.0,
+   240.0
+  ],
+  [
+   1126.4286,
+   -1010.0,
+   300.0
+  ],
+  [
+   1126.4286,
+   -990.0,
+   300.0
+  ],
+  [
+   1126.4286,
+   -999.0,
+   90.0
+  ],
+  [
+   1126.4286,
+   -1001.0,
+   90.0
+  ],
+  [
+   1036.4286,
+   -1001.0,
+   90.0
+  ],
+  [
+   1036.4286,
+   -999.0,
+   90.0
+  ],
+  [
+   1036.4286,
+   -1001.0,
+   240.0
+  ],
+  [
+   1126.4286,
+   -1001.0,
+   240.0
+  ],
+  [
+   1126.4286,
+   -999.0,
+   240.0
+  ],
+  [
+   1036.4286,
+   -999.0,
+   240.0
+  ],
+  [
+   1400.0,
+   -990.0,
+   0.0
+  ],
+  [
+   1400.0,
+   -1010.0,
+   0.0
+  ],
+  [
+   1400.0,
+   -1010.0,
+   300.0
+  ],
+  [
+   1400.0,
+   -990.0,
+   300.0
+  ],
+  [
+   10.0,
+   -0.0,
+   0.0
+  ],
+  [
+   10.0,
+   -262.8846,
+   0.0
+  ],
+  [
+   -10.0,
+   -262.8846,
+   0.0
+  ],
+  [
+   -10.0,
+   -0.0,
+   0.0
+  ],
+  [
+   -10.0,
+   -262.8846,
+   300.0
+  ],
+  [
+   10.0,
+   -262.8846,
+   300.0
+  ],
+  [
+   10.0,
+   -0.0,
+   300.0
+  ],
+  [
+   -10.0,
+   -0.0,
+   300.0
+  ],
+  [
+   10.0,
+   -442.8846,
+   0.0
+  ],
+  [
+   -10.0,
+   -442.8846,
+   0.0
+  ],
+  [
+   -10.0,
+   -442.8846,
+   90.0
+  ],
+  [
+   10.0,
+   -442.8846,
+   90.0
+  ],
+  [
+   10.0,
+   -262.8846,
+   90.0
+  ],
+  [
+   -10.0,
+   -262.8846,
+   90.0
+  ],
+  [
+   10.0,
+   -262.8846,
+   240.0
+  ],
+  [
+   10.0,
+   -442.8846,
+   240.0
+  ],
+  [
+   -10.0,
+   -442.8846,
+   240.0
+  ],
+  [
+   -10.0,
+   -262.8846,
+   240.0
+  ],
+  [
+   -10.0,
+   -442.8846,
+   300.0
+  ],
+  [
+   10.0,
+   -442.8846,
+   300.0
+  ],
+  [
+   1.0,
+   -262.8846,
+   90.0
+  ],
+  [
+   1.0,
+   -442.8846,
+   90.0
+  ],
+  [
+   -1.0,
+   -442.8846,
+   90.0
+  ],
+  [
+   -1.0,
+   -262.8846,
+   90.0
+  ],
+  [
+   -1.0,
+   -442.8846,
+   240.0
+  ],
+  [
+   1.0,
+   -442.8846,
+   240.0
+  ],
+  [
+   1.0,
+   -262.8846,
+   240.0
+  ],
+  [
+   -1.0,
+   -262.8846,
+   240.0
+  ],
+  [
+   10.0,
+   -487.88460000000003,
+   0.0
+  ],
+  [
+   -10.0,
+   -487.88460000000003,
+   0.0
+  ],
+  [
+   -10.0,
+   -487.88460000000003,
+   300.0
+  ],
+  [
+   10.0,
+   -487.88460000000003,
+   300.0
+  ],
+  [
+   10.0,
+   -637.8846,
+   0.0
+  ],
+  [
+   -10.0,
+   -637.8846,
+   0.0
+  ],
+  [
+   -10.0,
+   -637.8846,
+   90.0
+  ],
+  [
+   10.0,
+   -637.8846,
+   90.0
+  ],
+  [
+   10.0,
+   -487.88460000000003,
+   90.0
+  ],
+  [
+   -10.0,
+   -487.88460000000003,
+   90.0
+  ],
+  [
+   10.0,
+   -487.88460000000003,
+   240.0
+  ],
+  [
+   10.0,
+   -637.8846,
+   240.0
+  ],
+  [
+   -10.0,
+   -637.8846,
+   240.0
+  ],
+  [
+   -10.0,
+   -487.88460000000003,
+   240.0
+  ],
+  [
+   -10.0,
+   -637.8846,
+   300.0
+  ],
+  [
+   10.0,
+   -637.8846,
+   300.0
+  ],
+  [
+   1.0,
+   -487.88460000000003,
+   90.0
+  ],
+  [
+   1.0,
+   -637.8846,
+   90.0
+  ],
+  [
+   -1.0,
+   -637.8846,
+   90.0
+  ],
+  [
+   -1.0,
+   -487.88460000000003,
+   90.0
+  ],
+  [
+   -1.0,
+   -637.8846,
+   240.0
+  ],
+  [
+   1.0,
+   -637.8846,
+   240.0
+  ],
+  [
+   1.0,
+   -487.88460000000003,
+   240.0
+  ],
+  [
+   -1.0,
+   -487.88460000000003,
+   240.0
+  ],
+  [
+   10.0,
+   -682.8846000000001,
+   0.0
+  ],
+  [
+   -10.0,
+   -682.8846000000001,
+   0.0
+  ],
+  [
+   -10.0,
+   -682.8846000000001,
+   300.0
+  ],
+  [
+   10.0,
+   -682.8846000000001,
+   300.0
+  ],
+  [
+   10.0,
+   -832.8846000000001,
+   0.0
+  ],
+  [
+   -10.0,
+   -832.8846000000001,
+   0.0
+  ],
+  [
+   -10.0,
+   -832.8846000000001,
+   90.0
+  ],
+  [
+   10.0,
+   -832.8846000000001,
+   90.0
+  ],
+  [
+   10.0,
+   -682.8846000000001,
+   90.0
+  ],
+  [
+   -10.0,
+   -682.8846000000001,
+   90.0
+  ],
+  [
+   10.0,
+   -682.8846000000001,
+   240.0
+  ],
+  [
+   10.0,
+   -832.8846000000001,
+   240.0
+  ],
+  [
+   -10.0,
+   -832.8846000000001,
+   240.0
+  ],
+  [
+   -10.0,
+   -682.8846000000001,
+   240.0
+  ],
+  [
+   -10.0,
+   -832.8846000000001,
+   300.0
+  ],
+  [
+   10.0,
+   -832.8846000000001,
+   300.0
+  ],
+  [
+   1.0,
+   -682.8846000000001,
+   90.0
+  ],
+  [
+   1.0,
+   -832.8846000000001,
+   90.0
+  ],
+  [
+   -1.0,
+   -832.8846000000001,
+   90.0
+  ],
+  [
+   -1.0,
+   -682.8846000000001,
+   90.0
+  ],
+  [
+   -1.0,
+   -832.8846000000001,
+   240.0
+  ],
+  [
+   1.0,
+   -832.8846000000001,
+   240.0
+  ],
+  [
+   1.0,
+   -682.8846000000001,
+   240.0
+  ],
+  [
+   -1.0,
+   -682.8846000000001,
+   240.0
+  ],
+  [
+   10.0,
+   -877.8846,
+   0.0
+  ],
+  [
+   -10.0,
+   -877.8846,
+   0.0
+  ],
+  [
+   -10.0,
+   -877.8846,
+   300.0
+  ],
+  [
+   10.0,
+   -877.8846,
+   300.0
+  ],
+  [
+   10.0,
+   -967.8846,
+   0.0
+  ],
+  [
+   -10.0,
+   -967.8846,
+   0.0
+  ],
+  [
+   -10.0,
+   -967.8846,
+   90.0
+  ],
+  [
+   10.0,
+   -967.8846,
+   90.0
+  ],
+  [
+   10.0,
+   -877.8846,
+   90.0
+  ],
+  [
+   -10.0,
+   -877.8846,
+   90.0
+  ],
+  [
+   10.0,
+   -877.8846,
+   240.0
+  ],
+  [
+   10.0,
+   -967.8846,
+   240.0
+  ],
+  [
+   -10.0,
+   -967.8846,
+   240.0
+  ],
+  [
+   -10.0,
+   -877.8846,
+   240.0
+  ],
+  [
+   -10.0,
+   -967.8846,
+   300.0
+  ],
+  [
+   10.0,
+   -967.8846,
+   300.0
+  ],
+  [
+   1.0,
+   -877.8846,
+   90.0
+  ],
+  [
+   1.0,
+   -967.8846,
+   90.0
+  ],
+  [
+   -1.0,
+   -967.8846,
+   90.0
+  ],
+  [
+   -1.0,
+   -877.8846,
+   90.0
+  ],
+  [
+   -1.0,
+   -967.8846,
+   240.0
+  ],
+  [
+   1.0,
+   -967.8846,
+   240.0
+  ],
+  [
+   1.0,
+   -877.8846,
+   240.0
+  ],
+  [
+   -1.0,
+   -877.8846,
+   240.0
+  ],
+  [
+   10.0,
+   -1000.0,
+   0.0
+  ],
+  [
+   -10.0,
+   -1000.0,
+   0.0
+  ],
+  [
+   -10.0,
+   -1000.0,
+   300.0
+  ],
+  [
+   10.0,
+   -1000.0,
+   300.0
+  ],
+  [
+   1410.0,
+   -0.0,
+   0.0
+  ],
+  [
+   1410.0,
+   -1000.0,
+   0.0
+  ],
+  [
+   1390.0,
+   -1000.0,
+   0.0
+  ],
+  [
+   1390.0,
+   -0.0,
+   0.0
+  ],
+  [
+   1390.0,
+   -1000.0,
+   300.0
+  ],
+  [
+   1410.0,
+   -1000.0,
+   300.0
+  ],
+  [
+   1410.0,
+   -0.0,
+   300.0
+  ],
+  [
+   1390.0,
+   -0.0,
+   300.0
+  ],
+  [
+   112.5,
+   10.0,
+   300.0
+  ],
+  [
+   112.5,
+   -10.0,
+   300.0
+  ],
+  [
+   0.0,
+   -10.0,
+   600.0
+  ],
+  [
+   112.5,
+   -10.0,
+   600.0
+  ],
+  [
+   112.5,
+   10.0,
+   600.0
+  ],
+  [
+   0.0,
+   10.0,
+   600.0
+  ],
+  [
+   262.5,
+   10.0,
+   300.0
+  ],
+  [
+   262.5,
+   -10.0,
+   300.0
+  ],
+  [
+   112.5,
+   -10.0,
+   390.0
+  ],
+  [
+   262.5,
+   -10.0,
+   390.0
+  ],
+  [
+   262.5,
+   10.0,
+   390.0
+  ],
+  [
+   112.5,
+   10.0,
+   390.0
+  ],
+  [
+   262.5,
+   10.0,
+   540.0
+  ],
+  [
+   262.5,
+   -10.0,
+   540.0
+  ],
+  [
+   112.5,
+   -10.0,
+   540.0
+  ],
+  [
+   112.5,
+   10.0,
+   540.0
+  ],
+  [
+   262.5,
+   -10.0,
+   600.0
+  ],
+  [
+   262.5,
+   10.0,
+   600.0
+  ],
+  [
+   262.5,
+   1.0,
+   390.0
+  ],
+  [
+   262.5,
+   -1.0,
+   390.0
+  ],
+  [
+   112.5,
+   -1.0,
+   390.0
+  ],
+  [
+   112.5,
+   1.0,
+   390.0
+  ],
+  [
+   112.5,
+   -1.0,
+   540.0
+  ],
+  [
+   262.5,
+   -1.0,
+   540.0
+  ],
+  [
+   262.5,
+   1.0,
+   540.0
+  ],
+  [
+   112.5,
+   1.0,
+   540.0
+  ],
+  [
+   307.5,
+   10.0,
+   300.0
+  ],
+  [
+   307.5,
+   -10.0,
+   300.0
+  ],
+  [
+   307.5,
+   -10.0,
+   600.0
+  ],
+  [
+   307.5,
+   10.0,
+   600.0
+  ],
+  [
+   397.5,
+   10.0,
+   300.0
+  ],
+  [
+   397.5,
+   -10.0,
+   300.0
+  ],
+  [
+   307.5,
+   -10.0,
+   390.0
+  ],
+  [
+   397.5,
+   -10.0,
+   390.0
+  ],
+  [
+   397.5,
+   10.0,
+   390.0
+  ],
+  [
+   307.5,
+   10.0,
+   390.0
+  ],
+  [
+   397.5,
+   10.0,
+   540.0
+  ],
+  [
+   397.5,
+   -10.0,
+   540.0
+  ],
+  [
+   307.5,
+   -10.0,
+   540.0
+  ],
+  [
+   307.5,
+   10.0,
+   540.0
+  ],
+  [
+   397.5,
+   -10.0,
+   600.0
+  ],
+  [
+   397.5,
+   10.0,
+   600.0
+  ],
+  [
+   397.5,
+   1.0,
+   390.0
+  ],
+  [
+   397.5,
+   -1.0,
+   390.0
+  ],
+  [
+   307.5,
+   -1.0,
+   390.0
+  ],
+  [
+   307.5,
+   1.0,
+   390.0
+  ],
+  [
+   307.5,
+   -1.0,
+   540.0
+  ],
+  [
+   397.5,
+   -1.0,
+   540.0
+  ],
+  [
+   397.5,
+   1.0,
+   540.0
+  ],
+  [
+   307.5,
+   1.0,
+   540.0
+  ],
+  [
+   550.0,
+   10.0,
+   300.0
+  ],
+  [
+   550.0,
+   -10.0,
+   300.0
+  ],
+  [
+   550.0,
+   -10.0,
+   600.0
+  ],
+  [
+   550.0,
+   10.0,
+   600.0
+  ],
+  [
+   730.0,
+   10.0,
+   300.0
+  ],
+  [
+   730.0,
+   -10.0,
+   300.0
+  ],
+  [
+   550.0,
+   -10.0,
+   390.0
+  ],
+  [
+   730.0,
+   -10.0,
+   390.0
+  ],
+  [
+   730.0,
+   10.0,
+   390.0
+  ],
+  [
+   550.0,
+   10.0,
+   390.0
+  ],
+  [
+   730.0,
+   10.0,
+   540.0
+  ],
+  [
+   730.0,
+   -10.0,
+   540.0
+  ],
+  [
+   550.0,
+   -10.0,
+   540.0
+  ],
+  [
+   550.0,
+   10.0,
+   540.0
+  ],
+  [
+   730.0,
+   -10.0,
+   600.0
+  ],
+  [
+   730.0,
+   10.0,
+   600.0
+  ],
+  [
+   730.0,
+   1.0,
+   390.0
+  ],
+  [
+   730.0,
+   -1.0,
+   390.0
+  ],
+  [
+   550.0,
+   -1.0,
+   390.0
+  ],
+  [
+   550.0,
+   1.0,
+   390.0
+  ],
+  [
+   550.0,
+   -1.0,
+   540.0
+  ],
+  [
+   730.0,
+   -1.0,
+   540.0
+  ],
+  [
+   730.0,
+   1.0,
+   540.0
+  ],
+  [
+   550.0,
+   1.0,
+   540.0
+  ],
+  [
+   775.0,
+   10.0,
+   300.0
+  ],
+  [
+   775.0,
+   -10.0,
+   300.0
+  ],
+  [
+   775.0,
+   -10.0,
+   600.0
+  ],
+  [
+   775.0,
+   10.0,
+   600.0
+  ],
+  [
+   925.0,
+   10.0,
+   300.0
+  ],
+  [
+   925.0,
+   -10.0,
+   300.0
+  ],
+  [
+   775.0,
+   -10.0,
+   390.0
+  ],
+  [
+   925.0,
+   -10.0,
+   390.0
+  ],
+  [
+   925.0,
+   10.0,
+   390.0
+  ],
+  [
+   775.0,
+   10.0,
+   390.0
+  ],
+  [
+   925.0,
+   10.0,
+   540.0
+  ],
+  [
+   925.0,
+   -10.0,
+   540.0
+  ],
+  [
+   775.0,
+   -10.0,
+   540.0
+  ],
+  [
+   775.0,
+   10.0,
+   540.0
+  ],
+  [
+   925.0,
+   -10.0,
+   600.0
+  ],
+  [
+   925.0,
+   10.0,
+   600.0
+  ],
+  [
+   925.0,
+   1.0,
+   390.0
+  ],
+  [
+   925.0,
+   -1.0,
+   390.0
+  ],
+  [
+   775.0,
+   -1.0,
+   390.0
+  ],
+  [
+   775.0,
+   1.0,
+   390.0
+  ],
+  [
+   775.0,
+   -1.0,
+   540.0
+  ],
+  [
+   925.0,
+   -1.0,
+   540.0
+  ],
+  [
+   925.0,
+   1.0,
+   540.0
+  ],
+  [
+   775.0,
+   1.0,
+   540.0
+  ],
+  [
+   969.9999999999999,
+   10.0,
+   300.0
+  ],
+  [
+   969.9999999999999,
+   -10.0,
+   300.0
+  ],
+  [
+   969.9999999999999,
+   -10.0,
+   600.0
+  ],
+  [
+   969.9999999999999,
+   10.0,
+   600.0
+  ],
+  [
+   1120.0,
+   10.0,
+   300.0
+  ],
+  [
+   1120.0,
+   -10.0,
+   300.0
+  ],
+  [
+   969.9999999999999,
+   -10.0,
+   390.0
+  ],
+  [
+   1120.0,
+   -10.0,
+   390.0
+  ],
+  [
+   1120.0,
+   10.0,
+   390.0
+  ],
+  [
+   969.9999999999999,
+   10.0,
+   390.0
+  ],
+  [
+   1120.0,
+   10.0,
+   540.0
+  ],
+  [
+   1120.0,
+   -10.0,
+   540.0
+  ],
+  [
+   969.9999999999999,
+   -10.0,
+   540.0
+  ],
+  [
+   969.9999999999999,
+   10.0,
+   540.0
+  ],
+  [
+   1120.0,
+   -10.0,
+   600.0
+  ],
+  [
+   1120.0,
+   10.0,
+   600.0
+  ],
+  [
+   1120.0,
+   1.0,
+   390.0
+  ],
+  [
+   1120.0,
+   -1.0,
+   390.0
+  ],
+  [
+   969.9999999999999,
+   -1.0,
+   390.0
+  ],
+  [
+   969.9999999999999,
+   1.0,
+   390.0
+  ],
+  [
+   969.9999999999999,
+   -1.0,
+   540.0
+  ],
+  [
+   1120.0,
+   -1.0,
+   540.0
+  ],
+  [
+   1120.0,
+   1.0,
+   540.0
+  ],
+  [
+   969.9999999999999,
+   1.0,
+   540.0
+  ],
+  [
+   1400.0,
+   -10.0,
+   600.0
+  ],
+  [
+   1400.0,
+   10.0,
+   600.0
+  ],
+  [
+   112.5,
+   -990.0,
+   300.0
+  ],
+  [
+   112.5,
+   -1010.0,
+   300.0
+  ],
+  [
+   0.0,
+   -1010.0,
+   600.0
+  ],
+  [
+   112.5,
+   -1010.0,
+   600.0
+  ],
+  [
+   112.5,
+   -990.0,
+   600.0
+  ],
+  [
+   0.0,
+   -990.0,
+   600.0
+  ],
+  [
+   262.5,
+   -990.0,
+   300.0
+  ],
+  [
+   262.5,
+   -1010.0,
+   300.0
+  ],
+  [
+   112.5,
+   -1010.0,
+   390.0
+  ],
+  [
+   262.5,
+   -1010.0,
+   390.0
+  ],
+  [
+   262.5,
+   -990.0,
+   390.0
+  ],
+  [
+   112.5,
+   -990.0,
+   390.0
+  ],
+  [
+   262.5,
+   -990.0,
+   540.0
+  ],
+  [
+   262.5,
+   -1010.0,
+   540.0
+  ],
+  [
+   112.5,
+   -1010.0,
+   540.0
+  ],
+  [
+   112.5,
+   -990.0,
+   540.0
+  ],
+  [
+   262.5,
+   -1010.0,
+   600.0
+  ],
+  [
+   262.5,
+   -990.0,
+   600.0
+  ],
+  [
+   262.5,
+   -999.0,
+   390.0
+  ],
+  [
+   262.5,
+   -1001.0,
+   390.0
+  ],
+  [
+   112.5,
+   -1001.0,
+   390.0
+  ],
+  [
+   112.5,
+   -999.0,
+   390.0
+  ],
+  [
+   112.5,
+   -1001.0,
+   540.0
+  ],
+  [
+   262.5,
+   -1001.0,
+   540.0
+  ],
+  [
+   262.5,
+   -999.0,
+   540.0
+  ],
+  [
+   112.5,
+   -999.0,
+   540.0
+  ],
+  [
+   307.5,
+   -990.0,
+   300.0
+  ],
+  [
+   307.5,
+   -1010.0,
+   300.0
+  ],
+  [
+   307.5,
+   -1010.0,
+   600.0
+  ],
+  [
+   307.5,
+   -990.0,
+   600.0
+  ],
+  [
+   397.5,
+   -990.0,
+   300.0
+  ],
+  [
+   397.5,
+   -1010.0,
+   300.0
+  ],
+  [
+   307.5,
+   -1010.0,
+   390.0
+  ],
+  [
+   397.5,
+   -1010.0,
+   390.0
+  ],
+  [
+   397.5,
+   -990.0,
+   390.0
+  ],
+  [
+   307.5,
+   -990.0,
+   390.0
+  ],
+  [
+   397.5,
+   -990.0,
+   540.0
+  ],
+  [
+   397.5,
+   -1010.0,
+   540.0
+  ],
+  [
+   307.5,
+   -1010.0,
+   540.0
+  ],
+  [
+   307.5,
+   -990.0,
+   540.0
+  ],
+  [
+   397.5,
+   -1010.0,
+   600.0
+  ],
+  [
+   397.5,
+   -990.0,
+   600.0
+  ],
+  [
+   397.5,
+   -999.0,
+   390.0
+  ],
+  [
+   397.5,
+   -1001.0,
+   390.0
+  ],
+  [
+   307.5,
+   -1001.0,
+   390.0
+  ],
+  [
+   307.5,
+   -999.0,
+   390.0
+  ],
+  [
+   307.5,
+   -1001.0,
+   540.0
+  ],
+  [
+   397.5,
+   -1001.0,
+   540.0
+  ],
+  [
+   397.5,
+   -999.0,
+   540.0
+  ],
+  [
+   307.5,
+   -999.0,
+   540.0
+  ],
+  [
+   1400.0,
+   -1010.0,
+   600.0
+  ],
+  [
+   1400.0,
+   -990.0,
+   600.0
+  ],
+  [
+   -10.0,
+   -1000.0,
+   600.0
+  ],
+  [
+   10.0,
+   -1000.0,
+   600.0
+  ],
+  [
+   10.0,
+   -0.0,
+   600.0
+  ],
+  [
+   -10.0,
+   -0.0,
+   600.0
+  ],
+  [
+   1390.0,
+   -1000.0,
+   600.0
+  ],
+  [
+   1410.0,
+   -1000.0,
+   600.0
+  ],
+  [
+   1410.0,
+   -0.0,
+   600.0
+  ],
+  [
+   1390.0,
+   -0.0,
+   600.0
+  ],
+  [
+   134.5238,
+   -225.7692,
+   0.0
+  ],
+  [
+   134.5238,
+   -235.7692,
+   0.0
+  ],
+  [
+   0.0,
+   -235.7692,
+   0.0
+  ],
+  [
+   0.0,
+   -225.7692,
+   0.0
+  ],
+  [
+   0.0,
+   -235.7692,
+   300.0
+  ],
+  [
+   134.5238,
+   -235.7692,
+   300.0
+  ],
+  [
+   134.5238,
+   -225.7692,
+   300.0
+  ],
+  [
+   0.0,
+   -225.7692,
+   300.0
+  ],
+  [
+   224.5238,
+   -225.7692,
+   210.0
+  ],
+  [
+   224.5238,
+   -235.7692,
+   210.0
+  ],
+  [
+   134.5238,
+   -235.7692,
+   210.0
+  ],
+  [
+   134.5238,
+   -225.7692,
+   210.0
+  ],
+  [
+   224.5238,
+   -235.7692,
+   300.0
+  ],
+  [
+   224.5238,
+   -225.7692,
+   300.0
+  ],
+  [
+   224.5238,
+   -228.26919999999998,
+   0.0
+  ],
+  [
+   224.5238,
+   -233.2692,
+   0.0
+  ],
+  [
+   134.5238,
+   -233.2692,
+   0.0
+  ],
+  [
+   134.5238,
+   -228.26919999999998,
+   0.0
+  ],
+  [
+   134.5238,
+   -233.2692,
+   210.0
+  ],
+  [
+   224.5238,
+   -233.2692,
+   210.0
+  ],
+  [
+   224.5238,
+   -228.26919999999998,
+   210.0
+  ],
+  [
+   134.5238,
+   -228.26919999999998,
+   210.0
+  ],
+  [
+   538.4524,
+   -225.7692,
+   0.0
+  ],
+  [
+   538.4524,
+   -235.7692,
+   0.0
+  ],
+  [
+   224.5238,
+   -235.7692,
+   0.0
+  ],
+  [
+   224.5238,
+   -225.7692,
+   0.0
+  ],
+  [
+   538.4524,
+   -235.7692,
+   300.0
+  ],
+  [
+   538.4524,
+   -225.7692,
+   300.0
+  ],
+  [
+   628.4524,
+   -225.7692,
+   210.0
+  ],
+  [
+   628.4524,
+   -235.7692,
+   210.0
+  ],
+  [
+   538.4524,
+   -235.7692,
+   210.0
+  ],
+  [
+   538.4524,
+   -225.7692,
+   210.0
+  ],
+  [
+   628.4524,
+   -235.7692,
+   300.0
+  ],
+  [
+   628.4524,
+   -225.7692,
+   300.0
+  ],
+  [
+   628.4524,
+   -228.26919999999998,
+   0.0
+  ],
+  [
+   628.4524,
+   -233.2692,
+   0.0
+  ],
+  [
+   538.4524,
+   -233.2692,
+   0.0
+  ],
+  [
+   538.4524,
+   -228.26919999999998,
+   0.0
+  ],
+  [
+   538.4524,
+   -233.2692,
+   210.0
+  ],
+  [
+   628.4524,
+   -233.2692,
+   210.0
+  ],
+  [
+   628.4524,
+   -228.26919999999998,
+   210.0
+  ],
+  [
+   538.4524,
+   -228.26919999999998,
+   210.0
+  ],
+  [
+   807.8571000000001,
+   -225.7692,
+   0.0
+  ],
+  [
+   807.8571000000001,
+   -235.7692,
+   0.0
+  ],
+  [
+   628.4524,
+   -235.7692,
+   0.0
+  ],
+  [
+   628.4524,
+   -225.7692,
+   0.0
+  ],
+  [
+   807.8571000000001,
+   -235.7692,
+   300.0
+  ],
+  [
+   807.8571000000001,
+   -225.7692,
+   300.0
+  ],
+  [
+   938.9286000000001,
+   -347.9412,
+   0.0
+  ],
+  [
+   938.9286000000001,
+   -357.9412,
+   0.0
+  ],
+  [
+   807.8571000000001,
+   -357.9412,
+   0.0
+  ],
+  [
+   807.8571000000001,
+   -347.9412,
+   0.0
+  ],
+  [
+   807.8571000000001,
+   -357.9412,
+   300.0
+  ],
+  [
+   938.9286000000001,
+   -357.9412,
+   300.0
+  ],
+  [
+   938.9286000000001,
+   -347.9412,
+   300.0
+  ],
+  [
+   807.8571000000001,
+   -347.9412,
+   300.0
+  ],
+  [
+   1028.9286,
+   -347.9412,
+   210.0
+  ],
+  [
+   1028.9286,
+   -357.9412,
+   210.0
+  ],
+  [
+   938.9286000000001,
+   -357.9412,
+   210.0
+  ],
+  [
+   938.9286000000001,
+   -347.9412,
+   210.0
+  ],
+  [
+   1028.9286,
+   -357.9412,
+   300.0
+  ],
+  [
+   1028.9286,
+   -347.9412,
+   300.0
+  ],
+  [
+   1028.9286,
+   -350.4412,
+   0.0
+  ],
+  [
+   1028.9286,
+   -355.44120000000004,
+   0.0
+  ],
+  [
+   938.9286000000001,
+   -355.44120000000004,
+   0.0
+  ],
+  [
+   938.9286000000001,
+   -350.4412,
+   0.0
+  ],
+  [
+   938.9286000000001,
+   -355.44120000000004,
+   210.0
+  ],
+  [
+   1028.9286,
+   -355.44120000000004,
+   210.0
+  ],
+  [
+   1028.9286,
+   -350.4412,
+   210.0
+  ],
+  [
+   938.9286000000001,
+   -350.4412,
+   210.0
+  ],
+  [
+   1160.0,
+   -347.9412,
+   0.0
+  ],
+  [
+   1160.0,
+   -357.9412,
+   0.0
+  ],
+  [
+   1028.9286,
+   -357.9412,
+   0.0
+  ],
+  [
+   1028.9286,
+   -347.9412,
+   0.0
+  ],
+  [
+   1160.0,
+   -357.9412,
+   300.0
+  ],
+  [
+   1160.0,
+   -347.9412,
+   300.0
+  ],
+  [
+   1235.0,
+   -455.0,
+   0.0
+  ],
+  [
+   1235.0,
+   -465.00000000000006,
+   0.0
+  ],
+  [
+   1160.0,
+   -465.00000000000006,
+   0.0
+  ],
+  [
+   1160.0,
+   -455.0,
+   0.0
+  ],
+  [
+   1160.0,
+   -465.00000000000006,
+   300.0
+  ],
+  [
+   1235.0,
+   -465.00000000000006,
+   300.0
+  ],
+  [
+   1235.0,
+   -455.0,
+   300.0
+  ],
+  [
+   1160.0,
+   -455.0,
+   300.0
+  ],
+  [
+   1325.0,
+   -455.0,
+   210.0
+  ],
+  [
+   1325.0,
+   -465.00000000000006,
+   210.0
+  ],
+  [
+   1235.0,
+   -465.00000000000006,
+   210.0
+  ],
+  [
+   1235.0,
+   -455.0,
+   210.0
+  ],
+  [
+   1325.0,
+   -465.00000000000006,
+   300.0
+  ],
+  [
+   1325.0,
+   -455.0,
+   300.0
+  ],
+  [
+   1325.0,
+   -457.5,
+   0.0
+  ],
+  [
+   1325.0,
+   -462.5,
+   0.0
+  ],
+  [
+   1235.0,
+   -462.5,
+   0.0
+  ],
+  [
+   1235.0,
+   -457.5,
+   0.0
+  ],
+  [
+   1235.0,
+   -462.5,
+   210.0
+  ],
+  [
+   1325.0,
+   -462.5,
+   210.0
+  ],
+  [
+   1325.0,
+   -457.5,
+   210.0
+  ],
+  [
+   1235.0,
+   -457.5,
+   210.0
+  ],
+  [
+   1400.0,
+   -455.0,
+   0.0
+  ],
+  [
+   1400.0,
+   -465.00000000000006,
+   0.0
+  ],
+  [
+   1325.0,
+   -465.00000000000006,
+   0.0
+  ],
+  [
+   1325.0,
+   -455.0,
+   0.0
+  ],
+  [
+   1400.0,
+   -465.00000000000006,
+   300.0
+  ],
+  [
+   1400.0,
+   -455.0,
+   300.0
+  ],
+  [
+   364.0476,
+   -0.0,
+   0.0
+  ],
+  [
+   364.0476,
+   -230.76919999999998,
+   0.0
+  ],
+  [
+   354.0476,
+   -230.76919999999998,
+   0.0
+  ],
+  [
+   354.0476,
+   -0.0,
+   0.0
+  ],
+  [
+   354.0476,
+   -230.76919999999998,
+   300.0
+  ],
+  [
+   364.0476,
+   -230.76919999999998,
+   300.0
+  ],
+  [
+   364.0476,
+   -0.0,
+   300.0
+  ],
+  [
+   354.0476,
+   -0.0,
+   300.0
+  ],
+  [
+   812.8571000000001,
+   -0.0,
+   0.0
+  ],
+  [
+   812.8571000000001,
+   -246.8552,
+   0.0
+  ],
+  [
+   802.8571,
+   -246.8552,
+   0.0
+  ],
+  [
+   802.8571,
+   -0.0,
+   0.0
+  ],
+  [
+   802.8571,
+   -246.8552,
+   300.0
+  ],
+  [
+   812.8571000000001,
+   -246.8552,
+   300.0
+  ],
+  [
+   812.8571000000001,
+   -0.0,
+   300.0
+  ],
+  [
+   802.8571,
+   -0.0,
+   300.0
+  ],
+  [
+   812.8571000000001,
+   -246.8552,
+   210.0
+  ],
+  [
+   812.8571000000001,
+   -336.8552,
+   210.0
+  ],
+  [
+   802.8571,
+   -336.8552,
+   210.0
+  ],
+  [
+   802.8571,
+   -246.8552,
+   210.0
+  ],
+  [
+   802.8571,
+   -336.8552,
+   300.0
+  ],
+  [
+   812.8571000000001,
+   -336.8552,
+   300.0
+  ],
+  [
+   810.3571000000001,
+   -246.8552,
+   0.0
+  ],
+  [
+   810.3571000000001,
+   -336.8552,
+   0.0
+  ],
+  [
+   805.3571,
+   -336.8552,
+   0.0
+  ],
+  [
+   805.3571,
+   -246.8552,
+   0.0
+  ],
+  [
+   805.3571,
+   -336.8552,
+   210.0
+  ],
+  [
+   810.3571000000001,
+   -336.8552,
+   210.0
+  ],
+  [
+   810.3571000000001,
+   -246.8552,
+   210.0
+  ],
+  [
+   805.3571,
+   -246.8552,
+   210.0
+  ],
+  [
+   812.8571000000001,
+   -336.8552,
+   0.0
+  ],
+  [
+   812.8571000000001,
+   -631.4706,
+   0.0
+  ],
+  [
+   802.8571,
+   -631.4706,
+   0.0
+  ],
+  [
+   802.8571,
+   -336.8552,
+   0.0
+  ],
+  [
+   802.8571,
+   -631.4706,
+   300.0
+  ],
+  [
+   812.8571000000001,
+   -631.4706,
+   300.0
+  ],
+  [
+   812.8571000000001,
+   -631.4706,
+   210.0
+  ],
+  [
+   812.8571000000001,
+   -721.4706,
+   210.0
+  ],
+  [
+   802.8571,
+   -721.4706,
+   210.0
+  ],
+  [
+   802.8571,
+   -631.4706,
+   210.0
+  ],
+  [
+   802.8571,
+   -721.4706,
+   300.0
+  ],
+  [
+   812.8571000000001,
+   -721.4706,
+   300.0
+  ],
+  [
+   810.3571000000001,
+   -631.4706,
+   0.0
+  ],
+  [
+   810.3571000000001,
+   -721.4706,
+   0.0
+  ],
+  [
+   805.3571,
+   -721.4706,
+   0.0
+  ],
+  [
+   805.3571,
+   -631.4706,
+   0.0
+  ],
+  [
+   805.3571,
+   -721.4706,
+   210.0
+  ],
+  [
+   810.3571000000001,
+   -721.4706,
+   210.0
+  ],
+  [
+   810.3571000000001,
+   -631.4706,
+   210.0
+  ],
+  [
+   805.3571,
+   -631.4706,
+   210.0
+  ],
+  [
+   812.8571000000001,
+   -721.4706,
+   0.0
+  ],
+  [
+   812.8571000000001,
+   -1000.0,
+   0.0
+  ],
+  [
+   802.8571,
+   -1000.0,
+   0.0
+  ],
+  [
+   802.8571,
+   -721.4706,
+   0.0
+  ],
+  [
+   802.8571,
+   -1000.0,
+   300.0
+  ],
+  [
+   812.8571000000001,
+   -1000.0,
+   300.0
+  ],
+  [
+   1165.0,
+   -0.0,
+   0.0
+  ],
+  [
+   1165.0,
+   -131.4706,
+   0.0
+  ],
+  [
+   1155.0,
+   -131.4706,
+   0.0
+  ],
+  [
+   1155.0,
+   -0.0,
+   0.0
+  ],
+  [
+   1155.0,
+   -131.4706,
+   300.0
+  ],
+  [
+   1165.0,
+   -131.4706,
+   300.0
+  ],
+  [
+   1165.0,
+   -0.0,
+   300.0
+  ],
+  [
+   1155.0,
+   -0.0,
+   300.0
+  ],
+  [
+   1165.0,
+   -131.4706,
+   210.0
+  ],
+  [
+   1165.0,
+   -221.47060000000002,
+   210.0
+  ],
+  [
+   1155.0,
+   -221.47060000000002,
+   210.0
+  ],
+  [
+   1155.0,
+   -131.4706,
+   210.0
+  ],
+  [
+   1155.0,
+   -221.47060000000002,
+   300.0
+  ],
+  [
+   1165.0,
+   -221.47060000000002,
+   300.0
+  ],
+  [
+   1162.5,
+   -131.4706,
+   0.0
+  ],
+  [
+   1162.5,
+   -221.47060000000002,
+   0.0
+  ],
+  [
+   1157.5,
+   -221.47060000000002,
+   0.0
+  ],
+  [
+   1157.5,
+   -131.4706,
+   0.0
+  ],
+  [
+   1157.5,
+   -221.47060000000002,
+   210.0
+  ],
+  [
+   1162.5,
+   -221.47060000000002,
+   210.0
+  ],
+  [
+   1162.5,
+   -131.4706,
+   210.0
+  ],
+  [
+   1157.5,
+   -131.4706,
+   210.0
+  ],
+  [
+   1165.0,
+   -221.47060000000002,
+   0.0
+  ],
+  [
+   1165.0,
+   -1000.0,
+   0.0
+  ],
+  [
+   1155.0,
+   -1000.0,
+   0.0
+  ],
+  [
+   1155.0,
+   -221.47060000000002,
+   0.0
+  ],
+  [
+   1155.0,
+   -1000.0,
+   300.0
+  ],
+  [
+   1165.0,
+   -1000.0,
+   300.0
+  ],
+  [
+   509.99999999999994,
+   -289.11760000000004,
+   300.0
+  ],
+  [
+   509.99999999999994,
+   -299.1176,
+   300.0
+  ],
+  [
+   0.0,
+   -299.1176,
+   300.0
+  ],
+  [
+   0.0,
+   -289.11760000000004,
+   300.0
+  ],
+  [
+   0.0,
+   -299.1176,
+   600.0
+  ],
+  [
+   509.99999999999994,
+   -299.1176,
+   600.0
+  ],
+  [
+   509.99999999999994,
+   -289.11760000000004,
+   600.0
+  ],
+  [
+   0.0,
+   -289.11760000000004,
+   600.0
+  ],
+  [
+   1160.0,
+   -465.00000000000006,
+   600.0
+  ],
+  [
+   1235.0,
+   -465.00000000000006,
+   600.0
+  ],
+  [
+   1235.0,
+   -455.0,
+   600.0
+  ],
+  [
+   1160.0,
+   -455.0,
+   600.0
+  ],
+  [
+   1325.0,
+   -455.0,
+   509.99999999999994
+  ],
+  [
+   1325.0,
+   -465.00000000000006,
+   509.99999999999994
+  ],
+  [
+   1235.0,
+   -465.00000000000006,
+   509.99999999999994
+  ],
+  [
+   1235.0,
+   -455.0,
+   509.99999999999994
+  ],
+  [
+   1325.0,
+   -465.00000000000006,
+   600.0
+  ],
+  [
+   1325.0,
+   -455.0,
+   600.0
+  ],
+  [
+   1325.0,
+   -457.5,
+   300.0
+  ],
+  [
+   1325.0,
+   -462.5,
+   300.0
+  ],
+  [
+   1235.0,
+   -462.5,
+   300.0
+  ],
+  [
+   1235.0,
+   -457.5,
+   300.0
+  ],
+  [
+   1235.0,
+   -462.5,
+   509.99999999999994
+  ],
+  [
+   1325.0,
+   -462.5,
+   509.99999999999994
+  ],
+  [
+   1325.0,
+   -457.5,
+   509.99999999999994
+  ],
+  [
+   1235.0,
+   -457.5,
+   509.99999999999994
+  ],
+  [
+   1400.0,
+   -465.00000000000006,
+   600.0
+  ],
+  [
+   1400.0,
+   -455.0,
+   600.0
+  ],
+  [
+   509.99999999999994,
+   -602.8431,
+   300.0
+  ],
+  [
+   509.99999999999994,
+   -612.8431,
+   300.0
+  ],
+  [
+   0.0,
+   -612.8431,
+   300.0
+  ],
+  [
+   0.0,
+   -602.8431,
+   300.0
+  ],
+  [
+   0.0,
+   -612.8431,
+   600.0
+  ],
+  [
+   509.99999999999994,
+   -612.8431,
+   600.0
+  ],
+  [
+   509.99999999999994,
+   -602.8431,
+   600.0
+  ],
+  [
+   0.0,
+   -602.8431,
+   600.0
+  ],
+  [
+   260.0,
+   -294.1176,
+   300.0
+  ],
+  [
+   260.0,
+   -405.9804,
+   300.0
+  ],
+  [
+   250.0,
+   -405.9804,
+   300.0
+  ],
+  [
+   250.0,
+   -294.1176,
+   300.0
+  ],
+  [
+   250.0,
+   -405.9804,
+   600.0
+  ],
+  [
+   260.0,
+   -405.9804,
+   600.0
+  ],
+  [
+   260.0,
+   -294.1176,
+   600.0
+  ],
+  [
+   250.0,
+   -294.1176,
+   600.0
+  ],
+  [
+   260.0,
+   -405.9804,
+   509.99999999999994
+  ],
+  [
+   260.0,
+   -495.98040000000003,
+   509.99999999999994
+  ],
+  [
+   250.0,
+   -495.98040000000003,
+   509.99999999999994
+  ],
+  [
+   250.0,
+   -405.9804,
+   509.99999999999994
+  ],
+  [
+   250.0,
+   -495.98040000000003,
+   600.0
+  ],
+  [
+   260.0,
+   -495.98040000000003,
+   600.0
+  ],
+  [
+   257.5,
+   -405.9804,
+   300.0
+  ],
+  [
+   257.5,
+   -495.98040000000003,
+   300.0
+  ],
+  [
+   252.5,
+   -495.98040000000003,
+   300.0
+  ],
+  [
+   252.5,
+   -405.9804,
+   300.0
+  ],
+  [
+   252.5,
+   -495.98040000000003,
+   509.99999999999994
+  ],
+  [
+   257.5,
+   -495.98040000000003,
+   509.99999999999994
+  ],
+  [
+   257.5,
+   -405.9804,
+   509.99999999999994
+  ],
+  [
+   252.5,
+   -405.9804,
+   509.99999999999994
+  ],
+  [
+   260.0,
+   -495.98040000000003,
+   300.0
+  ],
+  [
+   260.0,
+   -607.8431,
+   300.0
+  ],
+  [
+   250.0,
+   -607.8431,
+   300.0
+  ],
+  [
+   250.0,
+   -495.98040000000003,
+   300.0
+  ],
+  [
+   250.0,
+   -607.8431,
+   600.0
+  ],
+  [
+   260.0,
+   -607.8431,
+   600.0
+  ],
+  [
+   515.0,
+   -0.0,
+   300.0
+  ],
+  [
+   515.0,
+   -102.0588,
+   300.0
+  ],
+  [
+   505.0,
+   -102.0588,
+   300.0
+  ],
+  [
+   505.0,
+   -0.0,
+   300.0
+  ],
+  [
+   505.0,
+   -102.0588,
+   600.0
+  ],
+  [
+   515.0,
+   -102.0588,
+   600.0
+  ],
+  [
+   515.0,
+   -0.0,
+   600.0
+  ],
+  [
+   505.0,
+   -0.0,
+   600.0
+  ],
+  [
+   515.0,
+   -102.0588,
+   509.99999999999994
+  ],
+  [
+   515.0,
+   -192.0588,
+   509.99999999999994
+  ],
+  [
+   505.0,
+   -192.0588,
+   509.99999999999994
+  ],
+  [
+   505.0,
+   -102.0588,
+   509.99999999999994
+  ],
+  [
+   505.0,
+   -192.0588,
+   600.0
+  ],
+  [
+   515.0,
+   -192.0588,
+   600.0
+  ],
+  [
+   512.5,
+   -102.0588,
+   300.0
+  ],
+  [
+   512.5,
+   -192.0588,
+   300.0
+  ],
+  [
+   507.5,
+   -192.0588,
+   300.0
+  ],
+  [
+   507.5,
+   -102.0588,
+   300.0
+  ],
+  [
+   507.5,
+   -192.0588,
+   509.99999999999994
+  ],
+  [
+   512.5,
+   -192.0588,
+   509.99999999999994
+  ],
+  [
+   512.5,
+   -102.0588,
+   509.99999999999994
+  ],
+  [
+   507.5,
+   -102.0588,
+   509.99999999999994
+  ],
+  [
+   515.0,
+   -192.0588,
+   300.0
+  ],
+  [
+   515.0,
+   -405.9804,
+   300.0
+  ],
+  [
+   505.0,
+   -405.9804,
+   300.0
+  ],
+  [
+   505.0,
+   -192.0588,
+   300.0
+  ],
+  [
+   505.0,
+   -405.9804,
+   600.0
+  ],
+  [
+   515.0,
+   -405.9804,
+   600.0
+  ],
+  [
+   515.0,
+   -405.9804,
+   509.99999999999994
+  ],
+  [
+   515.0,
+   -495.98040000000003,
+   509.99999999999994
+  ],
+  [
+   505.0,
+   -495.98040000000003,
+   509.99999999999994
+  ],
+  [
+   505.0,
+   -405.9804,
+   509.99999999999994
+  ],
+  [
+   505.0,
+   -495.98040000000003,
+   600.0
+  ],
+  [
+   515.0,
+   -495.98040000000003,
+   600.0
+  ],
+  [
+   512.5,
+   -405.9804,
+   300.0
+  ],
+  [
+   512.5,
+   -495.98040000000003,
+   300.0
+  ],
+  [
+   507.5,
+   -495.98040000000003,
+   300.0
+  ],
+  [
+   507.5,
+   -405.9804,
+   300.0
+  ],
+  [
+   507.5,
+   -495.98040000000003,
+   509.99999999999994
+  ],
+  [
+   512.5,
+   -495.98040000000003,
+   509.99999999999994
+  ],
+  [
+   512.5,
+   -405.9804,
+   509.99999999999994
+  ],
+  [
+   507.5,
+   -405.9804,
+   509.99999999999994
+  ],
+  [
+   515.0,
+   -495.98040000000003,
+   300.0
+  ],
+  [
+   515.0,
+   -758.9216,
+   300.0
+  ],
+  [
+   505.0,
+   -758.9216,
+   300.0
+  ],
+  [
+   505.0,
+   -495.98040000000003,
+   300.0
+  ],
+  [
+   505.0,
+   -758.9216,
+   600.0
+  ],
+  [
+   515.0,
+   -758.9216,
+   600.0
+  ],
+  [
+   515.0,
+   -758.9216,
+   509.99999999999994
+  ],
+  [
+   515.0,
+   -848.9216000000001,
+   509.99999999999994
+  ],
+  [
+   505.0,
+   -848.9216000000001,
+   509.99999999999994
+  ],
+  [
+   505.0,
+   -758.9216,
+   509.99999999999994
+  ],
+  [
+   505.0,
+   -848.9216000000001,
+   600.0
+  ],
+  [
+   515.0,
+   -848.9216000000001,
+   600.0
+  ],
+  [
+   512.5,
+   -758.9216,
+   300.0
+  ],
+  [
+   512.5,
+   -848.9216000000001,
+   300.0
+  ],
+  [
+   507.5,
+   -848.9216000000001,
+   300.0
+  ],
+  [
+   507.5,
+   -758.9216,
+   300.0
+  ],
+  [
+   507.5,
+   -848.9216000000001,
+   509.99999999999994
+  ],
+  [
+   512.5,
+   -848.9216000000001,
+   509.99999999999994
+  ],
+  [
+   512.5,
+   -758.9216,
+   509.99999999999994
+  ],
+  [
+   507.5,
+   -758.9216,
+   509.99999999999994
+  ],
+  [
+   515.0,
+   -848.9216000000001,
+   300.0
+  ],
+  [
+   515.0,
+   -1000.0,
+   300.0
+  ],
+  [
+   505.0,
+   -1000.0,
+   300.0
+  ],
+  [
+   505.0,
+   -848.9216000000001,
+   300.0
+  ],
+  [
+   505.0,
+   -1000.0,
+   600.0
+  ],
+  [
+   515.0,
+   -1000.0,
+   600.0
+  ],
+  [
+   1165.0,
+   -685.0,
+   300.0
+  ],
+  [
+   1155.0,
+   -685.0,
+   300.0
+  ],
+  [
+   1155.0,
+   -685.0,
+   600.0
+  ],
+  [
+   1165.0,
+   -685.0,
+   600.0
+  ],
+  [
+   1165.0,
+   -0.0,
+   600.0
+  ],
+  [
+   1155.0,
+   -0.0,
+   600.0
+  ],
+  [
+   1165.0,
+   -685.0,
+   509.99999999999994
+  ],
+  [
+   1165.0,
+   -775.0,
+   509.99999999999994
+  ],
+  [
+   1155.0,
+   -775.0,
+   509.99999999999994
+  ],
+  [
+   1155.0,
+   -685.0,
+   509.99999999999994
+  ],
+  [
+   1155.0,
+   -775.0,
+   600.0
+  ],
+  [
+   1165.0,
+   -775.0,
+   600.0
+  ],
+  [
+   1162.5,
+   -685.0,
+   300.0
+  ],
+  [
+   1162.5,
+   -775.0,
+   300.0
+  ],
+  [
+   1157.5,
+   -775.0,
+   300.0
+  ],
+  [
+   1157.5,
+   -685.0,
+   300.0
+  ],
+  [
+   1157.5,
+   -775.0,
+   509.99999999999994
+  ],
+  [
+   1162.5,
+   -775.0,
+   509.99999999999994
+  ],
+  [
+   1162.5,
+   -685.0,
+   509.99999999999994
+  ],
+  [
+   1157.5,
+   -685.0,
+   509.99999999999994
+  ],
+  [
+   1165.0,
+   -775.0,
+   300.0
+  ],
+  [
+   1155.0,
+   -775.0,
+   300.0
+  ],
+  [
+   1155.0,
+   -1000.0,
+   600.0
+  ],
+  [
+   1165.0,
+   -1000.0,
+   600.0
+  ],
+  [
+   1280.0,
+   -459.99999999999994,
+   1.6667
+  ],
+  [
+   1280.0,
+   -489.6667,
+   1.6667
+  ],
+  [
+   1160.0,
+   -489.6667,
+   1.6667
+  ],
+  [
+   1160.0,
+   -459.99999999999994,
+   1.6667
+  ],
+  [
+   1160.0,
+   -489.6667,
+   16.666700000000002
+  ],
+  [
+   1280.0,
+   -489.6667,
+   16.666700000000002
+  ],
+  [
+   1280.0,
+   -459.99999999999994,
+   16.666700000000002
+  ],
+  [
+   1160.0,
+   -459.99999999999994,
+   16.666700000000002
+  ],
+  [
+   1280.0,
+   -489.6667,
+   18.3333
+  ],
+  [
+   1280.0,
+   -519.3333,
+   18.3333
+  ],
+  [
+   1160.0,
+   -519.3333,
+   18.3333
+  ],
+  [
+   1160.0,
+   -489.6667,
+   18.3333
+  ],
+  [
+   1160.0,
+   -519.3333,
+   33.3333
+  ],
+  [
+   1280.0,
+   -519.3333,
+   33.3333
+  ],
+  [
+   1280.0,
+   -489.6667,
+   33.3333
+  ],
+  [
+   1160.0,
+   -489.6667,
+   33.3333
+  ],
+  [
+   1280.0,
+   -519.3333,
+   35.0
+  ],
+  [
+   1280.0,
+   -549.0,
+   35.0
+  ],
+  [
+   1160.0,
+   -549.0,
+   35.0
+  ],
+  [
+   1160.0,
+   -519.3333,
+   35.0
+  ],
+  [
+   1160.0,
+   -549.0,
+   50.0
+  ],
+  [
+   1280.0,
+   -549.0,
+   50.0
+  ],
+  [
+   1280.0,
+   -519.3333,
+   50.0
+  ],
+  [
+   1160.0,
+   -519.3333,
+   50.0
+  ],
+  [
+   1280.0,
+   -549.0,
+   51.6667
+  ],
+  [
+   1280.0,
+   -578.6667,
+   51.6667
+  ],
+  [
+   1160.0,
+   -578.6667,
+   51.6667
+  ],
+  [
+   1160.0,
+   -549.0,
+   51.6667
+  ],
+  [
+   1160.0,
+   -578.6667,
+   66.6667
+  ],
+  [
+   1280.0,
+   -578.6667,
+   66.6667
+  ],
+  [
+   1280.0,
+   -549.0,
+   66.6667
+  ],
+  [
+   1160.0,
+   -549.0,
+   66.6667
+  ],
+  [
+   1280.0,
+   -578.6667,
+   68.3333
+  ],
+  [
+   1280.0,
+   -608.3333,
+   68.3333
+  ],
+  [
+   1160.0,
+   -608.3333,
+   68.3333
+  ],
+  [
+   1160.0,
+   -578.6667,
+   68.3333
+  ],
+  [
+   1160.0,
+   -608.3333,
+   83.3333
+  ],
+  [
+   1280.0,
+   -608.3333,
+   83.3333
+  ],
+  [
+   1280.0,
+   -578.6667,
+   83.3333
+  ],
+  [
+   1160.0,
+   -578.6667,
+   83.3333
+  ],
+  [
+   1280.0,
+   -608.3333,
+   85.0
+  ],
+  [
+   1280.0,
+   -638.0,
+   85.0
+  ],
+  [
+   1160.0,
+   -638.0,
+   85.0
+  ],
+  [
+   1160.0,
+   -608.3333,
+   85.0
+  ],
+  [
+   1160.0,
+   -638.0,
+   100.0
+  ],
+  [
+   1280.0,
+   -638.0,
+   100.0
+  ],
+  [
+   1280.0,
+   -608.3333,
+   100.0
+  ],
+  [
+   1160.0,
+   -608.3333,
+   100.0
+  ],
+  [
+   1280.0,
+   -638.0,
+   101.66669999999999
+  ],
+  [
+   1280.0,
+   -667.6667,
+   101.66669999999999
+  ],
+  [
+   1160.0,
+   -667.6667,
+   101.66669999999999
+  ],
+  [
+   1160.0,
+   -638.0,
+   101.66669999999999
+  ],
+  [
+   1160.0,
+   -667.6667,
+   116.66669999999999
+  ],
+  [
+   1280.0,
+   -667.6667,
+   116.66669999999999
+  ],
+  [
+   1280.0,
+   -638.0,
+   116.66669999999999
+  ],
+  [
+   1160.0,
+   -638.0,
+   116.66669999999999
+  ],
+  [
+   1280.0,
+   -667.6667,
+   118.3333
+  ],
+  [
+   1280.0,
+   -697.3333,
+   118.3333
+  ],
+  [
+   1160.0,
+   -697.3333,
+   118.3333
+  ],
+  [
+   1160.0,
+   -667.6667,
+   118.3333
+  ],
+  [
+   1160.0,
+   -697.3333,
+   133.3333
+  ],
+  [
+   1280.0,
+   -697.3333,
+   133.3333
+  ],
+  [
+   1280.0,
+   -667.6667,
+   133.3333
+  ],
+  [
+   1160.0,
+   -667.6667,
+   133.3333
+  ],
+  [
+   1400.0,
+   -697.3333,
+   135.0
+  ],
+  [
+   1400.0,
+   -1000.0,
+   135.0
+  ],
+  [
+   1160.0,
+   -1000.0,
+   135.0
+  ],
+  [
+   1160.0,
+   -697.3333,
+   135.0
+  ],
+  [
+   1160.0,
+   -1000.0,
+   150.0
+  ],
+  [
+   1400.0,
+   -1000.0,
+   150.0
+  ],
+  [
+   1400.0,
+   -697.3333,
+   150.0
+  ],
+  [
+   1160.0,
+   -697.3333,
+   150.0
+  ],
+  [
+   1400.0,
+   -667.6667,
+   151.6667
+  ],
+  [
+   1400.0,
+   -697.3333,
+   151.6667
+  ],
+  [
+   1280.0,
+   -697.3333,
+   151.6667
+  ],
+  [
+   1280.0,
+   -667.6667,
+   151.6667
+  ],
+  [
+   1280.0,
+   -697.3333,
+   166.6667
+  ],
+  [
+   1400.0,
+   -697.3333,
+   166.6667
+  ],
+  [
+   1400.0,
+   -667.6667,
+   166.6667
+  ],
+  [
+   1280.0,
+   -667.6667,
+   166.6667
+  ],
+  [
+   1400.0,
+   -638.0,
+   168.3333
+  ],
+  [
+   1400.0,
+   -667.6667,
+   168.3333
+  ],
+  [
+   1280.0,
+   -667.6667,
+   168.3333
+  ],
+  [
+   1280.0,
+   -638.0,
+   168.3333
+  ],
+  [
+   1280.0,
+   -667.6667,
+   183.3333
+  ],
+  [
+   1400.0,
+   -667.6667,
+   183.3333
+  ],
+  [
+   1400.0,
+   -638.0,
+   183.3333
+  ],
+  [
+   1280.0,
+   -638.0,
+   183.3333
+  ],
+  [
+   1400.0,
+   -608.3333,
+   185.0
+  ],
+  [
+   1400.0,
+   -638.0,
+   185.0
+  ],
+  [
+   1280.0,
+   -638.0,
+   185.0
+  ],
+  [
+   1280.0,
+   -608.3333,
+   185.0
+  ],
+  [
+   1280.0,
+   -638.0,
+   200.0
+  ],
+  [
+   1400.0,
+   -638.0,
+   200.0
+  ],
+  [
+   1400.0,
+   -608.3333,
+   200.0
+  ],
+  [
+   1280.0,
+   -608.3333,
+   200.0
+  ],
+  [
+   1400.0,
+   -578.6667,
+   201.6667
+  ],
+  [
+   1400.0,
+   -608.3333,
+   201.6667
+  ],
+  [
+   1280.0,
+   -608.3333,
+   201.6667
+  ],
+  [
+   1280.0,
+   -578.6667,
+   201.6667
+  ],
+  [
+   1280.0,
+   -608.3333,
+   216.6667
+  ],
+  [
+   1400.0,
+   -608.3333,
+   216.6667
+  ],
+  [
+   1400.0,
+   -578.6667,
+   216.6667
+  ],
+  [
+   1280.0,
+   -578.6667,
+   216.6667
+  ],
+  [
+   1400.0,
+   -549.0,
+   218.3333
+  ],
+  [
+   1400.0,
+   -578.6667,
+   218.3333
+  ],
+  [
+   1280.0,
+   -578.6667,
+   218.3333
+  ],
+  [
+   1280.0,
+   -549.0,
+   218.3333
+  ],
+  [
+   1280.0,
+   -578.6667,
+   233.3333
+  ],
+  [
+   1400.0,
+   -578.6667,
+   233.3333
+  ],
+  [
+   1400.0,
+   -549.0,
+   233.3333
+  ],
+  [
+   1280.0,
+   -549.0,
+   233.3333
+  ],
+  [
+   1400.0,
+   -519.3333,
+   235.0
+  ],
+  [
+   1400.0,
+   -549.0,
+   235.0
+  ],
+  [
+   1280.0,
+   -549.0,
+   235.0
+  ],
+  [
+   1280.0,
+   -519.3333,
+   235.0
+  ],
+  [
+   1280.0,
+   -549.0,
+   250.0
+  ],
+  [
+   1400.0,
+   -549.0,
+   250.0
+  ],
+  [
+   1400.0,
+   -519.3333,
+   250.0
+  ],
+  [
+   1280.0,
+   -519.3333,
+   250.0
+  ],
+  [
+   1400.0,
+   -489.6667,
+   251.6667
+  ],
+  [
+   1400.0,
+   -519.3333,
+   251.6667
+  ],
+  [
+   1280.0,
+   -519.3333,
+   251.6667
+  ],
+  [
+   1280.0,
+   -489.6667,
+   251.6667
+  ],
+  [
+   1280.0,
+   -519.3333,
+   266.6667
+  ],
+  [
+   1400.0,
+   -519.3333,
+   266.6667
+  ],
+  [
+   1400.0,
+   -489.6667,
+   266.6667
+  ],
+  [
+   1280.0,
+   -489.6667,
+   266.6667
+  ],
+  [
+   1400.0,
+   -459.99999999999994,
+   268.3333
+  ],
+  [
+   1400.0,
+   -489.6667,
+   268.3333
+  ],
+  [
+   1280.0,
+   -489.6667,
+   268.3333
+  ],
+  [
+   1280.0,
+   -459.99999999999994,
+   268.3333
+  ],
+  [
+   1280.0,
+   -489.6667,
+   283.3333
+  ],
+  [
+   1400.0,
+   -489.6667,
+   283.3333
+  ],
+  [
+   1400.0,
+   -459.99999999999994,
+   283.3333
+  ],
+  [
+   1280.0,
+   -459.99999999999994,
+   283.3333
+  ],
+  [
+   1400.0,
+   -0.0,
+   -20.0
+  ],
+  [
+   1400.0,
+   -1000.0,
+   -20.0
+  ],
+  [
+   0.0,
+   -1000.0,
+   -20.0
+  ],
+  [
+   0.0,
+   -0.0,
+   -20.0
+  ],
+  [
+   0.0,
+   -1000.0,
+   0.0
+  ],
+  [
+   1400.0,
+   -1000.0,
+   0.0
+  ],
+  [
+   1400.0,
+   -0.0,
+   0.0
+  ],
+  [
+   0.0,
+   -0.0,
+   0.0
+  ],
+  [
+   1160.0,
+   -0.0,
+   280.0
+  ],
+  [
+   1160.0,
+   -1000.0,
+   280.0
+  ],
+  [
+   0.0,
+   -1000.0,
+   280.0
+  ],
+  [
+   0.0,
+   -0.0,
+   280.0
+  ],
+  [
+   0.0,
+   -1000.0,
+   300.0
+  ],
+  [
+   1160.0,
+   -1000.0,
+   300.0
+  ],
+  [
+   1160.0,
+   -0.0,
+   300.0
+  ],
+  [
+   0.0,
+   -0.0,
+   300.0
+  ],
+  [
+   1400.0,
+   -0.0,
+   280.0
+  ],
+  [
+   1400.0,
+   -459.99999999999994,
+   280.0
+  ],
+  [
+   1160.0,
+   -459.99999999999994,
+   280.0
+  ],
+  [
+   1160.0,
+   -459.99999999999994,
+   300.0
+  ],
+  [
+   1400.0,
+   -459.99999999999994,
+   300.0
+  ],
+  [
+   1400.0,
+   -0.0,
+   300.0
+  ],
+  [
+   1400.0,
+   -0.0,
+   580.0
+  ],
+  [
+   1400.0,
+   -1000.0,
+   580.0
+  ],
+  [
+   0.0,
+   -1000.0,
+   580.0
+  ],
+  [
+   0.0,
+   -0.0,
+   580.0
+  ],
+  [
+   0.0,
+   -1000.0,
+   600.0
+  ],
+  [
+   1400.0,
+   -1000.0,
+   600.0
+  ],
+  [
+   1400.0,
+   -0.0,
+   600.0
+  ],
+  [
+   0.0,
+   -0.0,
+   600.0
+  ]
+ ]
+}

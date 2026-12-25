@@ -112,8 +112,13 @@ document validation (increment 21, S0/S1 preparation:
 the UE PartiCore side will — frame/units/version exact, finite
 deduplicated vertices, known face kinds/slots, in-range
 non-degenerate faces, metrics recount, receipt/degradations
-present; every defect named, nothing clamped or dropped)
-— in pure Python (standard library only), 369 tests. Cross-end
+present; every defect named, nothing clamped or dropped),
+and a golden compiled-document corpus (increment 22:
+`examples/compiled/*.json`, the four worked examples compiled at
+the default seed, byte-stable with a sha256/count manifest,
+drift-guarded — the fixed input set the UE consumer is written
+against at S0/S1)
+— in pure Python (standard library only), 374 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -190,7 +195,8 @@ SiteContext IR v0 in increment 14, structure layer v0 in
 increment 15, multi-box massing v0 in increment 16,
 CompiledGeometry v0 in increment 17, bay-rhythm openings in
 increment 18, interior doors in increment 19, stair flights
-in increment 20, consumer document validation in increment 21):
+in increment 20, consumer document validation in increment 21,
+golden compiled-document corpus in increment 22):
 UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.
