@@ -149,3 +149,19 @@ focal_to_hfov_deg 单一换算点（增量 9），鸟瞰系数是可调质量
   遮挡标签不画且点名（增量 9）。
 - ActorsToIgnore 靠用户记得填、漏填建筑自遮挡误判——接口
   强制必填参数，无默认空表；TraceChannel 同理。
+
+## 增量 34：critique_pipeline 静默回退诚实化（2026-12-25）
+
+确定性评审（`parti/critique_pipeline.py`，`POST /v1/critique`）此前
+有四处静默：未知 `style_id` 静默换成 plain 还照常提案换新中式；
+未知 typology 一律报「多体量 strong」；degradations 只消费 3 个
+kind、其余（含 no_daylight、stair_unreachable）被丢弃且场地维度
+声称连 spacing 都干净；传入截图只计数、不说明确定性审计根本没看
+图。现全部出声：未知风格/原型点名并降为 needs_attention（未知
+风格不发 switch_style 提案，先修 id）；采光维度消费 no_daylight，
+流线维度消费 adjacency/unreachable/stair_missing/
+stair_unreachable/room_missing，未被任何维度消费的 kind 在
+degradation_notes 逐项计数列为未评审（不是干净）；畸形条目计数
+点名；截图明示 NOT inspected、缺 image_path 与未知机位名点名。
+边界不变：仍是确定性审计、未接视觉模型，五维分列不合成总分，
+提案仍须人工确认。测试 tests/test_critique_pipeline.py（12 个）。

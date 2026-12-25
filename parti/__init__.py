@@ -86,7 +86,8 @@ from .architect_agent import (ArchitectSession, DesignBrief, DesignResult,
 from .plan_svg import render_typology_svg
 from .plot_polygon import (BuildableEnvelopeResult, PlotPolygon,
                            normalize_ccw, signed_area, solve_plot_polygon)
-from .critique_pipeline import (CRITIQUE_DIMENSIONS, CameraCaptureRef,
+from .critique_pipeline import (CRITIQUE_DIMENSIONS, KNOWN_CAPTURE_VIEWS,
+                                REVIEWED_DEGRADATION_KINDS, CameraCaptureRef,
                                 CritiqueProposal, CritiqueReport,
                                 DimensionAudit, run_architectural_critique)
 

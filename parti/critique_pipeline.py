@@ -12,6 +12,10 @@ Implements Parti's architectural critique discipline:
 3. **Honest Provenance**: Labels whether the critique came from a live
    multimodal vision model (``vision_llm``) or the deterministic
    geometry/style audit (``deterministic_audit``).
+4. **No Silent Fallback**: An unknown style/typology, malformed or
+   unreviewed degradation kinds, and captures the deterministic audit
+   did not inspect are all named in ``degradation_notes``; no dimension
+   reports ``strong`` for input it never actually reviewed.
 """
 from __future__ import annotations
 
@@ -29,6 +33,25 @@ CRITIQUE_DIMENSIONS = (
     "site_integration",
     "circulation_logic",
 )
+
+# Capture views the UE side is contracted to supply. Anything else is
+# named in the report instead of being silently counted as evidence.
+KNOWN_CAPTURE_VIEWS = ("hero_south", "courtyard", "aerial_nw",
+                       "interior_living")
+
+# Degradation kinds (parti.ir.Degradation) each dimension actually
+# reviews. Kinds outside every set are listed as unreviewed in the
+# report notes -- never dropped, and a dimension never claims a clean
+# bill for kinds it did not look at.
+SITE_DEGRADATION_KINDS = frozenset({"site_overflow"})
+DAYLIGHT_DEGRADATION_KINDS = frozenset({"no_daylight"})
+CIRCULATION_DEGRADATION_KINDS = frozenset({
+    "adjacency_missed", "unreachable", "stair_missing",
+    "stair_unreachable", "room_missing",
+})
+REVIEWED_DEGRADATION_KINDS = (SITE_DEGRADATION_KINDS
+                              | DAYLIGHT_DEGRADATION_KINDS
+                              | CIRCULATION_DEGRADATION_KINDS)
 
 
 @dataclass(frozen=True)
@@ -80,15 +103,50 @@ def run_architectural_critique(
 ) -> CritiqueReport:
     """Run an itemized, read-only architectural critique with confirmable proposals."""
     caps = captures or []
-    degs = degradations or []
-    dna = PRESETS.get(style_id) or PRESETS["plain"]
+    # Malformed degradation entries (non-dict, missing/blank kind) are
+    # counted and named below, not silently skipped.
+    deg_kinds: list[str] = []
+    malformed_degs = 0
+    for d in degradations or []:
+        kind = d.get("kind") if isinstance(d, dict) else None
+        if isinstance(kind, str) and kind.strip():
+            deg_kinds.append(kind)
+        else:
+            malformed_degs += 1
+    known_style = style_id in PRESETS
+    dna = PRESETS[style_id] if known_style else PRESETS["plain"]
 
     dims: list[DimensionAudit] = []
     proposals: list[CritiqueProposal] = []
     notes: list[str] = []
+    if not known_style:
+        notes.append(
+            f"Unknown style_id {style_id!r}; audited against the neutral "
+            f"'plain' preset instead. Known styles: "
+            f"{', '.join(sorted(PRESETS))}.")
+    if malformed_degs:
+        notes.append(
+            f"{malformed_degs} degradation entr"
+            f"{'y was' if malformed_degs == 1 else 'ies were'} malformed "
+            f"(not an object with a non-empty 'kind') and could not be "
+            f"reviewed.")
+    unreviewed: dict[str, int] = {}
+    for kind in deg_kinds:
+        if kind not in REVIEWED_DEGRADATION_KINDS:
+            unreviewed[kind] = unreviewed.get(kind, 0) + 1
+    if unreviewed:
+        listing = ", ".join(f"{k} x{v}" for k, v in sorted(unreviewed.items()))
+        notes.append(
+            f"Degradation kind(s) not reviewed by any critique dimension: "
+            f"{listing}. They remain open findings, not a clean bill.")
 
     # 1. Massing & proportion
-    if typology == "bar":
+    if typology not in TYPOLOGIES:
+        dims.append(DimensionAudit(
+            "massing_proportion", "needs_attention",
+            f"Unknown typology {typology!r}; massing was not audited. "
+            f"Known typologies: {', '.join(TYPOLOGIES)}."))
+    elif typology == "bar":
         dims.append(DimensionAudit(
             "massing_proportion", "acceptable",
             "Single bar volume is compact but creates no sheltered outdoor courtyard space."))
@@ -106,7 +164,14 @@ def run_architectural_critique(
 
     # 2. Daylight & fenestration
     wwr = dna.window_ratio_target
-    if wwr < 0.20:
+    daylight_degs = [k for k in deg_kinds if k in DAYLIGHT_DEGRADATION_KINDS]
+    if daylight_degs:
+        dims.append(DimensionAudit(
+            "daylight_fenestration", "needs_attention",
+            f"{len(daylight_degs)} room(s) reported with no daylight "
+            f"(no_daylight), regardless of style '{dna.id}' target WWR "
+            f"({wwr:.0%})."))
+    elif wwr < 0.20:
         dims.append(DimensionAudit(
             "daylight_fenestration", "needs_attention",
             f"Style '{dna.id}' target WWR ({wwr:.0%}) is restrained; verify deep rooms receive adequate daylight."))
@@ -116,7 +181,14 @@ def run_architectural_critique(
             f"Style '{dna.id}' target WWR ({wwr:.0%}) with reveal depth {dna.wall_reveal_depth_m:.2f}m balances daylight and shadow."))
 
     # 3. Style tectonic fidelity
-    if dna.id == "plain":
+    if not known_style:
+        # No switch_style proposal here: fix the unknown id first, the
+        # audit above ran against 'plain' only as a named fallback.
+        dims.append(DimensionAudit(
+            "style_tectonic_fidelity", "needs_attention",
+            f"Style {style_id!r} is not a known preset, so no tectonic "
+            f"grammar could be audited; figures above use 'plain'."))
+    elif dna.id == "plain":
         dims.append(DimensionAudit(
             "style_tectonic_fidelity", "needs_attention",
             "Using neutral 'plain' preset; no regional tectonic grammar (cornice, louvers, columns) is expressed."))
@@ -134,23 +206,26 @@ def run_architectural_critique(
         if dna.unsupported_traits:
             notes.append(f"Style traits still uncompiled: {', '.join(dna.unsupported_traits)}")
 
-    # 4. Site integration
-    site_degs = [d for d in degs if d.get("kind") in ("site_overflow",)]
+    # 4. Site integration (reviews site_overflow only; other kinds are
+    # named as unreviewed above rather than implied clean here)
+    site_degs = [k for k in deg_kinds if k in SITE_DEGRADATION_KINDS]
     if site_degs:
         dims.append(DimensionAudit(
             "site_integration", "needs_attention",
-            f"{len(site_degs)} site constraint finding(s) reported in degradations."))
+            f"{len(site_degs)} site_overflow finding(s) reported in degradations."))
     else:
         dims.append(DimensionAudit(
             "site_integration", "strong",
-            "No site overflow or spacing degradations reported."))
+            "No site_overflow degradations reported (the only site kind "
+            "this dimension reviews)."))
 
     # 5. Circulation logic
-    adj_degs = [d for d in degs if d.get("kind") in ("adjacency_missed", "unreachable")]
+    adj_degs = [k for k in deg_kinds if k in CIRCULATION_DEGRADATION_KINDS]
     if adj_degs:
         dims.append(DimensionAudit(
             "circulation_logic", "needs_attention",
-            f"{len(adj_degs)} room adjacency/connectivity shortfall(s); consider testing next layout seed."))
+            f"{len(adj_degs)} circulation shortfall(s) "
+            f"({', '.join(sorted(set(adj_degs)))}); consider testing next layout seed."))
         proposals.append(CritiqueProposal(
             id="prop_next_seed",
             dimension="circulation_logic",
@@ -161,10 +236,30 @@ def run_architectural_critique(
     else:
         dims.append(DimensionAudit(
             "circulation_logic", "strong",
-            "Room circulation and adjacencies show zero reported shortfalls."))
+            "No adjacency/connectivity/stair/room-missing degradations "
+            "reported (the kinds this dimension reviews)."))
 
     if not caps:
         notes.append("No UE viewport captures supplied; audit ran on IR & StyleDNA semantics only.")
+    else:
+        # Honest provenance: this deterministic audit never opens the
+        # images. Counting captures must not imply a vision review ran.
+        notes.append(
+            f"{len(caps)} capture(s) received but NOT inspected: this is "
+            f"the deterministic audit, no vision model looked at the "
+            f"images. Views: {', '.join(c.view_name for c in caps)}.")
+        missing_path = [c.view_name for c in caps if not c.image_path]
+        if missing_path:
+            notes.append(
+                f"Capture(s) without an image_path: "
+                f"{', '.join(missing_path)}.")
+        unknown_views = sorted({c.view_name for c in caps
+                                if c.view_name not in KNOWN_CAPTURE_VIEWS})
+        if unknown_views:
+            notes.append(
+                f"Unrecognized capture view name(s): "
+                f"{', '.join(unknown_views)} (known: "
+                f"{', '.join(KNOWN_CAPTURE_VIEWS)}).")
 
     return CritiqueReport(
         schema_version=DOCUMENT_SCHEMA_VERSION,
