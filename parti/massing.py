@@ -25,11 +25,11 @@ Degradation speaks, as everywhere in Parti:
   default limit would be a fake code claim.
 
 Honest limits (v0): the footprint is the site rectangle. The solver
-tiles the whole site, so ``Site`` currently conflates plot and
-footprint — there is no setback, yard, or L-shaped footprint, and
-site coverage is therefore 1.0 by construction. That is stated here
-and in docs/massing.md, and setting ``max_coverage`` below 1.0 makes
-the receipt say it out loud. Single box only: no step-backs, no
+tiles the whole site; plot/footprint separation lives in
+``parti.site.SiteContext`` (increment 14) and only reaches this
+module as the coverage denominator when a context is passed —
+without one, coverage is 1.0 by construction and the receipt says
+so. There is still no L-shaped footprint. Single box only: no step-backs, no
 podium/tower, no roof overhang, wall thickness ignored (areas are
 to the site boundary, as the plan's are). Form factor is a geometry
 proxy, not an energy simulation.
@@ -143,9 +143,14 @@ def _roof_geometry(w: float, d: float, params: MassingParams):
 
 
 def derive_massing(program_or_doc, plan: FloorPlan = None,
-                   params: MassingParams = None) -> MassingResult:
+                   params: MassingParams = None,
+                   site_context=None) -> MassingResult:
     """Derive massing + metrics + degradations from a solved plan.
-    Pure: same plan and params, same result."""
+    Pure: same plan and params, same result. ``site_context``
+    (parti.site.SiteContext, increment 14) splits plot from
+    footprint: coverage is then footprint / plot instead of the
+    v0 identity 1.0. Envelope/setback findings stay with
+    ``evaluate_site``; they are not duplicated here."""
     program, plan = _resolve(program_or_doc, plan)
     params = params or MassingParams()
     site = program.site
@@ -208,7 +213,9 @@ def derive_massing(program_or_doc, plan: FloorPlan = None,
     volume = footprint * eaves + roof_volume
     gfa = footprint * floors
     efficiency = net / gfa if gfa else 0.0
-    coverage = footprint / site.area_m2 if site.area_m2 else 0.0
+    plot_area = site_context.plot_area_m2 if site_context is not None \
+        else site.area_m2
+    coverage = footprint / plot_area if plot_area else 0.0
 
     if params.max_height_m is not None and ridge > params.max_height_m:
         degradations.append(Degradation(
@@ -219,8 +226,12 @@ def derive_massing(program_or_doc, plan: FloorPlan = None,
         degradations.append(Degradation(
             "coverage_exceeded", "massing",
             f"site coverage {coverage:.2f} exceeds limit "
-            f"{params.max_coverage:.2f}; v0 footprint is the whole "
-            "site (no setback/yard model yet)"))
+            f"{params.max_coverage:.2f}"
+            + ("; no SiteContext supplied, so the footprint is "
+               "the whole site by construction"
+               if site_context is None else
+               f" (footprint {footprint:.1f} m2 on a "
+               f"{plot_area:.1f} m2 plot)")))
     if params.min_efficiency is not None \
             and efficiency < params.min_efficiency:
         degradations.append(Degradation(
@@ -246,10 +257,12 @@ def derive_massing(program_or_doc, plan: FloorPlan = None,
 
 
 def apply_massing(doc: BuildingPlan,
-                  params: MassingParams = None) -> MassingResult:
+                  params: MassingParams = None,
+                  site_context=None) -> MassingResult:
     """Derive massing for a BuildingPlan and store it in ``doc.massing``
     (the IR layer that was previously always None). Returns the full
     result so the caller can show metrics and degradations."""
-    result = derive_massing(doc, params=params)
+    result = derive_massing(doc, params=params,
+                            site_context=site_context)
     doc.massing = result.massing
     return result

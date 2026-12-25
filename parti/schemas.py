@@ -21,6 +21,7 @@ import typing
 
 from .compile import CompileReceipt, MATERIAL_SLOTS
 from .ir import DOCUMENT_SCHEMA_VERSION, BuildingPlan, Program
+from .site import SiteContext
 from .skeleton import SemanticSkeleton
 from .style import StyleDNA
 from .tools import PROTOCOL_VERSION, ToolReceipt
@@ -138,6 +139,10 @@ def export_schemas() -> dict:
         "ws-envelope.schema.json": _envelope_schema(),
         "tool-receipt.schema.json": _document(
             "Parti tool receipt", _dataclass_schema(ToolReceipt)),
+        "site-context.schema.json": _document(
+            "Parti SiteContext (typed site facts; plot/footprint "
+            "split, setbacks, street edges, north offset)",
+            _dataclass_schema(SiteContext)),
         "compile-receipt.schema.json": _document(
             "Parti compile receipt (material slots "
             + ", ".join(f"{k}={v}" for k, v in

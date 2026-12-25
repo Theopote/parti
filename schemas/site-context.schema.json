@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "max_coverage": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "north_offset_deg": {
+      "type": "number"
+    },
+    "plot_depth_m": {
+      "type": "number"
+    },
+    "plot_width_m": {
+      "type": "number"
+    },
+    "preferred_main_orientation": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schema_version": {
+      "const": "1"
+    },
+    "setbacks": {
+      "additionalProperties": false,
+      "properties": {
+        "east": {
+          "type": "number"
+        },
+        "north": {
+          "type": "number"
+        },
+        "south": {
+          "type": "number"
+        },
+        "west": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "street_edges": {}
+  },
+  "required": [
+    "plot_width_m",
+    "plot_depth_m",
+    "schema_version"
+  ],
+  "schema_version": "1",
+  "title": "Parti SiteContext (typed site facts; plot/footprint split, setbacks, street edges, north offset)",
+  "type": "object"
+}

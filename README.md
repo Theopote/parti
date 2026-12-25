@@ -57,7 +57,16 @@ mock-tested only, never run against a real provider), and roof /
 camera-adjustment contracts (height-limit ridge planning as a
 confirmed proposal, near-rectangle substitution and moved-camera
 receipts — increments 10)
-— in pure Python (standard library only), 241 tests. Cross-end
+, and a SiteContext layer v0 (typed site facts: plot/footprint
+split with per-edge setbacks and buildable envelope, street edges
+checked against the entrance, true-north offset rotating edge
+compass orientations, main-room frontage per edge/compass with an
+opt-in preferred orientation reported by name when missed, real
+coverage into massing — see
+[docs/site-context.md](docs/site-context.md); the solver does not
+yet shrink to setbacks, and the receipt says so when the footprint
+does not fit)
+— in pure Python (standard library only), 259 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -129,9 +138,9 @@ Rules that are not negotiable:
 Near-term increment queue (from the 2026-12-24 external-concept
 reviews, [docs/inspiration-ue-agent-studio.md](docs/inspiration-ue-agent-studio.md)
 and [docs/style-dna.md](docs/style-dna.md); style-translation loop,
-visual-review contract and tool registry landed in increment 6):
-SiteContext IR v0 (typed site facts, plot/footprint split, main-room
-orientation frontage metric) → structure layer v0 (column-grid
+visual-review contract and tool registry landed in increment 6,
+SiteContext IR v0 in increment 14):
+structure layer v0 (column-grid
 overlay, span/cantilever checks, rhythm-composing openings) →
 multi-box massing (cantilever/setback/atrium) → UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
