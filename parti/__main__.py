@@ -15,6 +15,7 @@ from .compiled import compile_geometry
 from .consumer import assemble_compiled_document
 from .topology import audit_compiled_document
 from .collision import derive_compiled_document_collision
+from .lightmap import derive_compiled_document_lightmap
 from .tangents import derive_compiled_document_tangents
 from .uv import derive_compiled_document_uvs
 from .openings import generate_openings
@@ -249,6 +250,21 @@ def main(argv=None) -> None:
             for d in collision.degradations:
                 if d.kind.startswith("collision_"):
                     print(f"  [collision:{d.kind}] "
+                          f"{d.element_id}: {d.detail}")
+            lightmap = derive_compiled_document_lightmap(
+                cg.to_dict())
+            print(f"  reference lightmap UVs: "
+                  f"{len(lightmap.charts)} chart(s) in a "
+                  f"{lightmap.atlas_resolution} atlas at "
+                  f"{lightmap.achieved_texels_per_metre:.1f}/"
+                  f"{lightmap.target_texels_per_metre:g} "
+                  f"texels/metre, utilization "
+                  f"{lightmap.utilization:.1%}, "
+                  f"{lightmap.excluded_triangle_count} "
+                  f"triangle(s) excluded by policy")
+            for d in lightmap.degradations:
+                if d.kind.startswith("lightmap_"):
+                    print(f"  [lightmap:{d.kind}] "
                           f"{d.element_id}: {d.detail}")
         if args.style:
             doc = BuildingPlan(program=program, plan=plan)

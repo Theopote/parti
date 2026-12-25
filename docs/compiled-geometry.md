@@ -341,6 +341,35 @@ simple-collision boxes on one actor or per-element components
 is the S0/S1 decision this informs. Smoothing groups remain a
 named UE-side gap.
 
+## Reference lightmap-UV derivation (increment 30, S0/S1 prep)
+
+`parti/lightmap.py` closes the baked-lighting absence beside
+smoothing groups: UE lightmaps need a non-overlapping UV1 inside
+0..1, which world-metre UV0 deliberately is not. One chart per
+document face (triangles keep their relative UV0 layout, seams
+exactly at face boundaries; coplanar charts are not merged in
+v0), first-fit shelf packing into a square atlas at a stated
+target density with stated padding, uniform density shrink —
+named, with the achieved density — when the shelves overflow.
+Charts never overlap and never leave 0..1 to make the numbers
+work. Door leaves (dynamic, as increment 29) and glazing
+(translucent) are excluded by named policy and carry `uv1=None`.
+
+Measured on the golden corpus at the stated defaults (1024
+atlas, target 32 texels/metre, 2-texel padding): no example
+reaches the target in one atlas — house 318 charts at 27.9
+texels/metre (utilization 77.5%), cafe 282 at 25.5 (64.9%),
+office 276 at 28.1 (83.7%), office2 648 at 21.7 (84.9%). A 2048
+atlas reaches 32 on the house. Adding UV1 raises the split-
+vertex count again (house 1466 UV0-only to 1656 UV0+UV1). The
+golden manifest records the summary; `--compiled` prints it.
+Whether the building is one actor/one atlas, per-element
+atlases, or merged coplanar charts is the S0/S1 decision these
+densities inform; sub-texel charts (none at default density,
+named when a lower target creates them) and the excluded-kind
+counts are degradations, not silent policy. Smoothing groups
+remain a named UE-side gap.
+
 ## Honest limits (named in every result)
 
 - **Door swing / furniture clearance unchecked**, open-plan pairs
@@ -353,7 +382,10 @@ named UE-side gap.
 - No roof overhang or wall finish layers; faces are the
   structural envelope. Collision proxies derive from those
   faces since increment 29 (above), with door leaves dynamic
-  and no proxy above the eaves on sloped roofs.
+  and no proxy above the eaves on sloped roofs. Lightmap UV1
+  derives since increment 30, at densities below the stated
+  32 texels/metre target in a single 1024 atlas on every
+  example — measured, not tuned away.
 - Rectangular footprint only (the solver's current world);
   multi-box stacks (increment 16) are evaluated, not yet compiled
   — compiling a podium/tower stack is the natural v1 once S0

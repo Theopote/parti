@@ -13,8 +13,10 @@ since increment 25 it also records the topology audit summary
 (parti.topology) of that mesh, since increment 26 the
 reference UV derivation summary (parti.uv), since
 increment 28 the reference tangent derivation summary
-(parti.tangents), and since increment 29 the reference
-collision-proxy derivation summary (parti.collision).
+(parti.tangents), since increment 29 the reference
+collision-proxy derivation summary (parti.collision), and since
+increment 30 the reference lightmap-UV derivation summary
+(parti.lightmap).
 
 This module is the generator; ``scripts/export_golden.py`` writes
 ``examples/compiled/*.json`` and a drift test pins the committed
@@ -39,6 +41,7 @@ from .examples import cafe, house, office, office_two_floor
 from .ir import DOCUMENT_SCHEMA_VERSION
 from .solver import solve
 from .collision import derive_compiled_document_collision
+from .lightmap import derive_compiled_document_lightmap
 from .tangents import derive_compiled_document_tangents
 from .topology import audit_compiled_document
 from .uv import derive_compiled_document_uvs
@@ -112,6 +115,11 @@ def export_golden() -> dict:
             # volume S1 recounts before a visitor walks in.
             "collision":
                 derive_compiled_document_collision(doc).summary(),
+            # Increment 30: expected lightmap-UV derivation for
+            # that mesh — achieved texel density in one atlas
+            # S1 recounts before baking static lighting.
+            "lightmap":
+                derive_compiled_document_lightmap(doc).summary(),
         }
     manifest = {
         "schema_version": DOCUMENT_SCHEMA_VERSION,

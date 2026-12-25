@@ -178,8 +178,17 @@ by named policy as the consumer's dynamic elements, glazing
 blocks, sloped-roof/gable faces are excluded by name with no
 collision above the eaves, and the golden manifest records
 the summary — see
+[docs/compiled-geometry.md](docs/compiled-geometry.md)), and
+a reference lightmap-UV derivation (increment 30:
+`parti/lightmap.py` packs one chart per face into a 1024 atlas
+at a stated 32 texels/metre target with padding, shrinking
+density uniformly and naming the shortfall when the shelves
+overflow — no golden example reaches the target in one atlas:
+house 27.9, cafe 25.5, office 28.1, office2 21.7 texels/metre;
+door leaves/glazing excluded by named policy with `uv1=None`,
+split-vertex cost counted — see
 [docs/compiled-geometry.md](docs/compiled-geometry.md))
-— in pure Python (standard library only), 429 tests. Cross-end
+— in pure Python (standard library only), 437 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -262,7 +271,8 @@ consumer assembly in increment 23, reference OBJ export in
 increment 24, consumer topology audit in increment 25,
 reference UV derivation in increment 26, OBJ-with-UVs in
 increment 27, reference tangent derivation in increment 28,
-reference collision-proxy derivation in increment 29):
+reference collision-proxy derivation in increment 29,
+reference lightmap-UV derivation in increment 30):
 UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.

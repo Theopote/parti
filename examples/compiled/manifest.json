@@ -105,6 +105,27 @@
    },
    "face_count": 366,
    "file": "cafe.json",
+   "lightmap": {
+    "achieved_texels_per_metre": 25.45,
+    "atlas_resolution": 1024,
+    "chart_count": 282,
+    "excluded_by_kind": {
+     "door_leaf": 12,
+     "glazing": 96,
+     "interior_door_leaf": 60
+    },
+    "excluded_triangle_count": 168,
+    "lightmap_degradation_count": 2,
+    "packed_fraction": 0.839165,
+    "padding_texels": 2.0,
+    "refused": false,
+    "subtexel_chart_count": 0,
+    "target_texels_per_metre": 32.0,
+    "triangle_count": 732,
+    "utilization": 0.649076,
+    "uv01_split_vertex_count": 1464,
+    "uv0_split_vertex_count": 1282
+   },
    "sha256": "e3e7d6bdacf9f6e7828ee5707e373d29d4b1c9c9df5dd9fad4c20828dc460a6b",
    "tangents": {
     "anisotropic_count": 0,
@@ -304,6 +325,27 @@
    },
    "face_count": 414,
    "file": "house.json",
+   "lightmap": {
+    "achieved_texels_per_metre": 27.90163,
+    "atlas_resolution": 1024,
+    "chart_count": 318,
+    "excluded_by_kind": {
+     "door_leaf": 12,
+     "glazing": 84,
+     "interior_door_leaf": 96
+    },
+    "excluded_triangle_count": 192,
+    "lightmap_degradation_count": 2,
+    "packed_fraction": 1.0,
+    "padding_texels": 2.0,
+    "refused": false,
+    "subtexel_chart_count": 0,
+    "target_texels_per_metre": 32.0,
+    "triangle_count": 828,
+    "utilization": 0.775414,
+    "uv01_split_vertex_count": 1656,
+    "uv0_split_vertex_count": 1466
+   },
    "sha256": "0247da99bc35d059a40e58013bd098c41cda2b0788f532bbaf41193cff74923c",
    "tangents": {
     "anisotropic_count": 0,
@@ -503,6 +545,27 @@
    },
    "face_count": 360,
    "file": "office.json",
+   "lightmap": {
+    "achieved_texels_per_metre": 28.112676,
+    "atlas_resolution": 1024,
+    "chart_count": 276,
+    "excluded_by_kind": {
+     "door_leaf": 12,
+     "glazing": 72,
+     "interior_door_leaf": 84
+    },
+    "excluded_triangle_count": 168,
+    "lightmap_degradation_count": 2,
+    "packed_fraction": 1.0,
+    "padding_texels": 2.0,
+    "refused": false,
+    "subtexel_chart_count": 0,
+    "target_texels_per_metre": 32.0,
+    "triangle_count": 720,
+    "utilization": 0.836806,
+    "uv01_split_vertex_count": 1440,
+    "uv0_split_vertex_count": 1274
+   },
    "sha256": "abc238d3f89531e6132f0c671a23ee733205eb937fd5397f9331af3616da67e0",
    "tangents": {
     "anisotropic_count": 0,
@@ -714,6 +777,27 @@
    },
    "face_count": 810,
    "file": "office2.json",
+   "lightmap": {
+    "achieved_texels_per_metre": 21.695652,
+    "atlas_resolution": 1024,
+    "chart_count": 648,
+    "excluded_by_kind": {
+     "door_leaf": 12,
+     "glazing": 156,
+     "interior_door_leaf": 156
+    },
+    "excluded_triangle_count": 324,
+    "lightmap_degradation_count": 2,
+    "packed_fraction": 0.999664,
+    "padding_texels": 2.0,
+    "refused": false,
+    "subtexel_chart_count": 0,
+    "target_texels_per_metre": 32.0,
+    "triangle_count": 1620,
+    "utilization": 0.849414,
+    "uv01_split_vertex_count": 3240,
+    "uv0_split_vertex_count": 2846
+   },
    "sha256": "fb54eabf0d7eb47931ee65f29e9937885c492f4904ac49b60952f774315ca173",
    "tangents": {
     "anisotropic_count": 0,
