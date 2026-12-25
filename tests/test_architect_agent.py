@@ -7,8 +7,13 @@ errors rather than quietly replaced defaults.
 """
 import math
 import unittest
+from unittest import mock
 
-from parti.architect_agent import DesignBrief, LockedElement, plan_from_brief
+import parti.architect_agent as agent
+from parti.architect_agent import (ArchitectSession, DesignBrief,
+                                   LockedElement, plan_from_brief)
+from parti.examples import house
+from parti.ir import Program, Site
 
 
 class TestAssumptions(unittest.TestCase):
@@ -98,6 +103,83 @@ class TestLockHonesty(unittest.TestCase):
         self.assertEqual(d.style_id, "classical")
         self.assertTrue(any("kept locked style" in n
                             for n in d.lock_notices))
+
+
+class TestSessionExecutionHonesty(unittest.TestCase):
+    """design()/rollback()/lock() name what execution actually did."""
+
+    def test_rule_design_names_inherited_example_fields(self):
+        s = ArchitectSession("t1")
+        r = s.design(DesignBrief(prompt="24x20米两层新中式合院别墅",
+                                 use_llm=False))
+        self.assertTrue(any("inherited from" in a and "example program" in a
+                            for a in r.decision.assumptions))
+
+    def test_relock_names_replaced_pin(self):
+        s = ArchitectSession("t2")
+        first = s.lock("style_id", "style", "classical")
+        self.assertIsNone(first.replaced_pinned_value)
+        second = s.lock("style_id", "style", "nordic_timber")
+        self.assertEqual(second.replaced_pinned_value, "classical")
+
+    def test_llm_requested_empty_prompt_named(self):
+        s = ArchitectSession("t3")
+        r = s.design(DesignBrief(prompt="  ", use_llm=True))
+        self.assertEqual(r.decision.source, "rule_planner")
+        self.assertTrue(any("prompt is empty" in d.detail
+                            for d in r.degradations))
+
+    def test_llm_site_divergence_named(self):
+        base = house()
+        llm_prog = Program(
+            building_type=base.building_type, rooms=list(base.rooms),
+            site=Site(width_m=30.0, depth_m=25.0, max_floors=3),
+            corridor_width_m=base.corridor_width_m,
+            stair_core=base.stair_core)
+        s = ArchitectSession("t4")
+        with mock.patch.object(agent, "translate_description",
+                               return_value=(llm_prog, [])):
+            r = s.design(DesignBrief(prompt="一栋住宅", use_llm=True,
+                                     site_width_m=14.0, site_depth_m=12.0,
+                                     max_floors=1))
+        self.assertEqual(r.decision.source, "llm_planner")
+        self.assertTrue(any("differs from decision site" in a
+                            for a in r.decision.assumptions))
+        self.assertTrue(any("not built" in a
+                            for a in r.decision.assumptions))
+
+    def test_masterplan_fixed_composition_and_floors_named(self):
+        s = ArchitectSession("t5")
+        r = s.design(DesignBrief(prompt="新中式建筑群", use_llm=True,
+                                 max_floors=4))
+        joined = "\n".join(r.decision.assumptions)
+        self.assertIn("fixed 4-building program", joined)
+        self.assertIn("not applied to masterplan buildings", joined)
+        self.assertTrue(any("not consulted for masterplans" in d.detail
+                            for d in r.degradations))
+
+    def test_rollback_preserves_seed_and_names_rederivation(self):
+        s = ArchitectSession("t6")
+        s.design(DesignBrief(prompt="24x20米两层新中式合院别墅",
+                             use_llm=False, seed=7))
+        rb = s.rollback(1)
+        self.assertIsNotNone(rb)
+        self.assertTrue(any("rollback: re-derived" in a and "seed 7" in a
+                            for a in rb.decision.assumptions))
+        self.assertEqual(s.snapshots[-1].seed, 7)
+
+    def test_eviction_named_and_version_status_distinguishes(self):
+        s = ArchitectSession("t7")
+        with mock.patch.object(agent, "MAX_SNAPSHOTS", 2):
+            for _ in range(3):
+                r = s.design(DesignBrief(prompt="合院住宅", use_llm=False))
+        self.assertEqual(s.evicted_versions, [1])
+        self.assertTrue(any("snapshot version 1 evicted" in d.detail
+                            for d in r.degradations))
+        self.assertEqual(s.version_status(1), "evicted")
+        self.assertEqual(s.version_status(99), "unknown")
+        self.assertEqual(s.version_status(3), "available")
+        self.assertIsNone(s.rollback(1))
 
 
 if __name__ == "__main__":

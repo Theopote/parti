@@ -155,6 +155,9 @@ class LockedElement:
     kind: str                    # typology | style | site | room
     pinned_value: str
     reason: str = "user_locked"
+    # Set when this lock replaced an existing lock on the same element,
+    # so re-locking never silently discards the earlier pin.
+    replaced_pinned_value: Optional[str] = None
 
 
 @dataclass
@@ -164,6 +167,9 @@ class DesignSnapshot:
     decision: PartiDecision
     metrics_summary: dict
     degradation_count: int
+    # Rollback re-derives the design; without the original seed it
+    # could silently produce a different building.
+    seed: int = 0
 
 
 @dataclass
@@ -447,12 +453,17 @@ class ArchitectSession:
 
     def lock(self, element_id: str, kind: str, pinned_value: str,
              reason: str = "user_locked") -> LockedElement:
-        item = LockedElement(element_id=element_id, kind=kind,
-                             pinned_value=pinned_value, reason=reason)
+        previous = self.locks.get(element_id)
+        item = LockedElement(
+            element_id=element_id, kind=kind,
+            pinned_value=pinned_value, reason=reason,
+            replaced_pinned_value=(previous.pinned_value
+                                   if previous is not None else None))
         self.locks[element_id] = item
         self.design_log.append({
             "event": "lock", "element_id": element_id,
             "pinned_value": pinned_value, "reason": reason,
+            "replaced_pinned_value": item.replaced_pinned_value,
         })
         return item
 
@@ -462,12 +473,45 @@ class ArchitectSession:
             self.design_log.append({"event": "unlock", "element_id": element_id})
         return removed
 
-    def design(self, brief: DesignBrief) -> DesignResult:
+    def design(self, brief: DesignBrief,
+               _rollback_of: Optional[DesignSnapshot] = None) -> DesignResult:
         decision = plan_from_brief(brief, locks=self.locks)
         examples = {"house": house, "cafe": cafe, "office": office, "office2": office_two_floor}
         degs: list[Degradation] = []
 
+        if _rollback_of is not None:
+            # Rollback re-derives from the stored decision, it does not
+            # restore a stored scene: say so, and name what can differ.
+            decision.assumptions.append(
+                f"rollback: re-derived deterministically from version "
+                f"{_rollback_of.version} decision with its original seed "
+                f"{_rollback_of.seed}; LLM not re-run, current locks applied")
+            if _rollback_of.decision.source == "llm_planner":
+                degs.append(Degradation(
+                    "capability_gap", "rollback",
+                    f"version {_rollback_of.version} was LLM-planned; its "
+                    "program is not stored, so rollback rebuilt the "
+                    "rule-planner example program instead"))
+
         if decision.is_masterplan:
+            if brief.use_llm:
+                degs.append(Degradation(
+                    "capability_gap", "llm_planner",
+                    "LLM planning requested but not consulted for "
+                    "masterplans; deterministic rule planner used"))
+            # The composition below is fixed: only Main Hall follows the
+            # decision typology, and decision.max_floors is not applied
+            # to any building. Name both instead of implying the brief
+            # determined the whole complex.
+            decision.assumptions.append(
+                "masterplan composition: fixed 4-building program "
+                f"(Main Hall={decision.typology}, West Pavilion=l_wing, "
+                "East Tea House=bar, South Gatehouse=bar); only Main Hall "
+                "follows the decision typology")
+            decision.assumptions.append(
+                f"max_floors: decision value {decision.max_floors} not "
+                "applied to masterplan buildings (each example program "
+                "keeps its own floor cap)")
             spec = MasterplanSpec(
                 name=f"parti_{decision.masterplan_layout}_{decision.style_id}",
                 layout=decision.masterplan_layout,
@@ -488,12 +532,36 @@ class ArchitectSession:
         else:
             prog: Optional[Program] = None
             should_llm = brief.use_llm if brief.use_llm is not None else llm_configured()
+            if should_llm and not brief.prompt.strip():
+                degs.append(Degradation(
+                    "capability_gap", "llm_planner",
+                    "LLM planning requested but prompt is empty; "
+                    "deterministic rule planner used"))
             if should_llm and brief.prompt.strip():
                 try:
                     llm_prog, gaps = translate_description(brief.prompt)
                     prog = llm_prog
                     decision.source = "llm_planner"
                     decision.capability_gaps = [g.detail for g in gaps]
+                    # The LLM program carries its own site; if it differs
+                    # from the decision the brief determined, the scene
+                    # follows the LLM, not the decision — name the gap.
+                    site = prog.site
+                    if (abs(site.width_m - decision.site_width_m) > 0.01
+                            or abs(site.depth_m - decision.site_depth_m) > 0.01
+                            or site.max_floors != decision.max_floors):
+                        note = (
+                            f"llm program site {site.width_m:g}x"
+                            f"{site.depth_m:g}m/{site.max_floors}F differs "
+                            f"from decision site {decision.site_width_m:g}x"
+                            f"{decision.site_depth_m:g}m/"
+                            f"{decision.max_floors}F; scene built on the "
+                            "LLM program site")
+                        decision.assumptions.append(note)
+                        decision.capability_gaps.append(note)
+                    decision.assumptions.append(
+                        "program: LLM-translated program used; example "
+                        f"program {decision.example_program!r} not built")
                     for g in gaps:
                         degs.append(Degradation("capability_gap", "llm_planner", g.detail))
                 except (LlmConfigError, LlmTransportError, ProgramParseError) as exc:
@@ -517,6 +585,13 @@ class ArchitectSession:
                     corridor_width_m=base_prog.corridor_width_m,
                     stair_core=base_prog.stair_core,
                 )
+                decision.assumptions.append(
+                    f"program: rooms, entrance edge "
+                    f"({base_prog.site.entrance_edge}), floor height "
+                    f"({base_prog.site.floor_height_m:g}m), corridor width "
+                    f"and stair core inherited from the "
+                    f"{decision.example_program!r} example program; only "
+                    "site size and floor cap come from the brief")
             tp = solve_typology(prog, typology=decision.typology, seed=brief.seed)
             scene = compile_typology_hybrid(
                 tp, dna=PRESETS[decision.style_id],
@@ -526,17 +601,25 @@ class ArchitectSession:
             metrics_summary = asdict(tp.metrics)
 
         self.version += 1
+        if len(self.snapshots) >= MAX_SNAPSHOTS:
+            # Evict before snapshotting so the eviction is named in
+            # this result (and its degradation count), not silent.
+            evicted = self.snapshots.pop(0)
+            self.evicted_versions.append(evicted.version)
+            degs.append(Degradation(
+                "capability_gap", "snapshot_store",
+                f"snapshot version {evicted.version} evicted "
+                f"(store cap {MAX_SNAPSHOTS}); it can no longer be "
+                "rolled back to"))
         snap = DesignSnapshot(
             version=self.version,
             prompt=brief.prompt,
             decision=decision,
             metrics_summary=metrics_summary,
             degradation_count=len(degs),
+            seed=brief.seed,
         )
         self.snapshots.append(snap)
-        if len(self.snapshots) > MAX_SNAPSHOTS:
-            evicted = self.snapshots.pop(0)
-            self.evicted_versions.append(evicted.version)
 
         self.design_log.append({
             "event": "design",
@@ -554,6 +637,15 @@ class ArchitectSession:
             degradations=degs,
         )
 
+    def version_status(self, target_version: int) -> str:
+        """'available' | 'evicted' | 'unknown' — a failed rollback must
+        be able to say which, not just 'not found'."""
+        if any(s.version == target_version for s in self.snapshots):
+            return "available"
+        if target_version in self.evicted_versions:
+            return "evicted"
+        return "unknown"
+
     def rollback(self, target_version: int) -> Optional[DesignResult]:
         for snap in self.snapshots:
             if snap.version == target_version:
@@ -567,6 +659,11 @@ class ArchitectSession:
                     preferred_typology=d.typology,
                     is_masterplan=d.is_masterplan,
                     masterplan_layout=d.masterplan_layout,
+                    seed=snap.seed,
+                    # Never re-run the LLM on rollback: it is not
+                    # deterministic and would silently rebuild a
+                    # different building under the old version's name.
+                    use_llm=False,
                 )
-                return self.design(brief)
+                return self.design(brief, _rollback_of=snap)
         return None

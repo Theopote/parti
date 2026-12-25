@@ -284,7 +284,12 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     sess = _get_session(sid)
                     res = sess.rollback(int(body["version"]))
                     if res is None:
-                        self._send_json(404, {"status": "rejected", "detail": f"version {body.get('version')} not found"})
+                        status = sess.version_status(int(body["version"]))
+                        detail = (f"version {body.get('version')} was evicted "
+                                  f"(snapshot cap reached); rollback unavailable"
+                                  if status == "evicted" else
+                                  f"version {body.get('version')} not found")
+                        self._send_json(404, {"status": "rejected", "detail": detail, "version_status": status})
                     else:
                         self._send_json(200, {"status": "ok", **res.to_dict()})
                 elif self.path == "/v1/settings/llm":
