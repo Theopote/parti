@@ -136,7 +136,8 @@ stated proper rotation `obj = (x, z, -y) / 100` from
 `ue_cm:x_east,y_south,z_up` to right-handed Y-up metres so
 winding/outward normals survive; no UVs or material library,
 named in the header — see
-[docs/compiled-geometry.md](docs/compiled-geometry.md)), and a
+[docs/compiled-geometry.md](docs/compiled-geometry.md); since
+increment 27 it also carries the reference UVs as `vt`), and a
 consumer topology audit (increment 25: `parti/topology.py`
 counts what S1 must not assume about the reference mesh — the
 golden corpus has zero open edges and orientation-consistent
@@ -153,8 +154,12 @@ area uniformly negative in this left-handed frame so the v-flip
 question is an explicit S0 check, per-corner split-vertex cost
 counted in the manifest (house 1466 from 460), sloped-roof
 distortion named at factor 0.866 instead of absorbed — see
-[docs/compiled-geometry.md](docs/compiled-geometry.md))
-— in pure Python (standard library only), 414 tests. Cross-end
+[docs/compiled-geometry.md](docs/compiled-geometry.md)), and
+OBJ-with-UVs (increment 27: the reference export writes `vt` +
+`f v/vt/vn`, world-metre UVs outside 0..1 stated in the header,
+distinct vt counted beside split vertices — house 751/1466 —
+UV degradations carried and counted, signed UV area unflipped)
+— in pure Python (standard library only), 416 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -235,7 +240,8 @@ in increment 20, consumer document validation in increment 21,
 golden compiled-document corpus in increment 22, reference
 consumer assembly in increment 23, reference OBJ export in
 increment 24, consumer topology audit in increment 25,
-reference UV derivation in increment 26):
+reference UV derivation in increment 26, OBJ-with-UVs in
+increment 27):
 UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.

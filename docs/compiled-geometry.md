@@ -158,7 +158,7 @@ derivations S0/S1 decides, named absent here. Whether UE's
 triangulator wants this winding remains the open S0 check; if it
 flips, the flip happens once in `parti/compiled.py`.
 
-## Reference OBJ export (increment 24, S0/S1 prep)
+## Reference OBJ export (increments 24+27, S0/S1 prep)
 
 `parti/obj_export.py` makes increment 23's reference mesh
 inspectable before Unreal exists on the authoring machine:
@@ -171,7 +171,22 @@ assembly degradations are carried into the result and counted in
 the OBJ header. Triangles are grouped by material slot
 (`g`/`usemtl`, the draw groups materials bind to), each face
 preceded by a provenance comment (face index, kind, semantic
-id), flat per-triangle normals written as `f v//vn`.
+id), flat per-triangle normals, and since increment 27 the
+reference UVs of increment 26 written as `vt` with faces
+`f v/vt/vn` — material binding is inspectable in the same file
+instead of named absent. UVs stay world metres (outside 0..1,
+sometimes negative; tiling wrap is the consumer's stated job,
+per-face normalisation would destroy the texel-density
+contract), distinct `vt` entries deduplicated in first-use
+order (house 751, cafe 631, office 653, office2 1461) and
+counted in the header beside the split-vertex cost; UV
+degradations (distortion, degenerate) are carried and counted
+like assembly degradations, and signed UV area is written as
+derived — no silent v-flip at the file boundary. Tests parse
+the OBJ back and pin the UV triples multiset-equal to the
+derivation, UV area conserved, signed area uniformly negative
+on the golden corpus, and the gable roof's distortion named in
+the header.
 
 Coordinate conversion is stated in the header because OBJ
 carries neither frame nor units: document
@@ -185,9 +200,9 @@ conservation against the assembly. All document vertices are
 emitted in document order; unreferenced ones are counted in the
 header, not quietly renumbered away.
 
-Limits, named in the header: no UVs (`vt` absent), no material
+Limits, named in the header: no material
 library (`.mtl` not invented; `usemtl` only names the slot), no
-smoothing groups or collision. This is the inspectable form of
+tangents, smoothing groups or collision. This is the inspectable form of
 the expected-output contract, not evidence the UE side works.
 
 ## Consumer topology audit (increment 25, S0/S1 prep)
@@ -258,8 +273,8 @@ gable-roof house measures 4 distorted triangles at factor 0.866
 degradation); whether roofs get their own projection is the
 S0/S1 decision this informs. `--compiled` prints the UV summary
 with its findings. Tangents and smoothing groups remain named
-UE-side gaps; the OBJ export still writes no `vt` — carrying
-these UVs into it is the natural follow-up.
+UE-side gaps; increment 27 carried these UVs into the OBJ
+export (`vt`, see above).
 
 ## Honest limits (named in every result)
 
