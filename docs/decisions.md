@@ -238,3 +238,19 @@
 - 真机编译验证：已在本机 `UE_5.8` 上通过 `RunUAT.bat BuildPlugin`
   全量编译（`UnrealEditor` + `UnrealGame Development` + `UnrealGame Shipping`，
   `ExitCode=0`）。
+
+## 2026-12-25 增量 40：HTTP 边界与平面图诚实化（Muse 冲刺）
+
+- `parti/server.py`：未知请求字段逐项点名拒绝（拼写错误不再静默
+  编译默认场地）；seed/max_floors 不再小数截断，bool/字符串数值
+  不再照单全收；显式空 `typologies`/`buildings` 不再回退默认，
+  坏 `terrain` 不再当平地；GET 失败一律 JSON 422 回执（此前
+  plan.svg 坏参数直接断连接）；critique/apply 的 `confirmed`
+  必须严格为 `true`（字符串 "false" 不再算建筑师确认），未知
+  action 点名拒绝而非静默重设计；`clear` 必须为布尔；缺字段/
+  坏形状为 422 而非 500；请求体上限 16 MiB。
+- `parti/plan_svg.py`：不存在的楼层、非正/非有限比例点名报错，
+  不再出空图/坏图；图签恒报降级数，有降级时红字逐类点名，
+  呈现图不比平面本身干净。
+- 551 测试全过（新增 13）。边界：UE 侧未实机联调新校验，
+  `/v1/command` 仍走 Backend 自身契约未加字段白名单。

@@ -11,6 +11,8 @@ Gives Parti genuine 2D CAD/presentation + 3D UE5 dual-deliverable power.
 """
 from __future__ import annotations
 
+import math
+from collections import Counter
 from html import escape
 
 from .ir import RoomUse
@@ -44,10 +46,37 @@ def render_typology_svg(
     style_id: str = "",
     scale_px_per_m: float = 42.0,
 ) -> str:
-    """Render one storey of a TypologyPlan to a clean standalone SVG string."""
+    """Render one storey of a TypologyPlan to a clean standalone SVG string.
+
+    Raises ``ValueError`` naming the problem instead of silently drawing
+    an empty/wrong sheet: a floor the plan does not have, a non-positive
+    or non-finite scale, or non-finite site dimensions. Degradations on
+    the plan are named in the title block — a presentation drawing must
+    not look cleaner than the plan it presents.
+    """
+    if isinstance(floor, bool) or not isinstance(floor, int):
+        raise ValueError(f"floor must be an integer, got {floor!r}")
+    if (isinstance(scale_px_per_m, bool)
+            or not isinstance(scale_px_per_m, (int, float))
+            or not math.isfinite(scale_px_per_m) or scale_px_per_m <= 0):
+        raise ValueError(
+            f"scale_px_per_m must be a finite number > 0, got {scale_px_per_m!r}")
     W = plan.site.width_m
     D = plan.site.depth_m
+    if not (math.isfinite(W) and math.isfinite(D)) or W <= 0 or D <= 0:
+        raise ValueError(
+            f"site dimensions must be finite and > 0, got {W!r} x {D!r}")
+    available_floors = sorted(
+        {r.floor for r in plan.floor_plan.rooms}
+        | {f for v in plan.volumes
+           for f in range(v.base_floor, v.base_floor + v.floors)})
+    if floor not in available_floors:
+        raise ValueError(
+            f"floor {floor} not in plan; available floors: {available_floors}")
+    degradations = list(plan.degradations or [])
     margin_l, margin_t, margin_r, margin_b = 70.0, 70.0, 70.0, 110.0
+    if degradations:
+        margin_b += 20.0  # room for the degradation warning line
     svg_w = round(W * scale_px_per_m + margin_l + margin_r, 1)
     svg_h = round(D * scale_px_per_m + margin_t + margin_b, 1)
 
@@ -144,8 +173,17 @@ def render_typology_svg(
     )
     if style_id:
         subtitle += f"  |  Style: {style_id}"
+    subtitle += f"  |  Degradations: {len(degradations)}"
     parts.append(f'  <line x1="24" y1="{fy - 14}" x2="{svg_w - 24}" y2="{fy - 14}" stroke="#D6D0C4" stroke-width="1"/>')
     parts.append(f'  <text x="28" y="{fy + 6}" font-size="14" font-weight="700" fill="#1E1C1A">{escape(title)}</text>')
     parts.append(f'  <text x="28" y="{fy + 25}" font-size="10.5" fill="#5A554E">{escape(subtitle)}</text>')
+    if degradations:
+        kinds = ", ".join(
+            f"{kind}×{count}" if count > 1 else kind
+            for kind, count in sorted(Counter(d.kind for d in degradations).items()))
+        parts.append(
+            f'  <text x="28" y="{fy + 45}" font-size="10.5" font-weight="600" '
+            f'fill="#9C3B2E">⚠ {len(degradations)} degradation(s) not shown '
+            f'spatially: {escape(kinds)}</text>')
     parts.append('</svg>')
     return "\n".join(parts)

@@ -10,6 +10,7 @@ logic duplication in C++.
 from __future__ import annotations
 
 import json
+import math
 import threading
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,9 +41,61 @@ _EXAMPLES = {
     "office2": office_two_floor,
 }
 
+# Request-boundary honesty (increment 40): a field the handler does not
+# consume is named and rejected instead of silently ignored (a typo'd
+# "site_widt_m" must not quietly compile the default site), numbers are
+# not silently coerced (bool/str/fractional seed or floor counts), and
+# explicit empty collections do not fall back to defaults.
+_MAX_BODY_BYTES = 16 * 1024 * 1024
+
+
+def _reject_unknown(body: dict, allowed: set, route: str) -> None:
+    unknown = sorted(set(body) - allowed)
+    if unknown:
+        raise ValueError(
+            f"{route}: unknown field(s) {unknown}; "
+            f"allowed fields: {sorted(allowed)}")
+
+
+def _int_field(value: Any, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer, got {value!r}")
+    return value
+
+
+def _seed(body: dict) -> int:
+    return _int_field(body.get("seed", 0), "seed")
+
+
+def _num_field(value: Any, name: str, *, positive: bool = False) -> float:
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or (positive and value <= 0)):
+        bound = "a finite number > 0" if positive else "a finite number"
+        raise ValueError(f"{name} must be {bound}, got {value!r}")
+    return float(value)
+
+
+def _str_field(value: Any, name: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{name} must be a string, got {value!r}")
+    return value
+
+
+def _session_id(body: dict) -> str:
+    sid = body.get("session_id")
+    if sid is None:
+        return "default"
+    return _str_field(sid, "session_id")
+
+
+def _required(body: dict, name: str, route: str) -> Any:
+    if name not in body:
+        raise ValueError(f"{route}: missing required field {name!r}")
+    return body[name]
+
 
 def _program_from_request(body: dict) -> Program:
-    name = body.get("example", "house")
+    name = _str_field(body.get("example", "house"), "example")
     if name not in _EXAMPLES:
         raise ValueError(f"unknown example {name!r}; choose from {sorted(_EXAMPLES)}")
     prog = _EXAMPLES[name]()
@@ -51,13 +104,20 @@ def _program_from_request(body: dict) -> Program:
     d = body.get("site_depth_m")
     floors = body.get("max_floors")
     fh = body.get("floor_height_m")
+    if floors is not None:
+        floors = _int_field(floors, "max_floors")
+        if floors < 1:
+            raise ValueError(f"max_floors must be >= 1, got {floors}")
     if any(v is not None for v in (w, d, floors, fh)):
         new_site = Site(
-            width_m=float(w) if w is not None else prog.site.width_m,
-            depth_m=float(d) if d is not None else prog.site.depth_m,
+            width_m=_num_field(w, "site_width_m", positive=True)
+            if w is not None else prog.site.width_m,
+            depth_m=_num_field(d, "site_depth_m", positive=True)
+            if d is not None else prog.site.depth_m,
             entrance_edge=prog.site.entrance_edge,
-            max_floors=int(floors) if floors is not None else prog.site.max_floors,
-            floor_height_m=float(fh) if fh is not None else prog.site.floor_height_m,
+            max_floors=floors if floors is not None else prog.site.max_floors,
+            floor_height_m=_num_field(fh, "floor_height_m", positive=True)
+            if fh is not None else prog.site.floor_height_m,
         )
         prog = Program(
             building_type=prog.building_type,
@@ -71,16 +131,21 @@ def _program_from_request(body: dict) -> Program:
 
 def handle_compile_request(body: dict) -> dict:
     """Pure function backing POST /v1/compile (easy to unit-test)."""
+    _reject_unknown(body, {"example", "site_width_m", "site_depth_m",
+                           "max_floors", "floor_height_m", "typology",
+                           "style_id", "seed", "scene_name"}, "/v1/compile")
     prog = _program_from_request(body)
-    typology = body.get("typology", "l_wing")
-    style_id = body.get("style_id", "neo_chinese")
-    seed = int(body.get("seed", 0))
+    typology = _str_field(body.get("typology", "l_wing"), "typology")
+    style_id = _str_field(body.get("style_id", "neo_chinese"), "style_id")
+    seed = _seed(body)
     if style_id not in PRESETS:
         raise ValueError(f"unknown style_id {style_id!r}; choose from {sorted(PRESETS)}")
     tp = solve_typology(prog, typology=typology, seed=seed)
     scene = compile_typology_hybrid(
         tp, dna=PRESETS[style_id],
-        scene_name=body.get("scene_name", f"{prog.building_type}_{typology}_{style_id}"),
+        scene_name=_str_field(
+            body.get("scene_name", f"{prog.building_type}_{typology}_{style_id}"),
+            "scene_name"),
     )
     return {
         "status": "ok",
@@ -91,9 +156,21 @@ def handle_compile_request(body: dict) -> dict:
 
 def handle_candidates_request(body: dict) -> dict:
     """Pure function backing POST /v1/candidates."""
+    _reject_unknown(body, {"example", "site_width_m", "site_depth_m",
+                           "max_floors", "floor_height_m", "typologies",
+                           "seed"}, "/v1/candidates")
     prog = _program_from_request(body)
-    typs = tuple(body.get("typologies") or ("bar", "l_wing", "u_courtyard"))
-    seed = int(body.get("seed", 0))
+    raw_typs = body.get("typologies")
+    if raw_typs is None:
+        typs = ("bar", "l_wing", "u_courtyard")
+    elif (not isinstance(raw_typs, (list, tuple)) or not raw_typs
+          or not all(isinstance(t, str) for t in raw_typs)):
+        raise ValueError(
+            f"typologies must be a non-empty list of typology names, "
+            f"got {raw_typs!r} (omit the field for the default three)")
+    else:
+        typs = tuple(raw_typs)
+    seed = _seed(body)
     cands = typology_candidates(prog, typologies=typs, seed=seed)
     return {
         "status": "ok",
@@ -112,16 +189,27 @@ def handle_candidates_request(body: dict) -> dict:
 
 def handle_masterplan_request(body: dict) -> dict:
     """Pure function backing POST /v1/masterplan."""
-    layout = body.get("layout", "courtyard_complex")
-    style_family = body.get("style_family", "neo_chinese")
+    _reject_unknown(body, {"layout", "style_family", "site_width_m",
+                           "site_depth_m", "seed", "buildings", "terrain",
+                           "name"}, "/v1/masterplan")
+    layout = _str_field(body.get("layout", "courtyard_complex"), "layout")
+    style_family = _str_field(body.get("style_family", "neo_chinese"),
+                              "style_family")
     if style_family not in PRESETS:
         raise ValueError(f"unknown style_family {style_family!r}")
-    site_w = float(body.get("site_width_m", 48.0))
-    site_d = float(body.get("site_depth_m", 42.0))
-    seed = int(body.get("seed", 0))
+    site_w = _num_field(body.get("site_width_m", 48.0), "site_width_m",
+                        positive=True)
+    site_d = _num_field(body.get("site_depth_m", 42.0), "site_depth_m",
+                        positive=True)
+    seed = _seed(body)
 
     raw_bldgs = body.get("buildings")
-    if not raw_bldgs:
+    if raw_bldgs is not None and (not isinstance(raw_bldgs, list)
+                                  or not raw_bldgs):
+        raise ValueError(
+            f"buildings must be a non-empty list, got {raw_bldgs!r} "
+            f"(omit the field for the default 4-building complex)")
+    if raw_bldgs is None:
         # Sensible 4-building default architectural complex
         raw_bldgs = [
             {"name": "Main Hall", "example": "office2", "typology": "u_courtyard", "style_id": style_family},
@@ -131,29 +219,56 @@ def handle_masterplan_request(body: dict) -> dict:
         ]
 
     bldg_programs = []
-    for entry in raw_bldgs:
-        ex_name = entry.get("example", "house")
+    for i, entry in enumerate(raw_bldgs):
+        if not isinstance(entry, dict):
+            raise ValueError(f"buildings[{i}] must be an object, got {entry!r}")
+        _reject_unknown(entry, {"name", "example", "typology", "style_id"},
+                        f"buildings[{i}]")
+        ex_name = _str_field(entry.get("example", "house"),
+                             f"buildings[{i}].example")
         if ex_name not in _EXAMPLES:
             raise ValueError(f"unknown example {ex_name!r}")
         bldg_programs.append((
-            entry.get("name", ex_name),
+            _str_field(entry.get("name", ex_name), f"buildings[{i}].name"),
             _EXAMPLES[ex_name](),
-            entry.get("typology", "bar"),
-            entry.get("style_id", style_family),
+            _str_field(entry.get("typology", "bar"), f"buildings[{i}].typology"),
+            _str_field(entry.get("style_id", style_family),
+                       f"buildings[{i}].style_id"),
         ))
 
     terrain_data = body.get("terrain")
     terrain = TerrainGrid()
-    if isinstance(terrain_data, dict) and terrain_data.get("heights_m"):
+    if terrain_data is not None:
+        if not isinstance(terrain_data, dict):
+            raise ValueError(f"terrain must be an object, got {terrain_data!r}")
+        _reject_unknown(terrain_data,
+                        {"origin_x_m", "origin_y_m", "cell_size_m", "heights_m"},
+                        "terrain")
+        heights = terrain_data.get("heights_m")
+        if not heights:
+            raise ValueError(
+                "terrain.heights_m must be a non-empty grid when terrain "
+                "is given (omit terrain entirely for flat ground)")
+        try:
+            height_rows = tuple(
+                tuple(_num_field(z, "terrain.heights_m value") for z in row)
+                for row in heights)
+        except TypeError:
+            raise ValueError(
+                f"terrain.heights_m must be a list of rows of numbers, "
+                f"got {heights!r}") from None
         terrain = TerrainGrid(
-            origin_x_m=float(terrain_data.get("origin_x_m", 0.0)),
-            origin_y_m=float(terrain_data.get("origin_y_m", 0.0)),
-            cell_size_m=float(terrain_data.get("cell_size_m", 10.0)),
-            heights_m=tuple(tuple(float(z) for z in row) for row in terrain_data["heights_m"]),
+            origin_x_m=_num_field(terrain_data.get("origin_x_m", 0.0),
+                                  "terrain.origin_x_m"),
+            origin_y_m=_num_field(terrain_data.get("origin_y_m", 0.0),
+                                  "terrain.origin_y_m"),
+            cell_size_m=_num_field(terrain_data.get("cell_size_m", 10.0),
+                                   "terrain.cell_size_m", positive=True),
+            heights_m=height_rows,
         )
 
     spec = MasterplanSpec(
-        name=body.get("name", f"masterplan_{layout}"),
+        name=_str_field(body.get("name", f"masterplan_{layout}"), "name"),
         layout=layout,
         site_width_m=site_w,
         site_depth_m=site_d,
@@ -191,7 +306,20 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
             return  # quiet by default; UE reads structured responses
 
         def do_GET(self) -> None:  # noqa: N802
-            if self.path == "/health":
+            # Every GET failure is a structured JSON receipt — never a
+            # dropped connection (previously a bad plan.svg parameter
+            # raised out of the handler and the client saw a reset).
+            try:
+                self._do_get()
+            except ValueError as exc:
+                self._send_json(422, {"status": "rejected", "detail": str(exc)})
+            except Exception as exc:  # pragma: no cover
+                self._send_json(500, {"status": "error", "detail": str(exc)})
+
+        def _do_get(self) -> None:
+            from urllib.parse import parse_qs, urlparse
+            route = urlparse(self.path).path
+            if route == "/health":
                 llm_stat = get_llm_settings_status()
                 self._send_json(200, {
                     "status": "ok",
@@ -204,23 +332,36 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     "layouts": list(MASTERPLAN_LAYOUTS),
                 })
                 return
-            if self.path == "/v1/settings/llm":
+            if route == "/v1/settings/llm":
                 self._send_json(200, {"status": "ok", "llm": get_llm_settings_status()})
                 return
-            if self.path == "/v1/presets":
+            if route == "/v1/presets":
                 self._send_json(200, {
                     "status": "ok",
                     "presets": {k: _dna_to_dict(v) for k, v in sorted(PRESETS.items())},
                 })
                 return
-            if self.path.startswith("/v1/plan.svg"):
-                from urllib.parse import parse_qs, urlparse
+            if route == "/v1/plan.svg":
                 qs = parse_qs(urlparse(self.path).query)
+                unknown = sorted(set(qs) - {"example", "typology",
+                                             "style_id", "floor", "seed"})
+                if unknown:
+                    raise ValueError(
+                        f"/v1/plan.svg: unknown query parameter(s) {unknown}")
                 ex = qs.get("example", ["house"])[0]
                 typ = qs.get("typology", ["u_courtyard"])[0]
                 sid = qs.get("style_id", ["neo_chinese"])[0]
-                fl = int(qs.get("floor", ["0"])[0])
-                seed = int(qs.get("seed", ["0"])[0])
+                if sid not in PRESETS:
+                    raise ValueError(
+                        f"unknown style_id {sid!r}; choose from {sorted(PRESETS)}")
+                try:
+                    fl = int(qs.get("floor", ["0"])[0])
+                    seed = int(qs.get("seed", ["0"])[0])
+                except ValueError:
+                    raise ValueError(
+                        "floor and seed query parameters must be integers, "
+                        f"got floor={qs.get('floor')!r} seed={qs.get('seed')!r}"
+                    ) from None
                 prog = _program_from_request({"example": ex})
                 tp = solve_typology(prog, typology=typ, seed=seed)
                 svg = render_typology_svg(tp, floor=fl, title=f"Parti Plan — {ex} ({typ})", style_id=sid)
@@ -231,10 +372,21 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                 self.end_headers()
                 self.wfile.write(raw)
                 return
-            self._send_json(404, {"status": "error", "detail": f"unknown route {self.path!r}"})
+            self._send_json(404, {"status": "error", "detail": f"unknown route {route!r}"})
 
         def do_POST(self) -> None:  # noqa: N802
-            length = int(self.headers.get("Content-Length", "0") or "0")
+            try:
+                length = int(self.headers.get("Content-Length", "0") or "0")
+            except ValueError:
+                self._send_json(400, {"status": "error",
+                                      "detail": "invalid Content-Length header"})
+                return
+            if length < 0 or length > _MAX_BODY_BYTES:
+                self._send_json(413, {
+                    "status": "error",
+                    "detail": f"request body must be 0..{_MAX_BODY_BYTES} "
+                              f"bytes, got Content-Length {length}"})
+                return
             raw = self.rfile.read(length) if length > 0 else b"{}"
             try:
                 body = json.loads(raw.decode("utf-8"))
@@ -244,20 +396,29 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                 self._send_json(400, {"status": "error", "detail": f"invalid JSON: {exc}"})
                 return
 
+            from urllib.parse import urlparse
+            route = urlparse(self.path).path
             try:
-                if self.path == "/v1/compile":
+                if route == "/v1/compile":
                     self._send_json(200, handle_compile_request(body))
-                elif self.path == "/v1/candidates":
+                elif route == "/v1/candidates":
                     self._send_json(200, handle_candidates_request(body))
-                elif self.path == "/v1/masterplan":
+                elif route == "/v1/masterplan":
                     self._send_json(200, handle_masterplan_request(body))
-                elif self.path == "/v1/command":
+                elif route == "/v1/command":
                     self._send_json(200, backend.handle(body))
-                elif self.path == "/v1/design":
-                    sid = str(body.get("session_id") or "default")
-                    sess = _get_session(sid)
+                elif route == "/v1/design":
+                    _reject_unknown(body, {"session_id", "prompt",
+                                           "site_width_m", "site_depth_m",
+                                           "max_floors", "style_id",
+                                           "preferred_style", "typology",
+                                           "preferred_typology",
+                                           "is_masterplan",
+                                           "masterplan_layout", "seed"},
+                                    route)
+                    sess = _get_session(_session_id(body))
                     brief = DesignBrief(
-                        prompt=str(body.get("prompt") or ""),
+                        prompt=_str_field(body.get("prompt") or "", "prompt"),
                         site_width_m=body.get("site_width_m"),
                         site_depth_m=body.get("site_depth_m"),
                         max_floors=body.get("max_floors"),
@@ -265,92 +426,186 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         preferred_typology=body.get("typology") or body.get("preferred_typology"),
                         is_masterplan=body.get("is_masterplan"),
                         masterplan_layout=body.get("masterplan_layout"),
-                        seed=int(body.get("seed", 0)),
+                        seed=_seed(body),
                     )
                     res = sess.design(brief)
                     self._send_json(200, {"status": "ok", **res.to_dict()})
-                elif self.path == "/v1/session/lock":
-                    sid = str(body.get("session_id") or "default")
-                    sess = _get_session(sid)
+                elif route == "/v1/session/lock":
+                    _reject_unknown(body, {"session_id", "element_id", "kind",
+                                           "pinned_value", "reason"}, route)
+                    sess = _get_session(_session_id(body))
                     item = sess.lock(
-                        str(body["element_id"]),
-                        str(body.get("kind", "typology")),
-                        str(body["pinned_value"]),
-                        str(body.get("reason", "user_locked")),
+                        _str_field(_required(body, "element_id", route),
+                                   "element_id"),
+                        _str_field(body.get("kind", "typology"), "kind"),
+                        _str_field(_required(body, "pinned_value", route),
+                                   "pinned_value"),
+                        _str_field(body.get("reason", "user_locked"), "reason"),
                     )
                     self._send_json(200, {"status": "ok", "lock": asdict(item)})
-                elif self.path == "/v1/session/rollback":
-                    sid = str(body.get("session_id") or "default")
-                    sess = _get_session(sid)
-                    res = sess.rollback(int(body["version"]))
+                elif route == "/v1/session/rollback":
+                    _reject_unknown(body, {"session_id", "version"}, route)
+                    sess = _get_session(_session_id(body))
+                    version = _int_field(_required(body, "version", route),
+                                         "version")
+                    res = sess.rollback(version)
                     if res is None:
-                        status = sess.version_status(int(body["version"]))
-                        detail = (f"version {body.get('version')} was evicted "
+                        status = sess.version_status(version)
+                        detail = (f"version {version} was evicted "
                                   f"(snapshot cap reached); rollback unavailable"
                                   if status == "evicted" else
-                                  f"version {body.get('version')} not found")
+                                  f"version {version} not found")
                         self._send_json(404, {"status": "rejected", "detail": detail, "version_status": status})
                     else:
                         self._send_json(200, {"status": "ok", **res.to_dict()})
-                elif self.path == "/v1/settings/llm":
+                elif route == "/v1/settings/llm":
+                    _reject_unknown(body, {"provider", "base_url", "model",
+                                           "api_key", "clear"}, route)
+                    clear = body.get("clear", False)
+                    if not isinstance(clear, bool):
+                        raise ValueError(
+                            f"clear must be a boolean, got {clear!r}")
+                    api_key = body.get("api_key")
+                    if api_key is not None:
+                        _str_field(api_key, "api_key")
                     stat = configure_llm_settings(
-                        provider=str(body.get("provider") or "openai_compatible"),
-                        base_url=str(body.get("base_url") or ""),
-                        model=str(body.get("model") or ""),
+                        provider=_str_field(body.get("provider")
+                                            or "openai_compatible", "provider"),
+                        base_url=_str_field(body.get("base_url") or "",
+                                            "base_url"),
+                        model=_str_field(body.get("model") or "", "model"),
                         api_key=body.get("api_key"),
-                        clear=bool(body.get("clear", False)),
+                        clear=clear,
                     )
                     self._send_json(200, {"status": "ok", "llm": stat})
-                elif self.path == "/v1/site/polygon":
+                elif route == "/v1/site/polygon":
+                    _reject_unknown(body, {"vertices_m", "street_edge_indices",
+                                           "setbacks_m", "north_offset_deg"},
+                                    route)
+                    raw_vertices = _required(body, "vertices_m", route)
+                    if not isinstance(raw_vertices, list) or not all(
+                            isinstance(p, (list, tuple)) and len(p) == 2
+                            for p in raw_vertices):
+                        raise ValueError(
+                            f"vertices_m must be a list of [x, y] pairs, "
+                            f"got {raw_vertices!r}")
+                    street = body.get("street_edge_indices")
+                    if street is not None and not isinstance(street, list):
+                        raise ValueError(
+                            f"street_edge_indices must be a list, got {street!r}")
+                    setbacks = body.get("setbacks_m")
+                    if setbacks is not None and not isinstance(setbacks, list):
+                        raise ValueError(
+                            f"setbacks_m must be a list, got {setbacks!r}")
                     plot = PlotPolygon(
-                        vertices_m=tuple(tuple(p) for p in body["vertices_m"]),
-                        street_edge_indices=tuple(body.get("street_edge_indices") or (0,)),
-                        setbacks_m=tuple(body.get("setbacks_m") or ()),
-                        north_offset_deg=float(body.get("north_offset_deg", 0.0)),
+                        vertices_m=tuple(
+                            (_num_field(p[0], "vertices_m x"),
+                             _num_field(p[1], "vertices_m y"))
+                            for p in raw_vertices),
+                        # Explicit [] means "no street edge", not default 0.
+                        street_edge_indices=tuple(
+                            _int_field(i, "street_edge_indices entry")
+                            for i in street) if street is not None else (0,),
+                        setbacks_m=tuple(
+                            _num_field(v, "setbacks_m entry")
+                            for v in setbacks) if setbacks is not None else (),
+                        north_offset_deg=_num_field(
+                            body.get("north_offset_deg", 0.0),
+                            "north_offset_deg"),
                     )
                     env = solve_plot_polygon(plot)
                     self._send_json(200, {"status": "ok", "envelope": env.to_dict()})
-                elif self.path == "/v1/critique":
-                    caps = [
-                        CameraCaptureRef(
-                            view_name=str(c.get("view_name", "viewport")),
-                            image_path=str(c.get("image_path", "")),
-                            semantic_tags=tuple(c.get("semantic_tags") or ()),
-                        )
-                        for c in (body.get("captures") or [])
-                    ]
+                elif route == "/v1/critique":
+                    _reject_unknown(body, {"session_id", "scene_name",
+                                           "typology", "style_id", "captures",
+                                           "degradations"}, route)
+                    raw_caps = body.get("captures")
+                    if raw_caps is not None and not isinstance(raw_caps, list):
+                        raise ValueError(
+                            f"captures must be a list, got {raw_caps!r}")
+                    caps = []
+                    for i, c in enumerate(raw_caps or []):
+                        if not isinstance(c, dict):
+                            raise ValueError(
+                                f"captures[{i}] must be an object, got {c!r}")
+                        _reject_unknown(c, {"view_name", "image_path",
+                                            "semantic_tags"}, f"captures[{i}]")
+                        tags = c.get("semantic_tags")
+                        if tags is not None and (not isinstance(tags, list)
+                                                 or not all(isinstance(t, str)
+                                                            for t in tags)):
+                            raise ValueError(
+                                f"captures[{i}].semantic_tags must be a "
+                                f"list of strings, got {tags!r}")
+                        caps.append(CameraCaptureRef(
+                            view_name=_str_field(
+                                c.get("view_name", "viewport"), "view_name"),
+                            image_path=_str_field(
+                                c.get("image_path", ""), "image_path"),
+                            semantic_tags=tuple(tags or ()),
+                        ))
+                    degradations = body.get("degradations")
+                    if degradations is not None and not isinstance(
+                            degradations, list):
+                        raise ValueError(
+                            f"degradations must be a list, got {degradations!r}")
                     rep = run_architectural_critique(
-                        session_id=str(body.get("session_id") or "default"),
-                        scene_name=str(body.get("scene_name") or "parti_building"),
-                        typology=str(body.get("typology") or "bar"),
-                        style_id=str(body.get("style_id") or "plain"),
+                        session_id=_session_id(body),
+                        scene_name=_str_field(
+                            body.get("scene_name") or "parti_building",
+                            "scene_name"),
+                        typology=_str_field(body.get("typology") or "bar",
+                                            "typology"),
+                        style_id=_str_field(body.get("style_id") or "plain",
+                                            "style_id"),
                         captures=caps,
-                        degradations=body.get("degradations") or [],
+                        degradations=degradations or [],
                     )
                     self._send_json(200, {"status": "ok", "critique": rep.to_dict()})
-                elif self.path == "/v1/critique/apply":
-                    if not body.get("confirmed", False):
+                elif route == "/v1/critique/apply":
+                    _reject_unknown(body, {"confirmed", "session_id", "action",
+                                           "args", "prompt", "typology",
+                                           "style_id", "seed"}, route)
+                    # The confirmation gate is exact: a truthy string like
+                    # "false" must not count as the architect confirming.
+                    if body.get("confirmed") is not True:
                         self._send_json(400, {
                             "status": "rejected",
                             "detail": "critique proposals require explicit confirmed=true from the architect",
                         })
                         return
-                    sid = str(body.get("session_id") or "default")
-                    sess = _get_session(sid)
-                    action = str(body.get("action") or "")
-                    args = body.get("args") or {}
+                    sess = _get_session(_session_id(body))
+                    action = _str_field(body.get("action") or "", "action")
+                    if action not in ("change_typology", "switch_style",
+                                      "adjust_seed"):
+                        raise ValueError(
+                            f"unknown critique action {action!r}; choose from "
+                            f"['adjust_seed', 'change_typology', 'switch_style']")
+                    args = body.get("args")
+                    if args is None:
+                        args = {}
+                    if not isinstance(args, dict):
+                        raise ValueError(f"args must be an object, got {args!r}")
+                    _reject_unknown(args, {"typology", "style_id",
+                                           "seed_delta"}, "args")
                     brief = DesignBrief(
-                        prompt=str(body.get("prompt") or ""),
+                        prompt=_str_field(body.get("prompt") or "", "prompt"),
                         preferred_typology=args.get("typology") if action == "change_typology" else body.get("typology"),
                         preferred_style=args.get("style_id") if action == "switch_style" else body.get("style_id"),
-                        seed=int(body.get("seed", 0)) + (int(args.get("seed_delta", 0)) if action == "adjust_seed" else 0),
+                        seed=_seed(body) + (_int_field(args.get("seed_delta", 0), "args.seed_delta") if action == "adjust_seed" else 0),
                     )
                     res = sess.design(brief)
                     self._send_json(200, {"status": "ok", **res.to_dict()})
                 else:
-                    self._send_json(404, {"status": "error", "detail": f"unknown route {self.path!r}"})
+                    self._send_json(404, {"status": "error", "detail": f"unknown route {route!r}"})
             except ValueError as exc:
                 self._send_json(422, {"status": "rejected", "detail": str(exc)})
+            except (KeyError, TypeError, AttributeError) as exc:
+                # A malformed request shape is the client's error, named
+                # as 422 — not a 500 that looks like a server bug.
+                self._send_json(422, {
+                    "status": "rejected",
+                    "detail": f"invalid request field: {exc}"})
             except Exception as exc:  # pragma: no cover
                 self._send_json(500, {"status": "error", "detail": str(exc)})
 

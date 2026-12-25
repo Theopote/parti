@@ -1,0 +1,159 @@
+"""Increment 40: HTTP boundary + plan SVG honesty.
+
+Bad requests are named and rejected (422 JSON), never silently coerced,
+defaulted, or answered with a dropped connection; the presentation SVG
+names the plan's degradations instead of looking cleaner than the plan.
+"""
+import json
+import unittest
+import urllib.error
+import urllib.request
+
+from parti.examples import house
+from parti.ir import Degradation
+from parti.plan_svg import render_typology_svg
+from parti.server import (PartiLocalServer, handle_candidates_request,
+                          handle_compile_request, handle_masterplan_request)
+from parti.typology import solve_typology
+
+
+class TestPureHandlerValidation(unittest.TestCase):
+    def test_unknown_field_named_not_ignored(self):
+        with self.assertRaisesRegex(ValueError, "site_widt_m"):
+            handle_compile_request({"example": "house", "site_widt_m": 30})
+
+    def test_seed_not_silently_coerced(self):
+        for bad in (1.9, True, "3", None):
+            with self.assertRaisesRegex(ValueError, "seed"):
+                handle_compile_request({"seed": bad})
+
+    def test_site_overrides_not_silently_coerced(self):
+        for body in ({"site_width_m": "12"}, {"site_width_m": True},
+                     {"site_depth_m": -1}, {"floor_height_m": 0},
+                     {"max_floors": 2.9}, {"max_floors": 0}):
+            with self.assertRaises(ValueError, msg=str(body)):
+                handle_compile_request(body)
+
+    def test_empty_typologies_not_defaulted(self):
+        with self.assertRaisesRegex(ValueError, "typologies"):
+            handle_candidates_request({"typologies": []})
+        with self.assertRaisesRegex(ValueError, "typologies"):
+            handle_candidates_request({"typologies": "bar"})
+
+    def test_masterplan_empty_buildings_not_defaulted(self):
+        with self.assertRaisesRegex(ValueError, "buildings"):
+            handle_masterplan_request({"buildings": []})
+        with self.assertRaisesRegex(ValueError, r"buildings\[0\]"):
+            handle_masterplan_request({"buildings": [42]})
+
+    def test_masterplan_malformed_terrain_not_flat(self):
+        for body in ({"terrain": "flat"},
+                     {"terrain": {"heights_m": []}},
+                     {"terrain": {"heights_m": [["x", 1], [1, 1]]}},
+                     {"terrain": {"heights_m": [[0, 0], [0, 0]],
+                                  "cell_size_m": "10"}}):
+            with self.assertRaises(ValueError, msg=str(body)):
+                handle_masterplan_request(body)
+
+
+class TestPlanSvgHonesty(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.plan = solve_typology(house(), typology="bar")
+
+    def test_missing_floor_named_not_empty_sheet(self):
+        with self.assertRaisesRegex(ValueError, "available floors"):
+            render_typology_svg(self.plan, floor=99)
+        with self.assertRaisesRegex(ValueError, "available floors"):
+            render_typology_svg(self.plan, floor=-1)
+        with self.assertRaisesRegex(ValueError, "floor"):
+            render_typology_svg(self.plan, floor=True)
+
+    def test_bad_scale_named_not_broken_svg(self):
+        for bad in (0, -1, float("nan"), float("inf"), "42"):
+            with self.assertRaisesRegex(ValueError, "scale_px_per_m"):
+                render_typology_svg(self.plan, scale_px_per_m=bad)
+
+    def test_degradations_named_on_drawing(self):
+        clean = render_typology_svg(self.plan)
+        self.assertIn("Degradations: 0", clean)
+        self.plan.degradations.append(
+            Degradation("area_shortfall", "living", "test"))
+        self.plan.degradations.append(
+            Degradation("area_shortfall", "kitchen", "test"))
+        try:
+            svg = render_typology_svg(self.plan)
+        finally:
+            self.plan.degradations.clear()
+        self.assertIn("Degradations: 2", svg)
+        self.assertIn("area_shortfall×2", svg)
+        self.assertIn("not shown spatially", svg)
+
+
+class TestHttpReceipts(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = PartiLocalServer(host="127.0.0.1", port=0)
+        cls.server.start_background()
+        cls.base = f"http://127.0.0.1:{cls.server.port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.stop()
+
+    def _get(self, path):
+        try:
+            with urllib.request.urlopen(self.base + path, timeout=30) as r:
+                return r.status, r.read().decode("utf-8")
+        except urllib.error.HTTPError as err:
+            return err.code, err.read().decode("utf-8")
+
+    def _post(self, path, body):
+        req = urllib.request.Request(
+            self.base + path, data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            return err.code, json.loads(err.read().decode("utf-8"))
+
+    def test_plan_svg_bad_params_are_json_422_not_dropped(self):
+        for path in ("/v1/plan.svg?floor=99",
+                     "/v1/plan.svg?floor=abc",
+                     "/v1/plan.svg?style_id=nope",
+                     "/v1/plan.svg?example=nope",
+                     "/v1/plan.svg?florr=1"):
+            code, text = self._get(path)
+            self.assertEqual(code, 422, path)
+            self.assertEqual(json.loads(text)["status"], "rejected", path)
+
+    def test_missing_and_unknown_fields_are_422(self):
+        code, body = self._post("/v1/session/lock", {"kind": "style"})
+        self.assertEqual(code, 422)
+        self.assertIn("element_id", body["detail"])
+        code, body = self._post("/v1/session/rollback", {"version": 1.5})
+        self.assertEqual(code, 422)
+        self.assertIn("version", body["detail"])
+        code, body = self._post("/v1/design", {"prompt": "x", "promt": "y"})
+        self.assertEqual(code, 422)
+        self.assertIn("promt", body["detail"])
+
+    def test_confirmation_gate_is_exact(self):
+        for confirmed in ("false", "yes", 1):
+            code, _ = self._post("/v1/critique/apply", {
+                "confirmed": confirmed, "action": "adjust_seed", "args": {}})
+            self.assertEqual(code, 400, repr(confirmed))
+        code, body = self._post("/v1/critique/apply", {
+            "confirmed": True, "action": "demolish", "args": {}})
+        self.assertEqual(code, 422)
+        self.assertIn("demolish", body["detail"])
+
+    def test_clear_must_be_boolean(self):
+        code, body = self._post("/v1/settings/llm", {"clear": "false"})
+        self.assertEqual(code, 422)
+        self.assertIn("clear", body["detail"])
+
+
+if __name__ == "__main__":
+    unittest.main()
