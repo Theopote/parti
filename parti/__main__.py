@@ -14,6 +14,7 @@ from .ir import BuildingPlan
 from .compiled import compile_geometry
 from .consumer import assemble_compiled_document
 from .topology import audit_compiled_document
+from .uv import derive_compiled_document_uvs
 from .openings import generate_openings
 from .solver import candidates, layout_distance, render_ascii, score, solve
 from .structure import StructureParams, evaluate_structure
@@ -211,6 +212,16 @@ def main(argv=None) -> None:
                   f"coincident triangle pair(s)")
             for d in audit.degradations:
                 print(f"  [topology:{d.kind}] {d.element_id}: "
+                      f"{d.detail}")
+            uvs = derive_compiled_document_uvs(cg.to_dict())
+            print(f"  reference UVs: {uvs.uv_area_m2:.1f} m2 UV "
+                  f"area vs {uvs.mesh_area_m2:.1f} m2 mesh, "
+                  f"{uvs.exact_scale_triangle_count}/"
+                  f"{len(uvs.triangles)} exact-scale, "
+                  f"{uvs.split_vertex_count} split vertices from "
+                  f"{uvs.referenced_vertex_count} referenced")
+            for d in uvs.degradations:
+                print(f"  [uv:{d.kind}] {d.element_id}: "
                       f"{d.detail}")
         if args.style:
             doc = BuildingPlan(program=program, plan=plan)

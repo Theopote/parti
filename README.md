@@ -145,8 +145,16 @@ manifold edges, but 40-102 non-manifold interface edges and
 coincident opposite-winding triangle pairs at the stacked-floor
 interface; every finding named, nothing repaired or culled, and
 the golden manifest records each document's topology summary —
-see [docs/compiled-geometry.md](docs/compiled-geometry.md))
-— in pure Python (standard library only), 408 tests. Cross-end
+see [docs/compiled-geometry.md](docs/compiled-geometry.md)), and a
+reference UV derivation (increment 26: `parti/uv.py` pins
+world-scale box projection for material binding — UV area equals
+mesh area exactly on the axis-aligned golden corpus, signed UV
+area uniformly negative in this left-handed frame so the v-flip
+question is an explicit S0 check, per-corner split-vertex cost
+counted in the manifest (house 1466 from 460), sloped-roof
+distortion named at factor 0.866 instead of absorbed — see
+[docs/compiled-geometry.md](docs/compiled-geometry.md))
+— in pure Python (standard library only), 414 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -226,7 +234,8 @@ increment 18, interior doors in increment 19, stair flights
 in increment 20, consumer document validation in increment 21,
 golden compiled-document corpus in increment 22, reference
 consumer assembly in increment 23, reference OBJ export in
-increment 24, consumer topology audit in increment 25):
+increment 24, consumer topology audit in increment 25,
+reference UV derivation in increment 26):
 UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.

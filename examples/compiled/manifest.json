@@ -114,6 +114,59 @@
     "triangle_count": 732,
     "unreferenced_vertex_count": 0
    },
+   "uv": {
+    "by_material_slot": [
+     {
+      "slot": "glass",
+      "uv_area_m2": 38.784
+     },
+     {
+      "slot": "primary_wall",
+      "uv_area_m2": 471.6
+     },
+     {
+      "slot": "roof_surface",
+      "uv_area_m2": 289.6
+     },
+     {
+      "slot": "slab",
+      "uv_area_m2": 289.6
+     },
+     {
+      "slot": "trim",
+      "uv_area_m2": 25.77
+     }
+    ],
+    "by_plane": {
+     "+x": 122,
+     "+y": 122,
+     "+z": 122,
+     "-x": 122,
+     "-y": 122,
+     "-z": 122
+    },
+    "degenerate_uv_count": 0,
+    "distorted_triangle_count": 0,
+    "exact_scale_triangle_count": 732,
+    "mesh_area_m2": 1115.354,
+    "negative_signed_count": 732,
+    "positive_signed_count": 0,
+    "referenced_vertex_count": 400,
+    "refused": false,
+    "split_vertex_count": 1282,
+    "triangle_count": 732,
+    "uv_area_m2": 1115.354,
+    "uv_degradation_count": 0,
+    "uv_max": [
+     14.1,
+     14.1
+    ],
+    "uv_min": [
+     -14.1,
+     -0.2
+    ],
+    "worst_factor": 1.0
+   },
    "vertex_count": 400
   },
   "house": {
@@ -230,6 +283,59 @@
     "triangle_count": 828,
     "unreferenced_vertex_count": 0
    },
+   "uv": {
+    "by_material_slot": [
+     {
+      "slot": "glass",
+      "uv_area_m2": 34.164
+     },
+     {
+      "slot": "primary_wall",
+      "uv_area_m2": 546.818562
+     },
+     {
+      "slot": "roof_surface",
+      "uv_area_m2": 248.8
+     },
+     {
+      "slot": "slab",
+      "uv_area_m2": 248.8
+     },
+     {
+      "slot": "trim",
+      "uv_area_m2": 38.01
+     }
+    ],
+    "by_plane": {
+     "+x": 138,
+     "+y": 138,
+     "+z": 138,
+     "-x": 138,
+     "-y": 138,
+     "-z": 138
+    },
+    "degenerate_uv_count": 0,
+    "distorted_triangle_count": 0,
+    "exact_scale_triangle_count": 828,
+    "mesh_area_m2": 1116.592562,
+    "negative_signed_count": 828,
+    "positive_signed_count": 0,
+    "referenced_vertex_count": 460,
+    "refused": false,
+    "split_vertex_count": 1466,
+    "triangle_count": 828,
+    "uv_area_m2": 1116.592562,
+    "uv_degradation_count": 0,
+    "uv_max": [
+     12.1,
+     10.1
+    ],
+    "uv_min": [
+     -12.1,
+     -0.2
+    ],
+    "worst_factor": 1.0
+   },
    "vertex_count": 460
   },
   "office": {
@@ -345,6 +451,59 @@
     "refused": false,
     "triangle_count": 720,
     "unreferenced_vertex_count": 0
+   },
+   "uv": {
+    "by_material_slot": [
+     {
+      "slot": "glass",
+      "uv_area_m2": 28.632
+     },
+     {
+      "slot": "primary_wall",
+      "uv_area_m2": 531.048434
+     },
+     {
+      "slot": "roof_surface",
+      "uv_area_m2": 289.6
+     },
+     {
+      "slot": "slab",
+      "uv_area_m2": 289.6
+     },
+     {
+      "slot": "trim",
+      "uv_area_m2": 33.93
+     }
+    ],
+    "by_plane": {
+     "+x": 120,
+     "+y": 120,
+     "+z": 120,
+     "-x": 120,
+     "-y": 120,
+     "-z": 120
+    },
+    "degenerate_uv_count": 0,
+    "distorted_triangle_count": 0,
+    "exact_scale_triangle_count": 720,
+    "mesh_area_m2": 1172.810434,
+    "negative_signed_count": 720,
+    "positive_signed_count": 0,
+    "referenced_vertex_count": 400,
+    "refused": false,
+    "split_vertex_count": 1274,
+    "triangle_count": 720,
+    "uv_area_m2": 1172.810434,
+    "uv_degradation_count": 0,
+    "uv_max": [
+     14.1,
+     10.1
+    ],
+    "uv_min": [
+     -14.1,
+     -0.2
+    ],
+    "worst_factor": 1.0
    },
    "vertex_count": 400
   },
@@ -473,6 +632,59 @@
     "refused": false,
     "triangle_count": 1620,
     "unreferenced_vertex_count": 0
+   },
+   "uv": {
+    "by_material_slot": [
+     {
+      "slot": "glass",
+      "uv_area_m2": 54.588
+     },
+     {
+      "slot": "primary_wall",
+      "uv_area_m2": 1012.778671
+     },
+     {
+      "slot": "roof_surface",
+      "uv_area_m2": 289.6
+     },
+     {
+      "slot": "slab",
+      "uv_area_m2": 589.852
+     },
+     {
+      "slot": "trim",
+      "uv_area_m2": 58.41
+     }
+    ],
+    "by_plane": {
+     "+x": 270,
+     "+y": 270,
+     "+z": 270,
+     "-x": 270,
+     "-y": 270,
+     "-z": 270
+    },
+    "degenerate_uv_count": 0,
+    "distorted_triangle_count": 0,
+    "exact_scale_triangle_count": 1620,
+    "mesh_area_m2": 2005.228671,
+    "negative_signed_count": 1620,
+    "positive_signed_count": 0,
+    "referenced_vertex_count": 890,
+    "refused": false,
+    "split_vertex_count": 2846,
+    "triangle_count": 1620,
+    "uv_area_m2": 2005.228671,
+    "uv_degradation_count": 0,
+    "uv_max": [
+     14.1,
+     10.1
+    ],
+    "uv_min": [
+     -14.1,
+     -0.2
+    ],
+    "worst_factor": 1.0
    },
    "vertex_count": 890
   }

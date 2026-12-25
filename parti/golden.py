@@ -10,7 +10,8 @@ increment 23 each entry also records the reference consumer
 assembly summary (parti.consumer) for that document, so S1
 checks its mesh against expected output, not just its input;
 since increment 25 it also records the topology audit summary
-(parti.topology) of that mesh.
+(parti.topology) of that mesh, and since increment 26 the
+reference UV derivation summary (parti.uv).
 
 This module is the generator; ``scripts/export_golden.py`` writes
 ``examples/compiled/*.json`` and a drift test pins the committed
@@ -31,10 +32,11 @@ import json
 
 from .compiled import compile_geometry
 from .consumer import assemble_compiled_document
-from .topology import audit_compiled_document
 from .examples import cafe, house, office, office_two_floor
 from .ir import DOCUMENT_SCHEMA_VERSION
 from .solver import solve
+from .topology import audit_compiled_document
+from .uv import derive_compiled_document_uvs
 
 # CLI name -> example factory, same names as `python -m parti`.
 GOLDEN_EXAMPLES = {
@@ -90,6 +92,10 @@ def export_golden() -> dict:
             # Increment 25: measured topology of that mesh — the
             # non-manifold/component facts S1 must not assume away.
             "topology": audit_compiled_document(doc).summary(),
+            # Increment 26: expected UV derivation for that mesh
+            # — split-vertex cost and scale facts S1 recounts
+            # before binding materials.
+            "uv": derive_compiled_document_uvs(doc).summary(),
         }
     manifest = {
         "schema_version": DOCUMENT_SCHEMA_VERSION,

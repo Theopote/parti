@@ -52,6 +52,8 @@ from .consumer import (ConsumerGroup, ConsumerMesh,
 from .obj_export import (OBJ_FRAME, ObjExport,
                          export_compiled_document_obj)
 from .topology import TopologyAudit, audit_compiled_document
+from .uv import (DISTORTION_FLOOR, TriangleUVs, UVDerivation,
+                 derive_compiled_document_uvs)
 from .structure import (Bay, CantileverSpec, StructureColumn,
                         StructureMetrics, StructureParams,
                         StructureResult, choose_bay_count,
@@ -104,6 +106,8 @@ __all__ = [
     "assemble_compiled_document",
     "OBJ_FRAME", "ObjExport", "export_compiled_document_obj",
     "TopologyAudit", "audit_compiled_document",
+    "DISTORTION_FLOOR", "TriangleUVs", "UVDerivation",
+    "derive_compiled_document_uvs",
     "Bay", "CantileverSpec", "StructureColumn", "StructureMetrics",
     "StructureParams", "StructureResult", "choose_bay_count",
     "evaluate_structure",

@@ -224,6 +224,43 @@ with its findings. A consumer written against a
 single-manifold assumption would fail or silently repair on
 this input; that assumption is now counted false in advance.
 
+## Reference UV derivation (increment 26, S0/S1 prep)
+
+`parti/uv.py` closes the absence increments 23-25 kept naming:
+materials cannot bind without UVs, so the derivation S1
+implements is pinned in Python first. World-scale box projection
+over the reference assembly: each triangle projects along its
+dominant normal axis, UVs are world metres (a 1 m tile is 1 m on
+the building, texel density uniform by construction), u runs
+screen-right and v screen-up viewed from outside (walls keep
+v = +z, tops take v = north), so texture text reads correctly
+from outside. The six-plane table in the module is the whole
+convention.
+
+Measured on the golden corpus: every triangle is axis-aligned
+(flat roofs), so UV area equals mesh area exactly on all four
+examples (house 1116.6 m2), projection planes balance evenly
+(138 per plane on house — closed boxes), and every signed UV
+area is negative: with the geometric convention in this
+left-handed frame, authored winding is uniformly clockwise in UV
+space. If UE's tangent derivation wants the opposite, negate v
+here, once — an S0 check, named like the winding flip, not
+assumed. Per-corner UVs force vertex splits, counted in the
+summary and the golden manifest (house 1466 split vertices from
+460 referenced) instead of arriving as an S1 vertex-count
+surprise; box-projection seams at element edges are inherent and
+not repaired.
+
+Distortion is named, not absorbed: a triangle below the 0.9
+dominant-axis floor stretches its texture along the slope. The
+gable-roof house measures 4 distorted triangles at factor 0.866
+(cos 30, x1.15 stretch, worst face `roof:south` named in the
+degradation); whether roofs get their own projection is the
+S0/S1 decision this informs. `--compiled` prints the UV summary
+with its findings. Tangents and smoothing groups remain named
+UE-side gaps; the OBJ export still writes no `vt` — carrying
+these UVs into it is the natural follow-up.
+
 ## Honest limits (named in every result)
 
 - **Door swing / furniture clearance unchecked**, open-plan pairs
