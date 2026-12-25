@@ -29,17 +29,57 @@ MASTERPLAN_LAYOUTS = (
 
 @dataclass(frozen=True)
 class TerrainGrid:
-    """2.5D terrain elevation sample grid (metres, origin at site SW)."""
+    """2.5D terrain elevation sample grid (metres, origin at site SW).
+
+    The grid must be rectangular with finite heights and a positive cell
+    size; malformed input raises instead of crashing mid-solve or being
+    silently read as flat ground. Samples outside the grid extent are
+    edge-clamped by :meth:`elevation_at` — ``solve_masterplan`` names
+    that clamping as a degradation whenever the terrain is non-flat.
+    """
     origin_x_m: float = 0.0
     origin_y_m: float = 0.0
     cell_size_m: float = 10.0
     heights_m: tuple = ((0.0, 0.0), (0.0, 0.0))  # rows along +y, cols along +x
 
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.cell_size_m) or self.cell_size_m <= 0:
+            raise ValueError(
+                f"terrain cell_size_m must be finite and > 0, got {self.cell_size_m!r}")
+        for name, value in (("origin_x_m", self.origin_x_m),
+                            ("origin_y_m", self.origin_y_m)):
+            if not math.isfinite(value):
+                raise ValueError(f"terrain {name} must be finite, got {value!r}")
+        rows = [tuple(row) for row in self.heights_m]
+        if not rows or not rows[0]:
+            raise ValueError("terrain heights_m must be a non-empty grid")
+        cols = len(rows[0])
+        for row in rows:
+            if len(row) != cols:
+                raise ValueError(
+                    f"terrain heights_m must be rectangular, row lengths "
+                    f"{[len(r) for r in rows]}")
+            for z in row:
+                if not isinstance(z, (int, float)) or not math.isfinite(z):
+                    raise ValueError(f"terrain heights must be finite numbers, got {z!r}")
+        object.__setattr__(self, "heights_m", tuple(rows))
+
+    @property
+    def is_flat(self) -> bool:
+        return all(z == self.heights_m[0][0] for row in self.heights_m for z in row)
+
+    @property
+    def extent_m(self) -> tuple[float, float, float, float]:
+        """(min_x, min_y, max_x, max_y) covered by the sample grid."""
+        rows = len(self.heights_m)
+        cols = len(self.heights_m[0])
+        return (self.origin_x_m, self.origin_y_m,
+                self.origin_x_m + (cols - 1) * self.cell_size_m,
+                self.origin_y_m + (rows - 1) * self.cell_size_m)
+
     def elevation_at(self, x_m: float, y_m: float) -> float:
         rows = len(self.heights_m)
-        cols = len(self.heights_m[0]) if rows else 0
-        if rows == 0 or cols == 0:
-            return 0.0
+        cols = len(self.heights_m[0])
         gx = (x_m - self.origin_x_m) / max(1e-6, self.cell_size_m)
         gy = (y_m - self.origin_y_m) / max(1e-6, self.cell_size_m)
         ix = max(0, min(cols - 2, int(math.floor(gx))))
@@ -167,6 +207,14 @@ def _place_slot(
     seed: int,
     degs: list[Degradation],
 ) -> BuildingSlot:
+    if not spec.terrain.is_flat:
+        gx0, gy0, gx1, gy1 = spec.terrain.extent_m
+        if x < gx0 or y < gy0 or x + w > gx1 or y + d > gy1:
+            degs.append(Degradation(
+                "capability_gap", slot_id,
+                f"{name} footprint ({x:.2f},{y:.2f})-({x + w:.2f},{y + d:.2f}) extends "
+                f"beyond terrain grid extent ({gx0:.2f},{gy0:.2f})-({gx1:.2f},{gy1:.2f}); "
+                f"elevations outside the grid are edge-clamped, not surveyed"))
     z_min, z_max = spec.terrain.footprint_elevation_range(x, y, w, d)
     slope_delta = round(z_max - z_min, 3)
     # Level the building on a masonry/concrete plinth at z_max so it never floats
@@ -215,10 +263,36 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         raise ValueError(f"unknown masterplan layout {spec.layout!r}")
     if not spec.building_programs:
         raise ValueError("MasterplanSpec requires at least one building program")
+    for name, value in (("site_width_m", spec.site_width_m),
+                        ("site_depth_m", spec.site_depth_m)):
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be finite and > 0, got {value!r}")
+    if not math.isfinite(spec.min_building_spacing_m) or spec.min_building_spacing_m < 0:
+        raise ValueError(
+            f"min_building_spacing_m must be finite and >= 0, "
+            f"got {spec.min_building_spacing_m!r}")
+    if not math.isfinite(spec.max_coverage_ratio) or not 0 < spec.max_coverage_ratio <= 1:
+        raise ValueError(
+            f"max_coverage_ratio must be in (0, 1], got {spec.max_coverage_ratio!r}")
+    if spec.street_edge not in ("south", "north", "east", "west"):
+        raise ValueError(f"unknown street_edge {spec.street_edge!r}")
+    if not math.isfinite(spec.north_offset_deg):
+        raise ValueError(f"north_offset_deg must be finite, got {spec.north_offset_deg!r}")
 
     W, D = spec.site_width_m, spec.site_depth_m
     gap = spec.min_building_spacing_m
     degs: list[Degradation] = []
+    # Spec fields the layouts do not yet honor are named, never silently dropped.
+    if spec.street_edge != "south":
+        degs.append(Degradation(
+            "capability_gap", "masterplan:street_edge",
+            f"street_edge={spec.street_edge!r} is not honored yet; "
+            f"layout {spec.layout!r} assumes a south street edge"))
+    if spec.north_offset_deg != 0.0:
+        degs.append(Degradation(
+            "capability_gap", "masterplan:north_offset_deg",
+            f"north_offset_deg={spec.north_offset_deg} is not applied; "
+            f"buildings are placed unrotated (rotation_deg=0)"))
     axes: list[UrbanAxis] = []
     public_spaces: list[PublicSpace] = []
     slots: list[BuildingSlot] = []
@@ -235,6 +309,12 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
             spec.terrain.elevation_at(W / 2.0, by / 2.0),
         ))
         slots.append(_place_slot(spec, "bldg_0", name, bx, by, bw, bd, prog, typ, sid, seed, degs))
+        if len(spec.building_programs) > 1:
+            skipped = ", ".join(e[0] for e in spec.building_programs[1:])
+            degs.append(Degradation(
+                "capability_gap", "masterplan:single_plot",
+                f"{len(spec.building_programs) - 1} extra buildings skipped "
+                f"(single_plot places one building): {skipped}"))
 
     elif spec.layout == "courtyard_complex":
         # Central ceremonial axis + central plaza framed by main hall (N), pavilions (E/W), gatehouse (S)
@@ -300,6 +380,33 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
             bx = round(2.0 if col == 0 else W - bw - 2.0, 3)
             by = round(2.0 + row * row_step + (1.5 if col == 1 else 0.0), 3)
             slots.append(_place_slot(spec, f"bldg_{i}", name, bx, by, bw, bd, prog, typ, sid, seed + i, degs))
+
+    # Slots that spill past the site boundary are named per building;
+    # layout formulas use minimum slot sizes that can overflow small sites.
+    for s in slots:
+        over = []
+        if s.x_m < -1e-3:
+            over.append(f"west by {-s.x_m:.2f}m")
+        if s.y_m < -1e-3:
+            over.append(f"south by {-s.y_m:.2f}m")
+        if s.x_m + s.w_m > W + 1e-3:
+            over.append(f"east by {s.x_m + s.w_m - W:.2f}m")
+        if s.y_m + s.d_m > D + 1e-3:
+            over.append(f"north by {s.y_m + s.d_m - D:.2f}m")
+        if over:
+            degs.append(Degradation(
+                "site_overflow", s.id,
+                f"{s.name} footprint extends beyond the {W:.2f}x{D:.2f}m site: "
+                + ", ".join(over)))
+
+    # Per-building degradations join the masterplan receipt (prefixed with
+    # the slot id) so top-level consumers — including the hybrid compiler,
+    # which reads only this list — never see a clean bill for a building
+    # whose own plan degraded.
+    for s in slots:
+        if s.typology_plan is not None:
+            for d in s.typology_plan.degradations:
+                degs.append(Degradation(d.kind, f"{s.id}:{d.element_id}", d.detail))
 
     # Evaluate pairwise spacing & coverage
     min_spacing = float("inf")
