@@ -342,8 +342,10 @@ def execute_tool(session: ToolSession, name: str, args: dict = None,
             "storey height is program; changing it needs user "
             "confirmation and re-derivation, never agent-silent",
         "sculpt_slab_massing":
-            f"operation {args.get('operation')!r} needs multi-box "
-            "massing (cantilever/setback/void), not built yet",
+            f"operation {args.get('operation')!r}: multi-box "
+            "massing v0 can state/measure cantilever/setback/void, "
+            "but this tool does not yet reshape the plan/skeleton "
+            "to the stack, so it stays a named gap",
         "capture_critique_views":
             "capture is UE-side (SceneCapture2D spike); contract is "
             "fixed viewpoints + file paths, no base64 in envelope",

@@ -250,7 +250,8 @@ def derive_skeleton(doc: BuildingPlan, requests: SkeletonRequests = None,
         degradations.append(Degradation(
             "capability_gap", f"cantilever_{edge}",
             "cantilever edge requested (requires support expression); "
-            "massing v0 is a single box, no cantilever geometry"))
+            "multi-box massing can measure it, but skeleton "
+            "slabs/segments do not carry cantilever geometry"))
     if requests.terrace_roof:
         degradations.append(Degradation(
             "capability_gap", "roof_zone",

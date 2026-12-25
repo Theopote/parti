@@ -6,6 +6,8 @@ import sys
 
 from .examples import cafe, house, office, office_two_floor
 from .massing import MassingParams, derive_massing
+from .multibox import (MultiBoxParams, evaluate_multibox,
+                       podium_tower_boxes)
 from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .ir import BuildingPlan
@@ -59,6 +61,11 @@ def main(argv=None) -> None:
                              "bays/spans, column intrusions and "
                              "opening-vs-column conflicts (coordination "
                              "check, not structural design)")
+    parser.add_argument("--multibox", action="store_true",
+                        help="evaluate a podium/tower multi-box stack "
+                             "(1 podium floor, upper floors inset "
+                             "1.5 m) over the example footprint; "
+                             "prints terrace/envelope/support metrics")
     parser.add_argument("--style", default=None, choices=sorted(PRESETS),
                         help="re-tectonize under a Style DNA preset; "
                              "prints before/after WWR, conflicts and "
@@ -109,6 +116,42 @@ def main(argv=None) -> None:
                       f"{d.detail}")
             if not result.degradations:
                 print("  [structure] no findings")
+        if args.multibox:
+            floors = max(plan.floors) + 1
+            if floors < 2:
+                print("\nmultibox: example has one floor; a "
+                      "podium/tower stack needs >= 2 floors "
+                      "(try office2) — nothing evaluated")
+            else:
+                site = program.site
+                result = evaluate_multibox(
+                    podium_tower_boxes(site.width_m, site.depth_m,
+                                       podium_floors=1,
+                                       total_floors=floors,
+                                       inset_m=1.5),
+                    params=MultiBoxParams(
+                        floor_height_m=site.floor_height_m,
+                        footprint_limit_m=(site.width_m,
+                                           site.depth_m)))
+                m = result.metrics
+                print(f"\nmultibox podium/tower: GFA "
+                      f"{m.gross_floor_area_m2:.0f} m2, volume "
+                      f"{m.volume_m3:.0f} m3 ({m.volume_vs_bbox:.2f} "
+                      f"of bbox), envelope {m.envelope_area_m2:.0f} "
+                      f"m2 ({m.envelope_vs_bbox:.2f} of bbox), "
+                      f"terrace {m.terrace_area_m2:.0f} m2, roof "
+                      f"{m.roof_area_m2:.0f} m2, form factor "
+                      f"{m.form_factor:.2f} /m")
+                for b in m.boxes:
+                    print(f"  box {b.id}: plate "
+                          f"{b.plate_area_m2:.0f} m2, support "
+                          f"{b.support_ratio:.2f}, unsupported "
+                          f"{b.unsupported_area_m2:.0f} m2")
+                for d in result.degradations:
+                    print(f"  [multibox:{d.kind}] {d.element_id}: "
+                          f"{d.detail}")
+                if not result.degradations:
+                    print("  [multibox] no findings")
         if args.style:
             doc = BuildingPlan(program=program, plan=plan)
             res = translate_style(doc, PRESETS[args.style])

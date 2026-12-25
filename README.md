@@ -71,8 +71,14 @@ column-intrusion naming per room, opening-vs-column facade
 rhythm, cantilever ratio checks with geometry as a named gap —
 see [docs/structure.md](docs/structure.md); coordination only,
 no structural-design claim, and every worked example currently
-has named structure findings the plan score cannot see)
-— in pure Python (standard library only), 280 tests. Cross-end
+has named structure findings the plan score cannot see), and a
+multi-box massing layer v0 (podium/tower setback with measured
+terrace, cantilever support ratio/soffit, atrium voids with
+enclosed-void naming; exact rectilinear union metrics by
+coordinate compression, single box reproducing massing v0 —
+see [docs/multibox.md](docs/multibox.md); it evaluates a stated
+stack and does not reshape solved rooms to fit it)
+— in pure Python (standard library only), 293 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -146,8 +152,8 @@ reviews, [docs/inspiration-ue-agent-studio.md](docs/inspiration-ue-agent-studio.
 and [docs/style-dna.md](docs/style-dna.md); style-translation loop,
 visual-review contract and tool registry landed in increment 6,
 SiteContext IR v0 in increment 14, structure layer v0 in
-increment 15):
-multi-box massing (cantilever/setback/atrium) → UE spike S0
+increment 15, multi-box massing v0 in increment 16):
+UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.
 Rejected there, with reasons: 3D-GenAI ornament assets,
@@ -178,6 +184,7 @@ python3 -m parti house --candidates 3  # 2-3 candidates + comparison
 python3 -m parti house --roof gable    # massing summary, pitched roof
 python3 -m parti house --style neo_chinese  # re-tectonize + gaps
 python3 -m parti house --structure     # column grid + conflicts
+python3 -m parti office2 --multibox    # podium/tower stack metrics
 python3 -m parti --describe "a small house..."  # BYOK: PARTI_LLM_* env
 python3 -m unittest discover -s tests
 ```

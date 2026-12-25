@@ -669,7 +669,8 @@ def _capability_gaps(plan: BuildingPlan, dna: StyleDNA) -> list:
             f"{dna.column_entasis:.3f}) desired; no column geometry yet")
     if dna.cantilever_strategy != "none":
         gap(f"cantilever strategy {dna.cantilever_strategy!r} desired; "
-            "massing is a single box, no cantilever geometry")
+            "multi-box massing can measure it, but style "
+            "translation does not generate cantilever geometry")
     if dna.roof_curve_concavity > 0:
         gap(f"roof curve concavity {dna.roof_curve_concavity:.2f} "
             "desired; roof facets are planar in v1")

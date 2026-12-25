@@ -29,8 +29,9 @@ its place:
   a pass;
 - cantilever *requests* are ratio-checked against the adjacent
   bay (``cantilever_ratio_exceeded``) but geometry is not
-  generated — massing v0 is a single box and slabs are solid
-  rectangles — so every request also carries a named
+  generated — multi-box massing (increment 16) can state
+  and measure the volume, but this layer does not reshape
+  the plan or slabs to it — so every request also carries a named
   ``capability_gap``. Checking a ratio is not modelling a
   cantilever, and the receipt keeps those apart.
 
@@ -386,9 +387,9 @@ def evaluate_structure(program_or_doc, plan: FloorPlan = None,
             "capability_gap", key,
             f"{spec.edge} cantilever {spec.depth_m:.2f} m on floor "
             f"{spec.floor} ratio-checked only ({ratio:.2f}x "
-            "back-span); massing v0 is a single box and slabs are "
-            "solid rectangles, so no cantilever geometry is "
-            "generated"))
+            "back-span); multi-box massing can measure the volume, "
+            "but no cantilever geometry is generated into the "
+            "plan or slabs by this layer"))
 
     max_span_x = max(b.span_m for b in bays_x)
     max_span_y = max(b.span_m for b in bays_y)
