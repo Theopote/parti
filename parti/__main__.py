@@ -9,7 +9,9 @@ from .massing import MassingParams, derive_massing
 from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .ir import BuildingPlan
+from .openings import generate_openings
 from .solver import candidates, layout_distance, render_ascii, score, solve
+from .structure import evaluate_structure
 from .style import PRESETS, translate_style
 
 
@@ -52,6 +54,11 @@ def main(argv=None) -> None:
     parser.add_argument("--roof", default="flat",
                         choices=["flat", "gable", "hip"],
                         help="roof form for the massing summary")
+    parser.add_argument("--structure", action="store_true",
+                        help="overlay the regular column grid; prints "
+                             "bays/spans, column intrusions and "
+                             "opening-vs-column conflicts (coordination "
+                             "check, not structural design)")
     parser.add_argument("--style", default=None, choices=sorted(PRESETS),
                         help="re-tectonize under a Style DNA preset; "
                              "prints before/after WWR, conflicts and "
@@ -85,6 +92,23 @@ def main(argv=None) -> None:
     if not args.candidates:
         plan = solve(program, seed=args.seed)
         _show(program, plan, roof=args.roof)
+        if args.structure:
+            openings = generate_openings(program, plan)
+            result = evaluate_structure(
+                program, plan, openings=openings.openings)
+            m = result.metrics
+            print(f"\nstructure: grid x {list(m.grid_x_m)} "
+                  f"y {list(m.grid_y_m)}, {m.column_count} columns "
+                  f"({m.interior_column_count} interior), max span "
+                  f"{m.max_span_m:.2f} m, slab span "
+                  f"{m.slab_span_m:.2f} m, indicative beam "
+                  f"{m.indicative_beam_depth_m:.2f} m, clear "
+                  f"{m.clear_height_below_beam_m:.2f} m")
+            for d in result.degradations:
+                print(f"  [structure:{d.kind}] {d.element_id}: "
+                      f"{d.detail}")
+            if not result.degradations:
+                print("  [structure] no findings")
         if args.style:
             doc = BuildingPlan(program=program, plan=plan)
             res = translate_style(doc, PRESETS[args.style])

@@ -23,6 +23,7 @@ from .compile import CompileReceipt, MATERIAL_SLOTS
 from .ir import DOCUMENT_SCHEMA_VERSION, BuildingPlan, Program
 from .site import SiteContext
 from .skeleton import SemanticSkeleton
+from .structure import StructureParams
 from .style import StyleDNA
 from .tools import PROTOCOL_VERSION, ToolReceipt
 
@@ -143,6 +144,10 @@ def export_schemas() -> dict:
             "Parti SiteContext (typed site facts; plot/footprint "
             "split, setbacks, street edges, north offset)",
             _dataclass_schema(SiteContext)),
+        "structure-params.schema.json": _document(
+            "Parti StructureParams (column-grid overlay rules of "
+            "thumb; coordination only, no structural-design claim)",
+            _dataclass_schema(StructureParams)),
         "compile-receipt.schema.json": _document(
             "Parti compile receipt (material slots "
             + ", ".join(f"{k}={v}" for k, v in

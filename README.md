@@ -65,8 +65,14 @@ opt-in preferred orientation reported by name when missed, real
 coverage into massing — see
 [docs/site-context.md](docs/site-context.md); the solver does not
 yet shrink to setbacks, and the receipt says so when the footprint
-does not fit)
-— in pure Python (standard library only), 259 tests. Cross-end
+does not fit), and a structure layer v0 (regular column-grid
+overlay with deterministic bay choice, span/bay bound checks,
+column-intrusion naming per room, opening-vs-column facade
+rhythm, cantilever ratio checks with geometry as a named gap —
+see [docs/structure.md](docs/structure.md); coordination only,
+no structural-design claim, and every worked example currently
+has named structure findings the plan score cannot see)
+— in pure Python (standard library only), 280 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -139,9 +145,8 @@ Near-term increment queue (from the 2026-12-24 external-concept
 reviews, [docs/inspiration-ue-agent-studio.md](docs/inspiration-ue-agent-studio.md)
 and [docs/style-dna.md](docs/style-dna.md); style-translation loop,
 visual-review contract and tool registry landed in increment 6,
-SiteContext IR v0 in increment 14):
-structure layer v0 (column-grid
-overlay, span/cantilever checks, rhythm-composing openings) →
+SiteContext IR v0 in increment 14, structure layer v0 in
+increment 15):
 multi-box massing (cantilever/setback/atrium) → UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.
@@ -172,6 +177,7 @@ python3 -m parti house                 # or: cafe | office | office2
 python3 -m parti house --candidates 3  # 2-3 candidates + comparison
 python3 -m parti house --roof gable    # massing summary, pitched roof
 python3 -m parti house --style neo_chinese  # re-tectonize + gaps
+python3 -m parti house --structure     # column grid + conflicts
 python3 -m parti --describe "a small house..."  # BYOK: PARTI_LLM_* env
 python3 -m unittest discover -s tests
 ```

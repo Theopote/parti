@@ -39,6 +39,10 @@ from .weathering import (MaterialWeatheringParams, VertexSample,
 from .site import (COMPASS, EDGES, EnvelopeRect, Setbacks, SiteContext,
                    SiteMetrics, SiteResult, buildable_envelope,
                    compass_of_edge, evaluate_site)
+from .structure import (Bay, CantileverSpec, StructureColumn,
+                        StructureMetrics, StructureParams,
+                        StructureResult, choose_bay_count,
+                        evaluate_structure)
 
 __all__ = [
     "BuildingPlan", "Degradation", "Facade", "FloorPlan", "Massing",
@@ -77,4 +81,7 @@ __all__ = [
     "COMPASS", "EDGES", "EnvelopeRect", "Setbacks", "SiteContext",
     "SiteMetrics", "SiteResult", "buildable_envelope",
     "compass_of_edge", "evaluate_site",
+    "Bay", "CantileverSpec", "StructureColumn", "StructureMetrics",
+    "StructureParams", "StructureResult", "choose_bay_count",
+    "evaluate_structure",
 ]

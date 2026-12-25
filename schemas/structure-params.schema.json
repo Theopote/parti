@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "column_size_m": {
+      "type": "number"
+    },
+    "max_cantilever_ratio": {
+      "type": "number"
+    },
+    "max_span_m": {
+      "type": "number"
+    },
+    "min_bay_m": {
+      "type": "number"
+    },
+    "min_clear_height_m": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "min_opening_clearance_m": {
+      "type": "number"
+    },
+    "schema_version": {
+      "const": "1"
+    },
+    "target_bay_m": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "schema_version"
+  ],
+  "schema_version": "1",
+  "title": "Parti StructureParams (column-grid overlay rules of thumb; coordination only, no structural-design claim)",
+  "type": "object"
+}
