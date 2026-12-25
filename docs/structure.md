@@ -84,14 +84,18 @@ and every one has findings the plan score cannot see:
 
 The openings generator centres windows in room segments, not in
 bays; that mismatch is now measured (counts pinned in tests)
-instead of invisible. A rhythm-aware generator — or a solver
-that aligns partitions to the grid — is the follow-up this
-layer exists to justify.
+instead of invisible. Increment 18 made the generator
+rhythm-aware (opt-in `structure_params`, daylight > clearance >
+desired area; conflicts house 5→3, cafe 5→4, office 2→2,
+office2 6→6, remainder named `opening_bay_rhythm_unmet` — see
+[openings.md](openings.md)). A solver that aligns partitions
+to the grid remains the deeper follow-up.
 
 ## Wiring
 
-- `python3 -m parti house --structure` prints grid, spans, and
-  every finding (openings generated and checked).
+- `python3 -m parti house --structure` generates openings on
+  the bay rhythm, then prints grid, spans, the named bay
+  trade-offs, and every remaining finding.
 - `schemas/structure-params.schema.json` is generated from the
   dataclass (`scripts/export_schemas.py`, drift-guarded) — the
   ninth cross-end schema.
@@ -103,6 +107,6 @@ columns, no shear walls/cores as structure, stair core not
 credited as bracing). Column size is a coordination square, not
 a sized member. The solver does not yet move rooms to avoid
 columns or align partitions to bays; this layer reports the
-disagreement. Next in queue: multi-box massing
-(cantilever/setback/atrium — which would also give
-`CantileverSpec` geometry to check against), then UE spike S0.
+disagreement. (Multi-box massing landed in increment 16,
+CompiledGeometry in 17, bay-rhythm openings in 18; next in
+queue: UE spike S0.)

@@ -14,7 +14,7 @@ from .ir import BuildingPlan
 from .compiled import compile_geometry
 from .openings import generate_openings
 from .solver import candidates, layout_distance, render_ascii, score, solve
-from .structure import evaluate_structure
+from .structure import StructureParams, evaluate_structure
 from .style import PRESETS, translate_style
 
 
@@ -58,10 +58,13 @@ def main(argv=None) -> None:
                         choices=["flat", "gable", "hip"],
                         help="roof form for the massing summary")
     parser.add_argument("--structure", action="store_true",
-                        help="overlay the regular column grid; prints "
-                             "bays/spans, column intrusions and "
-                             "opening-vs-column conflicts (coordination "
-                             "check, not structural design)")
+                        help="overlay the regular column grid; openings "
+                             "are generated on the bay rhythm "
+                             "(increment 18) and prints bays/spans, "
+                             "column intrusions and any remaining "
+                             "opening-vs-column conflicts with their "
+                             "named trade-offs (coordination check, "
+                             "not structural design)")
     parser.add_argument("--multibox", action="store_true",
                         help="evaluate a podium/tower multi-box stack "
                              "(1 podium floor, upper floors inset "
@@ -106,7 +109,11 @@ def main(argv=None) -> None:
         plan = solve(program, seed=args.seed)
         _show(program, plan, roof=args.roof)
         if args.structure:
-            openings = generate_openings(program, plan)
+            openings = generate_openings(
+                program, plan, structure_params=StructureParams())
+            for d in openings.degradations:
+                print(f"  [openings:{d.kind}] {d.element_id}: "
+                      f"{d.detail}")
             result = evaluate_structure(
                 program, plan, openings=openings.openings)
             m = result.metrics

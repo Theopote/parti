@@ -14,6 +14,23 @@ minimum first and treats orientation factors / the facade target as
 aspirations above that minimum — it never knowingly sizes a window
 below the daylight threshold to satisfy an orientation preference.
 
+Bay rhythm (increment 18, opt-in via ``structure_params``):
+openings are laid out inside the structural bays — column lines
+plus ``min_opening_clearance_m`` become keep-out intervals at
+generation time, repairing the increment-15
+``opening_column_conflict`` findings instead of only reporting
+them. Priority is explicit: the daylight minimum (when
+achievable at all) outranks bay clearance, which outranks the
+desired glazed area. A room whose segment geometry makes both
+impossible keeps its daylight and carries a named
+``opening_bay_rhythm_unmet``; a room that trades desired area
+for a clean bay carries ``window_area_reduced_for_bay_rhythm``.
+The entrance door is scored jointly with the windows (centred
+vs bay-clean candidates), so moving the door never silently
+starves a room's daylight. Without ``structure_params`` the v0
+behaviour is unchanged and the result says the rhythm was not
+checked (``opening_column_conflicts is None``).
+
 Honest limits (v0): rectangular rooms on a rectangular site, one
 primary facade per room (corner rooms do not yet get windows on both
 sides), no interior doors, no shading / glazing transmittance / view
@@ -29,6 +46,7 @@ from itertools import combinations_with_replacement
 
 from .ir import (BuildingPlan, Degradation, Facade, FloorPlan, PlacedRoom,
                  Program, RoomUse, Site, Source)
+from .structure import StructureParams, choose_bay_count
 
 _EPS = 0.01
 
@@ -190,6 +208,13 @@ class OpeningParams:
 class OpeningResult:
     openings: list                  # list[Opening]
     degradations: list = field(default_factory=list)
+    # Increment 18: True when generation laid openings out on the
+    # structural bay rhythm; the conflict count is then the number
+    # of openings still within clearance of a column line (each
+    # named in degradations). None = rhythm not checked, never a
+    # fake 0 (same discipline as StructureMetrics).
+    bay_rhythm_applied: bool = False
+    opening_column_conflicts: int = None
 
 
 @dataclass
@@ -296,12 +321,18 @@ def _place_widths(widths: tuple, usable: list, pier: float):
     def assign(i):
         if i == len(order):
             return True
-        tried_empty = False
+        # Empty intervals are interchangeable only at equal
+        # length: bay keep-outs (increment 18) split a segment
+        # into unequal intervals, and skipping a longer empty
+        # interval because a shorter one failed would silently
+        # lose placeable windows.
+        tried_empty_lengths = set()
         for idx in range(len(usable)):
             if not groups[idx]:
-                if tried_empty:
-                    continue        # empty intervals are interchangeable
-                tried_empty = True
+                length = round(usable[idx][1] - usable[idx][0], 9)
+                if length in tried_empty_lengths:
+                    continue
+                tried_empty_lengths.add(length)
             if fits(idx, order[i]):
                 groups[idx].append(order[i])
                 if assign(i + 1):
@@ -350,13 +381,43 @@ def _choose_windows(desired_width: float, usable: list,
             return placed
     return []
 
+def _bay_keepouts(edge: WallEdge, site: Site,
+                  sp: StructureParams) -> list:
+    """Column-line keep-out intervals along one wall: each grid
+    line on the wall's axis, expanded by half the column plus
+    the opening clearance. An opening jamb exactly on a keep-out
+    boundary is clean, matching evaluate_structure's conflict
+    test. Corner lines are included, so the effective pier at a
+    building corner is half-column + clearance."""
+    length = _wall_length(edge, site)
+    n = choose_bay_count(length, sp)
+    half = sp.column_size_m / 2.0 + sp.min_opening_clearance_m
+    return [(i * length / n - half, i * length / n + half)
+            for i in range(n + 1)]
+
+
+def _bay_conflicts(edge: WallEdge, offset: float, width: float,
+                   site: Site, sp: StructureParams) -> list:
+    """Grid-line positions an opening at offset/width comes
+    within clearance of (empty = bay-clean)."""
+    length = _wall_length(edge, site)
+    n = choose_bay_count(length, sp)
+    half = sp.column_size_m / 2.0 + sp.min_opening_clearance_m
+    return [round(i * length / n, 6) for i in range(n + 1)
+            if offset < i * length / n + half - 1e-9
+            and offset + width > i * length / n - half + 1e-9]
+
 
 def _entrance_door(program: Program, plan: FloorPlan, edge: WallEdge,
                    params: OpeningParams, degradations: list):
     """Place the entrance door on the entrance edge. Preference: entry
     room, then corridor (door aligned with the entry room's projection
     so you enter facing it), then a public room, then any room on the
-    edge. Returns the Opening or None (with a degradation saying why)."""
+    edge. Returns (opening, seg_start, seg_end, preferred_centre);
+    opening is None (with a degradation saying why) when no door
+    fits, and the segment/centre are then None. The segment and
+    preferred centre let bay-rhythm generation score bay-clean
+    door candidates against this centred one."""
     site = plan.site
     on_edge = []
     for room in plan.rooms:
@@ -368,7 +429,7 @@ def _entrance_door(program: Program, plan: FloorPlan, edge: WallEdge,
             "entrance_door_no_wall", "entrance",
             f"no room touches the {edge.value} entrance edge; "
             "no entrance door placed"))
-        return None
+        return None, None, None, None
 
     def rank(item):
         room = item[0]
@@ -392,7 +453,7 @@ def _entrance_door(program: Program, plan: FloorPlan, edge: WallEdge,
             f"{seg_end - seg_start:.2f} m; a "
             f"{params.entrance_door_min_width_m:.2f} m entrance door "
             "with piers does not fit"))
-        return None
+        return None, seg_start, seg_end, (seg_start + seg_end) / 2.0
     if available < width:
         width = available
         degradations.append(Degradation(
@@ -412,34 +473,23 @@ def _entrance_door(program: Program, plan: FloorPlan, edge: WallEdge,
                 centre = entry.y + entry.d / 2.0
     offset = min(max(centre - width / 2.0, seg_start + params.edge_margin_m),
                  seg_end - params.edge_margin_m - width)
-    return Opening(id="entrance_door", kind=OpeningKind.DOOR, edge=edge,
+    door = Opening(id="entrance_door", kind=OpeningKind.DOOR, edge=edge,
                    offset_m=offset, width_m=width,
                    height_m=params.entrance_door_height_m, sill_m=0.0,
                    room_id=room.id, floor=room.floor)
+    return door, seg_start, seg_end, centre
 
 
-def generate_openings(program_or_plan, plan: FloorPlan = None,
-                      facade: Facade = None,
-                      params: OpeningParams = None) -> OpeningResult:
-    """Generate windows + entrance door for a solved plan.
-
-    Accepts ``(program, plan)`` or a ``BuildingPlan``. Deterministic:
-    same inputs -> same openings, in program room order (door first).
-    Every shortfall is a degradation in the result; nothing is dropped
-    silently.
-    """
-    program, plan, facade = _resolve(program_or_plan, plan, facade)
-    params = params or OpeningParams()
+def _generate_with_door(program, plan, facade, params, sp, door,
+                        base_degradations) -> OpeningResult:
+    """One full generation pass for a fixed entrance-door choice.
+    Bay-rhythm door candidates are scored by running this pass
+    per candidate, so door/window trade-offs are measured on the
+    whole result, not guessed locally."""
     site = plan.site
     floor_height = site.floor_height_m
-    if params.window_sill_m + params.window_height_m > floor_height:
-        raise ValueError("window sill + height exceeds floor height")
-    if params.entrance_door_height_m > floor_height:
-        raise ValueError("entrance door height exceeds floor height")
-
-    degradations: list = []
+    degradations = list(base_degradations)
     openings: list = []
-    # Reserved intervals per (edge, floor), clearance already included.
     reserved: dict = {}
 
     def reserve(opening: Opening, clearance: float = 0.0):
@@ -447,18 +497,6 @@ def generate_openings(program_or_plan, plan: FloorPlan = None,
         reserved.setdefault(key, []).append(
             (opening.offset_m - clearance, opening.end_m + clearance))
 
-    # The site edge is authoritative for geometry (the solver laid the
-    # corridor out from it); a facade disagreeing is reported, not obeyed
-    # silently and not silently ignored either.
-    entrance_edge = WallEdge(site.entrance_edge)
-    if facade.entrance_edge != site.entrance_edge:
-        degradations.append(Degradation(
-            "entrance_edge_mismatch", "facade",
-            f"facade entrance_edge {facade.entrance_edge!r} disagrees "
-            f"with site entrance_edge {site.entrance_edge!r}; door "
-            "placed on the site edge"))
-    door = _entrance_door(program, plan, entrance_edge, params,
-                          degradations)
     if door is not None:
         openings.append(door)
         reserve(door, params.door_clearance_m)
@@ -497,17 +535,61 @@ def generate_openings(program_or_plan, plan: FloorPlan = None,
         usable = _free_intervals(
             seg_start, seg_end,
             reserved.get((edge, room.floor), []), params.edge_margin_m)
+        usable_bay = None
+        if sp is not None:
+            usable_bay = _free_intervals(
+                seg_start, seg_end,
+                reserved.get((edge, room.floor), [])
+                + _bay_keepouts(edge, site, sp), params.edge_margin_m)
+
+        def bay_note(placed, plain_width, bay_width, required_area):
+            """Name the bay trade-off for the chosen placement, if
+            any: unmet when a chosen opening still sits within
+            clearance of a column line, reduced when a bay-clean
+            placement gave up desired width. Silence here would
+            hide exactly the decision this layer exists to show."""
+            if sp is None or not placed:
+                return
+            lines = sorted({v for offset, width in placed
+                            for v in _bay_conflicts(
+                                edge, offset, width, site, sp)})
+            if lines:
+                degradations.append(Degradation(
+                    "opening_bay_rhythm_unmet", req.id,
+                    f"{edge.value} segment {seg_start:.2f}-"
+                    f"{seg_end:.2f} m cannot meet the daylight "
+                    f"minimum ({required_area:.2f} m2) inside the "
+                    "structural bays; window(s) kept within "
+                    f"{sp.min_opening_clearance_m:.2f} m of column "
+                    "line(s) at "
+                    + ", ".join(f"{v:.2f} m" for v in lines)
+                    + " — daylight outranks bay clearance, shift "
+                    "the grid or the room boundary to repair"))
+            elif bay_width < plain_width - 1e-9:
+                degradations.append(Degradation(
+                    "window_area_reduced_for_bay_rhythm", req.id,
+                    f"{edge.value} windows laid out inside the "
+                    f"structural bays total {bay_width:.2f} m wide "
+                    f"instead of {plain_width:.2f} m ignoring "
+                    "column lines; daylight minimum still met, "
+                    "desired glazed area traded for a clean bay"))
 
         if not req.needs_daylight:
             # Opt-in wet-room high window: one small window, centred.
             width = params.bathroom_window_width_m
             placed = _place_widths((width,), usable, params.min_pier_m)
+            if usable_bay is not None:
+                placed_bay = _place_widths((width,), usable_bay,
+                                           params.min_pier_m)
+                if placed_bay:
+                    placed = placed_bay
             if not placed:
                 degradations.append(Degradation(
                     "window_segment_too_short", req.id,
                     f"{edge.value} segment {seg_end - seg_start:.2f} m "
                     f"cannot fit a {width:.2f} m bathroom window"))
                 continue
+            bay_note(placed, width, width, 0.0)
             offset, width = placed[0]
             opening = Opening(
                 id=f"{req.id}_win_1", kind=OpeningKind.WINDOW, edge=edge,
@@ -531,6 +613,20 @@ def generate_openings(program_or_plan, plan: FloorPlan = None,
                 (seg_end - seg_start) * floor_height * wwr)
         desired_width = desired_area / params.window_height_m
         placed = _choose_windows(desired_width, usable, params)
+        if usable_bay is not None and placed:
+            placed_bay = _choose_windows(desired_width, usable_bay,
+                                         params)
+            plain_width = sum(w for _o, w in placed)
+            bay_width = sum(w for _o, w in placed_bay)
+            bay_area = bay_width * params.window_height_m
+            # Daylight achievable inside the bays: take the clean
+            # placement (desired area is the only casualty, and
+            # bay_note names it). Otherwise keep the plain
+            # placement — daylight, or the smallest shortfall,
+            # outranks clearance — and bay_note names the lines.
+            if placed_bay and bay_area >= required_area - 1e-9:
+                placed = placed_bay
+            bay_note(placed, plain_width, bay_width, required_area)
         if not placed:
             degradations.append(Degradation(
                 "window_segment_too_short", req.id,
@@ -558,7 +654,146 @@ def generate_openings(program_or_plan, plan: FloorPlan = None,
                 f"(window/floor >= "
                 f"{params.daylight_min_window_floor_ratio:.3f}, "
                 "experience threshold)"))
-    return OpeningResult(openings=openings, degradations=degradations)
+    conflicts = None
+    if sp is not None:
+        conflicts = sum(
+            1 for o in openings
+            if _bay_conflicts(o.edge, o.offset_m, o.width_m, site, sp))
+    return OpeningResult(openings=openings, degradations=degradations,
+                         bay_rhythm_applied=sp is not None,
+                         opening_column_conflicts=conflicts)
+
+
+def generate_openings(program_or_plan, plan: FloorPlan = None,
+                      facade: Facade = None,
+                      params: OpeningParams = None,
+                      structure_params: StructureParams = None
+                      ) -> OpeningResult:
+    """Generate windows + entrance door for a solved plan.
+
+    Accepts ``(program, plan)`` or a ``BuildingPlan``. Deterministic:
+    same inputs -> same openings, in program room order (door first).
+    Every shortfall is a degradation in the result; nothing is dropped
+    silently.
+
+    With ``structure_params`` the openings are laid out on the
+    structural bay rhythm (increment 18; see module docstring for
+    the priority order). The entrance door is then chosen among
+    the centred placement and the nearest bay-clean placements by
+    scoring whole generation passes: daylight shortfall first,
+    then remaining column conflicts, then total glazed area, then
+    door displacement from its preferred centre. A door that
+    stays in conflict because every bay-clean position costs
+    daylight (or none fits) is named, never silently kept.
+    """
+    program, plan, facade = _resolve(program_or_plan, plan, facade)
+    params = params or OpeningParams()
+    sp = structure_params
+    site = plan.site
+    floor_height = site.floor_height_m
+    if params.window_sill_m + params.window_height_m > floor_height:
+        raise ValueError("window sill + height exceeds floor height")
+    if params.entrance_door_height_m > floor_height:
+        raise ValueError("entrance door height exceeds floor height")
+
+    base_degradations: list = []
+    # The site edge is authoritative for geometry (the solver laid the
+    # corridor out from it); a facade disagreeing is reported, not obeyed
+    # silently and not silently ignored either.
+    entrance_edge = WallEdge(site.entrance_edge)
+    if facade.entrance_edge != site.entrance_edge:
+        base_degradations.append(Degradation(
+            "entrance_edge_mismatch", "facade",
+            f"facade entrance_edge {facade.entrance_edge!r} disagrees "
+            f"with site entrance_edge {site.entrance_edge!r}; door "
+            "placed on the site edge"))
+    door, seg_start, seg_end, centre = _entrance_door(
+        program, plan, entrance_edge, params, base_degradations)
+
+    candidates = [door]
+    if sp is not None and door is not None and _bay_conflicts(
+            door.edge, door.offset_m, door.width_m, site, sp):
+        # Nearest bay-clean door placements, one per free interval
+        # inside the door's segment that fits the minimum width.
+        usable = _free_intervals(
+            seg_start, seg_end, _bay_keepouts(door.edge, site, sp),
+            params.edge_margin_m)
+        clean = []
+        for start, end in usable:
+            if end - start < params.entrance_door_min_width_m - 1e-9:
+                continue
+            width = min(door.width_m, end - start)
+            offset = min(max(centre - width / 2.0, start), end - width)
+            clean.append((abs(offset + width / 2.0 - centre),
+                          Opening(id=door.id, kind=door.kind,
+                                  edge=door.edge, offset_m=offset,
+                                  width_m=width,
+                                  height_m=door.height_m, sill_m=0.0,
+                                  room_id=door.room_id,
+                                  floor=door.floor)))
+        candidates += [d for _disp, d in sorted(
+            clean, key=lambda c: (round(c[0], 9), c[1].offset_m))[:2]]
+
+    if len(candidates) == 1:
+        result = _generate_with_door(program, plan, facade, params,
+                                     sp, door, base_degradations)
+    else:
+        placed_by_id = {r.id: r for r in plan.rooms}
+
+        def score(result):
+            shortfall = 0.0
+            for req in program.rooms:
+                room = placed_by_id.get(req.id)
+                if room is None or not req.needs_daylight:
+                    continue
+                required = room.area_m2 \
+                    * params.daylight_min_window_floor_ratio
+                placed_area = sum(
+                    o.area_m2 for o in result.openings
+                    if o.room_id == req.id
+                    and o.kind == OpeningKind.WINDOW)
+                shortfall += max(0.0, required - placed_area)
+            chosen_door = next(
+                (o for o in result.openings
+                 if o.kind == OpeningKind.DOOR), None)
+            displacement = abs(chosen_door.offset_m
+                               + chosen_door.width_m / 2.0 - centre) \
+                if chosen_door is not None else 0.0
+            return (round(shortfall, 6),
+                    result.opening_column_conflicts,
+                    -round(sum(o.area_m2 for o in result.openings
+                               if o.kind == OpeningKind.WINDOW), 6),
+                    round(displacement, 9))
+
+        result = min(
+            (_generate_with_door(program, plan, facade, params, sp,
+                                 cand, base_degradations)
+             for cand in candidates),
+            key=score)
+
+    if sp is not None and door is not None:
+        chosen_door = next((o for o in result.openings
+                            if o.kind == OpeningKind.DOOR), None)
+        if chosen_door is not None:
+            lines = _bay_conflicts(chosen_door.edge,
+                                   chosen_door.offset_m,
+                                   chosen_door.width_m, site, sp)
+            if lines:
+                why = ("every bay-clean door position costs a "
+                       "room its daylight minimum"
+                       if len(candidates) > 1 else
+                       "no bay-clean interval in its segment fits "
+                       "the minimum door width")
+                result.degradations.append(Degradation(
+                    "opening_bay_rhythm_unmet", chosen_door.id,
+                    f"entrance door on the {chosen_door.edge.value} "
+                    f"wall at {chosen_door.offset_m:.2f}-"
+                    f"{chosen_door.end_m:.2f} m stays within "
+                    f"{sp.min_opening_clearance_m:.2f} m of column "
+                    "line(s) at "
+                    + ", ".join(f"{v:.2f} m" for v in lines)
+                    + f"; {why} — daylight outranks bay clearance"))
+    return result
 
 
 def evaluate_openings(program_or_plan, plan: FloorPlan = None,

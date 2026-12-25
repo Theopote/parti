@@ -85,8 +85,15 @@ openings with exact area conservation, partitions unioned per
 shared line, roof facets agreeing with the massing layer, compile
 receipt with every gap named — see
 [docs/compiled-geometry.md](docs/compiled-geometry.md); interior
-doors and stair flights are named gaps, not silently absent)
-— in pure Python (standard library only), 313 tests. Cross-end
+doors and stair flights are named gaps, not silently absent),
+and bay-rhythm openings (opt-in `structure_params`: openings
+laid out inside the structural bays at generation time,
+daylight minimum outranking bay clearance outranking desired
+area, entrance door scored jointly with the windows, every
+trade-off named — conflicts on the worked examples house 5→3,
+cafe 5→4, office 2→2, office2 6→6 with no daylight regression;
+see [docs/openings.md](docs/openings.md))
+— in pure Python (standard library only), 324 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -161,10 +168,8 @@ and [docs/style-dna.md](docs/style-dna.md); style-translation loop,
 visual-review contract and tool registry landed in increment 6,
 SiteContext IR v0 in increment 14, structure layer v0 in
 increment 15, multi-box massing v0 in increment 16,
-CompiledGeometry v0 in increment 17): openings laid out on the
-structural bay rhythm (repairing the increment-15 opening-vs-column
-conflicts at generation time instead of only reporting them), then
-UE spike S0
+CompiledGeometry v0 in increment 17, bay-rhythm openings in
+increment 18): UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.
 Rejected there, with reasons: 3D-GenAI ornament assets,
@@ -194,7 +199,7 @@ python3 -m parti house                 # or: cafe | office | office2
 python3 -m parti house --candidates 3  # 2-3 candidates + comparison
 python3 -m parti house --roof gable    # massing summary, pitched roof
 python3 -m parti house --style neo_chinese  # re-tectonize + gaps
-python3 -m parti house --structure     # column grid + conflicts
+python3 -m parti house --structure     # bay-rhythm openings + grid
 python3 -m parti office2 --multibox    # podium/tower stack metrics
 python3 -m parti house --roof gable --compiled  # absolute geometry
 python3 -m parti --describe "a small house..."  # BYOK: PARTI_LLM_* env
