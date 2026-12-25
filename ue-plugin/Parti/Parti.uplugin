@@ -1,0 +1,35 @@
+{
+	"FileVersion": 3,
+	"Version": 2,
+	"VersionName": "0.2.0",
+	"FriendlyName": "Parti Architect",
+	"Description": "AI Architectural Design Plugin for Unreal Engine 5: Functional Program & Masterplan -> Multi-Wing Typology Solver -> 3-Channel Hybrid Compiler (DynamicMesh Shells + Parametric Sweeps + Tectonic ISM Kits).",
+	"Category": "Architecture",
+	"CreatedBy": "Navi / Parti",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": false,
+	"IsBetaVersion": true,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "PartiCore",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "PartiEditor",
+			"Type": "Editor",
+			"LoadingPhase": "PostEngineInit"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "GeometryScripting",
+			"Enabled": true
+		}
+	]
+}

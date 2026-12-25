@@ -1,0 +1,104 @@
+{
+  "arch_rise_ratio": 0.45,
+  "base_plinth_height_m": 0.45,
+  "cantilever_strategy": "none",
+  "climate_affinity": [
+    "mediterranean",
+    "arid"
+  ],
+  "column_entasis": 0.0,
+  "column_radius_ratio": 0.0,
+  "column_shape": "none",
+  "composition": "tripartite",
+  "corner_treatment": "solid_pier",
+  "cornice_profile_2d": [
+    [
+      0,
+      0
+    ],
+    [
+      0.15,
+      0
+    ],
+    [
+      0.22,
+      0.08
+    ],
+    [
+      0.45,
+      0.14
+    ],
+    [
+      0.45,
+      0.24
+    ],
+    [
+      0,
+      0.24
+    ]
+  ],
+  "eave_depth_m": 0.75,
+  "emphasis": -0.3,
+  "era_reference": "Vernacular Mediterranean",
+  "id": "mediterranean_villa",
+  "lighting_accent_targets": [
+    "entrance",
+    "under_eave"
+  ],
+  "lighting_wash_temp_k": 2700,
+  "material_roughness": {},
+  "materials": {
+    "accent": "aged_timber",
+    "floor": "travertine",
+    "roof": "terracotta_tile",
+    "wall": "warm_stucco"
+  },
+  "molding_complexity": 0.45,
+  "name": "Mediterranean / Tuscan courtyard villa",
+  "note": "",
+  "opening_aspect_ratio": 0.0,
+  "ornament_density": 0.25,
+  "ornament_nodes": [],
+  "panel_joint_groove_m": 0.0,
+  "panel_joint_module_m": 0.0,
+  "relief_depth_m": 0.25,
+  "rhythm_pattern": "",
+  "ridge_ornament": false,
+  "roof": "hip",
+  "roof_curve_concavity": 0.0,
+  "roof_pitch_deg": 20.0,
+  "schema_version": "1",
+  "shading_apply_to_uses": [],
+  "shading_depth_m": 0.35,
+  "shading_spacing_m": 0.0,
+  "shading_type": "deep_reveal",
+  "structure_exposure": "concealed",
+  "symmetry": "preferred",
+  "symmetry_bias": 0.55,
+  "tripartite_ratio": [
+    0.18,
+    0.67,
+    0.15
+  ],
+  "unsupported_traits": [
+    "wrought iron juliet balconies"
+  ],
+  "wall_reveal_depth_m": 0.35,
+  "weathering_edge_wear": 0.35,
+  "weathering_moss_height_m": 0.0,
+  "weathering_rain_streak": 0.2,
+  "window_height_m": 1.6,
+  "window_ratio_target": 0.22,
+  "window_sill_m": 0.9,
+  "window_widths_m": [
+    0.9,
+    1.2,
+    1.5
+  ],
+  "wwr_by_orientation": {
+    "east": 0.2,
+    "north": 0.18,
+    "south": 0.3,
+    "west": 0.16
+  }
+}

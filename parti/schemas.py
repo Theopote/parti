@@ -21,12 +21,15 @@ import typing
 
 from .compile import CompileReceipt, MATERIAL_SLOTS
 from .compiled import CompiledGeometry
+from .hybrid_compiler import HybridCompiledScene
 from .ir import DOCUMENT_SCHEMA_VERSION, BuildingPlan, Program
+from .masterplan import MasterplanResult
 from .site import SiteContext
 from .skeleton import SemanticSkeleton
 from .structure import StructureParams
 from .style import StyleDNA
 from .tools import PROTOCOL_VERSION, ToolReceipt
+from .typology import TypologyPlan
 
 SCHEMA_VERSION = DOCUMENT_SCHEMA_VERSION
 _DRAFT = "https://json-schema.org/draft/2020-12/schema"
@@ -158,4 +161,14 @@ def export_schemas() -> dict:
             + ", ".join(f"{k}={v}" for k, v in
                         sorted(MATERIAL_SLOTS.items())) + ")",
             _dataclass_schema(CompileReceipt)),
+        "typology-plan.schema.json": _document(
+            "Parti TypologyPlan (multi-wing/courtyard/podium-tower parti)",
+            _dataclass_schema(TypologyPlan)),
+        "masterplan.schema.json": _document(
+            "Parti MasterplanResult (building complex + terrain + public spaces)",
+            _dataclass_schema(MasterplanResult)),
+        "hybrid-scene.schema.json": _document(
+            "Parti HybridCompiledScene v2 (3-channel UE5 hand-off: "
+            "Shells + Parametric Sweeps + Tectonic ISM Kit Instances)",
+            _dataclass_schema(HybridCompiledScene)),
     }

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "degradations": {},
+    "frame": {
+      "type": "string"
+    },
+    "instances": {},
+    "material_palettes": {},
+    "metrics": {
+      "additionalProperties": false,
+      "properties": {
+        "building_count": {
+          "type": "integer"
+        },
+        "courtyard_count": {
+          "type": "integer"
+        },
+        "face_count": {
+          "type": "integer"
+        },
+        "instance_count": {
+          "type": "integer"
+        },
+        "instance_counts_by_role": {},
+        "shell_count": {
+          "type": "integer"
+        },
+        "styles_used": {},
+        "sweep_count": {
+          "type": "integer"
+        },
+        "vertex_count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "building_count",
+        "shell_count",
+        "vertex_count",
+        "face_count",
+        "sweep_count",
+        "instance_count",
+        "instance_counts_by_role",
+        "courtyard_count",
+        "styles_used"
+      ],
+      "type": "object"
+    },
+    "scene_name": {
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1"
+    },
+    "shells": {},
+    "sweeps": {},
+    "units": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "frame",
+    "units",
+    "scene_name",
+    "shells",
+    "sweeps",
+    "instances",
+    "material_palettes",
+    "metrics"
+  ],
+  "schema_version": "1",
+  "title": "Parti HybridCompiledScene v2 (3-channel UE5 hand-off: Shells + Parametric Sweeps + Tectonic ISM Kit Instances)",
+  "type": "object"
+}

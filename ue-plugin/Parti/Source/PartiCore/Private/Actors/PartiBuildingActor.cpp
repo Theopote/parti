@@ -1,0 +1,79 @@
+#include "Actors/PartiBuildingActor.h"
+#include "Compiler/PartiHybridCompiler.h"
+#include "Network/PartiBackendClient.h"
+#include "PartiCoreModule.h"
+
+#include "Components/DynamicMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "UDynamicMesh.h"
+
+APartiBuildingActor::APartiBuildingActor()
+{
+	PrimaryActorTick.bCanEverTick = false;
+
+	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("PartiRoot"));
+	SetRootComponent(SceneRoot);
+
+	ShellMeshComponent = CreateDefaultSubobject<UDynamicMeshComponent>(TEXT("PartiShellMesh"));
+	ShellMeshComponent->SetupAttachment(SceneRoot);
+	ShellMeshComponent->SetMobility(EComponentMobility::Movable);
+}
+
+void APartiBuildingActor::GenerateFromBackend()
+{
+	LastStatusMessage = TEXT("Requesting scene from local Parti backend...");
+	TWeakObjectPtr<APartiBuildingActor> WeakSelf(this);
+
+	auto Handler = FOnPartiSceneReceived::CreateLambda(
+		[WeakSelf](bool bSuccess, const FPartiHybridScene& Scene, const FString& ErrorMsg)
+		{
+			APartiBuildingActor* Self = WeakSelf.Get();
+			if (!Self) return;
+
+			if (!bSuccess)
+			{
+				Self->LastStatusMessage = FString::Printf(TEXT("Error: %s"), *ErrorMsg);
+				UE_LOG(LogPartiCore, Error, TEXT("Parti backend request failed: %s"), *ErrorMsg);
+				return;
+			}
+			Self->ApplyHybridScene(Scene);
+		});
+
+	if (bMasterplanMode)
+	{
+		FPartiBackendClient::RequestMasterplan(BackendUrl, MasterplanLayout, StyleId, 48.0f, 42.0f, Seed, MoveTemp(Handler));
+	}
+	else
+	{
+		FPartiBackendClient::RequestSingleBuilding(BackendUrl, ExampleProgram, Typology, StyleId, Seed, MoveTemp(Handler));
+	}
+}
+
+FPartiCompileReceipt APartiBuildingActor::ApplyHybridScene(const FPartiHybridScene& Scene)
+{
+	LastReceipt = FPartiHybridCompiler::CompileSceneToActor(
+		this, ShellMeshComponent, Scene, TectonicKit, KitISMComponents);
+	LastStatusMessage = FString::Printf(
+		TEXT("Compiled '%s': %d tris, %d sweeps, %d ISM instances, %d degradations (%.1f ms)"),
+		*Scene.SceneName, LastReceipt.ShellTriangles, LastReceipt.SweepsBuilt,
+		LastReceipt.InstancesPlaced, Scene.Degradations.Num(), LastReceipt.CompileMs);
+	return LastReceipt;
+}
+
+void APartiBuildingActor::ClearGenerated()
+{
+	if (ShellMeshComponent && ShellMeshComponent->GetDynamicMesh())
+	{
+		ShellMeshComponent->GetDynamicMesh()->Reset();
+		ShellMeshComponent->NotifyMeshUpdated();
+	}
+	for (UInstancedStaticMeshComponent* ISM : KitISMComponents)
+	{
+		if (ISM)
+		{
+			ISM->DestroyComponent();
+		}
+	}
+	KitISMComponents.Reset();
+	LastStatusMessage = TEXT("Cleared.");
+}

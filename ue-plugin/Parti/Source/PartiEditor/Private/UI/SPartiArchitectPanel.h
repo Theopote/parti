@@ -1,0 +1,34 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Widgets/SCompoundWidget.h"
+#include "Widgets/Input/SComboBox.h"
+
+class APartiBuildingActor;
+
+/** Dockable UE5 Slate panel for Parti Architect Studio. */
+class SPartiArchitectPanel : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SPartiArchitectPanel) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& InArgs);
+
+private:
+	FReply OnGenerateClicked(bool bMasterplan);
+	APartiBuildingActor* FindOrSpawnPartiActor();
+
+	TArray<TSharedPtr<FString>> ProgramOptions;
+	TArray<TSharedPtr<FString>> TypologyOptions;
+	TArray<TSharedPtr<FString>> StyleOptions;
+	TArray<TSharedPtr<FString>> LayoutOptions;
+
+	TSharedPtr<FString> SelectedProgram;
+	TSharedPtr<FString> SelectedTypology;
+	TSharedPtr<FString> SelectedStyle;
+	TSharedPtr<FString> SelectedLayout;
+
+	FString BackendUrl = TEXT("http://127.0.0.1:18765");
+	FString StatusText = TEXT("Ready. Start local backend: python -m parti --serve");
+};

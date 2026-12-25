@@ -1,0 +1,74 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Data/PartiHybridTypes.h"
+#include "PartiBuildingActor.generated.h"
+
+class UDynamicMeshComponent;
+class UInstancedStaticMeshComponent;
+
+/**
+ * Native UE5 Actor that hosts a Parti single building or multi-building
+ * Masterplan compiled through the 3-channel Hybrid Thin Compiler.
+ */
+UCLASS(Blueprintable, Placeable)
+class PARTICORE_API APartiBuildingActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	APartiBuildingActor();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Components")
+	TObjectPtr<USceneComponent> SceneRoot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Components")
+	TObjectPtr<UDynamicMeshComponent> ShellMeshComponent;
+
+	UPROPERTY(Transient, VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Components")
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> KitISMComponents;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
+	FString BackendUrl = TEXT("http://127.0.0.1:18765");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
+	bool bMasterplanMode = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
+	FString ExampleProgram = TEXT("house");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
+	FString Typology = TEXT("u_courtyard");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
+	FString StyleId = TEXT("neo_chinese");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
+	FString MasterplanLayout = TEXT("courtyard_complex");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
+	int32 Seed = 0;
+
+	/** Optional Tectonic Kit DataAsset mapping KitTags & MaterialSlots to Megascans/Fab assets. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Kit")
+	TObjectPtr<UPartiTectonicKitDataAsset> TectonicKit;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Receipt")
+	FPartiCompileReceipt LastReceipt;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Receipt")
+	FString LastStatusMessage;
+
+	/** Request live generation or Re-Tectonizing from the local Python backend. */
+	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
+	void GenerateFromBackend();
+
+	/** Directly apply a parsed HybridCompiledScene document. */
+	UFUNCTION(BlueprintCallable, Category = "Parti|Actions")
+	FPartiCompileReceipt ApplyHybridScene(const FPartiHybridScene& Scene);
+
+	/** Clear generated shell and ISM components. */
+	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
+	void ClearGenerated();
+};

@@ -1,0 +1,101 @@
+{
+  "arch_rise_ratio": 0.0,
+  "base_plinth_height_m": 0.35,
+  "cantilever_strategy": "none",
+  "climate_affinity": [
+    "temperate",
+    "humid"
+  ],
+  "column_entasis": 0.0,
+  "column_radius_ratio": 0.035,
+  "column_shape": "square",
+  "composition": "grid",
+  "corner_treatment": "chamfered_pilaster",
+  "cornice_profile_2d": [
+    [
+      0,
+      0
+    ],
+    [
+      0.35,
+      0
+    ],
+    [
+      0.35,
+      0.12
+    ],
+    [
+      0,
+      0.12
+    ]
+  ],
+  "eave_depth_m": 1.35,
+  "emphasis": -0.7,
+  "era_reference": "Edo / Contemporary Japanese",
+  "id": "kyoto_machiya",
+  "lighting_accent_targets": [
+    "under_eave",
+    "louver_backlit",
+    "entrance"
+  ],
+  "lighting_wash_temp_k": 2400,
+  "material_roughness": {},
+  "materials": {
+    "accent": "dark_cedar",
+    "floor": "hinoki_timber",
+    "roof": "ibushi_dark_tile",
+    "wall": "cedar_slat_plaster"
+  },
+  "molding_complexity": 0.2,
+  "name": "Kyoto Machiya / Japanese timber",
+  "note": "",
+  "opening_aspect_ratio": 0.0,
+  "ornament_density": 0.15,
+  "ornament_nodes": [],
+  "panel_joint_groove_m": 0.0,
+  "panel_joint_module_m": 0.0,
+  "relief_depth_m": 0.2,
+  "rhythm_pattern": "A-B-A-B",
+  "ridge_ornament": false,
+  "roof": "gable",
+  "roof_curve_concavity": 0.08,
+  "roof_pitch_deg": 24.0,
+  "schema_version": "1",
+  "shading_apply_to_uses": [
+    "living",
+    "corridor",
+    "entry",
+    "cafe_seating"
+  ],
+  "shading_depth_m": 0.1,
+  "shading_spacing_m": 0.12,
+  "shading_type": "vertical_timber_louvers",
+  "structure_exposure": "expressed_frame",
+  "symmetry": "none",
+  "symmetry_bias": 0.35,
+  "tripartite_ratio": [
+    0.1,
+    0.7,
+    0.2
+  ],
+  "unsupported_traits": [
+    "shoji sliding screens"
+  ],
+  "wall_reveal_depth_m": 0.25,
+  "weathering_edge_wear": 0.2,
+  "weathering_moss_height_m": 0.4,
+  "weathering_rain_streak": 0.0,
+  "window_height_m": 1.9,
+  "window_ratio_target": 0.32,
+  "window_sill_m": 0.45,
+  "window_widths_m": [
+    0.9,
+    1.8
+  ],
+  "wwr_by_orientation": {
+    "east": 0.28,
+    "north": 0.22,
+    "south": 0.45,
+    "west": 0.25
+  }
+}

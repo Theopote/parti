@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "courtyards": {},
+    "degradations": {},
+    "floor_plan": {
+      "additionalProperties": false,
+      "properties": {
+        "degradations": {},
+        "rooms": {},
+        "site": {
+          "additionalProperties": false,
+          "properties": {
+            "depth_m": {
+              "type": "number"
+            },
+            "entrance_edge": {
+              "type": "string"
+            },
+            "floor_height_m": {
+              "type": "number"
+            },
+            "max_floors": {
+              "type": "integer"
+            },
+            "width_m": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "width_m",
+            "depth_m"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "rooms",
+        "site"
+      ],
+      "type": "object"
+    },
+    "footprint": {
+      "additionalProperties": false,
+      "properties": {
+        "area_m2": {
+          "type": "number"
+        },
+        "holes_m": {},
+        "outer_m": {},
+        "perimeter_m": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "outer_m"
+      ],
+      "type": "object"
+    },
+    "metrics": {
+      "additionalProperties": false,
+      "properties": {
+        "adjacency_satisfied": {
+          "type": "integer"
+        },
+        "adjacency_total": {
+          "type": "integer"
+        },
+        "courtyard_area_m2": {
+          "type": "number"
+        },
+        "courtyard_count": {
+          "type": "integer"
+        },
+        "courtyard_ratio": {
+          "type": "number"
+        },
+        "footprint_area_m2": {
+          "type": "number"
+        },
+        "grid_aligned_walls": {
+          "type": "integer"
+        },
+        "room_area_error_mean": {
+          "type": "number"
+        },
+        "total_gfa_m2": {
+          "type": "number"
+        },
+        "total_room_walls": {
+          "type": "integer"
+        },
+        "typology": {
+          "type": "string"
+        },
+        "volume_count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "typology",
+        "volume_count",
+        "courtyard_count",
+        "footprint_area_m2",
+        "courtyard_area_m2",
+        "total_gfa_m2",
+        "courtyard_ratio",
+        "grid_aligned_walls",
+        "total_room_walls",
+        "room_area_error_mean",
+        "adjacency_satisfied",
+        "adjacency_total"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": "1"
+    },
+    "site": {
+      "additionalProperties": false,
+      "properties": {
+        "depth_m": {
+          "type": "number"
+        },
+        "entrance_edge": {
+          "type": "string"
+        },
+        "floor_height_m": {
+          "type": "number"
+        },
+        "max_floors": {
+          "type": "integer"
+        },
+        "width_m": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "width_m",
+        "depth_m"
+      ],
+      "type": "object"
+    },
+    "typology": {
+      "type": "string"
+    },
+    "volumes": {}
+  },
+  "required": [
+    "schema_version",
+    "typology",
+    "site",
+    "volumes",
+    "courtyards",
+    "footprint",
+    "floor_plan",
+    "metrics"
+  ],
+  "schema_version": "1",
+  "title": "Parti TypologyPlan (multi-wing/courtyard/podium-tower parti)",
+  "type": "object"
+}

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "axes": {},
+    "buildings": {},
+    "degradations": {},
+    "layout": {
+      "type": "string"
+    },
+    "metrics": {
+      "additionalProperties": false,
+      "properties": {
+        "building_count": {
+          "type": "integer"
+        },
+        "coverage_ratio": {
+          "type": "number"
+        },
+        "far": {
+          "type": "number"
+        },
+        "layout": {
+          "type": "string"
+        },
+        "max_plinth_height_m": {
+          "type": "number"
+        },
+        "min_actual_spacing_m": {
+          "type": "number"
+        },
+        "public_space_area_m2": {
+          "type": "number"
+        },
+        "site_area_m2": {
+          "type": "number"
+        },
+        "total_footprint_m2": {
+          "type": "number"
+        },
+        "total_gfa_m2": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "layout",
+        "site_area_m2",
+        "building_count",
+        "total_footprint_m2",
+        "total_gfa_m2",
+        "coverage_ratio",
+        "far",
+        "public_space_area_m2",
+        "min_actual_spacing_m",
+        "max_plinth_height_m"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "type": "string"
+    },
+    "public_spaces": {},
+    "schema_version": {
+      "const": "1"
+    },
+    "site_depth_m": {
+      "type": "number"
+    },
+    "site_width_m": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "layout",
+    "site_width_m",
+    "site_depth_m",
+    "axes",
+    "public_spaces",
+    "buildings",
+    "metrics"
+  ],
+  "schema_version": "1",
+  "title": "Parti MasterplanResult (building complex + terrain + public spaces)",
+  "type": "object"
+}

@@ -23,6 +23,10 @@ from .openings import generate_openings
 from .solver import candidates, layout_distance, render_ascii, score, solve
 from .structure import StructureParams, evaluate_structure
 from .style import PRESETS, translate_style
+from .typology import TYPOLOGIES, solve_typology
+from .masterplan import MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan
+from .hybrid_compiler import compile_masterplan_hybrid, compile_typology_hybrid
+from .server import PartiLocalServer
 
 
 def _show(program, plan, roof="flat") -> None:
@@ -90,7 +94,75 @@ def main(argv=None) -> None:
                         help="translate a natural-language description via "
                              "the BYOK LLM layer (PARTI_LLM_* env), then "
                              "solve it; capability gaps are printed first")
+    parser.add_argument("--typology", default=None, choices=list(TYPOLOGIES),
+                        help="solve inside an architectural massing typology "
+                             "(bar/l_wing/u_courtyard/o_courtyard/podium_tower/stepped_terrace)")
+    parser.add_argument("--hybrid", action="store_true",
+                        help="compile 3-channel HybridCompiledScene v2 "
+                             "(shells + sweeps + tectonic ISM instances)")
+    parser.add_argument("--masterplan", default=None,
+                        choices=list(MASTERPLAN_LAYOUTS),
+                        help="solve and compile a multi-building masterplan")
+    parser.add_argument("--serve", type=int, nargs="?", const=18765,
+                        default=None, metavar="PORT",
+                        help="start localhost HTTP backend server for UE5 (default 18765)")
     args = parser.parse_args(argv)
+
+    if args.serve is not None:
+        srv = PartiLocalServer(port=args.serve)
+        print(f"Parti local backend listening on http://127.0.0.1:{srv.port}")
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            srv.stop()
+        return
+
+    if args.masterplan is not None:
+        style_id = args.style or "neo_chinese"
+        spec = MasterplanSpec(
+            name=f"demo_{args.masterplan}",
+            layout=args.masterplan,
+            site_width_m=48.0,
+            site_depth_m=42.0,
+            style_family=style_id,
+            building_programs=[
+                ("Main Hall", office_two_floor(), "u_courtyard", style_id),
+                ("West Pavilion", house(), "l_wing", style_id),
+                ("East Cafe", cafe(), "bar", style_id),
+                ("Gatehouse", office(), "bar", style_id),
+            ],
+        )
+        mp = solve_masterplan(spec, seed=args.seed)
+        scene = compile_masterplan_hybrid(mp)
+        mm, sm = mp.metrics, scene.metrics
+        print(f"masterplan ({mm.layout}): {mm.building_count} buildings, "
+              f"coverage {mm.coverage_ratio:.1%}, FAR {mm.far:.2f}, "
+              f"public space {mm.public_space_area_m2:.0f} m2, "
+              f"min spacing {mm.min_actual_spacing_m:.1f} m")
+        print(f"hybrid scene v{scene.schema_version}: "
+              f"{sm.shell_count} shells ({sm.vertex_count} verts, {sm.face_count} faces), "
+              f"{sm.sweep_count} sweeps, {sm.instance_count} ISM instances "
+              f"({sm.instance_counts_by_role})")
+        return
+
+    if args.typology is not None:
+        prog = {"house": house, "cafe": cafe, "office": office,
+                "office2": office_two_floor}[args.name]()
+        tp = solve_typology(prog, typology=args.typology, seed=args.seed)
+        tm = tp.metrics
+        print(f"typology ({tm.typology}): {tm.volume_count} volumes, "
+              f"{tm.courtyard_count} courtyards ({tm.courtyard_area_m2:.1f} m2), "
+              f"footprint {tm.footprint_area_m2:.1f} m2, GFA {tm.total_gfa_m2:.1f} m2, "
+              f"adjacency {tm.adjacency_satisfied}/{tm.adjacency_total}")
+        if args.hybrid or args.style:
+            dna = PRESETS[args.style or "neo_chinese"]
+            scene = compile_typology_hybrid(tp, dna=dna)
+            sm = scene.metrics
+            print(f"hybrid scene v{scene.schema_version} [{dna.id}]: "
+                  f"{sm.shell_count} shells ({sm.vertex_count} verts, {sm.face_count} faces), "
+                  f"{sm.sweep_count} sweeps, {sm.instance_count} ISM instances "
+                  f"({sm.instance_counts_by_role})")
+        return
 
     if args.describe is not None:
         try:

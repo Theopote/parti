@@ -1,0 +1,206 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "PartiHybridTypes.generated.h"
+
+/** Channel A: one polygonal face in a structural shell mesh. */
+USTRUCT(BlueprintType)
+struct PARTICORE_API FPartiShellFace
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Shell")
+	FString Kind;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Shell")
+	FString SemanticId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Shell")
+	int32 MaterialSlot = 1;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Shell")
+	TArray<int32> Vertices;
+};
+
+/** Channel A: continuous structural shell mesh in UE cm (x east, y south, z up). */
+USTRUCT(BlueprintType)
+struct PARTICORE_API FPartiShellMesh
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Shell")
+	FString Id;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Shell")
+	FString BuildingId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Shell")
+	FString StyleId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Shell")
+	TArray<FVector> VerticesCm;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Shell")
+	TArray<FPartiShellFace> Faces;
+};
+
+/** Channel B: parametric 2D profile swept along a 3D polyline in UE cm. */
+USTRUCT(BlueprintType)
+struct PARTICORE_API FPartiProfileSweep
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Sweep")
+	FString Id;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Sweep")
+	FString BuildingId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Sweep")
+	FString Kind;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Sweep")
+	FString SemanticId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Sweep")
+	int32 MaterialSlot = 4;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Sweep")
+	TArray<FVector> PathCm;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Sweep")
+	TArray<FVector2D> Profile2DCm;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Sweep")
+	bool bClosedPath = false;
+};
+
+/** Channel C: semantic tectonic kit instance placed via InstancedStaticMesh. */
+USTRUCT(BlueprintType)
+struct PARTICORE_API FPartiKitInstance
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Instance")
+	FString Id;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Instance")
+	FString BuildingId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Instance")
+	FString SemanticRole;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Instance")
+	FString KitTag;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Instance")
+	FString StyleId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Instance")
+	int32 MaterialSlot = 4;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Instance")
+	FVector LocationCm = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Instance")
+	FRotator RotationDeg = FRotator::ZeroRotator;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Instance")
+	FVector TargetBoundsCm = FVector(100.0, 100.0, 100.0);
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Instance")
+	FString SemanticId;
+};
+
+/** Honest named degradation reported by the solver or compiler. */
+USTRUCT(BlueprintType)
+struct PARTICORE_API FPartiDegradation
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Receipt")
+	FString Kind;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Receipt")
+	FString ElementId;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Receipt")
+	FString Detail;
+};
+
+/** Complete 3-channel HybridCompiledScene v2 document. */
+USTRUCT(BlueprintType)
+struct PARTICORE_API FPartiHybridScene
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti")
+	FString SchemaVersion;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti")
+	FString Frame;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti")
+	FString SceneName;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti")
+	TArray<FPartiShellMesh> Shells;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti")
+	TArray<FPartiProfileSweep> Sweeps;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti")
+	TArray<FPartiKitInstance> Instances;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti")
+	TArray<FPartiDegradation> Degradations;
+};
+
+/** Compilation receipt returned by PartiHybridCompiler. */
+USTRUCT(BlueprintType)
+struct PARTICORE_API FPartiCompileReceipt
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Receipt")
+	bool bSuccess = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Receipt")
+	int32 ShellTriangles = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Receipt")
+	int32 SweepsBuilt = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Receipt")
+	int32 InstancesPlaced = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Receipt")
+	double CompileMs = 0.0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Receipt")
+	TArray<FString> Warnings;
+};
+
+/**
+ * User-editable DataAsset binding semantic KitTags (e.g. "window_arched",
+ * "column_circular", "abstracted_dougong") and the 5 standard MaterialID
+ * slots (0=slab, 1=primary_wall, 2=glass, 3=roof_surface, 4=trim) to
+ * custom StaticMeshes (Quixel Megascans, Fab packs, or studio assets).
+ */
+UCLASS(BlueprintType)
+class PARTICORE_API UPartiTectonicKitDataAsset : public UDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	/** Map from KitTag (e.g. "window_arched", "column_circular") to StaticMesh. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Kit")
+	TMap<FString, TObjectPtr<UStaticMesh>> KitMeshes;
+
+	/** Map from MaterialSlot (0..4) to MaterialInterface. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Materials")
+	TMap<int32, TObjectPtr<UMaterialInterface>> SlotMaterials;
+};

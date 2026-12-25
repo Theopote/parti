@@ -1,0 +1,782 @@
+"""3-Channel Hybrid Geometry Compiler (HybridCompiledScene v2).
+
+Upgrades Parti's compilation output from bare flat-box meshes to a
+true Unreal Engine 5 architectural delivery contract:
+
+- **Channel A (shells)**: Continuous structural geometry (plinths,
+  exterior walls with deep window/door reveals, interior partitions,
+  floor slabs, curved/pitched roofs with real eave overhangs,
+  courtyard/plaza paving) in UE centimetres (`x east, y south, z up`).
+  Compiled in UE5 to DynamicMesh (preview) -> Nanite StaticMesh (bake).
+- **Channel B (sweeps)**: Parametric 2D profiles swept along 3D
+  polylines (cornices, plinth mouldings, tripartite string courses,
+  arched window surrounds, roof ridges). Compiled in UE5 via
+  GeometryScript `AppendSweepPolygon` for crisp architectural shadow
+  lines without hand-building meshes.
+- **Channel C (instances)**: Semantic Tectonic Kit instances
+  (windows, doors, columns, shading louvers, ornament nodes, accent
+  lights) with exact UE transforms and target bounds. Compiled in UE5
+  via `InstancedStaticMesh (ISM)` so users can seamlessly bind Quixel
+  Megascans / Fab asset packs or studio kits without breaking plan
+  logic.
+
+Works identically for both single buildings (``compile_typology_hybrid``)
+and multi-building complexes (``compile_masterplan_hybrid``).
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import asdict, dataclass, field
+from typing import Optional
+
+from .compile import MATERIAL_SLOTS
+from .geometry import arch_points, roof_curve_deflection, to_ue_cm
+from .ir import BuildingPlan, Degradation, FloorPlan, Program, Site
+from .masterplan import BuildingSlot, MasterplanResult
+from .openings import OpeningKind, OpeningParams, WallEdge, generate_openings
+from .style import PRESETS, StyleDNA, apply_style
+from .typology import MassingVolume, TypologyPlan
+
+HYBRID_SCHEMA_VERSION = "2"
+HYBRID_FRAME = "ue_cm:x_east,y_south,z_up"
+_SLOT_BY_NAME = {name: number for number, name in MATERIAL_SLOTS.items()}
+_SLOT = {
+    "slab": _SLOT_BY_NAME["slab"],
+    "floor": _SLOT_BY_NAME["slab"],
+    "primary_wall": _SLOT_BY_NAME["primary_wall"],
+    "wall": _SLOT_BY_NAME["primary_wall"],
+    "glass": _SLOT_BY_NAME["glass"],
+    "roof_surface": _SLOT_BY_NAME["roof_surface"],
+    "roof": _SLOT_BY_NAME["roof_surface"],
+    "trim": _SLOT_BY_NAME["trim"],
+    "accent": _SLOT_BY_NAME["trim"],
+}
+_EPS = 1e-6
+
+
+@dataclass
+class ShellFace:
+    kind: str            # plinth | exterior_wall | partition | slab |
+                         # roof | gable | parapet | courtyard_paving | plaza_paving
+    semantic_id: str
+    material_slot: int
+    vertices: list       # indices into ShellMesh.vertices_cm
+
+
+@dataclass
+class ShellMesh:
+    id: str
+    building_id: str
+    style_id: str
+    vertices_cm: list    # list[[x, y, z], ...]
+    faces: list          # list[ShellFace]
+
+
+@dataclass
+class ProfileSweep:
+    id: str
+    building_id: str
+    kind: str            # cornice | plinth_trim | string_course | window_trim | roof_ridge
+    semantic_id: str
+    material_slot: int
+    path_cm: list        # list[[x, y, z], ...] 3D polyline in UE cm
+    profile_2d_cm: list  # list[[u, v], ...] 2D cross-section in cm
+    closed_path: bool = False
+
+
+@dataclass
+class KitInstance:
+    id: str
+    building_id: str
+    semantic_role: str   # window_assembly | door_assembly | column |
+                         # shading_louver | ornament_node | accent_light
+    kit_tag: str         # e.g. window_arched | window_standard | column_circular |
+                         # louver_vertical | abstracted_dougong | wash_light
+    style_id: str
+    material_slot: int
+    location_cm: list    # [x, y, z]
+    rotation_deg: list   # [pitch, yaw, roll]
+    target_bounds_cm: list  # [width_cm, depth_cm, height_cm]
+    semantic_id: str
+
+
+@dataclass
+class HybridCompileMetrics:
+    building_count: int
+    shell_count: int
+    vertex_count: int
+    face_count: int
+    sweep_count: int
+    instance_count: int
+    instance_counts_by_role: dict
+    courtyard_count: int
+    styles_used: list
+
+
+@dataclass
+class HybridCompiledScene:
+    schema_version: str
+    frame: str
+    units: str
+    scene_name: str
+    shells: list         # list[ShellMesh]
+    sweeps: list         # list[ProfileSweep]
+    instances: list      # list[KitInstance]
+    material_palettes: dict  # style_id -> {wall, roof, floor, accent}
+    metrics: HybridCompileMetrics
+    degradations: list = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+class _ShellBuilder:
+    def __init__(self, mesh_id: str, building_id: str, style_id: str,
+                 offset_m: tuple[float, float, float] = (0.0, 0.0, 0.0)):
+        self.mesh_id = mesh_id
+        self.building_id = building_id
+        self.style_id = style_id
+        self.ox, self.oy, self.oz = offset_m
+        self._verts: list[tuple[float, float, float]] = []
+        self._vmap: dict[tuple[float, float, float], int] = {}
+        self.faces: list[ShellFace] = []
+
+    def _v(self, p_m: tuple[float, float, float]) -> int:
+        wx = round(p_m[0] + self.ox, 5)
+        wy = round(p_m[1] + self.oy, 5)
+        wz = round(p_m[2] + self.oz, 5)
+        key = (wx, wy, wz)
+        idx = self._vmap.get(key)
+        if idx is None:
+            idx = len(self._verts)
+            self._vmap[key] = idx
+            self._verts.append(key)
+        return idx
+
+    def face(self, kind: str, semantic_id: str, slot_name: str,
+             pts_m: list[tuple[float, float, float]]) -> None:
+        # Reverse ring so right-hand normal stays outward after y-flip in to_ue_cm
+        indices = [self._v(p) for p in reversed(pts_m)]
+        self.faces.append(ShellFace(kind, semantic_id, _SLOT[slot_name], indices))
+
+    def box(self, kind: str, semantic_id: str, slot_name: str,
+            x0: float, y0: float, z0: float,
+            x1: float, y1: float, z1: float) -> bool:
+        if x1 - x0 <= _EPS or y1 - y0 <= _EPS or z1 - z0 <= _EPS:
+            return False
+        c = [
+            (x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+            (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1),
+        ]
+        for ring in (
+            (0, 3, 2, 1), (4, 5, 6, 7),
+            (0, 1, 5, 4), (2, 3, 7, 6),
+            (0, 4, 7, 3), (1, 2, 6, 5),
+        ):
+            self.face(kind, semantic_id, slot_name, [c[i] for i in ring])
+        return True
+
+    def build(self) -> ShellMesh:
+        verts_cm = [list(to_ue_cm(x, y, z)) for x, y, z in self._verts]
+        return ShellMesh(
+            id=self.mesh_id,
+            building_id=self.building_id,
+            style_id=self.style_id,
+            vertices_cm=verts_cm,
+            faces=self.faces,
+        )
+
+
+def _pt_ue(x_m: float, y_m: float, z_m: float,
+           offset_m: tuple[float, float, float]) -> list[float]:
+    return list(to_ue_cm(x_m + offset_m[0], y_m + offset_m[1], z_m + offset_m[2]))
+
+
+def _compile_curved_or_pitched_roof(
+    sb: _ShellBuilder,
+    vol: MassingVolume,
+    dna: StyleDNA,
+    z_eave: float,
+    building_id: str,
+    offset_m: tuple[float, float, float],
+    sweeps: list[ProfileSweep],
+    instances: list[KitInstance],
+) -> None:
+    """Compile flat parapet, gable, hip, or curved East Asian (举折) roof."""
+    eave = max(0.0, dna.eave_depth_m)
+    x0, y0 = vol.x_m - eave, vol.y_m - eave
+    x1, y1 = vol.x_m + vol.w_m + eave, vol.y_m + vol.d_m + eave
+    w_eff = x1 - x0
+    d_eff = y1 - y0
+    roof_kind = dna.roof if dna.roof != "any" else "gable"
+
+    if roof_kind == "flat":
+        sb.box("slab", f"{vol.id}:roof_slab", "roof",
+               vol.x_m, vol.y_m, z_eave - 0.2, vol.x_m + vol.w_m, vol.y_m + vol.d_m, z_eave)
+        # Parapet walls around perimeter
+        ph = 0.65
+        pt = 0.2
+        sb.box("parapet", f"{vol.id}:parapet_s", "wall", vol.x_m, vol.y_m, z_eave, vol.x_m + vol.w_m, vol.y_m + pt, z_eave + ph)
+        sb.box("parapet", f"{vol.id}:parapet_n", "wall", vol.x_m, vol.y_m + vol.d_m - pt, z_eave, vol.x_m + vol.w_m, vol.y_m + vol.d_m, z_eave + ph)
+        sb.box("parapet", f"{vol.id}:parapet_w", "wall", vol.x_m, vol.y_m + pt, z_eave, vol.x_m + pt, vol.y_m + vol.d_m - pt, z_eave + ph)
+        sb.box("parapet", f"{vol.id}:parapet_e", "wall", vol.x_m + vol.w_m - pt, vol.y_m + pt, z_eave, vol.x_m + vol.w_m, vol.y_m + vol.d_m - pt, z_eave + ph)
+        return
+
+    # Pitched roof (gable or hip), ridge along longer axis
+    pitch_rad = math.radians(max(5.0, min(60.0, dna.roof_pitch_deg)))
+    ridge_x_axis = w_eff >= d_eff
+    half_span = (d_eff / 2.0) if ridge_x_axis else (w_eff / 2.0)
+    rise = round(half_span * math.tan(pitch_rad), 4)
+    concavity = dna.roof_curve_concavity
+    steps = 4 if concavity > 0.01 else 1
+
+    # Eave soffit slab under overhang
+    sb.box("slab", f"{vol.id}:roof_base", "roof", x0, y0, z_eave - 0.12, x1, y1, z_eave)
+
+    if ridge_x_axis:
+        yc = (y0 + y1) / 2.0
+        inset = min(half_span, w_eff * 0.35) if roof_kind == "hip" else 0.0
+        rx0, rx1 = x0 + inset, x1 - inset
+        # Subdivide south & north slopes (supports 举折 curve when concavity > 0)
+        for s in range(steps):
+            t0 = s / steps
+            t1 = (s + 1) / steps
+            # t=0 is ridge, t=1 is eave
+            z0_s = z_eave + rise * (1.0 - t0) + roof_curve_deflection(1.0 - t0, concavity, rise)
+            z1_s = z_eave + rise * (1.0 - t1) + roof_curve_deflection(1.0 - t1, concavity, rise)
+            ys0 = yc - half_span * t0
+            ys1 = yc - half_span * t1
+            yn0 = yc + half_span * t0
+            yn1 = yc + half_span * t1
+            xs_l0 = rx0 - inset * t0
+            xs_l1 = rx0 - inset * t1
+            xs_r0 = rx1 + inset * t0
+            xs_r1 = rx1 + inset * t1
+            # South slope facet
+            sb.face("roof", f"{vol.id}:roof_s_{s}", "roof", [
+                (xs_l1, ys1, z1_s), (xs_r1, ys1, z1_s),
+                (xs_r0, ys0, z0_s), (xs_l0, ys0, z0_s),
+            ])
+            # North slope facet
+            sb.face("roof", f"{vol.id}:roof_n_{s}", "roof", [
+                (xs_r1, yn1, z1_s), (xs_l1, yn1, z1_s),
+                (xs_l0, yn0, z0_s), (xs_r0, yn0, z0_s),
+            ])
+        if roof_kind == "hip":
+            sb.face("roof", f"{vol.id}:roof_w", "roof", [
+                (x0, y1, z_eave), (x0, y0, z_eave), (rx0, yc, z_eave + rise),
+            ])
+            sb.face("roof", f"{vol.id}:roof_e", "roof", [
+                (x1, y0, z_eave), (x1, y1, z_eave), (rx1, yc, z_eave + rise),
+            ])
+        else:
+            # Gable triangles on west & east
+            sb.face("gable", f"{vol.id}:gable_w", "wall", [
+                (x0, y1, z_eave), (x0, y0, z_eave), (x0, yc, z_eave + rise),
+            ])
+            sb.face("gable", f"{vol.id}:gable_e", "wall", [
+                (x1, y0, z_eave), (x1, y1, z_eave), (x1, yc, z_eave + rise),
+            ])
+        # Ridge sweep & ornament nodes
+        sweeps.append(ProfileSweep(
+            id=f"{building_id}:{vol.id}:ridge",
+            building_id=building_id,
+            kind="roof_ridge",
+            semantic_id=f"{vol.id}:ridge",
+            material_slot=_SLOT["roof"],
+            path_cm=[
+                _pt_ue(rx0, yc, z_eave + rise, offset_m),
+                _pt_ue(rx1, yc, z_eave + rise, offset_m),
+            ],
+            profile_2d_cm=[[-10.0, 0.0], [10.0, 0.0], [8.0, 18.0], [-8.0, 18.0]],
+            closed_path=False,
+        ))
+        if dna.ridge_ornament:
+            for idx_end, rx in enumerate((rx0, rx1)):
+                orn_kind = next((n.kind for n in dna.ornament_nodes if n.anchor == "roof_ridge_end"), "ridge_finial")
+                orn_scale = next((n.scale_m for n in dna.ornament_nodes if n.anchor == "roof_ridge_end"), 0.6)
+                instances.append(KitInstance(
+                    id=f"{building_id}:{vol.id}:ridge_orn_{idx_end}",
+                    building_id=building_id,
+                    semantic_role="ornament_node",
+                    kit_tag=orn_kind,
+                    style_id=dna.id,
+                    material_slot=_SLOT["accent"],
+                    location_cm=_pt_ue(rx, yc, z_eave + rise, offset_m),
+                    rotation_deg=[0.0, 0.0 if idx_end == 0 else 180.0, 0.0],
+                    target_bounds_cm=[round(orn_scale * 100, 1), round(orn_scale * 60, 1), round(orn_scale * 100, 1)],
+                    semantic_id=f"{vol.id}:ridge_end_{idx_end}",
+                ))
+    else:
+        xc = (x0 + x1) / 2.0
+        inset = min(half_span, d_eff * 0.35) if roof_kind == "hip" else 0.0
+        ry0, ry1 = y0 + inset, y1 - inset
+        for s in range(steps):
+            t0, t1 = s / steps, (s + 1) / steps
+            z0_s = z_eave + rise * (1.0 - t0) + roof_curve_deflection(1.0 - t0, concavity, rise)
+            z1_s = z_eave + rise * (1.0 - t1) + roof_curve_deflection(1.0 - t1, concavity, rise)
+            xw0, xw1 = xc - half_span * t0, xc - half_span * t1
+            xe0, xe1 = xc + half_span * t0, xc + half_span * t1
+            ys_l0, ys_l1 = ry0 - inset * t0, ry0 - inset * t1
+            ys_r0, ys_r1 = ry1 + inset * t0, ry1 + inset * t1
+            sb.face("roof", f"{vol.id}:roof_w_{s}", "roof", [
+                (xw1, ys_r1, z1_s), (xw1, ys_l1, z1_s),
+                (xw0, ys_l0, z0_s), (xw0, ys_r0, z0_s),
+            ])
+            sb.face("roof", f"{vol.id}:roof_e_{s}", "roof", [
+                (xe1, ys_l1, z1_s), (xe1, ys_r1, z1_s),
+                (xe0, ys_r0, z0_s), (xe0, ys_l0, z0_s),
+            ])
+        if roof_kind == "hip":
+            sb.face("roof", f"{vol.id}:roof_s", "roof", [
+                (x0, y0, z_eave), (x1, y0, z_eave), (xc, ry0, z_eave + rise),
+            ])
+            sb.face("roof", f"{vol.id}:roof_n", "roof", [
+                (x1, y1, z_eave), (x0, y1, z_eave), (xc, ry1, z_eave + rise),
+            ])
+        else:
+            sb.face("gable", f"{vol.id}:gable_s", "wall", [
+                (x0, y0, z_eave), (x1, y0, z_eave), (xc, y0, z_eave + rise),
+            ])
+            sb.face("gable", f"{vol.id}:gable_n", "wall", [
+                (x1, y1, z_eave), (x0, y1, z_eave), (xc, y1, z_eave + rise),
+            ])
+
+
+def _emit_volume_tectonics(
+    sb: _ShellBuilder,
+    vol: MassingVolume,
+    dna: StyleDNA,
+    plinth_h: float,
+    building_id: str,
+    offset_m: tuple[float, float, float],
+    sweeps: list[ProfileSweep],
+    instances: list[KitInstance],
+) -> None:
+    """Emit shells, sweeps, and tectonic kit instances for one MassingVolume."""
+    wall_t = max(0.22, min(0.55, dna.wall_reveal_depth_m if dna.wall_reveal_depth_m > 0 else 0.24))
+    z_base = plinth_h + vol.base_floor * vol.floor_height_m
+    z_top = z_base + vol.floors * vol.floor_height_m
+
+    # 1. Base Plinth (Channel A + Channel B plinth trim)
+    if vol.base_floor == 0 and plinth_h > 0.05:
+        pad = 0.25 if dna.base_plinth_height_m > 0 else 0.1
+        sb.box("plinth", f"{vol.id}:plinth", "floor",
+               vol.x_m - pad, vol.y_m - pad, 0.0,
+               vol.x_m + vol.w_m + pad, vol.y_m + vol.d_m + pad, plinth_h)
+        sweeps.append(ProfileSweep(
+            id=f"{building_id}:{vol.id}:plinth_trim",
+            building_id=building_id,
+            kind="plinth_trim",
+            semantic_id=f"{vol.id}:plinth",
+            material_slot=_SLOT["accent"],
+            path_cm=[
+                _pt_ue(vol.x_m - pad, vol.y_m - pad, plinth_h, offset_m),
+                _pt_ue(vol.x_m + vol.w_m + pad, vol.y_m - pad, plinth_h, offset_m),
+                _pt_ue(vol.x_m + vol.w_m + pad, vol.y_m + vol.d_m + pad, plinth_h, offset_m),
+                _pt_ue(vol.x_m - pad, vol.y_m + vol.d_m + pad, plinth_h, offset_m),
+            ],
+            profile_2d_cm=[[0.0, 0.0], [8.0, 0.0], [8.0, -10.0], [0.0, -14.0]],
+            closed_path=True,
+        ))
+
+    # 2. Floor slabs + Exterior Walls with rhythmic openings per storey
+    wwr_map = dna.wwr_map()
+    win_w = dna.window_widths_m[-1] if dna.window_widths_m else 1.5
+    win_h = min(dna.window_height_m, vol.floor_height_m - 0.6)
+    sill_h = min(dna.window_sill_m, max(0.0, vol.floor_height_m - win_h - 0.35))
+    win_tag = ("window_arched" if dna.arch_rise_ratio >= 0.2
+               else "window_ribbon" if (0 < dna.opening_aspect_ratio <= 0.35)
+               else "window_standard")
+
+    for fl in range(vol.floors):
+        zf0 = z_base + fl * vol.floor_height_m
+        zf1 = zf0 + vol.floor_height_m
+        # Floor slab
+        sb.box("slab", f"{vol.id}:slab_f{fl}", "floor",
+               vol.x_m, vol.y_m, zf0 - 0.18, vol.x_m + vol.w_m, vol.y_m + vol.d_m, zf0)
+
+        # Build 4 exterior walls with decomposed window openings
+        edges = [
+            ("south", vol.x_m, vol.y_m, vol.w_m, 0.0, 0.0),
+            ("north", vol.x_m, vol.y_m + vol.d_m - wall_t, vol.w_m, 180.0, 0.0),
+            ("west",  vol.x_m, vol.y_m, vol.d_m, 90.0, 1.0),
+            ("east",  vol.x_m + vol.w_m - wall_t, vol.y_m, vol.d_m, 270.0, 1.0),
+        ]
+        for edge_name, ex, ey, span, yaw_deg, is_y in edges:
+            target_wwr = wwr_map.get(edge_name, dna.window_ratio_target)
+            # Determine bay count & window slots
+            bay_target = max(win_w + 0.8, 3.0)
+            n_bays = max(1, int(round(span / bay_target)))
+            bay_len = span / n_bays
+            actual_win_w = min(win_w, max(0.8, bay_len * min(0.75, target_wwr * 2.1)))
+            if span < 2.2:
+                n_bays = 0
+
+            # Emit wall segments decomposed around openings
+            cursor = 0.0
+            for b in range(n_bays):
+                u0 = b * bay_len + (bay_len - actual_win_w) / 2.0
+                u1 = u0 + actual_win_w
+                is_door = (fl == 0 and edge_name == "south" and b == n_bays // 2 and vol.role in ("main", "entry_wing", "podium"))
+                o_sill = 0.0 if is_door else sill_h
+                o_h = min(2.2, vol.floor_height_m - 0.35) if is_door else win_h
+                o_top = o_sill + o_h
+
+                def _wbox(tag: str, a0: float, a1: float, za: float, zb: float):
+                    if is_y:
+                        sb.box("exterior_wall", f"{vol.id}:{edge_name}:f{fl}:{tag}", "wall",
+                               ex, ey + a0, za, ex + wall_t, ey + a1, zb)
+                    else:
+                        sb.box("exterior_wall", f"{vol.id}:{edge_name}:f{fl}:{tag}", "wall",
+                               ex + a0, ey, za, ex + a1, ey + wall_t, zb)
+
+                # Pier before opening
+                if u0 > cursor + _EPS:
+                    _wbox(f"pier_{b}", cursor, u0, zf0, zf1)
+                # Sill below opening
+                if o_sill > _EPS:
+                    _wbox(f"sill_{b}", u0, u1, zf0, zf0 + o_sill)
+                # Header above opening
+                if zf0 + o_top < zf1 - _EPS:
+                    _wbox(f"head_{b}", u0, u1, zf0 + o_top, zf1)
+                cursor = u1
+
+                # Channel C: KitInstance for window or door assembly
+                um = (u0 + u1) / 2.0
+                cx = (ex + wall_t / 2.0) if is_y else (ex + um)
+                cy = (ey + um) if is_y else (ey + wall_t / 2.0)
+                instances.append(KitInstance(
+                    id=f"{building_id}:{vol.id}:{edge_name}:f{fl}:{'door' if is_door else 'win'}_{b}",
+                    building_id=building_id,
+                    semantic_role="door_assembly" if is_door else "window_assembly",
+                    kit_tag="door_entrance" if is_door else win_tag,
+                    style_id=dna.id,
+                    material_slot=_SLOT["trim"] if is_door else _SLOT["glass"],
+                    location_cm=_pt_ue(cx, cy, zf0 + o_sill, offset_m),
+                    rotation_deg=[0.0, yaw_deg, 0.0],
+                    target_bounds_cm=[
+                        round(actual_win_w * 100, 1),
+                        round(wall_t * 100, 1),
+                        round(o_h * 100, 1),
+                    ],
+                    semantic_id=f"{vol.id}:{edge_name}:f{fl}:opening_{b}",
+                ))
+
+                # Channel B: Arched or molded window surround sweep
+                if not is_door and (dna.arch_rise_ratio > 0.1 or dna.molding_complexity >= 0.35):
+                    out_off = -0.05 if edge_name in ("south", "west") else wall_t + 0.05
+                    arch_pts = []
+                    if dna.arch_rise_ratio > 0.1:
+                        rise_m = actual_win_w * 0.5 * dna.arch_rise_ratio
+                        spring_z = zf0 + o_top - rise_m
+                        pts2d = [(u1, spring_z)] + arch_points(u0, u1, spring_z, rise_m, segments=6) + [(u0, spring_z)]
+                        for u_pt, z_pt in pts2d:
+                            px = (ex + out_off) if is_y else (ex + u_pt)
+                            py = (ey + u_pt) if is_y else (ey + out_off)
+                            arch_pts.append(_pt_ue(px, py, z_pt, offset_m))
+                    else:
+                        # Rectangular frame head + jambs
+                        for u_pt, z_pt in ((u0, zf0 + o_sill), (u0, zf0 + o_top), (u1, zf0 + o_top), (u1, zf0 + o_sill)):
+                            px = (ex + out_off) if is_y else (ex + u_pt)
+                            py = (ey + u_pt) if is_y else (ey + out_off)
+                            arch_pts.append(_pt_ue(px, py, z_pt, offset_m))
+                    sweeps.append(ProfileSweep(
+                        id=f"{building_id}:{vol.id}:{edge_name}:f{fl}:wtrim_{b}",
+                        building_id=building_id,
+                        kind="window_trim",
+                        semantic_id=f"{vol.id}:{edge_name}:f{fl}:opening_{b}",
+                        material_slot=_SLOT["accent"],
+                        path_cm=arch_pts,
+                        profile_2d_cm=[[0.0, 0.0], [10.0, 0.0], [10.0, 8.0], [0.0, 8.0]],
+                        closed_path=False,
+                    ))
+
+                # Channel C: Vertical/Horizontal Shading Louvers
+                if not is_door and dna.shading_type in ("vertical_timber_louvers", "horizontal_fins"):
+                    out_off = -0.15 if edge_name in ("south", "west") else wall_t + 0.15
+                    lx = (ex + out_off) if is_y else (ex + um)
+                    ly = (ey + um) if is_y else (ey + out_off)
+                    instances.append(KitInstance(
+                        id=f"{building_id}:{vol.id}:{edge_name}:f{fl}:louver_{b}",
+                        building_id=building_id,
+                        semantic_role="shading_louver",
+                        kit_tag=dna.shading_type,
+                        style_id=dna.id,
+                        material_slot=_SLOT["accent"],
+                        location_cm=_pt_ue(lx, ly, zf0 + o_sill, offset_m),
+                        rotation_deg=[0.0, yaw_deg, 0.0],
+                        target_bounds_cm=[
+                            round(actual_win_w * 100, 1),
+                            round(max(0.1, dna.shading_depth_m) * 100, 1),
+                            round(o_h * 100, 1),
+                        ],
+                        semantic_id=f"{vol.id}:{edge_name}:f{fl}:louver_{b}",
+                    ))
+
+            # Trailing pier
+            if cursor < span - _EPS:
+                if is_y:
+                    sb.box("exterior_wall", f"{vol.id}:{edge_name}:f{fl}:pier_end", "wall",
+                           ex, ey + cursor, zf0, ex + wall_t, ey + span, zf1)
+                else:
+                    sb.box("exterior_wall", f"{vol.id}:{edge_name}:f{fl}:pier_end", "wall",
+                           ex + cursor, ey, zf0, ex + span, ey + wall_t, zf1)
+
+    # 3. Exposed Structural Columns & Capitals (Channel C)
+    if dna.structure_exposure != "concealed" or dna.column_shape != "none" or dna.corner_treatment == "chamfered_pilaster":
+        col_tag = f"column_{dna.column_shape}" if dna.column_shape != "none" else "column_square"
+        col_h = vol.floors * vol.floor_height_m
+        col_dia = round(max(0.24, col_h * max(0.035, dna.column_radius_ratio) * 2.0), 3)
+        # Place columns at corners + intermediate structural bays along south/north
+        nx = max(2, int(round(vol.w_m / 3.6)) + 1)
+        xs = [vol.x_m + i * (vol.w_m / (nx - 1)) for i in range(nx)]
+        col_pts = []
+        for x in xs:
+            col_pts.append((x, vol.y_m))
+            col_pts.append((x, vol.y_m + vol.d_m))
+        cap_node = next((n for n in dna.ornament_nodes if n.anchor == "column_capital"), None)
+        for ci, (cx, cy) in enumerate(col_pts):
+            instances.append(KitInstance(
+                id=f"{building_id}:{vol.id}:col_{ci}",
+                building_id=building_id,
+                semantic_role="column",
+                kit_tag=col_tag,
+                style_id=dna.id,
+                material_slot=_SLOT["accent"],
+                location_cm=_pt_ue(cx, cy, z_base, offset_m),
+                rotation_deg=[0.0, 0.0, 0.0],
+                target_bounds_cm=[round(col_dia * 100, 1), round(col_dia * 100, 1), round(col_h * 100, 1)],
+                semantic_id=f"{vol.id}:col_{ci}",
+            ))
+            if cap_node:
+                instances.append(KitInstance(
+                    id=f"{building_id}:{vol.id}:cap_{ci}",
+                    building_id=building_id,
+                    semantic_role="ornament_node",
+                    kit_tag=cap_node.kind,
+                    style_id=dna.id,
+                    material_slot=_SLOT["accent"],
+                    location_cm=_pt_ue(cx, cy, z_top - 0.25, offset_m),
+                    rotation_deg=[0.0, 0.0, 0.0],
+                    target_bounds_cm=[round(cap_node.scale_m * 100, 1)] * 3,
+                    semantic_id=f"{vol.id}:cap_{ci}",
+                ))
+
+    # 4. Cornice / Eave Moulding Sweep (Channel B)
+    profile_cm = (
+        [[round(u * 100, 2), round(v * 100, 2)] for u, v in dna.cornice_profile_2d]
+        if dna.cornice_profile_2d
+        else [[0.0, 0.0], [18.0, 0.0], [22.0, 16.0], [0.0, 16.0]]
+    )
+    sweeps.append(ProfileSweep(
+        id=f"{building_id}:{vol.id}:cornice",
+        building_id=building_id,
+        kind="cornice",
+        semantic_id=f"{vol.id}:eave_line",
+        material_slot=_SLOT["accent"],
+        path_cm=[
+            _pt_ue(vol.x_m, vol.y_m, z_top, offset_m),
+            _pt_ue(vol.x_m + vol.w_m, vol.y_m, z_top, offset_m),
+            _pt_ue(vol.x_m + vol.w_m, vol.y_m + vol.d_m, z_top, offset_m),
+            _pt_ue(vol.x_m, vol.y_m + vol.d_m, z_top, offset_m),
+        ],
+        profile_2d_cm=profile_cm,
+        closed_path=True,
+    ))
+
+    # 5. Tripartite string course between floors
+    if dna.composition == "tripartite" and vol.floors >= 2:
+        z_band = z_base + vol.floor_height_m
+        sweeps.append(ProfileSweep(
+            id=f"{building_id}:{vol.id}:string_course",
+            building_id=building_id,
+            kind="string_course",
+            semantic_id=f"{vol.id}:tripartite_band",
+            material_slot=_SLOT["accent"],
+            path_cm=[
+                _pt_ue(vol.x_m, vol.y_m, z_band, offset_m),
+                _pt_ue(vol.x_m + vol.w_m, vol.y_m, z_band, offset_m),
+                _pt_ue(vol.x_m + vol.w_m, vol.y_m + vol.d_m, z_band, offset_m),
+                _pt_ue(vol.x_m, vol.y_m + vol.d_m, z_band, offset_m),
+            ],
+            profile_2d_cm=[[0.0, 0.0], [12.0, 0.0], [12.0, 18.0], [0.0, 18.0]],
+            closed_path=True,
+        ))
+
+    # 6. Roof (curved/pitched/flat)
+    _compile_curved_or_pitched_roof(sb, vol, dna, z_top, building_id, offset_m, sweeps, instances)
+
+    # 7. Architectural Lighting Accent Anchors (Channel C)
+    if dna.lighting_accent_targets:
+        for t_idx, target in enumerate(dna.lighting_accent_targets):
+            lz = z_top - 0.15 if target == "under_eave" else z_base + 0.2
+            instances.append(KitInstance(
+                id=f"{building_id}:{vol.id}:light_{t_idx}",
+                building_id=building_id,
+                semantic_role="accent_light",
+                kit_tag=f"light_{target}",
+                style_id=dna.id,
+                material_slot=_SLOT["accent"],
+                location_cm=_pt_ue(vol.x_m + vol.w_m * 0.5, vol.y_m - 0.3, lz, offset_m),
+                rotation_deg=[0.0, 0.0, 0.0],
+                target_bounds_cm=[20.0, 20.0, 20.0],
+                semantic_id=f"{vol.id}:light:{target}",
+            ))
+
+
+def _compile_building_into(
+    building_id: str,
+    typology_plan: TypologyPlan,
+    dna: StyleDNA,
+    offset_m: tuple[float, float, float],
+    extra_plinth_m: float,
+    shells: list[ShellMesh],
+    sweeps: list[ProfileSweep],
+    instances: list[KitInstance],
+) -> None:
+    sb = _ShellBuilder(f"{building_id}:shell", building_id, dna.id, offset_m)
+    plinth_h = max(dna.base_plinth_height_m, extra_plinth_m)
+
+    for vol in typology_plan.volumes:
+        _emit_volume_tectonics(sb, vol, dna, plinth_h, building_id, offset_m, sweeps, instances)
+
+    # Interior room partitions (simplified clean slabs inside volumes)
+    seen_edges = set()
+    for r in typology_plan.floor_plan.rooms:
+        zf0 = plinth_h + r.floor * typology_plan.site.floor_height_m
+        zf1 = zf0 + typology_plan.site.floor_height_m
+        # Emit east & north internal edges that aren't on site boundary
+        if r.x + r.w < typology_plan.site.width_m - 0.05:
+            key = ("v", round(r.x + r.w, 2), round(r.y, 2), round(r.y + r.d, 2), r.floor)
+            if key not in seen_edges:
+                seen_edges.add(key)
+                sb.box("partition", f"{r.id}:part_e", "wall",
+                       r.x + r.w - 0.05, r.y, zf0, r.x + r.w + 0.05, r.y + r.d, zf1)
+        if r.y + r.d < typology_plan.site.depth_m - 0.05:
+            key = ("h", round(r.y + r.d, 2), round(r.x, 2), round(r.x + r.w, 2), r.floor)
+            if key not in seen_edges:
+                seen_edges.add(key)
+                sb.box("partition", f"{r.id}:part_n", "wall",
+                       r.x, r.y + r.d - 0.05, zf0, r.x + r.w, r.y + r.d + 0.05, zf1)
+
+    # Courtyard paving slabs
+    for c in typology_plan.courtyards:
+        sb.box("courtyard_paving", f"{building_id}:{c.id}", "floor",
+               c.x_m, c.y_m, c.elevation_m, c.x_m + c.w_m, c.y_m + c.d_m, c.elevation_m + 0.12)
+
+    shells.append(sb.build())
+
+
+def _build_metrics(
+    building_count: int,
+    courtyard_count: int,
+    shells: list[ShellMesh],
+    sweeps: list[ProfileSweep],
+    instances: list[KitInstance],
+    styles_used: list[str],
+) -> HybridCompileMetrics:
+    by_role: dict[str, int] = {}
+    for inst in instances:
+        by_role[inst.semantic_role] = by_role.get(inst.semantic_role, 0) + 1
+    return HybridCompileMetrics(
+        building_count=building_count,
+        shell_count=len(shells),
+        vertex_count=sum(len(s.vertices_cm) for s in shells),
+        face_count=sum(len(s.faces) for s in shells),
+        sweep_count=len(sweeps),
+        instance_count=len(instances),
+        instance_counts_by_role=by_role,
+        courtyard_count=courtyard_count,
+        styles_used=sorted(set(styles_used)),
+    )
+
+
+def compile_typology_hybrid(
+    typology_plan: TypologyPlan,
+    dna: Optional[StyleDNA] = None,
+    scene_name: str = "parti_building",
+) -> HybridCompiledScene:
+    """Compile one TypologyPlan + StyleDNA into a 3-channel HybridCompiledScene."""
+    style = dna or PRESETS["plain"]
+    shells: list[ShellMesh] = []
+    sweeps: list[ProfileSweep] = []
+    instances: list[KitInstance] = []
+
+    _compile_building_into(
+        "bldg_0", typology_plan, style, (0.0, 0.0, 0.0), 0.0,
+        shells, sweeps, instances,
+    )
+    palettes = {style.id: asdict(style.materials)}
+    metrics = _build_metrics(
+        1, len(typology_plan.courtyards), shells, sweeps, instances, [style.id],
+    )
+    return HybridCompiledScene(
+        schema_version=HYBRID_SCHEMA_VERSION,
+        frame=HYBRID_FRAME,
+        units="cm",
+        scene_name=scene_name,
+        shells=shells,
+        sweeps=sweeps,
+        instances=instances,
+        material_palettes=palettes,
+        metrics=metrics,
+        degradations=list(typology_plan.degradations),
+    )
+
+
+def compile_masterplan_hybrid(
+    masterplan: MasterplanResult,
+    style_overrides: Optional[dict[str, StyleDNA]] = None,
+) -> HybridCompiledScene:
+    """Compile an entire Masterplan (multi-building complex + plazas) into one scene."""
+    overrides = style_overrides or {}
+    shells: list[ShellMesh] = []
+    sweeps: list[ProfileSweep] = []
+    instances: list[KitInstance] = []
+    palettes: dict[str, dict] = {}
+    styles_used: list[str] = []
+    degs = list(masterplan.degradations)
+
+    # Site public spaces (plazas, streets, gardens)
+    site_sb = _ShellBuilder("site:public_spaces", "site", "plain", (0.0, 0.0, 0.0))
+    for ps in masterplan.public_spaces:
+        site_sb.box("plaza_paving", f"site:{ps.id}", "floor",
+                    ps.x_m, ps.y_m, ps.elevation_m - 0.1,
+                    ps.x_m + ps.w_m, ps.y_m + ps.d_m, ps.elevation_m + 0.05)
+    if site_sb.faces:
+        shells.append(site_sb.build())
+
+    courtyard_total = 0
+    for slot in masterplan.buildings:
+        if slot.typology_plan is None:
+            degs.append(Degradation("capability_gap", slot.id, "building slot has no solved typology_plan"))
+            continue
+        style = overrides.get(slot.id) or PRESETS.get(slot.style_id) or PRESETS["plain"]
+        styles_used.append(style.id)
+        palettes[style.id] = asdict(style.materials)
+        courtyard_total += len(slot.typology_plan.courtyards)
+        _compile_building_into(
+            slot.id,
+            slot.typology_plan,
+            style,
+            (slot.x_m, slot.y_m, slot.base_elevation_m),
+            slot.plinth_height_m,
+            shells, sweeps, instances,
+        )
+
+    metrics = _build_metrics(
+        len(masterplan.buildings), courtyard_total, shells, sweeps, instances, styles_used,
+    )
+    return HybridCompiledScene(
+        schema_version=HYBRID_SCHEMA_VERSION,
+        frame=HYBRID_FRAME,
+        units="cm",
+        scene_name=masterplan.name,
+        shells=shells,
+        sweeps=sweeps,
+        instances=instances,
+        material_palettes=palettes,
+        metrics=metrics,
+        degradations=degs,
+    )

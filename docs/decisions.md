@@ -205,3 +205,36 @@
   办公门开在第一跑上方。默认核心尺寸是否缩小、门层是否
   按跑对位，待 Navi 定夺，未擅自改默认值与门层。
 - 本条为 Muse 推进采纳，Navi 可否决。
+
+## 2026-12-25 v2 架构大升级与 UE 5.8 真机编译闭环（Spike S0/S1 落地）
+
+- 背景：Navi 审视整体架构后同意打破“单矩形 + 纯盒子网格”天花板，
+  一次性落地 5 层新架构（总图 → 体块原型 → 建构风格语法 → 三通道
+  混合编译 → UE 5.8 真机可编译插件）。
+- 落地模块：
+  1. `parti/typology.py`：6 种建筑原型（`bar`/`l_wing`/`u_courtyard`/
+     `o_courtyard`/`podium_tower`/`stepped_terrace`）、多翼楼分区
+     求解、带洞 2D 占地多边形、结构模数对齐度量与多原型候选比选。
+  2. `parti/masterplan.py`：总图与建筑群一等公民 IR（`single_plot`/
+     `courtyard_complex`/`street_block`/`hillside_cluster`）、2.5D
+     地形高程采样与自动找平台基、轴线与公共负空间、退距与覆盖率核对。
+  3. `parti/hybrid_compiler.py`（`HybridCompiledScene v2`）：三通道
+     混合输出——通道 A 连续结构壳体（含深窗洞、台基、真实出檐、举折
+     曲面坡屋顶、平屋顶女儿墙与庭院铺装）、通道 B 参数化 2D 轮廓扫掠
+     （檐口线脚、台基压顶、三段腰线、拱券窗套、屋脊）、通道 C 语义
+     建构构件实例（门窗组件、外露柱网、遮阳百叶、斗拱/吻兽装饰锚点、
+     建筑洗墙灯锚点），支持单体与整个建筑群统一编译。
+  4. `parti/style.py`：新增 `mediterranean_villa`、`kyoto_machiya`，
+     全球风格预设扩充至 8 套，并与 `schemas/*.json`、`presets/*.json`
+     保持单一事实源同步。
+  5. `parti/server.py`：零依赖本机 HTTP/JSON 后端（严格绑定 `127.0.0.1`），
+     提供 `/health`、`/v1/presets`、`/v1/compile`、`/v1/candidates`、
+     `/v1/masterplan`、`/v1/command`。
+  6. `ue-plugin/Parti/`：真实 UE 5.8 双模块 C++ 插件（`PartiCore` +
+     `PartiEditor`），内置三通道薄编译器（`FDynamicMesh3` +
+     `GeometryScript AppendSweepPolygon` + `InstancedStaticMeshComponent`
+     + `UPartiTectonicKitDataAsset` 资产替换槽位）与可停靠 Slate 面板
+     `Parti Architect Studio`（支持 `FScopedTransaction` 撤销）。
+- 真机编译验证：已在本机 `UE_5.8` 上通过 `RunUAT.bat BuildPlugin`
+  全量编译（`UnrealEditor` + `UnrealGame Development` + `UnrealGame Shipping`，
+  `ExitCode=0`）。
