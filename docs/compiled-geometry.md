@@ -82,6 +82,36 @@ faces; exterior wall gross 132.0 m² = net 112.8 + opening cuts
 19.2; partitions 48.3 m with 8 interior doors (cut 15.1 m²);
 roof 138.6 m²; bbox cm [-10, -1010, -20]..[1210, 10, 589].
 
+## Consumer validation (increment 21, S0/S1 preparation)
+
+`validate_compiled_document(doc)` in `parti/compiled.py` is the
+check the UE PartiCore side runs on receipt, written in Python
+first so S0/S1 implements against a tested contract instead of
+prose. Input is the plain dict as received over JSON; output is a
+list of named `invalid_document` degradations (empty = clean).
+It verifies, without clamping, dropping or defaulting anything:
+
+- `schema_version`, `frame` (`ue_cm:x_east,y_south,z_up`) and
+  `units` (`cm`) exactly — a different frame converted anyway
+  would mirror the building silently;
+- vertices are three finite numbers each and deduplicated;
+- every face has a known kind (`COMPILED_FACE_KINDS`), a non-empty
+  `semantic_id`, a `material_slot` from the one slot table, at
+  least 3 in-range distinct indices, and non-degenerate area
+  (Newell);
+- `metrics` recounts to the same vertex/face counts, element
+  counts, slots used and bounding box — the consumer cross-checks
+  what it received instead of trusting the header;
+- `degradations` and `receipt` are present: a compile that cannot
+  state its shortfalls or provenance must not render as clean.
+
+It deliberately does **not** re-derive design rules (openings,
+roof, style): Python stays the single source, the consumer only
+checks the document is internally what it claims to be. The four
+worked examples validate clean after a JSON round-trip
+(`tests/test_compiled_document.py`, 16 tests); each defect class
+above is pinned by a mutation test named at its exact location.
+
 ## Honest limits (named in every result)
 
 - **Door swing / furniture clearance unchecked**, open-plan pairs

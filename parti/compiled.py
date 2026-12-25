@@ -760,3 +760,177 @@ def compile_geometry(program_or_doc, plan=None, openings=None,
         metrics=metrics,
         degradations=degradations,
         receipt=receipt)
+
+
+# Face kinds the compiler can emit. The consumer rejects anything
+# else by name instead of guessing a material or dropping the face.
+COMPILED_FACE_KINDS = frozenset({
+    "exterior_wall", "partition", "slab", "roof", "gable",
+    "glazing", "door_leaf", "interior_door_leaf",
+    "stair_step", "stair_landing",
+})
+
+_FRAME = "ue_cm:x_east,y_south,z_up"
+
+
+def _is_number(value) -> bool:
+    return (isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(value))
+
+
+def validate_compiled_document(doc) -> list:
+    """Consumer-side check of a CompiledGeometry document (plain
+    dict, as received over JSON). This is the contract the UE
+    PartiCore side implements at S0/S1: every defect is a named
+    Degradation, nothing is clamped, dropped or defaulted silently.
+    An empty list means the document is exactly what
+    compile_geometry promises: stated frame/units, deduplicated
+    finite vertices, faces over known kinds/slots with in-range
+    non-degenerate polygons, and metrics that recount to the same
+    numbers. It does not re-derive design rules (openings, roof,
+    style) — that stays Python's single source."""
+    findings = []
+
+    def name(element_id, message):
+        findings.append(Degradation(
+            "invalid_document", element_id, message))
+
+    if not isinstance(doc, dict):
+        return [Degradation(
+            "invalid_document", "compiled_document",
+            f"document is {type(doc).__name__}, not an object")]
+    if doc.get("schema_version") != DOCUMENT_SCHEMA_VERSION:
+        name("compiled_document:schema_version",
+             f"schema_version {doc.get('schema_version')!r} != "
+             f"{DOCUMENT_SCHEMA_VERSION!r}; consumer must not guess "
+             "at a document version it does not speak")
+    if doc.get("frame") != _FRAME:
+        name("compiled_document:frame",
+             f"frame {doc.get('frame')!r} != {_FRAME!r}; axis "
+             "convention unstated or different — converting anyway "
+             "would mirror the building silently")
+    if doc.get("units") != "cm":
+        name("compiled_document:units",
+             f"units {doc.get('units')!r} != 'cm'")
+
+    vertices = doc.get("vertices_cm")
+    if not isinstance(vertices, list):
+        name("compiled_document:vertices_cm",
+             "vertices_cm missing or not a list")
+        vertices = []
+    seen = {}
+    clean_vertices = []
+    for i, vertex in enumerate(vertices):
+        if (not isinstance(vertex, (list, tuple))
+                or len(vertex) != 3
+                or not all(_is_number(c) for c in vertex)):
+            name(f"compiled_document:vertex[{i}]",
+                 f"vertex {vertex!r} is not three finite numbers")
+            clean_vertices.append(None)
+            continue
+        key = tuple(vertex)
+        if key in seen:
+            name(f"compiled_document:vertex[{i}]",
+                 f"vertex duplicates vertex[{seen[key]}] "
+                 f"{list(key)}; document promises deduplication")
+        else:
+            seen[key] = i
+        clean_vertices.append(key)
+
+    faces = doc.get("faces")
+    if not isinstance(faces, list):
+        name("compiled_document:faces", "faces missing or not a list")
+        faces = []
+    element_counts = {}
+    slots_used = set()
+    for i, face in enumerate(faces):
+        where = f"compiled_document:face[{i}]"
+        if not isinstance(face, dict):
+            name(where, f"face is {type(face).__name__}, not an object")
+            continue
+        kind = face.get("kind")
+        if kind not in COMPILED_FACE_KINDS:
+            name(where, f"unknown face kind {kind!r}; consumer "
+                        "must not guess its material or drop it")
+        else:
+            element_counts[kind] = element_counts.get(kind, 0) + 1
+        if not isinstance(face.get("semantic_id"), str) \
+                or not face["semantic_id"]:
+            name(where, "semantic_id missing or empty; face cannot "
+                        "be traced back to its IR element")
+        slot = face.get("material_slot")
+        if slot not in MATERIAL_SLOTS:
+            name(where, f"material_slot {slot!r} not in the slot "
+                        f"table {sorted(MATERIAL_SLOTS)}")
+        else:
+            slots_used.add(slot)
+        indices = face.get("vertices")
+        if not isinstance(indices, list) or len(indices) < 3:
+            name(where, "face has fewer than 3 vertex indices")
+            continue
+        bad = [j for j in indices
+               if not isinstance(j, int) or isinstance(j, bool)
+               or not 0 <= j < len(vertices)]
+        if bad:
+            name(where, f"vertex indices out of range: {bad} "
+                        f"(vertex_count {len(vertices)})")
+            continue
+        if len(set(indices)) != len(indices):
+            name(where, f"repeated vertex index in {indices}")
+            continue
+        points = [clean_vertices[j] for j in indices]
+        if any(p is None for p in points):
+            continue  # already named at the vertex
+        # Newell area: zero means collinear/coincident polygon.
+        nx = ny = nz = 0.0
+        for a, b in zip(points, points[1:] + points[:1]):
+            nx += (a[1] - b[1]) * (a[2] + b[2])
+            ny += (a[2] - b[2]) * (a[0] + b[0])
+            nz += (a[0] - b[0]) * (a[1] + b[1])
+        if math.sqrt(nx * nx + ny * ny + nz * nz) / 2.0 <= 1e-6:
+            name(where, "degenerate face: polygon area ~0 cm2")
+
+    metrics = doc.get("metrics")
+    if not isinstance(metrics, dict):
+        name("compiled_document:metrics",
+             "metrics missing or not an object; consumer cannot "
+             "cross-check what it received")
+    else:
+        def recount(field, actual):
+            stated = metrics.get(field)
+            if isinstance(stated, tuple):
+                stated = list(stated)
+            if stated != actual:
+                name(f"compiled_document:metrics.{field}",
+                     f"metrics.{field} {metrics.get(field)!r} != "
+                     f"recounted {actual!r}")
+        recount("vertex_count", len(vertices))
+        recount("face_count", len(faces))
+        recount("element_counts", element_counts)
+        recount("material_slots_used", sorted(slots_used))
+        solid = [v for v in clean_vertices if v is not None]
+        if solid:
+            for field, actual in (
+                    ("bbox_min_cm",
+                     [min(v[k] for v in solid) for k in range(3)]),
+                    ("bbox_max_cm",
+                     [max(v[k] for v in solid) for k in range(3)])):
+                stated = metrics.get(field)
+                if (not isinstance(stated, (list, tuple))
+                        or len(stated) != 3
+                        or any(not _is_number(s)
+                               or abs(s - a) > 1e-6
+                               for s, a in zip(stated, actual))):
+                    name(f"compiled_document:metrics.{field}",
+                         f"metrics.{field} {stated!r} != "
+                         f"recounted {actual!r}")
+    if not isinstance(doc.get("degradations"), list):
+        name("compiled_document:degradations",
+             "degradations missing; a compile that cannot state "
+             "its shortfalls must not render as clean")
+    if not isinstance(doc.get("receipt"), dict):
+        name("compiled_document:receipt",
+             "receipt missing; generation/data-source provenance "
+             "unstated")
+    return findings

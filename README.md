@@ -106,8 +106,14 @@ compiled with the slab above cut around the well, core doors
 checked against entry/arrival flight spans — see
 [docs/stair.md](docs/stair.md); on the two-floor office it names
 the default core ~1.8 m deeper than the stair needs and both
-core doors straddling the two flights)
-— in pure Python (standard library only), 353 tests. Cross-end
+core doors straddling the two flights), and consumer-side
+document validation (increment 21, S0/S1 preparation:
+`validate_compiled_document` checks the JSON document exactly as
+the UE PartiCore side will — frame/units/version exact, finite
+deduplicated vertices, known face kinds/slots, in-range
+non-degenerate faces, metrics recount, receipt/degradations
+present; every defect named, nothing clamped or dropped)
+— in pure Python (standard library only), 369 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -184,7 +190,8 @@ SiteContext IR v0 in increment 14, structure layer v0 in
 increment 15, multi-box massing v0 in increment 16,
 CompiledGeometry v0 in increment 17, bay-rhythm openings in
 increment 18, interior doors in increment 19, stair flights
-in increment 20): UE spike S0
+in increment 20, consumer document validation in increment 21):
+UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.
 Rejected there, with reasons: 3D-GenAI ornament assets,
