@@ -117,8 +117,17 @@ and a golden compiled-document corpus (increment 22:
 `examples/compiled/*.json`, the four worked examples compiled at
 the default seed, byte-stable with a sha256/count manifest,
 drift-guarded — the fixed input set the UE consumer is written
-against at S0/S1)
-— in pure Python (standard library only), 374 tests. Cross-end
+against at S0/S1), and a reference consumer mesh assembly
+(increment 23: `parti/consumer.py` builds what PartiCore must
+build from a valid document — fan triangulation preserving
+winding and provenance, computed normals/areas, material-slot
+and kind draw groups partitioning the mesh, invalid documents
+refused whole, non-planar/degenerate/winding-disagreeing faces
+named; the golden manifest now records each document's expected
+assembly summary, e.g. house 828 triangles / 1116.6 m2, so S1
+verifies output as well as input; no UVs/smoothing/collision,
+those stay named UE-side derivations)
+— in pure Python (standard library only), 386 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -196,7 +205,8 @@ increment 15, multi-box massing v0 in increment 16,
 CompiledGeometry v0 in increment 17, bay-rhythm openings in
 increment 18, interior doors in increment 19, stair flights
 in increment 20, consumer document validation in increment 21,
-golden compiled-document corpus in increment 22):
+golden compiled-document corpus in increment 22, reference
+consumer assembly in increment 23):
 UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.

@@ -12,6 +12,7 @@ from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .ir import BuildingPlan
 from .compiled import compile_geometry
+from .consumer import assemble_compiled_document
 from .openings import generate_openings
 from .solver import candidates, layout_distance, render_ascii, score, solve
 from .structure import StructureParams, evaluate_structure
@@ -187,6 +188,17 @@ def main(argv=None) -> None:
                   f"{[round(v) for v in m.bbox_max_cm]}")
             for d in cg.degradations:
                 print(f"  [compiled:{d.kind}] {d.element_id}: "
+                      f"{d.detail}")
+            mesh = assemble_compiled_document(cg.to_dict())
+            slots = ", ".join(
+                f"{g.key} {g.triangle_count} tri/"
+                f"{g.area_m2:.1f} m2"
+                for g in mesh.by_material_slot)
+            print(f"  consumer reference mesh: "
+                  f"{len(mesh.triangles)} triangles, "
+                  f"{mesh.total_area_m2:.1f} m2 total; {slots}")
+            for d in mesh.degradations:
+                print(f"  [consumer:{d.kind}] {d.element_id}: "
                       f"{d.detail}")
         if args.style:
             doc = BuildingPlan(program=program, plan=plan)

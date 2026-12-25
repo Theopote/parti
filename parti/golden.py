@@ -5,7 +5,10 @@ this codebase. When S0/S1 finally run on a machine with Unreal, the
 first thing that side needs is a fixed corpus: real compiled
 documents for the four worked examples, byte-stable, each passing
 ``validate_compiled_document`` clean, with a manifest whose hashes
-and counts let the consumer prove it received what Python sent.
+and counts let the consumer prove it received what Python sent. Since
+increment 23 each entry also records the reference consumer
+assembly summary (parti.consumer) for that document, so S1
+checks its mesh against expected output, not just its input.
 
 This module is the generator; ``scripts/export_golden.py`` writes
 ``examples/compiled/*.json`` and a drift test pins the committed
@@ -25,6 +28,7 @@ import hashlib
 import json
 
 from .compiled import compile_geometry
+from .consumer import assemble_compiled_document
 from .examples import cafe, house, office, office_two_floor
 from .ir import DOCUMENT_SCHEMA_VERSION
 from .solver import solve
@@ -77,6 +81,9 @@ def export_golden() -> dict:
             "face_count": metrics["face_count"],
             "element_counts": metrics["element_counts"],
             "degradation_count": len(doc["degradations"]),
+            # Increment 23: expected consumer output for this
+            # document — the mesh summary S1 must reproduce.
+            "consumer": assemble_compiled_document(doc).summary(),
         }
     manifest = {
         "schema_version": DOCUMENT_SCHEMA_VERSION,

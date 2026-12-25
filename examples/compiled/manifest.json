@@ -2,6 +2,86 @@
  "documents": {
   "cafe": {
    "bytes": 75473,
+   "consumer": {
+    "assembly_degradation_count": 0,
+    "bbox_max_cm": [
+     1010.0,
+     10.0,
+     300.0
+    ],
+    "bbox_min_cm": [
+     -10.0,
+     -1410.0,
+     -20.0
+    ],
+    "by_kind": [
+     {
+      "area_m2": 5.37,
+      "kind": "door_leaf",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 290.16,
+      "kind": "exterior_wall",
+      "triangle_count": 360
+     },
+     {
+      "area_m2": 38.784,
+      "kind": "glazing",
+      "triangle_count": 96
+     },
+     {
+      "area_m2": 20.4,
+      "kind": "interior_door_leaf",
+      "triangle_count": 60
+     },
+     {
+      "area_m2": 181.44,
+      "kind": "partition",
+      "triangle_count": 180
+     },
+     {
+      "area_m2": 289.6,
+      "kind": "roof",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 289.6,
+      "kind": "slab",
+      "triangle_count": 12
+     }
+    ],
+    "by_material_slot": [
+     {
+      "area_m2": 289.6,
+      "slot": "slab",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 471.6,
+      "slot": "primary_wall",
+      "triangle_count": 540
+     },
+     {
+      "area_m2": 38.784,
+      "slot": "glass",
+      "triangle_count": 96
+     },
+     {
+      "area_m2": 289.6,
+      "slot": "roof_surface",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 25.77,
+      "slot": "trim",
+      "triangle_count": 72
+     }
+    ],
+    "refused": false,
+    "total_area_m2": 1115.354,
+    "triangle_count": 732
+   },
    "degradation_count": 2,
    "element_counts": {
     "door_leaf": 6,
@@ -19,6 +99,86 @@
   },
   "house": {
    "bytes": 87209,
+   "consumer": {
+    "assembly_degradation_count": 0,
+    "bbox_max_cm": [
+     1210.0,
+     10.0,
+     300.0
+    ],
+    "bbox_min_cm": [
+     -10.0,
+     -1010.0,
+     -20.0
+    ],
+    "by_kind": [
+     {
+      "area_m2": 5.37,
+      "kind": "door_leaf",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 266.66,
+      "kind": "exterior_wall",
+      "triangle_count": 324
+     },
+     {
+      "area_m2": 34.164,
+      "kind": "glazing",
+      "triangle_count": 84
+     },
+     {
+      "area_m2": 32.64,
+      "kind": "interior_door_leaf",
+      "triangle_count": 96
+     },
+     {
+      "area_m2": 280.158562,
+      "kind": "partition",
+      "triangle_count": 288
+     },
+     {
+      "area_m2": 248.8,
+      "kind": "roof",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 248.8,
+      "kind": "slab",
+      "triangle_count": 12
+     }
+    ],
+    "by_material_slot": [
+     {
+      "area_m2": 248.8,
+      "slot": "slab",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 546.818562,
+      "slot": "primary_wall",
+      "triangle_count": 612
+     },
+     {
+      "area_m2": 34.164,
+      "slot": "glass",
+      "triangle_count": 84
+     },
+     {
+      "area_m2": 248.8,
+      "slot": "roof_surface",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 38.01,
+      "slot": "trim",
+      "triangle_count": 108
+     }
+    ],
+    "refused": false,
+    "total_area_m2": 1116.592562,
+    "triangle_count": 828
+   },
    "degradation_count": 2,
    "element_counts": {
     "door_leaf": 6,
@@ -36,6 +196,86 @@
   },
   "office": {
    "bytes": 76332,
+   "consumer": {
+    "assembly_degradation_count": 0,
+    "bbox_max_cm": [
+     1410.0,
+     10.0,
+     300.0
+    ],
+    "bbox_min_cm": [
+     -10.0,
+     -1010.0,
+     -20.0
+    ],
+    "by_kind": [
+     {
+      "area_m2": 5.37,
+      "kind": "door_leaf",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 295.14,
+      "kind": "exterior_wall",
+      "triangle_count": 288
+     },
+     {
+      "area_m2": 28.632,
+      "kind": "glazing",
+      "triangle_count": 72
+     },
+     {
+      "area_m2": 28.56,
+      "kind": "interior_door_leaf",
+      "triangle_count": 84
+     },
+     {
+      "area_m2": 235.908434,
+      "kind": "partition",
+      "triangle_count": 240
+     },
+     {
+      "area_m2": 289.6,
+      "kind": "roof",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 289.6,
+      "kind": "slab",
+      "triangle_count": 12
+     }
+    ],
+    "by_material_slot": [
+     {
+      "area_m2": 289.6,
+      "slot": "slab",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 531.048434,
+      "slot": "primary_wall",
+      "triangle_count": 528
+     },
+     {
+      "area_m2": 28.632,
+      "slot": "glass",
+      "triangle_count": 72
+     },
+     {
+      "area_m2": 289.6,
+      "slot": "roof_surface",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 33.93,
+      "slot": "trim",
+      "triangle_count": 96
+     }
+    ],
+    "refused": false,
+    "total_area_m2": 1172.810434,
+    "triangle_count": 720
+   },
    "degradation_count": 3,
    "element_counts": {
     "door_leaf": 6,
@@ -53,6 +293,96 @@
   },
   "office2": {
    "bytes": 173480,
+   "consumer": {
+    "assembly_degradation_count": 0,
+    "bbox_max_cm": [
+     1410.0,
+     10.0,
+     600.0
+    ],
+    "bbox_min_cm": [
+     -10.0,
+     -1010.0,
+     -20.0
+    ],
+    "by_kind": [
+     {
+      "area_m2": 5.37,
+      "kind": "door_leaf",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 597.9,
+      "kind": "exterior_wall",
+      "triangle_count": 588
+     },
+     {
+      "area_m2": 54.588,
+      "kind": "glazing",
+      "triangle_count": 156
+     },
+     {
+      "area_m2": 53.04,
+      "kind": "interior_door_leaf",
+      "triangle_count": 156
+     },
+     {
+      "area_m2": 414.878671,
+      "kind": "partition",
+      "triangle_count": 456
+     },
+     {
+      "area_m2": 289.6,
+      "kind": "roof",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 555.12,
+      "kind": "slab",
+      "triangle_count": 36
+     },
+     {
+      "area_m2": 16.156002,
+      "kind": "stair_landing",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 18.575998,
+      "kind": "stair_step",
+      "triangle_count": 192
+     }
+    ],
+    "by_material_slot": [
+     {
+      "area_m2": 589.852,
+      "slot": "slab",
+      "triangle_count": 240
+     },
+     {
+      "area_m2": 1012.778671,
+      "slot": "primary_wall",
+      "triangle_count": 1044
+     },
+     {
+      "area_m2": 54.588,
+      "slot": "glass",
+      "triangle_count": 156
+     },
+     {
+      "area_m2": 289.6,
+      "slot": "roof_surface",
+      "triangle_count": 12
+     },
+     {
+      "area_m2": 58.41,
+      "slot": "trim",
+      "triangle_count": 168
+     }
+    ],
+    "refused": false,
+    "total_area_m2": 2005.228671,
+    "triangle_count": 1620
+   },
    "degradation_count": 10,
    "element_counts": {
     "door_leaf": 6,

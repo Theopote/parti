@@ -45,7 +45,10 @@ from .multibox import (BoxMetrics, BoxSpec, MultiBoxMetrics,
                        evaluate_multibox, podium_tower_boxes)
 from .compiled import (CompiledFace, CompiledGeometry,
                        CompiledMetrics, CompiledParams,
-                       compile_geometry)
+                       compile_geometry, validate_compiled_document)
+from .consumer import (ConsumerGroup, ConsumerMesh,
+                       ConsumerTriangle,
+                       assemble_compiled_document)
 from .structure import (Bay, CantileverSpec, StructureColumn,
                         StructureMetrics, StructureParams,
                         StructureResult, choose_bay_count,
@@ -93,6 +96,9 @@ __all__ = [
     "centered_atrium_void", "evaluate_multibox", "podium_tower_boxes",
     "CompiledFace", "CompiledGeometry", "CompiledMetrics",
     "CompiledParams", "compile_geometry",
+    "validate_compiled_document",
+    "ConsumerGroup", "ConsumerMesh", "ConsumerTriangle",
+    "assemble_compiled_document",
     "Bay", "CantileverSpec", "StructureColumn", "StructureMetrics",
     "StructureParams", "StructureResult", "choose_bay_count",
     "evaluate_structure",

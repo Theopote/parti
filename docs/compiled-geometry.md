@@ -127,6 +127,37 @@ written and regression-tested against at S0/S1; a diff here means
 compiler output moved, deliberately. Coverage is the four examples
 at seed 0 only — not evidence about other programs or seeds.
 
+## Reference consumer assembly (increment 23, S0/S1 prep)
+
+`parti/consumer.py` pins what the consumer *builds*, after
+increment 21 pinned what it checks and increment 22 froze its
+input. `assemble_compiled_document(doc)` is mechanical only:
+validate first (an invalid document is refused whole — no partial
+mesh exists to render as if complete), fan-triangulate each face
+from vertex 0 preserving authored winding, carry
+kind/semantic_id/material_slot onto every triangle, compute unit
+normals (right-hand rule) and areas, and group triangles by
+material slot (the draw groups materials bind to) and by kind,
+counts and areas partitioning the whole.
+
+Named instead of hidden: a non-planar face (vertex deviation from
+the Newell plane over 0.01 cm — the golden corpus is exactly
+planar, deviation 0), a degenerate fan triangle (collinear triple,
+skipped because it has no normal), and a fan triangle whose
+normal opposes the face Newell normal (concave/self-intersecting
+ring, where fan-from-vertex-0 is unsound). The golden manifest
+now records each document's assembly summary (house 828
+triangles / 1116.6 m2, cafe 732, office 720, office2 1620), so
+S1 proves its mesh matches expected output, not just that it
+accepted the input. Triangle area conserves independent Newell
+polygon area on all four examples (test-pinned).
+
+Limits: no vertex welding beyond the document's deduplication,
+no UVs, smoothing groups, tangents or collision — UE-side
+derivations S0/S1 decides, named absent here. Whether UE's
+triangulator wants this winding remains the open S0 check; if it
+flips, the flip happens once in `parti/compiled.py`.
+
 ## Honest limits (named in every result)
 
 - **Door swing / furniture clearance unchecked**, open-plan pairs
