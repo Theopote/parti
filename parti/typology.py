@@ -30,7 +30,7 @@ from typing import Optional
 from .ir import (DOCUMENT_SCHEMA_VERSION, BuildingPlan, Degradation,
                  FloorPlan, PlacedRoom, Program, RoomProgram, RoomUse,
                  Site, Source)
-from .solver import score, solve
+from .solver import STRATEGIES, score, solve
 from .structure import StructureParams
 
 TYPOLOGIES = (
@@ -161,6 +161,33 @@ def _rect_poly_cw(x: float, y: float, w: float, d: float) -> tuple:
     return tuple(reversed(_rect_poly_ccw(x, y, w, d)))
 
 
+def _require_finite(name: str, value) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or not math.isfinite(value):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    return float(value)
+
+
+def _validate_massing_inputs(site: Site, structure_module_m: float) -> None:
+    # Site.validate() is NaN-blind (NaN comparisons are False), so scan
+    # finiteness first, then reuse its named errors.
+    _require_finite("site.width_m", site.width_m)
+    _require_finite("site.depth_m", site.depth_m)
+    _require_finite("site.floor_height_m", site.floor_height_m)
+    if isinstance(site.max_floors, bool) \
+            or not isinstance(site.max_floors, int):
+        raise ValueError(
+            f"site.max_floors must be an int >= 1, got {site.max_floors!r}")
+    errs = site.validate()
+    if errs:
+        raise ValueError("; ".join(errs))
+    _require_finite("structure_module_m", structure_module_m)
+    if structure_module_m < 0:
+        raise ValueError(
+            f"structure_module_m must be >= 0 (0 = no grid snap), "
+            f"got {structure_module_m!r}")
+
+
 def generate_typology_massing(
     site: Site,
     typology: str = "bar",
@@ -169,6 +196,37 @@ def generate_typology_massing(
     """Derive deterministic massing volumes & negative spaces for a typology."""
     if typology not in TYPOLOGIES:
         raise ValueError(f"unknown typology {typology!r}; choose from {TYPOLOGIES}")
+    _validate_massing_inputs(site, structure_module_m)
+    volumes, courtyards, footprint, degs = _generate_typology_massing(
+        site, typology, structure_module_m)
+    bad = [v.id for v in volumes if v.w_m <= 0 or v.d_m <= 0] + \
+        [c.id for c in courtyards if c.w_m <= 0 or c.d_m <= 0]
+    if bad and structure_module_m > 0:
+        # A module larger than the site can snap a wing past the far
+        # edge, yielding negative wing/courtyard depths. Fall back to
+        # unsnapped proportions and say so, never emit invalid solids.
+        volumes, courtyards, footprint, degs = _generate_typology_massing(
+            site, typology, 0.0)
+        degs = [Degradation(
+            "capability_gap", f"typology:{typology}",
+            f"structure module {structure_module_m}m too large for "
+            f"{site.width_m:.1f}x{site.depth_m:.1f}m site (snapped "
+            f"{', '.join(bad)} to non-positive size); used unsnapped "
+            "proportions")] + degs
+        bad = [v.id for v in volumes if v.w_m <= 0 or v.d_m <= 0] + \
+            [c.id for c in courtyards if c.w_m <= 0 or c.d_m <= 0]
+    if bad:
+        raise ValueError(
+            f"typology {typology!r} on {site.width_m}x{site.depth_m}m "
+            f"site yields non-positive volumes/courtyards: {bad}")
+    return volumes, courtyards, footprint, degs
+
+
+def _generate_typology_massing(
+    site: Site,
+    typology: str = "bar",
+    structure_module_m: float = 0.0,
+) -> tuple[list[MassingVolume], list[CourtyardVoid], FootprintPolygon, list[Degradation]]:
 
     W, D = site.width_m, site.depth_m
     F, H = site.max_floors, site.floor_height_m
@@ -321,12 +379,13 @@ def generate_typology_massing(
 def _assign_rooms_to_volumes(
     rooms: list[RoomProgram],
     volumes: list[MassingVolume],
-) -> dict[str, list[RoomProgram]]:
+) -> tuple[dict[str, list[RoomProgram]], list[Degradation]]:
     """Architecturally zone rooms into typology wings by role & capacity."""
     by_vol: dict[str, list[RoomProgram]] = {v.id: [] for v in volumes}
+    degs: list[Degradation] = []
     if len(volumes) == 1:
         by_vol[volumes[0].id] = list(rooms)
-        return by_vol
+        return by_vol, degs
 
     vol_cap = {v.id: v.gfa_m2 for v in volumes}
     vol_used = {v.id: 0.0 for v in volumes}
@@ -338,6 +397,15 @@ def _assign_rooms_to_volumes(
             if v.base_floor <= room.floor < v.base_floor + v.floors
         ]
         if not eligible:
+            # No wing covers this storey: placement will clamp the
+            # floor, so name it instead of silently re-homing the room.
+            degs.append(Degradation(
+                "floor_overflow", room.id,
+                f"room {room.id} is on floor {room.floor} but no wing "
+                f"covers that storey (wings span floors "
+                f"{min(v.base_floor for v in volumes)}-"
+                f"{max(v.base_floor + v.floors for v in volumes) - 1}); "
+                "placed in the best-scoring wing with floor clamped"))
             eligible = volumes
 
         def score_vol(v: MassingVolume) -> float:
@@ -362,7 +430,7 @@ def _assign_rooms_to_volumes(
         vid = pick_volume(r)
         by_vol[vid].append(r)
 
-    return by_vol
+    return by_vol, degs
 
 
 def _count_grid_alignment(rooms: list[PlacedRoom], module_m: float, eps: float = 0.15) -> tuple[int, int]:
@@ -387,6 +455,24 @@ def solve_typology(
     structure_params: Optional[StructureParams] = None,
 ) -> TypologyPlan:
     """Solve a functional program inside an architectural massing typology."""
+    if strategy not in STRATEGIES:
+        raise ValueError(f"unknown strategy {strategy!r}; "
+                         f"expected one of {STRATEGIES}")
+    # Same gate the bar path gets from solver.solve(): an invalid
+    # program (duplicate ids, unknown/cross-floor adjacency, room floor
+    # past max_floors) must be rejected by name in every typology, not
+    # silently clamped or misreported as cross-wing separation. The
+    # finite scan covers what validate() cannot see (NaN).
+    _require_finite("program.corridor_width_m", program.corridor_width_m)
+    if program.corridor_width_m < 0:
+        raise ValueError("program.corridor_width_m must be >= 0, "
+                         f"got {program.corridor_width_m!r}")
+    for r in program.rooms:
+        _require_finite(f"room {r.id} target_area_m2", r.target_area_m2)
+        _require_finite(f"room {r.id} min_width_m", r.min_width_m)
+    errs = program.validate()
+    if errs:
+        raise ValueError("; ".join(errs))
     module_m = structure_params.target_bay_m if structure_params else 0.0
     volumes, courtyards, footprint, degs = generate_typology_massing(
         program.site, typology=typology, structure_module_m=module_m,
@@ -422,9 +508,28 @@ def solve_typology(
             degradations=list(fp.degradations) + degs,
         )
 
-    assigned = _assign_rooms_to_volumes(program.rooms, volumes)
+    assigned, assign_degs = _assign_rooms_to_volumes(program.rooms, volumes)
     placed_all: list[PlacedRoom] = []
-    wing_degs: list[Degradation] = list(degs)
+    wing_degs: list[Degradation] = list(degs) + assign_degs
+    program_ids = {r.id for r in program.rooms}
+    used_ids: set = set()
+
+    def synthetic_id(candidate: str, vol_id: str) -> str:
+        """Unique id for solver/gallery rooms; program ids win."""
+        if candidate not in used_ids and candidate not in program_ids:
+            used_ids.add(candidate)
+            return candidate
+        n = 2
+        while f"{candidate}_{n}" in used_ids \
+                or f"{candidate}_{n}" in program_ids:
+            n += 1
+        renamed = f"{candidate}_{n}"
+        wing_degs.append(Degradation(
+            "capability_gap", vol_id,
+            f"synthetic room id {candidate!r} in wing {vol_id} "
+            f"collides with an existing room id; renamed {renamed!r}"))
+        used_ids.add(renamed)
+        return renamed
 
     for vol in volumes:
         vol_rooms = assigned[vol.id]
@@ -435,7 +540,7 @@ def solve_typology(
                 f"wing {vol.id} ({vol.role}) received no rooms from program; "
                 "reserved as open gallery/veranda"))
             placed_all.append(PlacedRoom(
-                id=f"{vol.id}_gallery",
+                id=synthetic_id(f"{vol.id}_gallery", vol.id),
                 use=RoomUse.CORRIDOR,
                 x=vol.x_m, y=vol.y_m, w=vol.w_m, d=vol.d_m,
                 floor=vol.base_floor, source=Source.RULE,
@@ -443,8 +548,17 @@ def solve_typology(
             continue
 
         local_ids = {r.id for r in vol_rooms}
-        local_rooms = [
-            RoomProgram(
+        local_rooms = []
+        for r in vol_rooms:
+            local_floor = max(0, min(vol.floors - 1, r.floor - vol.base_floor))
+            if vol.base_floor + local_floor != r.floor:
+                wing_degs.append(Degradation(
+                    "floor_mismatch", r.id,
+                    f"room {r.id} asked for floor {r.floor} but wing "
+                    f"{vol.id} spans floors {vol.base_floor}-"
+                    f"{vol.base_floor + vol.floors - 1}; placed on "
+                    f"floor {vol.base_floor + local_floor}"))
+            local_rooms.append(RoomProgram(
                 id=r.id,
                 use=r.use,
                 target_area_m2=r.target_area_m2,
@@ -453,10 +567,8 @@ def solve_typology(
                 adjacent_to=tuple(a for a in r.adjacent_to if a in local_ids),
                 source=r.source,
                 locked=r.locked,
-                floor=max(0, min(vol.floors - 1, r.floor - vol.base_floor)),
-            )
-            for r in vol_rooms
-        ]
+                floor=local_floor,
+            ))
         sub_site = Site(
             width_m=vol.w_m,
             depth_m=vol.d_m,
@@ -464,15 +576,34 @@ def solve_typology(
             max_floors=vol.floors,
             floor_height_m=vol.floor_height_m,
         )
+        wing_corridor = 0.0 if len(local_rooms) <= 3 \
+            else min(program.corridor_width_m, 1.2)
+        if program.corridor_width_m > 1.2 and wing_corridor < program.corridor_width_m:
+            wing_degs.append(Degradation(
+                "capability_gap", vol.id,
+                f"wing {vol.id}: corridor width "
+                f"{program.corridor_width_m}m "
+                + ("dropped (wing has <= 3 rooms)"
+                   if wing_corridor == 0.0 else "capped at 1.2m")
+                + " inside typology wings"))
         sub_prog = Program(
             building_type=program.building_type,
             rooms=local_rooms,
             site=sub_site,
-            corridor_width_m=0.0 if len(local_rooms) <= 3 else min(program.corridor_width_m, 1.2),
+            corridor_width_m=wing_corridor,
         )
         sub_fp = solve(sub_prog, seed=seed, strategy=strategy)
+        # Solver-synthesised rooms (corridor/stair_*/landing_*/open_floor_*)
+        # repeat identical ids in every wing; namespace them per wing so
+        # placed ids stay unique, and remap degradation element ids.
+        rename: dict[str, str] = {}
         for pr in sub_fp.rooms:
-            rid = pr.id if pr.id != "corridor" else f"{vol.id}_corridor"
+            if pr.id in local_ids:
+                rid = pr.id
+                used_ids.add(rid)
+            else:
+                rid = synthetic_id(f"{vol.id}_{pr.id}", vol.id)
+                rename[pr.id] = rid
             placed_all.append(PlacedRoom(
                 id=rid,
                 use=pr.use,
@@ -484,7 +615,10 @@ def solve_typology(
                 source=pr.source,
                 locked=pr.locked,
             ))
-        wing_degs.extend(sub_fp.degradations)
+        for d in sub_fp.degradations:
+            if d.element_id in rename:
+                d = Degradation(d.kind, rename[d.element_id], d.detail)
+            wing_degs.append(d)
 
     # Check cross-wing requested adjacencies honestly
     by_id = {r.id: r for r in placed_all}
@@ -498,6 +632,12 @@ def solve_typology(
                 continue
             seen_pairs.add(pair)
             adj_total += 1
+            if pair[0] == pair[1]:
+                wing_degs.append(Degradation(
+                    "adjacency_missed", pair[0],
+                    f"{pair[0]} lists itself in adjacent_to; "
+                    "self-adjacency is not a shared wall"))
+                continue
             ra, rb = by_id.get(pair[0]), by_id.get(pair[1])
             if ra and rb and ra.touches(rb, eps=0.05):
                 adj_hit += 1
@@ -511,6 +651,12 @@ def solve_typology(
         pr = by_id.get(r.id)
         if pr:
             area_errs.append(abs(pr.area_m2 - r.target_area_m2) / max(0.1, r.target_area_m2))
+        else:
+            wing_degs.append(Degradation(
+                "room_missing", r.id,
+                f"room {r.id} was not placed by {typology} solving; "
+                "counted as 100% area error"))
+            area_errs.append(1.0)
 
     unified_fp = FloorPlan(rooms=placed_all, site=program.site, degradations=wing_degs)
     aligned, total_w = _count_grid_alignment(placed_all, module_m)
@@ -546,10 +692,17 @@ def typology_candidates(
     program: Program,
     typologies: tuple = ("bar", "l_wing", "u_courtyard"),
     seed: int = 0,
+    strategy: str = "balanced",
     structure_params: Optional[StructureParams] = None,
 ) -> list[TypologyPlan]:
     """Generate genuinely distinct architectural parti candidates."""
+    if not typologies:
+        raise ValueError("typology_candidates needs at least one typology")
+    if len(set(typologies)) != len(typologies):
+        raise ValueError(
+            f"duplicate typologies in candidates request: {typologies}")
     return [
-        solve_typology(program, typology=t, seed=seed, structure_params=structure_params)
+        solve_typology(program, typology=t, seed=seed, strategy=strategy,
+                       structure_params=structure_params)
         for t in typologies
     ]
