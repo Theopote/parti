@@ -1,0 +1,112 @@
+name: Parti CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+concurrency:
+  group: parti-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-core-tests:
+    name: Python Core (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+        python-version: [ "3.11", "3.12", "3.13" ]
+    steps:
+      - name: Checkout repository (LF preserved via .gitattributes)
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Verify zero-dependency stdlib core & run full unit test suite
+        run: python -m unittest discover -s tests -v
+
+  schema-and-preset-drift-guard:
+    name: Cross-End Schema & Preset Drift Guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Regenerate schemas/*.json and presets/*.json from Python sources
+        run: python scripts/export_schemas.py
+
+      - name: Fail if committed schemas or presets drifted from Python dataclasses
+        run: git diff --exit-code schemas/ presets/
+
+      - name: Run schema & preset round-trip tests
+        run: python -m unittest tests/test_schemas.py -v
+
+  cli-and-http-smoke:
+    name: CLI & Local HTTP Backend Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Smoke-test CLI typology, hybrid compiler, and masterplan modes
+        run: |
+          python -m parti house --typology u_courtyard --style neo_chinese --hybrid
+          python -m parti --masterplan courtyard_complex --style mediterranean_villa
+
+      - name: Smoke-test live HTTP backend endpoints
+        run: |
+          python -c "
+          import json, urllib.request
+          from parti.server import PartiLocalServer
+          srv = PartiLocalServer(host='127.0.0.1', port=0)
+          srv.start_background()
+          base = f'http://127.0.0.1:{srv.port}'
+          try:
+              with urllib.request.urlopen(base + '/health', timeout=5) as r:
+                  assert r.status == 200
+                  h = json.loads(r.read())
+                  assert h['status'] == 'ok'
+                  assert h['hybrid_schema_version'] == '2'
+              with urllib.request.urlopen(base + '/v1/plan.svg?example=house&typology=u_courtyard', timeout=5) as r:
+                  assert r.status == 200
+                  assert '<svg' in r.read().decode('utf-8')
+              req = urllib.request.Request(
+                  base + '/v1/design',
+                  data=json.dumps({'prompt': '24x20m neo_chinese u_courtyard house'}).encode(),
+                  headers={'Content-Type': 'application/json'},
+                  method='POST',
+              )
+              with urllib.request.urlopen(req, timeout=10) as r:
+                  assert r.status == 200
+                  d = json.loads(r.read())
+                  assert d['scene']['schema_version'] == '2'
+              print('HTTP smoke passed!')
+          finally:
+              srv.stop()
+          "
+
+  ue-plugin-contract-check:
+    name: UE 5.8 Plugin Static & Cross-End Contract Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run UE plugin descriptor, schema version lock, and module boundary tests
+        run: python -m unittest tests/test_ci_contracts.py tests/test_ue_skeleton.py -v

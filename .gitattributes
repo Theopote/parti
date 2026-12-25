@@ -1,0 +1,14 @@
+# Enforce consistent LF line endings across Linux/macOS/Windows so
+# byte-stable golden corpus hashes (examples/compiled/*.json) and
+# generated schemas/presets never drift on Windows git checkouts.
+* text=auto eol=lf
+*.json text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.h text eol=lf
+*.cpp text eol=lf
+*.cs text eol=lf
+*.uplugin text eol=lf
+*.bat text eol=crlf

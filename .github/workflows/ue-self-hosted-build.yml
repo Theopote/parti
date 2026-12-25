@@ -1,0 +1,35 @@
+name: UE 5.8 Self-Hosted Plugin Build
+
+# Runs real RunUAT.bat BuildPlugin on a self-hosted Windows machine with
+# Unreal Engine 5.8 installed (set UE_ROOT env or input, default C:\Program Files\Epic Games\UE_5.8).
+on:
+  workflow_dispatch:
+    inputs:
+      ue_root:
+        description: "Path to Unreal Engine 5.8 installation on self-hosted runner"
+        required: false
+        default: 'C:\Program Files\Epic Games\UE_5.8'
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-ue58-plugin:
+    name: Build Parti UE 5.8 Win64 Plugin
+    runs-on: [ self-hosted, windows, ue5 ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Parti.uplugin via RunUAT BuildPlugin
+        shell: pwsh
+        run: |
+          $ueRoot = "${{ github.event.inputs.ue_root }}"
+          if (-not $ueRoot) { $ueRoot = "C:\Program Files\Epic Games\UE_5.8" }
+          python scripts/sync_ue_plugin.py --ue "$ueRoot"
+
+      - name: Upload packaged Win64 UE 5.8 plugin artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Parti-UE5.8-Win64
+          path: Saved/PartiPluginBuild
+          retention-days: 14
