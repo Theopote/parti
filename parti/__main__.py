@@ -14,6 +14,7 @@ from .ir import BuildingPlan
 from .compiled import compile_geometry
 from .consumer import assemble_compiled_document
 from .topology import audit_compiled_document
+from .collision import derive_compiled_document_collision
 from .tangents import derive_compiled_document_tangents
 from .uv import derive_compiled_document_uvs
 from .openings import generate_openings
@@ -238,6 +239,17 @@ def main(argv=None) -> None:
                 if d.kind.startswith("tangent_"):
                     print(f"  [tangent:{d.kind}] {d.element_id}: "
                           f"{d.detail}")
+            collision = derive_compiled_document_collision(
+                cg.to_dict())
+            print(f"  reference collision: "
+                  f"{len(collision.boxes)} disjoint box(es), "
+                  f"{collision.total_volume_m3:.2f} m3 static "
+                  f"solid, {collision.dynamic_leaf_count} door "
+                  f"leaf/leaves dynamic")
+            for d in collision.degradations:
+                if d.kind.startswith("collision_"):
+                    print(f"  [collision:{d.kind}] "
+                          f"{d.element_id}: {d.detail}")
         if args.style:
             doc = BuildingPlan(program=program, plan=plan)
             res = translate_style(doc, PRESETS[args.style])

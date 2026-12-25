@@ -309,6 +309,38 @@ handedness if it ever occurs. `--compiled` prints the tangent
 summary with its findings. Smoothing groups and collision
 remain named UE-side gaps.
 
+## Reference collision-proxy derivation (increment 29, S0/S1 prep)
+
+`parti/collision.py` closes the collision absence increments
+23-28 kept naming beside smoothing groups. The obvious shortcut
+is measurably wrong: one AABB per edge-connected component
+(increment 25) seals every cut opening — house component AABBs
+total 90.1 m3 against 84.8 m3 of actual solid, the difference
+being exactly the doorways and windows. So collision boxes are
+an exact decomposition of the solid volume: winding-number sweep
+along +x over coordinate-compression rows (overlapping
+wall/slab/partition interfaces union instead of cancelling by
+parity), inside intervals merged into maximal pairwise-disjoint
+boxes whose volumes sum to the union static solid.
+
+Policy, stated instead of assumed: door leaves are excluded
+from static collision and named by count (a static leaf seals
+its doorway; leaves are the consumer's dynamic/openable
+elements), glazing blocks, and non-axis-aligned faces (sloped
+roof facets) plus non-rectangular axis faces (gable triangles)
+are excluded by name — the document carries them as single
+surfaces, so v0 has no collision above the eaves and a sloped
+proxy is an S0 decision. An open solid's unterminated sweep
+rows are named and contribute no box. Measured on the golden
+corpus: house 71 boxes / 81.59 m3, cafe 65 / 87.39, office 61 /
+90.56, office2 180 / 150.77; tests pin doorway centres outside
+every box beside a glazing centre inside one, disjointness, and
+volume conservation. The golden manifest records the summary;
+`--compiled` prints it. Whether UE wants these as
+simple-collision boxes on one actor or per-element components
+is the S0/S1 decision this informs. Smoothing groups remain a
+named UE-side gap.
+
 ## Honest limits (named in every result)
 
 - **Door swing / furniture clearance unchecked**, open-plan pairs
@@ -318,9 +350,10 @@ remain named UE-side gaps.
   (increment 20, [stair.md](stair.md)), but stringer, handrail,
   balustrade and under-stair use are named gaps and the well
   edge is unguarded in the document.
-- No roof overhang, wall finish layers, or collision proxies;
-  faces are the structural envelope. Whether collision derives
-  from faces on the UE side is an S0 question.
+- No roof overhang or wall finish layers; faces are the
+  structural envelope. Collision proxies derive from those
+  faces since increment 29 (above), with door leaves dynamic
+  and no proxy above the eaves on sloped roofs.
 - Rectangular footprint only (the solver's current world);
   multi-box stacks (increment 16) are evaluated, not yet compiled
   — compiling a podium/tower stack is the natural v1 once S0

@@ -56,6 +56,9 @@ from .uv import (DISTORTION_FLOOR, TriangleUVs, UVDerivation,
                  derive_compiled_document_uvs)
 from .tangents import (TangentDerivation, TriangleTangent,
                        derive_compiled_document_tangents)
+from .collision import (DYNAMIC_KINDS, CollisionBox,
+                        CollisionDerivation,
+                        derive_compiled_document_collision)
 from .structure import (Bay, CantileverSpec, StructureColumn,
                         StructureMetrics, StructureParams,
                         StructureResult, choose_bay_count,
@@ -112,6 +115,8 @@ __all__ = [
     "derive_compiled_document_uvs",
     "TangentDerivation", "TriangleTangent",
     "derive_compiled_document_tangents",
+    "DYNAMIC_KINDS", "CollisionBox", "CollisionDerivation",
+    "derive_compiled_document_collision",
     "Bay", "CantileverSpec", "StructureColumn", "StructureMetrics",
     "StructureParams", "StructureResult", "choose_bay_count",
     "evaluate_structure",

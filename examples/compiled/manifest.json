@@ -2,6 +2,17 @@
  "documents": {
   "cafe": {
    "bytes": 75473,
+   "collision": {
+    "box_count": 65,
+    "collision_degradation_count": 1,
+    "dynamic_leaf_count": 6,
+    "included_face_count": 330,
+    "non_axis_face_count": 0,
+    "non_rectangular_face_count": 0,
+    "open_row_count": 0,
+    "refused": false,
+    "total_volume_m3": 87.389
+   },
    "consumer": {
     "assembly_degradation_count": 0,
     "bbox_max_cm": [
@@ -190,6 +201,17 @@
   },
   "house": {
    "bytes": 87209,
+   "collision": {
+    "box_count": 71,
+    "collision_degradation_count": 1,
+    "dynamic_leaf_count": 9,
+    "included_face_count": 360,
+    "non_axis_face_count": 0,
+    "non_rectangular_face_count": 0,
+    "open_row_count": 0,
+    "refused": false,
+    "total_volume_m3": 81.592419
+   },
    "consumer": {
     "assembly_degradation_count": 0,
     "bbox_max_cm": [
@@ -378,6 +400,17 @@
   },
   "office": {
    "bytes": 76332,
+   "collision": {
+    "box_count": 61,
+    "collision_degradation_count": 1,
+    "dynamic_leaf_count": 8,
+    "included_face_count": 312,
+    "non_axis_face_count": 0,
+    "non_rectangular_face_count": 0,
+    "open_row_count": 0,
+    "refused": false,
+    "total_volume_m3": 90.563736
+   },
    "consumer": {
     "assembly_degradation_count": 0,
     "bbox_max_cm": [
@@ -566,6 +599,17 @@
   },
   "office2": {
    "bytes": 173480,
+   "collision": {
+    "box_count": 180,
+    "collision_degradation_count": 1,
+    "dynamic_leaf_count": 14,
+    "included_face_count": 726,
+    "non_axis_face_count": 0,
+    "non_rectangular_face_count": 0,
+    "open_row_count": 0,
+    "refused": false,
+    "total_volume_m3": 150.769335
+   },
    "consumer": {
     "assembly_degradation_count": 0,
     "bbox_max_cm": [

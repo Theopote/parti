@@ -168,8 +168,18 @@ every normal map; raw scale exactly 1 and shear 0 on the
 corpus, sloped-roof anisotropy |dP/dv| 1.155 named, full
 render-vertex split only 6-14 above the UV-only split; the
 golden manifest records the tangent summary — see
+[docs/compiled-geometry.md](docs/compiled-geometry.md)), and
+a reference collision-proxy derivation (increment 29:
+`parti/collision.py` decomposes the exact union of the static
+solids into pairwise-disjoint boxes by winding-number sweep —
+house 71 boxes / 81.59 m3 — so doorways stay open where a
+per-component AABB would seal them; door leaves are excluded
+by named policy as the consumer's dynamic elements, glazing
+blocks, sloped-roof/gable faces are excluded by name with no
+collision above the eaves, and the golden manifest records
+the summary — see
 [docs/compiled-geometry.md](docs/compiled-geometry.md))
-— in pure Python (standard library only), 422 tests. Cross-end
+— in pure Python (standard library only), 429 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -251,7 +261,8 @@ golden compiled-document corpus in increment 22, reference
 consumer assembly in increment 23, reference OBJ export in
 increment 24, consumer topology audit in increment 25,
 reference UV derivation in increment 26, OBJ-with-UVs in
-increment 27, reference tangent derivation in increment 28):
+increment 27, reference tangent derivation in increment 28,
+reference collision-proxy derivation in increment 29):
 UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.

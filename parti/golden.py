@@ -11,9 +11,10 @@ assembly summary (parti.consumer) for that document, so S1
 checks its mesh against expected output, not just its input;
 since increment 25 it also records the topology audit summary
 (parti.topology) of that mesh, since increment 26 the
-reference UV derivation summary (parti.uv), and since
+reference UV derivation summary (parti.uv), since
 increment 28 the reference tangent derivation summary
-(parti.tangents).
+(parti.tangents), and since increment 29 the reference
+collision-proxy derivation summary (parti.collision).
 
 This module is the generator; ``scripts/export_golden.py`` writes
 ``examples/compiled/*.json`` and a drift test pins the committed
@@ -37,6 +38,7 @@ from .consumer import assemble_compiled_document
 from .examples import cafe, house, office, office_two_floor
 from .ir import DOCUMENT_SCHEMA_VERSION
 from .solver import solve
+from .collision import derive_compiled_document_collision
 from .tangents import derive_compiled_document_tangents
 from .topology import audit_compiled_document
 from .uv import derive_compiled_document_uvs
@@ -105,6 +107,11 @@ def export_golden() -> dict:
             # shading a normal map.
             "tangents":
                 derive_compiled_document_tangents(doc).summary(),
+            # Increment 29: expected collision derivation for
+            # that mesh — disjoint box count and exact union
+            # volume S1 recounts before a visitor walks in.
+            "collision":
+                derive_compiled_document_collision(doc).summary(),
         }
     manifest = {
         "schema_version": DOCUMENT_SCHEMA_VERSION,
