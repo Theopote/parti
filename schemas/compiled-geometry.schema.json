@@ -44,6 +44,15 @@
         "roof_area_m2": {
           "type": "number"
         },
+        "slab_opening_area_m2": {
+          "type": "number"
+        },
+        "stair_flight_count": {
+          "type": "integer"
+        },
+        "stair_step_count": {
+          "type": "integer"
+        },
         "vertex_count": {
           "type": "integer"
         }
@@ -60,6 +69,9 @@
         "opening_cut_area_m2",
         "partition_length_m",
         "interior_door_count",
+        "stair_flight_count",
+        "stair_step_count",
+        "slab_opening_area_m2",
         "partition_gross_area_m2",
         "partition_net_area_m2",
         "partition_cut_area_m2",

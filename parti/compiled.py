@@ -37,6 +37,12 @@ Compilation rules (all here, none on the UE side):
 - Windows compile to a glazing box (glass slot), entrance doors to
   a door-leaf box (trim slot) the consumer may hide or animate;
   the opening void itself is the gap in the wall decomposition.
+- Stair flights (parti.stair) compile as tread/landing slabs
+  inside the placed core, and the slab above a flight is cut
+  around the core footprint so the well is real geometry, not a
+  stair poking through a floor. Doors serving the core are
+  checked against the entry/arrival flight spans and named when
+  they straddle or miss.
 - Interior partitions are derived from placed-room edges: interior
   edge segments on a shared line are unioned, so two rooms sharing
   a wall compile one partition, not two coincident ones. Interior
@@ -53,8 +59,9 @@ Compilation rules (all here, none on the UE side):
 
 Honest limits, named in every result: door swing/furniture
 clearance and open-plan cased openings are not modelled (every
-doorway gets the same leaf); stair flights are not modelled (the
-core compiles as its room partitions only); no roof overhang, no
+doorway gets the same leaf); stair stringer, handrail, balustrade
+and under-stair use are not modelled (tread slabs only, the well
+edge is unguarded in the document); no roof overhang, no
 wall finish layers, no collision proxies (the UE side derives
 those from faces, or S0 says otherwise). Rooms no doorway can
 reach are named per room by the door layer, not hidden here.
@@ -70,6 +77,7 @@ from .ir import DOCUMENT_SCHEMA_VERSION, BuildingPlan, Degradation
 from .interior_doors import generate_interior_doors
 from .massing import MassingParams
 from .openings import OpeningKind, WallEdge, generate_openings
+from .stair import StairParams, check_stair_doors, plan_stair
 
 _EPS = 1e-9
 
@@ -119,6 +127,9 @@ class CompiledMetrics:
     opening_cut_area_m2: float           # gross - net, by construction
     partition_length_m: float            # unioned interior wall length
     interior_door_count: int             # doorway cuts compiled
+    stair_flight_count: int              # dog-leg flights compiled
+    stair_step_count: int                # tread + landing slabs
+    slab_opening_area_m2: float          # stair wells cut in slabs
     partition_gross_area_m2: float       # length x floor height
     partition_net_area_m2: float         # after doorway cuts
     partition_cut_area_m2: float         # gross - net, by construction
@@ -540,10 +551,106 @@ def _compile_roof(builder, program, plan, params, massing_params):
     return area
 
 
+def _compile_stairs(builder, program, plan, params, stair_params,
+                    interior_doors, degradations):
+    """Dog-leg flights inside placed stair cores, one per storey
+    pair. Returns (flights_by_floor_from, step_count,
+    well_rects_by_floor) where well_rects are the core footprints
+    the slab above must be cut around. A core with no storey above
+    or below, misaligned cores, and flights that do not fit are
+    named and skipped — the core still compiles as partitions."""
+    site = program.site
+    cores = {}
+    for room in plan.rooms:
+        if room.use.value == "stair":
+            cores.setdefault(room.floor, room)
+    flights = {}
+    wells = {}
+    step_count = 0
+    for floor in sorted(cores):
+        core = cores[floor]
+        above = cores.get(floor + 1)
+        if above is None:
+            if floor - 1 not in cores:
+                degradations.append(Degradation(
+                    "capability_gap", f"compiled:stair:{core.id}",
+                    f"stair core {core.id} on floor {floor} has no "
+                    "core on the floor above or below; no flight "
+                    "compiled, the reservation stands empty"))
+            continue
+        if (abs(above.x - core.x) > 1e-6
+                or abs(above.y - core.y) > 1e-6
+                or abs(above.w - core.w) > 1e-6
+                or abs(above.d - core.d) > 1e-6):
+            degradations.append(Degradation(
+                "capability_gap", f"compiled:stair:{core.id}",
+                f"stair cores {core.id} (floor {floor}) and "
+                f"{above.id} (floor {floor + 1}) are not aligned; "
+                "no flight compiled between them"))
+            continue
+        flight, findings = plan_stair(core, site.floor_height_m,
+                                      stair_params)
+        degradations.extend(findings)
+        if flight is None:
+            continue
+        flights[floor] = flight
+        wells[floor + 1] = (core.x, core.y,
+                            core.x + core.w, core.y + core.d)
+        z_base = floor * site.floor_height_m
+        thickness = stair_params.step_thickness_m
+        for step in flight.steps:
+            kind = "stair_landing" if step.flight == 0 \
+                else "stair_step"
+            semantic = (f"stair:{core.id}:f{floor}"
+                        f":flight{step.flight}:{step.index}")
+            if builder.box(kind, semantic, "slab",
+                           step.x, step.y,
+                           z_base + step.z_top_m - thickness,
+                           step.x + step.w, step.y + step.d,
+                           z_base + step.z_top_m):
+                step_count += 1
+    if flights:
+        degradations.extend(check_stair_doors(
+            cores, flights, interior_doors))
+        degradations.append(Degradation(
+            "capability_gap", "compiled:stair_detail",
+            "stair stringer, handrail, balustrade and under-stair "
+            "use are not modelled; tread slabs only and the well "
+            "edge in the slab above is unguarded in the document"))
+    return flights, step_count, wells
+
+
+def _compile_slab(builder, site, floor, thickness, well):
+    """One storey slab, cut around the stair well rect when given.
+    Returns the opening area cut (m2). Pieces keep the slab
+    semantic id with a piece suffix so provenance survives."""
+    z_top = floor * site.floor_height_m
+    z0 = z_top - thickness
+    w, d = site.width_m, site.depth_m
+    if well is None:
+        builder.box("slab", f"slab:f{floor}", "slab",
+                    0.0, 0.0, z0, w, d, z_top)
+        return 0.0
+    x0 = min(max(well[0], 0.0), w)
+    y0 = min(max(well[1], 0.0), d)
+    x1 = min(max(well[2], 0.0), w)
+    y1 = min(max(well[3], 0.0), d)
+    pieces = [(0.0, 0.0, x0, d), (x1, 0.0, w, d),
+              (x0, 0.0, x1, y0), (x0, y1, x1, d)]
+    emitted = 0
+    for px0, py0, px1, py1 in pieces:
+        if builder.box("slab", f"slab:f{floor}:p{emitted}", "slab",
+                       px0, py0, z0, px1, py1, z_top):
+            emitted += 1
+    return max(0.0, x1 - x0) * max(0.0, y1 - y0)
+
+
+
 def compile_geometry(program_or_doc, plan=None, openings=None,
                      interior_doors=None,
                      params: CompiledParams = None,
                      massing_params: MassingParams = None,
+                     stair_params: StairParams = None,
                      generation: int = 0) -> CompiledGeometry:
     """Compile a solved plan (+ openings and interior doors;
     generated when not given) into the absolute-geometry document. Deterministic: same input,
@@ -554,6 +661,8 @@ def compile_geometry(program_or_doc, plan=None, openings=None,
     params.validate()
     # MassingParams validates itself in __post_init__.
     massing_params = massing_params or MassingParams()
+    stair_params = stair_params or StairParams()
+    stair_params.validate()
     site = program.site
     degradations = []
     if openings is None:
@@ -583,11 +692,14 @@ def compile_geometry(program_or_doc, plan=None, openings=None,
      partition_cut, door_count) = _compile_partitions(
         builder, program, plan, params, interior_doors,
         degradations)
+    flights, stair_step_count, wells = _compile_stairs(
+        builder, program, plan, params, stair_params,
+        interior_doors, degradations)
+    slab_opening_area = 0.0
     for floor in plan.floors:
-        z_top = floor * site.floor_height_m
-        builder.box("slab", f"slab:f{floor}", "slab",
-                    0.0, 0.0, z_top - params.slab_thickness_m,
-                    site.width_m, site.depth_m, z_top)
+        slab_opening_area += _compile_slab(
+            builder, site, floor, params.slab_thickness_m,
+            wells.get(floor))
     roof_area = _compile_roof(builder, program, plan, params,
                               massing_params)
 
@@ -597,11 +709,6 @@ def compile_geometry(program_or_doc, plan=None, openings=None,
             "door swing and furniture clearance are not checked, "
             "and open-plan pairs get the same leaf as a bedroom "
             "door; cased openings are not modelled"))
-    if any(r.use.value == "stair" for r in plan.rooms):
-        degradations.append(Degradation(
-            "capability_gap", "compiled:stair",
-            "stair flights are not modelled; the core compiles as "
-            "its room partitions and slabs only"))
     degradations.append(Degradation(
         "capability_gap", "compiled:finishes",
         "no roof overhang, wall finish layers or collision proxies "
@@ -631,6 +738,9 @@ def compile_geometry(program_or_doc, plan=None, openings=None,
         opening_cut_area_m2=cut,
         partition_length_m=partition_length,
         interior_door_count=door_count,
+        stair_flight_count=len(flights),
+        stair_step_count=stair_step_count,
+        slab_opening_area_m2=slab_opening_area,
         partition_gross_area_m2=partition_gross,
         partition_net_area_m2=partition_net,
         partition_cut_area_m2=partition_cut,

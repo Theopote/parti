@@ -190,12 +190,19 @@ class TestCompiledRoofs(unittest.TestCase):
 
 
 class TestCompiledMultiFloorAndGaps(unittest.TestCase):
-    def test_office2_two_slabs_and_stair_gap_named(self):
+    def test_office2_slabs_cut_for_stair_well(self):
+        # Increment 20: the flight is modelled, so the upper slab
+        # is decomposed around the core (2 boxes) instead of one
+        # solid box the stair would poke through: 6 + 12 faces.
         program = office_two_floor()
         cg = compile_geometry(program, solve(program))
-        self.assertEqual(cg.metrics.element_counts["slab"], 12)
+        self.assertEqual(cg.metrics.element_counts["slab"], 18)
+        self.assertEqual(cg.metrics.stair_flight_count, 1)
+        self.assertAlmostEqual(cg.metrics.slab_opening_area_m2,
+                               2.4 * 5.4)
         ids = {d.element_id for d in cg.degradations}
-        self.assertIn("compiled:stair", ids)
+        self.assertIn("compiled:stair_detail", ids)
+        self.assertNotIn("compiled:stair", ids)
         # Openings-layer findings are carried through, not dropped.
         self.assertTrue(any(not i.startswith("compiled:")
                             for i in ids))

@@ -208,7 +208,7 @@ class Degradation:
                          # min_width_violated | unreachable | site_overflow |
                          # core_misaligned | stair_missing |
                          # stair_unreachable | room_overlap | room_missing |
-                         # floor_overflow | floor_mismatch | empty_floor |
+                         # floor_overflow | floor_mismatch | empty_floor | stair_fit |
                          # stair_core_defaulted | capability_gap
     element_id: str
     detail: str

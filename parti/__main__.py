@@ -178,7 +178,10 @@ def main(argv=None) -> None:
                   f"{m.opening_cut_area_m2:.1f} m2; partitions "
                   f"{m.partition_length_m:.1f} m with "
                   f"{m.interior_door_count} interior doors "
-                  f"(cut {m.partition_cut_area_m2:.1f} m2); roof "
+                  f"(cut {m.partition_cut_area_m2:.1f} m2); "
+                  f"stairs {m.stair_flight_count} flight(s)/"
+                  f"{m.stair_step_count} steps, slab wells "
+                  f"{m.slab_opening_area_m2:.1f} m2; roof "
                   f"{m.roof_area_m2:.1f} m2; bbox cm "
                   f"{[round(v) for v in m.bbox_min_cm]}.."
                   f"{[round(v) for v in m.bbox_max_cm]}")

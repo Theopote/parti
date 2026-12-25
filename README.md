@@ -98,8 +98,16 @@ too-short shared walls and unreachable rooms named per room;
 partitions cut with area conservation — see
 [docs/interior-doors.md](docs/interior-doors.md); it exposed that
 the house example's corridor reaches only three rooms, recorded
-there as an architect call, not silently re-weighted)
-— in pure Python (standard library only), 339 tests. Cross-end
+there as an architect call, not silently re-weighted), and stair
+flights v0 (dog-leg planned inside the placed core: riser/tread
+sizing with named tightening or named skip, L-shaped landing on
+odd riser counts, surplus core depth reported, tread slabs
+compiled with the slab above cut around the well, core doors
+checked against entry/arrival flight spans — see
+[docs/stair.md](docs/stair.md); on the two-floor office it names
+the default core ~1.8 m deeper than the stair needs and both
+core doors straddling the two flights)
+— in pure Python (standard library only), 353 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -175,7 +183,8 @@ visual-review contract and tool registry landed in increment 6,
 SiteContext IR v0 in increment 14, structure layer v0 in
 increment 15, multi-box massing v0 in increment 16,
 CompiledGeometry v0 in increment 17, bay-rhythm openings in
-increment 18, interior doors in increment 19): UE spike S0
+increment 18, interior doors in increment 19, stair flights
+in increment 20): UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.
 Rejected there, with reasons: 3D-GenAI ornament assets,

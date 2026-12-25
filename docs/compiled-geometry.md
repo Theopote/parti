@@ -86,8 +86,11 @@ roof 138.6 m²; bbox cm [-10, -1010, -20]..[1210, 10, 589].
 
 - **Door swing / furniture clearance unchecked**, open-plan pairs
   get a standard leaf (increment 19; `compiled:door_swing`).
-- **Stair flights are not modelled**; the core compiles as its
-  room partitions and slabs, named when a stair room is present.
+- **Stair detail is not modelled**: flights compile as tread/
+  landing slabs with the slab above cut around the well
+  (increment 20, [stair.md](stair.md)), but stringer, handrail,
+  balustrade and under-stair use are named gaps and the well
+  edge is unguarded in the document.
 - No roof overhang, wall finish layers, or collision proxies;
   faces are the structural envelope. Whether collision derives
   from faces on the UE side is an S0 question.
