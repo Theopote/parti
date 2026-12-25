@@ -147,10 +147,16 @@ def handle_compile_request(body: dict) -> dict:
             body.get("scene_name", f"{prog.building_type}_{typology}_{style_id}"),
             "scene_name"),
     )
+    scene_dict = scene.to_dict()
     return {
         "status": "ok",
         "typology_metrics": asdict(tp.metrics),
-        "scene": scene.to_dict(),
+        # Degradations also at top level (same list as
+        # scene.degradations) so a client that only reads the
+        # envelope cannot miss them inside the scene payload.
+        "degradation_count": len(scene_dict["degradations"]),
+        "degradations": scene_dict["degradations"],
+        "scene": scene_dict,
     }
 
 
@@ -278,10 +284,13 @@ def handle_masterplan_request(body: dict) -> dict:
     )
     mp = solve_masterplan(spec, seed=seed)
     scene = compile_masterplan_hybrid(mp)
+    scene_dict = scene.to_dict()
     return {
         "status": "ok",
         "masterplan_metrics": asdict(mp.metrics),
-        "scene": scene.to_dict(),
+        "degradation_count": len(scene_dict["degradations"]),
+        "degradations": scene_dict["degradations"],
+        "scene": scene_dict,
     }
 
 

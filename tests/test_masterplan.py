@@ -79,7 +79,12 @@ class TestMasterplanHonesty(unittest.TestCase):
         terrain = TerrainGrid(cell_size_m=5.0,
                               heights_m=((0.0, 0.0), (3.0, 3.0)))
         mp = solve_masterplan(spec(terrain=terrain))
-        self.assertEqual(len(details(mp, "edge-clamped")), 1)
+        # Building footprint AND front garden both reach past the
+        # 5m grid; both clampings are named (increment 45 — the
+        # public-space one was previously silent).
+        clamped = details(mp, "edge-clamped")
+        self.assertEqual({d.element_id for d in clamped},
+                         {"bldg_0", "front_garden"})
         flat = solve_masterplan(spec())
         self.assertEqual(details(flat, "edge-clamped"), [])
 

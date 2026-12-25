@@ -38,6 +38,15 @@ Discipline carried over, unchanged:
 - Usage is receipted (calls + tokens when the provider reports
   them); money cost is computed only from a caller-supplied price
   table — Parti never invents a price or hardcodes a model name.
+- Transient transport failures (timeout / connection error /
+  HTTP 429 / 5xx) retry a bounded number of times
+  (``max_retries``, default 2) with exponential backoff, honoring
+  a capped ``Retry-After``; every retry is named in the reply's
+  ``retry_notes`` and the receipt counts actual attempts, never a
+  hardcoded 1. Non-transient failures (other 4xx, non-JSON body,
+  malformed reply shape) never retry. Honest boundary: a retried
+  POST may double-bill if the provider processed the first attempt
+  but its response was lost — set ``max_retries=0`` to opt out.
 
 Nothing here has been run against a real provider; real smoke
 needs the user's key. Wire formats follow the vendors' public
@@ -49,6 +58,7 @@ import copy
 import json
 import math
 import os
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -168,6 +178,8 @@ class ProviderConfig:
     base_url: str = ""          # openai_compatible only
     temperature: float = 0.2
     timeout_s: float = 60.0
+    max_retries: int = 2        # transient failures only; 0 = never
+    retry_backoff_s: float = 0.5
 
     def __post_init__(self):
         problems = []
@@ -203,9 +215,25 @@ class ProviderConfig:
                                 "or carry a query/fragment")
             object.__setattr__(self, "base_url", base)
         if not (isinstance(self.temperature, (int, float))
+                and not isinstance(self.temperature, bool)
                 and math.isfinite(self.temperature)
                 and 0.0 <= self.temperature <= 2.0):
             problems.append("temperature must lie in [0, 2]")
+        if not (isinstance(self.timeout_s, (int, float))
+                and not isinstance(self.timeout_s, bool)
+                and math.isfinite(self.timeout_s)
+                and self.timeout_s > 0):
+            problems.append("timeout_s must be a positive number")
+        if not (isinstance(self.max_retries, int)
+                and not isinstance(self.max_retries, bool)
+                and 0 <= self.max_retries <= 5):
+            problems.append("max_retries must be an int in [0, 5]")
+        if not (isinstance(self.retry_backoff_s, (int, float))
+                and not isinstance(self.retry_backoff_s, bool)
+                and math.isfinite(self.retry_backoff_s)
+                and self.retry_backoff_s >= 0):
+            problems.append(
+                "retry_backoff_s must be a finite number >= 0")
         if problems:
             raise LlmConfigError("provider configuration incomplete: "
                                  + "; ".join(problems))
@@ -231,6 +259,25 @@ class ProviderReply:
     tool_calls: list = field(default_factory=list)  # [{name,args,reason}]
     usage: dict = field(default_factory=dict)       # tokens if reported
     mock_provider: bool = False
+    attempts: int = 1               # actual HTTP attempts made
+    retry_notes: list = field(default_factory=list)  # one per retry
+
+
+class ProviderTransportError(LlmTransportError):
+    """Transport failure classified for the retry policy.
+
+    ``retryable`` is True only for transient failures (timeout,
+    connection error, HTTP 429/5xx). Plain ``LlmTransportError``
+    from an injected transport carries no classification and is
+    treated as non-retryable — unknown failures are not retried
+    on a guess."""
+
+    def __init__(self, message, *, retryable=False, status=None,
+                 retry_after_s=None):
+        super().__init__(message)
+        self.retryable = retryable
+        self.status = status
+        self.retry_after_s = retry_after_s
 
 
 def build_request(cfg: ProviderConfig, system: str, user: str,
@@ -365,16 +412,26 @@ def _urllib_post(url, headers, payload, timeout):
             excerpt = exc.read().decode("utf-8", "replace")[:500]
         except Exception:
             pass
-        raise LlmTransportError(
+        retry_after = None
+        raw = exc.headers.get("Retry-After") if exc.headers else None
+        if raw is not None:
+            try:
+                retry_after = float(raw)
+            except (TypeError, ValueError):
+                retry_after = None  # HTTP-date form: not honored
+        raise ProviderTransportError(
             f"provider endpoint returned HTTP {exc.code}: "
-            f"{excerpt}") from None
+            f"{excerpt}",
+            retryable=exc.code == 429 or exc.code >= 500,
+            status=exc.code, retry_after_s=retry_after) from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise LlmTransportError(
-            f"could not reach provider endpoint: {exc}") from None
+        raise ProviderTransportError(
+            f"could not reach provider endpoint: {exc}",
+            retryable=True) from None
     try:
         return json.loads(body)
     except json.JSONDecodeError:
-        raise LlmTransportError(
+        raise ProviderTransportError(
             "provider returned a non-JSON body") from None
 
 
@@ -383,18 +440,56 @@ class HttpProvider:
     tests inject a fake transport or use MockProvider."""
 
     def __init__(self, cfg: ProviderConfig,
-                 transport: Optional[HttpTransport] = None):
+                 transport: Optional[HttpTransport] = None,
+                 sleeper: Callable[[float], None] = time.sleep):
         self.cfg = cfg
         self.transport = transport or _urllib_post
+        self.sleeper = sleeper
         self.calls = 0
 
     def complete(self, system: str, user: str,
                  images: Optional[list] = None) -> ProviderReply:
         url, headers, payload = build_request(
             self.cfg, system, user, images)
-        self.calls += 1
-        data = self.transport(url, headers, payload, self.cfg.timeout_s)
-        return parse_reply(self.cfg.provider, data)
+        notes = []
+        attempt = 0
+        while True:
+            attempt += 1
+            self.calls += 1
+            try:
+                data = self.transport(
+                    url, headers, payload, self.cfg.timeout_s)
+                break
+            except LlmTransportError as exc:
+                retryable = getattr(exc, "retryable", False)
+                if not retryable or attempt > self.cfg.max_retries:
+                    if notes:
+                        raise ProviderTransportError(
+                            f"{exc} (gave up after {attempt} "
+                            f"attempt(s), max_retries="
+                            f"{self.cfg.max_retries}; earlier "
+                            f"failures: {'; '.join(notes)})",
+                            retryable=retryable,
+                            status=getattr(exc, "status", None),
+                            retry_after_s=getattr(
+                                exc, "retry_after_s", None)) from None
+                    raise
+                retry_after = getattr(exc, "retry_after_s", None)
+                if retry_after is not None \
+                        and math.isfinite(retry_after) \
+                        and retry_after >= 0:
+                    delay = min(retry_after, 30.0)
+                else:
+                    delay = self.cfg.retry_backoff_s \
+                        * (2 ** (attempt - 1))
+                notes.append(
+                    f"attempt {attempt} failed transiently "
+                    f"({exc}); retrying in {delay:g}s")
+                self.sleeper(delay)
+        reply = parse_reply(self.cfg.provider, data)
+        reply.attempts = attempt
+        reply.retry_notes = notes
+        return reply
 
 
 class MockProvider:
@@ -592,7 +687,10 @@ def run_agent_directive(session: ToolSession, directive: str,
             + f"\n\nArchitect directive: {directive}")
     reply = provider.complete(AGENT_SYSTEM, user)
     receipt = {"mock_provider": reply.mock_provider,
-               "provider_calls": 1, "usage": reply.usage,
+               "provider_calls": reply.attempts,
+               "provider_attempts": reply.attempts,
+               "retry_notes": list(reply.retry_notes),
+               "usage": reply.usage,
                "model_text": reply.text}
     if price_table and reply.usage.get("input_tokens") is not None:
         receipt["cost"] = round(

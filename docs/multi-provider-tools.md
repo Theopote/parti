@@ -80,3 +80,31 @@ text_only）、decode_proposed_calls、load_capture_images 路径
 首次真实调用须核实；真实冒烟需 Navi 提供 key。流式响应、
 多轮 tool-result 回喂（模型看执行结果再决策）未做——当前是
 单轮多工具，下一增量候选。
+
+## 增量 45（2026-12-25）：超时重试、terrain 回退诚实化、degradations 呈现端契约
+
+- providers：`ProviderConfig` 补 `timeout_s` 正数校验（此前
+  未校验，0/负数/inf 可直达 urlopen）；新增有界重试
+  `max_retries`（默认 2、上限 5，0=关）+ `retry_backoff_s`
+  指数退避，`Retry-After` honoured 但封顶 30s。只重试瞬时
+  失败（超时/连接错误/HTTP 429/5xx，由
+  `ProviderTransportError.retryable` 分类）；其余 4xx、非 JSON、
+  畸形回复、未分类的注入 transport 错误不重试（不靠猜）。
+  每次重试进 `retry_notes`，`run_agent_directive` 回执
+  `provider_calls/provider_attempts` 报实际尝试数（此前硬编码
+  1）；耗尽时错误点名全部尝试。诚实边界：重试 POST 在
+  provider 已处理但响应丢失时可能重复计费，`max_retries=0`
+  可关；`parti/llm.py` 翻译路径仍无重试（其「no retry-and-
+  repair」决定未改），两条路径口径不同已在此点名。
+- terrain：公共空间标高改中心地形采样（street_block 的
+  promenade/rear_garden、hillside 的 view_spine 此前硬编码
+  0.0 忽略地形）；非平坦地形下公共空间越网格钳制、坡面单
+  标高平铺（高差 >0.5m）逐项点名；`footprint_elevation_range`
+  计入 footprint 内网格采样，内部峰/坑不再被四角齐平掩盖。
+- degradations 呈现端：`/v1/compile`、`/v1/masterplan` 响应
+  顶层新增 `degradation_count` + `degradations`（与
+  `scene.degradations` 同一清单，与 `/v1/candidates` 口径
+  一致），只读信封的客户端不再漏看埋在 scene 里的降级。
+- 测试 `tests/test_retry_terrain_presentation.py` 14 个；
+  `test_masterplan` 钳制计数断言随公共空间点名更新为
+  {bldg_0, front_garden} 两处（加强非放宽）。

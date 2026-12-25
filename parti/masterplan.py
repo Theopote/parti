@@ -95,13 +95,24 @@ class TerrainGrid:
         return round(z0 * (1.0 - ty) + z1 * ty, 4)
 
     def footprint_elevation_range(self, x_m: float, y_m: float, w_m: float, d_m: float) -> tuple[float, float]:
-        corners = (
+        # Corners plus every grid sample inside the footprint: a peak
+        # or pit in the interior must not hide behind level corners
+        # (corner-only sampling understated slope/plinth silently).
+        points = [
             self.elevation_at(x_m, y_m),
             self.elevation_at(x_m + w_m, y_m),
             self.elevation_at(x_m + w_m, y_m + d_m),
             self.elevation_at(x_m, y_m + d_m),
-        )
-        return min(corners), max(corners)
+        ]
+        for row_i, row in enumerate(self.heights_m):
+            gy = self.origin_y_m + row_i * self.cell_size_m
+            if not y_m - 1e-9 <= gy <= y_m + d_m + 1e-9:
+                continue
+            for col_i, z in enumerate(row):
+                gx = self.origin_x_m + col_i * self.cell_size_m
+                if x_m - 1e-9 <= gx <= x_m + w_m + 1e-9:
+                    points.append(float(z))
+        return min(points), max(points)
 
 
 @dataclass(frozen=True)
@@ -257,6 +268,38 @@ def _place_slot(
     )
 
 
+def _public_space(spec: MasterplanSpec, degs: list, space_id: str,
+                  kind: str, x: float, y: float, w: float,
+                  d: float) -> PublicSpace:
+    """Public space with terrain-honest elevation.
+
+    Elevation is the terrain sample at the centre — never a hardcoded
+    0.0 that ignores the supplied terrain. On non-flat terrain, a rect
+    reaching past the grid (edge-clamped samples) and a rect whose
+    terrain varies materially under one flat paving elevation are
+    both named as degradations."""
+    elevation = spec.terrain.elevation_at(x + w / 2.0, y + d / 2.0)
+    if not spec.terrain.is_flat:
+        gx0, gy0, gx1, gy1 = spec.terrain.extent_m
+        if x < gx0 or y < gy0 or x + w > gx1 or y + d > gy1:
+            degs.append(Degradation(
+                "capability_gap", space_id,
+                f"{space_id} ({x:.2f},{y:.2f})-({x + w:.2f},{y + d:.2f}) "
+                f"extends beyond terrain grid extent "
+                f"({gx0:.2f},{gy0:.2f})-({gx1:.2f},{gy1:.2f}); "
+                f"elevations outside the grid are edge-clamped, "
+                f"not surveyed"))
+        z_min, z_max = spec.terrain.footprint_elevation_range(x, y, w, d)
+        if z_max - z_min > 0.5:
+            degs.append(Degradation(
+                "capability_gap", space_id,
+                f"terrain varies {z_min:.2f}m..{z_max:.2f}m across "
+                f"{space_id}; single elevation_m {elevation:.2f}m is "
+                f"the centre sample and paving is emitted flat — "
+                f"terraced/graded public space is not modelled"))
+    return PublicSpace(space_id, kind, x, y, w, d, elevation)
+
+
 def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
     """Deterministically lay out axes, public spaces, and buildings on a site."""
     if spec.layout not in MASTERPLAN_LAYOUTS:
@@ -304,10 +347,9 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         bx = round((W - bw) / 2.0, 3)
         by = round(D - bd - 2.0, 3)
         axes.append(UrbanAxis("axis_entry", "pedestrian", (W / 2.0, 0.0), (W / 2.0, by)))
-        public_spaces.append(PublicSpace(
-            "front_garden", "garden", 2.0, 0.0, max(2.0, W - 4.0), max(2.0, by),
-            spec.terrain.elevation_at(W / 2.0, by / 2.0),
-        ))
+        public_spaces.append(_public_space(
+            spec, degs, "front_garden", "garden",
+            2.0, 0.0, max(2.0, W - 4.0), max(2.0, by)))
         slots.append(_place_slot(spec, "bldg_0", name, bx, by, bw, bd, prog, typ, sid, seed, degs))
         if len(spec.building_programs) > 1:
             skipped = ", ".join(e[0] for e in spec.building_programs[1:])
@@ -323,10 +365,9 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         plaza_d = round(D * 0.42, 3)
         px = round((W - plaza_w) / 2.0, 3)
         py = round((D - plaza_d) / 2.0, 3)
-        public_spaces.append(PublicSpace(
-            "central_plaza", "plaza", px, py, plaza_w, plaza_d,
-            spec.terrain.elevation_at(W / 2.0, D / 2.0),
-        ))
+        public_spaces.append(_public_space(
+            spec, degs, "central_plaza", "plaza",
+            px, py, plaza_w, plaza_d))
         anchors = [
             # North main building
             (round(W * 0.22, 3), round(py + plaza_d + gap, 3),
@@ -352,7 +393,8 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
     elif spec.layout == "street_block":
         # Southern street promenade + row of street-facing buildings + shared rear garden
         street_d = 4.0
-        public_spaces.append(PublicSpace("promenade", "street", 0.0, 0.0, W, street_d, 0.0))
+        public_spaces.append(_public_space(
+            spec, degs, "promenade", "street", 0.0, 0.0, W, street_d))
         axes.append(UrbanAxis("axis_street", "street", (0.0, street_d / 2.0), (W, street_d / 2.0)))
         n = len(spec.building_programs)
         usable_w = W - 4.0 - gap * max(0, n - 1)
@@ -360,7 +402,9 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         slot_d = round(min(D * 0.52, max(6.0, D - street_d - 6.0)), 3)
         rear_y = round(street_d + slot_d + 2.0, 3)
         if D - rear_y > 2.0:
-            public_spaces.append(PublicSpace("rear_garden", "garden", 2.0, rear_y, W - 4.0, D - rear_y - 1.0, 0.0))
+            public_spaces.append(_public_space(
+                spec, degs, "rear_garden", "garden",
+                2.0, rear_y, W - 4.0, D - rear_y - 1.0))
         for i, (name, prog, typ, sid) in enumerate(spec.building_programs):
             bx = round(2.0 + i * (slot_w + gap), 3)
             slots.append(_place_slot(spec, f"bldg_{i}", name, bx, street_d + 1.0, slot_w, slot_d, prog, typ, sid, seed + i, degs))
@@ -371,7 +415,9 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         n = len(spec.building_programs)
         rows = max(1, math.ceil(n / 2))
         row_step = round((D - 4.0) / rows, 3)
-        public_spaces.append(PublicSpace("view_spine", "plaza", round(W * 0.44, 3), 2.0, round(W * 0.12, 3), D - 4.0, 0.0))
+        public_spaces.append(_public_space(
+            spec, degs, "view_spine", "plaza",
+            round(W * 0.44, 3), 2.0, round(W * 0.12, 3), D - 4.0))
         for i, (name, prog, typ, sid) in enumerate(spec.building_programs):
             row = i // 2
             col = i % 2
