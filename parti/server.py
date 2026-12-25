@@ -19,6 +19,7 @@ from .architect_agent import (ArchitectSession, DesignBrief,
                               configure_llm_settings, get_llm_settings_status,
                               llm_configured)
 from .backend import Backend
+from .critique_pipeline import CameraCaptureRef, run_architectural_critique
 from .examples import cafe, house, office, office_two_floor
 from .hybrid_compiler import (HYBRID_SCHEMA_VERSION,
                               compile_masterplan_hybrid,
@@ -27,6 +28,7 @@ from .ir import Program, Site
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
                          solve_masterplan)
 from .plan_svg import render_typology_svg
+from .plot_polygon import PlotPolygon, solve_plot_polygon
 from .style import PRESETS
 from .tools import _dna_to_dict
 from .typology import TYPOLOGIES, solve_typology, typology_candidates
@@ -294,6 +296,52 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         clear=bool(body.get("clear", False)),
                     )
                     self._send_json(200, {"status": "ok", "llm": stat})
+                elif self.path == "/v1/site/polygon":
+                    plot = PlotPolygon(
+                        vertices_m=tuple(tuple(p) for p in body["vertices_m"]),
+                        street_edge_indices=tuple(body.get("street_edge_indices") or (0,)),
+                        setbacks_m=tuple(body.get("setbacks_m") or ()),
+                        north_offset_deg=float(body.get("north_offset_deg", 0.0)),
+                    )
+                    env = solve_plot_polygon(plot)
+                    self._send_json(200, {"status": "ok", "envelope": env.to_dict()})
+                elif self.path == "/v1/critique":
+                    caps = [
+                        CameraCaptureRef(
+                            view_name=str(c.get("view_name", "viewport")),
+                            image_path=str(c.get("image_path", "")),
+                            semantic_tags=tuple(c.get("semantic_tags") or ()),
+                        )
+                        for c in (body.get("captures") or [])
+                    ]
+                    rep = run_architectural_critique(
+                        session_id=str(body.get("session_id") or "default"),
+                        scene_name=str(body.get("scene_name") or "parti_building"),
+                        typology=str(body.get("typology") or "bar"),
+                        style_id=str(body.get("style_id") or "plain"),
+                        captures=caps,
+                        degradations=body.get("degradations") or [],
+                    )
+                    self._send_json(200, {"status": "ok", "critique": rep.to_dict()})
+                elif self.path == "/v1/critique/apply":
+                    if not body.get("confirmed", False):
+                        self._send_json(400, {
+                            "status": "rejected",
+                            "detail": "critique proposals require explicit confirmed=true from the architect",
+                        })
+                        return
+                    sid = str(body.get("session_id") or "default")
+                    sess = _get_session(sid)
+                    action = str(body.get("action") or "")
+                    args = body.get("args") or {}
+                    brief = DesignBrief(
+                        prompt=str(body.get("prompt") or ""),
+                        preferred_typology=args.get("typology") if action == "change_typology" else body.get("typology"),
+                        preferred_style=args.get("style_id") if action == "switch_style" else body.get("style_id"),
+                        seed=int(body.get("seed", 0)) + (int(args.get("seed_delta", 0)) if action == "adjust_seed" else 0),
+                    )
+                    res = sess.design(brief)
+                    self._send_json(200, {"status": "ok", **res.to_dict()})
                 else:
                     self._send_json(404, {"status": "error", "detail": f"unknown route {self.path!r}"})
             except ValueError as exc:

@@ -266,6 +266,55 @@ class TestLocalHttpServer(unittest.TestCase):
         self.assertFalse(cleared["llm"]["configured"])
         self.assertEqual(cleared["llm"]["api_key_masked"], "")
 
+    def test_plot_polygon_and_visual_critique_gate(self):
+        # 1. Trapezoid site with inward setbacks -> rotated buildable envelope
+        code, env_res = self._req("/v1/site/polygon", {
+            "vertices_m": [[0, 0], [26, 0], [22, 20], [2, 20]],
+            "street_edge_indices": [0],
+            "setbacks_m": [3.0, 2.0, 2.0, 2.0],
+        })
+        self.assertEqual(code, 200)
+        env = env_res["envelope"]
+        self.assertGreater(env["setback_area_m2"], 200.0)
+        self.assertGreater(env["buildable_width_m"], 10.0)
+        self.assertGreater(env["buildable_depth_m"], 10.0)
+
+        # 2. Itemized 5-dimension critique (never a merged overall_score)
+        code, crit_res = self._req("/v1/critique", {
+            "session_id": "c1",
+            "scene_name": "bar_plain",
+            "typology": "bar",
+            "style_id": "plain",
+        })
+        self.assertEqual(code, 200)
+        crit = crit_res["critique"]
+        self.assertEqual(len(crit["dimensions"]), 5)
+        self.assertNotIn("overall_score", crit)
+        self.assertGreaterEqual(len(crit["proposals"]), 2)
+
+        # 3. Unconfirmed apply MUST be rejected (HTTP 400)
+        try:
+            self._req("/v1/critique/apply", {
+                "session_id": "c1",
+                "confirmed": False,
+                "action": "change_typology",
+                "args": {"typology": "u_courtyard"},
+            })
+            self.fail("Expected HTTP 400 when confirmed=False")
+        except urllib.error.HTTPError as err:
+            self.assertEqual(err.code, 400)
+
+        # 4. Confirmed apply succeeds and returns updated hybrid scene
+        code, applied = self._req("/v1/critique/apply", {
+            "session_id": "c1",
+            "confirmed": True,
+            "action": "change_typology",
+            "args": {"typology": "u_courtyard"},
+            "style_id": "neo_chinese",
+        })
+        self.assertEqual(code, 200)
+        self.assertEqual(applied["decision"]["typology"], "u_courtyard")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -84,6 +84,11 @@ from .architect_agent import (ArchitectSession, DesignBrief, DesignResult,
                               DesignSnapshot, LockedElement, PartiDecision,
                               plan_from_brief)
 from .plan_svg import render_typology_svg
+from .plot_polygon import (BuildableEnvelopeResult, PlotPolygon,
+                           normalize_ccw, signed_area, solve_plot_polygon)
+from .critique_pipeline import (CRITIQUE_DIMENSIONS, CameraCaptureRef,
+                                CritiqueProposal, CritiqueReport,
+                                DimensionAudit, run_architectural_critique)
 
 __all__ = [
     "BuildingPlan", "Degradation", "Facade", "FloorPlan", "Massing",
