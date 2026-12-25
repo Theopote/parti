@@ -11,6 +11,9 @@ concurrency:
   group: parti-ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PYTHONUTF8: "1"
+
 jobs:
   python-core-tests:
     name: Python Core (${{ matrix.os }}, py${{ matrix.python-version }})

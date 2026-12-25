@@ -26,7 +26,7 @@ class TestGoldenCorpus(unittest.TestCase):
 
     def test_committed_files_equal_generator_output(self):
         for name, text in self.expected.items():
-            self.assertEqual((CORPUS / name).read_text(), text, name)
+            self.assertEqual((CORPUS / name).read_text(encoding="utf-8"), text, name)
 
     def test_no_stale_files_in_corpus(self):
         on_disk = {p.name for p in CORPUS.glob("*.json")}
@@ -34,11 +34,11 @@ class TestGoldenCorpus(unittest.TestCase):
 
     def test_every_golden_document_validates_clean(self):
         for name in GOLDEN_EXAMPLES:
-            doc = json.loads((CORPUS / f"{name}.json").read_text())
+            doc = json.loads((CORPUS / f"{name}.json").read_text(encoding="utf-8"))
             self.assertEqual(validate_compiled_document(doc), [], name)
 
     def test_manifest_hashes_and_counts_recount(self):
-        manifest = json.loads((CORPUS / "manifest.json").read_text())
+        manifest = json.loads((CORPUS / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["schema_version"],
                          DOCUMENT_SCHEMA_VERSION)
         self.assertEqual(set(manifest["documents"]),
@@ -62,7 +62,7 @@ class TestGoldenCorpus(unittest.TestCase):
         # The corpus is only useful to the consumer if the hard
         # kinds are actually in it: office2 carries the stair,
         # every example carries interior door leaves.
-        manifest = json.loads((CORPUS / "manifest.json").read_text())
+        manifest = json.loads((CORPUS / "manifest.json").read_text(encoding="utf-8"))
         office2 = manifest["documents"]["office2"]["element_counts"]
         self.assertGreater(office2.get("stair_step", 0), 0)
         self.assertGreater(office2.get("stair_landing", 0), 0)

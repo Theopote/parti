@@ -21,7 +21,7 @@ class TestSchemaDrift(unittest.TestCase):
     def test_committed_schemas_equal_generator_output(self):
         for name, schema in export_schemas().items():
             on_disk = json.loads((ROOT / "schemas" / name)
-                                 .read_text())
+                                 .read_text(encoding="utf-8"))
             self.assertEqual(on_disk, schema, name)
 
     def test_every_schema_carries_version(self):
@@ -51,7 +51,7 @@ class TestPresetExport(unittest.TestCase):
     def test_committed_presets_round_trip(self):
         for preset_id, dna in PRESETS.items():
             doc = json.loads((ROOT / "presets"
-                              / f"{preset_id}.json").read_text())
+                              / f"{preset_id}.json").read_text(encoding="utf-8"))
             self.assertEqual(doc["schema_version"], SCHEMA_VERSION)
             self.assertEqual(parse_style_dna(doc), dna, preset_id)
 
@@ -75,17 +75,17 @@ class TestProtocolVersion(unittest.TestCase):
 
 class TestEngineeringFiles(unittest.TestCase):
     def test_pyproject_zero_dependencies(self):
-        text = (ROOT / "pyproject.toml").read_text()
+        text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn("dependencies = []", text)
         self.assertIn('parti = "parti.__main__:main"', text)
 
     def test_env_example_names_only(self):
-        for line in (ROOT / ".env.example").read_text().splitlines():
+        for line in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines():
             if line.startswith("PARTI_"):
                 self.assertTrue(line.endswith("="), line)
 
     def test_gitignore_covers_secrets_and_ue_artefacts(self):
-        text = (ROOT / ".gitignore").read_text()
+        text = (ROOT / ".gitignore").read_text(encoding="utf-8")
         for needle in (".env", "Binaries/", "Intermediate/",
                        "Saved/", "__pycache__/"):
             self.assertIn(needle, text)
