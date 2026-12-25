@@ -272,9 +272,42 @@ gable-roof house measures 4 distorted triangles at factor 0.866
 (cos 30, x1.15 stretch, worst face `roof:south` named in the
 degradation); whether roofs get their own projection is the
 S0/S1 decision this informs. `--compiled` prints the UV summary
-with its findings. Tangents and smoothing groups remain named
-UE-side gaps; increment 27 carried these UVs into the OBJ
-export (`vt`, see above).
+with its findings. Smoothing groups remain a named
+UE-side gap; increment 27 carried these UVs into the OBJ
+export (`vt`, see above) and increment 28 derived the tangent
+frame from them (see below).
+
+## Reference tangent derivation (increment 28, S0/S1 prep)
+
+`parti/tangents.py` closes the absence increments 26-27 kept
+naming beside the UVs: a normal map cannot shade without a
+tangent frame, and handedness is where this left-handed document
+frame silently mirrors normal detail if the consumer assumes
+instead of recounts. Per assembly triangle, `T_raw = dP/du` and
+`B_raw = dP/dv` from positions and the increment-26 UVs; the
+stored tangent is `T_raw` orthogonalised against the triangle
+normal and normalised (UE's `FVector4` xyz), and handedness
+`w = sign(dot(cross(N, T), B_raw))` so the consumer reconstructs
+`B = cross(N, T) * w`.
+
+Measured on the golden corpus: `w` is -1 on every triangle of
+all four examples — the tangent-frame face of increment 26's
+uniformly negative signed UV area. If S0 flips v, `w` flips
+with it, here, once; a consumer hard-coding `w = +1` mirrors
+every normal map on this corpus. Raw scales are exactly 1.0 and
+T/B shear exactly 0 (world-metre UVs, axis-aligned faces), so
+the stored unit frame loses nothing there; the full
+render-vertex split (vertex+UV+normal+tangent+w) exceeds the
+UV-only split by only 6-14 per example (house 1472 vs 1466),
+counted in the summary and the golden manifest. Named instead
+of hidden: anisotropy where raw scale leaves the exact band
+(gable roof `|dP/dv|` 1.155 — the unit frame cannot represent
+that UV gradient, normal detail stretches up the slope), shear
+beyond 0.01 degrees, degenerate-UV triangles getting
+`tangent=None, w=0` rather than an invented fallback, and mixed
+handedness if it ever occurs. `--compiled` prints the tangent
+summary with its findings. Smoothing groups and collision
+remain named UE-side gaps.
 
 ## Honest limits (named in every result)
 

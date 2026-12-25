@@ -14,6 +14,7 @@ from .ir import BuildingPlan
 from .compiled import compile_geometry
 from .consumer import assemble_compiled_document
 from .topology import audit_compiled_document
+from .tangents import derive_compiled_document_tangents
 from .uv import derive_compiled_document_uvs
 from .openings import generate_openings
 from .solver import candidates, layout_distance, render_ascii, score, solve
@@ -223,6 +224,20 @@ def main(argv=None) -> None:
             for d in uvs.degradations:
                 print(f"  [uv:{d.kind}] {d.element_id}: "
                       f"{d.detail}")
+            tangents = derive_compiled_document_tangents(
+                cg.to_dict())
+            print(f"  reference tangents: "
+                  f"{tangents.derived_count}/"
+                  f"{len(tangents.triangles)} derived, "
+                  f"handedness +{tangents.positive_handedness_count}"
+                  f"/-{tangents.negative_handedness_count}, "
+                  f"{tangents.full_split_vertex_count} full split "
+                  f"vertices vs {tangents.uv_split_vertex_count} "
+                  f"UV-only")
+            for d in tangents.degradations:
+                if d.kind.startswith("tangent_"):
+                    print(f"  [tangent:{d.kind}] {d.element_id}: "
+                          f"{d.detail}")
         if args.style:
             doc = BuildingPlan(program=program, plan=plan)
             res = translate_style(doc, PRESETS[args.style])

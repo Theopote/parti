@@ -158,8 +158,18 @@ distortion named at factor 0.866 instead of absorbed — see
 OBJ-with-UVs (increment 27: the reference export writes `vt` +
 `f v/vt/vn`, world-metre UVs outside 0..1 stated in the header,
 distinct vt counted beside split vertices — house 751/1466 —
-UV degradations carried and counted, signed UV area unflipped)
-— in pure Python (standard library only), 416 tests. Cross-end
+UV degradations carried and counted, signed UV area unflipped),
+and a reference tangent derivation (increment 28: `parti/tangents.py`
+pins the per-triangle tangent frame normal maps shade with —
+unit tangent along +u orthogonalised against the normal,
+handedness w measured per triangle and uniformly -1 on the
+golden corpus, so a consumer hard-coding w=+1 would mirror
+every normal map; raw scale exactly 1 and shear 0 on the
+corpus, sloped-roof anisotropy |dP/dv| 1.155 named, full
+render-vertex split only 6-14 above the UV-only split; the
+golden manifest records the tangent summary — see
+[docs/compiled-geometry.md](docs/compiled-geometry.md))
+— in pure Python (standard library only), 422 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -241,7 +251,7 @@ golden compiled-document corpus in increment 22, reference
 consumer assembly in increment 23, reference OBJ export in
 increment 24, consumer topology audit in increment 25,
 reference UV derivation in increment 26, OBJ-with-UVs in
-increment 27):
+increment 27, reference tangent derivation in increment 28):
 UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.

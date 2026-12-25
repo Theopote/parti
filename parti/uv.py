@@ -52,8 +52,9 @@ Named instead of hidden:
 
 A refused document derives nothing (``refused=True``, validation
 findings carried through); assembly degradations are carried
-through first. Nothing here has run inside Unreal; no tangents or
-smoothing groups are derived — those stay named UE-side gaps.
+through first. Nothing here has run inside Unreal; tangents are
+derived from these UVs in increment 28 (parti/tangents.py);
+smoothing groups stay a named UE-side gap.
 """
 from __future__ import annotations
 

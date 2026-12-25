@@ -54,6 +54,8 @@ from .obj_export import (OBJ_FRAME, ObjExport,
 from .topology import TopologyAudit, audit_compiled_document
 from .uv import (DISTORTION_FLOOR, TriangleUVs, UVDerivation,
                  derive_compiled_document_uvs)
+from .tangents import (TangentDerivation, TriangleTangent,
+                       derive_compiled_document_tangents)
 from .structure import (Bay, CantileverSpec, StructureColumn,
                         StructureMetrics, StructureParams,
                         StructureResult, choose_bay_count,
@@ -108,6 +110,8 @@ __all__ = [
     "TopologyAudit", "audit_compiled_document",
     "DISTORTION_FLOOR", "TriangleUVs", "UVDerivation",
     "derive_compiled_document_uvs",
+    "TangentDerivation", "TriangleTangent",
+    "derive_compiled_document_tangents",
     "Bay", "CantileverSpec", "StructureColumn", "StructureMetrics",
     "StructureParams", "StructureResult", "choose_bay_count",
     "evaluate_structure",
