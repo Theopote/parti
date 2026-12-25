@@ -49,6 +49,8 @@ from .compiled import (CompiledFace, CompiledGeometry,
 from .consumer import (ConsumerGroup, ConsumerMesh,
                        ConsumerTriangle,
                        assemble_compiled_document)
+from .obj_export import (OBJ_FRAME, ObjExport,
+                         export_compiled_document_obj)
 from .structure import (Bay, CantileverSpec, StructureColumn,
                         StructureMetrics, StructureParams,
                         StructureResult, choose_bay_count,
@@ -99,6 +101,7 @@ __all__ = [
     "validate_compiled_document",
     "ConsumerGroup", "ConsumerMesh", "ConsumerTriangle",
     "assemble_compiled_document",
+    "OBJ_FRAME", "ObjExport", "export_compiled_document_obj",
     "Bay", "CantileverSpec", "StructureColumn", "StructureMetrics",
     "StructureParams", "StructureResult", "choose_bay_count",
     "evaluate_structure",

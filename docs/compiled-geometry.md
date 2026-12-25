@@ -158,6 +158,38 @@ derivations S0/S1 decides, named absent here. Whether UE's
 triangulator wants this winding remains the open S0 check; if it
 flips, the flip happens once in `parti/compiled.py`.
 
+## Reference OBJ export (increment 24, S0/S1 prep)
+
+`parti/obj_export.py` makes increment 23's reference mesh
+inspectable before Unreal exists on the authoring machine:
+`export_compiled_document_obj(doc)` writes the assembled mesh as
+Wavefront OBJ, so the exact geometry S1 must reproduce can be
+opened in Blender or any OBJ viewer and looked at, and S1 can
+diff its import against a file instead of prose. A refused
+document exports nothing (empty text, findings by name);
+assembly degradations are carried into the result and counted in
+the OBJ header. Triangles are grouped by material slot
+(`g`/`usemtl`, the draw groups materials bind to), each face
+preceded by a provenance comment (face index, kind, semantic
+id), flat per-triangle normals written as `f v//vn`.
+
+Coordinate conversion is stated in the header because OBJ
+carries neither frame nor units: document
+`ue_cm:x_east,y_south,z_up` (left-handed, cm) maps by the proper
+rotation `obj = (x, z, -y) / 100` to `obj_m:x_east,y_up,z_north`
+(right-handed, metres). Determinant +1, so authored winding and
+outward normals survive — test-pinned by parsing the OBJ back
+and checking every face's geometric normal against its written
+`vn` on all four golden documents, plus area/group/bbox
+conservation against the assembly. All document vertices are
+emitted in document order; unreferenced ones are counted in the
+header, not quietly renumbered away.
+
+Limits, named in the header: no UVs (`vt` absent), no material
+library (`.mtl` not invented; `usemtl` only names the slot), no
+smoothing groups or collision. This is the inspectable form of
+the expected-output contract, not evidence the UE side works.
+
 ## Honest limits (named in every result)
 
 - **Door swing / furniture clearance unchecked**, open-plan pairs

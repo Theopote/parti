@@ -126,8 +126,18 @@ refused whole, non-planar/degenerate/winding-disagreeing faces
 named; the golden manifest now records each document's expected
 assembly summary, e.g. house 828 triangles / 1116.6 m2, so S1
 verifies output as well as input; no UVs/smoothing/collision,
-those stay named UE-side derivations)
-— in pure Python (standard library only), 386 tests. Cross-end
+those stay named UE-side derivations), and a reference OBJ
+export (increment 24: `parti/obj_export.py` writes the assembled
+mesh as Wavefront OBJ for inspection in Blender/any viewer
+before Unreal exists here — refused documents export nothing,
+assembly degradations counted in the header, material-slot
+groups with per-face provenance comments, flat normals, and the
+stated proper rotation `obj = (x, z, -y) / 100` from
+`ue_cm:x_east,y_south,z_up` to right-handed Y-up metres so
+winding/outward normals survive; no UVs or material library,
+named in the header — see
+[docs/compiled-geometry.md](docs/compiled-geometry.md))
+— in pure Python (standard library only), 395 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -206,7 +216,8 @@ CompiledGeometry v0 in increment 17, bay-rhythm openings in
 increment 18, interior doors in increment 19, stair flights
 in increment 20, consumer document validation in increment 21,
 golden compiled-document corpus in increment 22, reference
-consumer assembly in increment 23):
+consumer assembly in increment 23, reference OBJ export in
+increment 24):
 UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.
