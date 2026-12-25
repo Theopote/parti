@@ -1,7 +1,9 @@
 # Parti — AI Architecture Plugin for Unreal Engine 5
 
 > *Parti*：建筑学中指“形式之前的空间组织母题（Organizing Idea）”。
-> Parti 不是市面上常见的“参数排列组合 PCG 插件”，而是一款面向 **Unreal Engine 5（Lumen + Nanite）** 的 AI 建筑设计插件：让 AI 像建筑师一样理解场地、规划体块原型与功能平面、运用全球建构风格语法，并输出真正可走入、可编辑、可一键烘焙为原生 Nanite 资产的单体建筑与建筑群。
+> Parti 不是市面上常见的“参数排列组合 PCG 插件”，而是一款面向 **Unreal Engine 5（Lumen + Nanite）** 的 AI 建筑设计插件：让 AI 像建筑师一样理解场地、规划体块原型与功能平面、运用全球建构风格语法，目标是输出可走入、可编辑、可烘焙为原生 Nanite 资产的单体建筑与建筑群（当前烘焙仅覆盖预览壳，整栋烘焙未达成，见路线图证据表）。
+
+> **当前状态（2026-12-25）**：Python 侧已落地并有全量测试覆盖；UE 侧插件源码在仓，构建/加载/烘焙/CompiledGeometry 消费待 2026-12-26 真机验收。M1 逐项声称与证据等级见 [路线图与里程碑控制](docs/roadmap-and-milestones.md)，未验收项不算完成。
 
 ---
 
@@ -21,8 +23,8 @@ flowchart LR
 * **单向薄编译器**：Python 是唯一建筑逻辑事实源，UE C++（`PartiCore`）只负责高效执行网格/扫掠/ISM/材质，绝不双写规则。
 * **降级必须出声（No Silent Degradation）**：面积不足、邻接未满足、坡地落差过大、风格特征未支持，全部作为具名 `Degradation` 写入回执。
 * **非破坏性协同设计（Element Locking）**：用户锁定的风格、体块或房间在后续 AI 迭代中强制保留，绝不悄悄覆盖。
-* **原生资产交付**：一键烘焙为纯 UE 原生 `Nanite StaticMesh + ISM`，卸载插件后关卡完好无损。
-* **密钥严格隔离**：支持在 UE 编辑器面板内通过 BYOK 配置 OpenAI 兼容 / Gemini / Anthropic API Key（密码掩码输入，仅驻留本机内存，永不打包进 Runtime）。
+* **原生资产交付（目标，未全达成）**：烘焙为纯 UE 原生 `Nanite StaticMesh + ISM`、卸载插件后关卡完好——当前仅预览壳可烘焙，扫掠/ISM/灯光/玻璃未进烘焙资产，卸载验证待 2026-12-26 真机验收。
+* **密钥隔离（部分达成）**：UE 编辑器面板内 BYOK 配置 OpenAI 兼容 / Gemini / Anthropic API Key（掩码输入、不写入项目）；但转发经 `PartiCore`（Runtime）`PartiBackendClient` 到本机后端，与「不进 Runtime」铁律字面不一致，待移入 Editor 模块（见路线图证据表）。
 
 ---
 
@@ -32,7 +34,7 @@ flowchart LR
 * **[开发者指南](docs/developer-guide.md)**：仓库结构、日常开发与测试命令、扩展新风格/新原型、绑定 Quixel Megascans / Fab 资产包、HTTP API 参考。
 * **[路线图与里程碑控制](docs/roadmap-and-milestones.md)**：M1 → M4 阶段目标、硬性验收标准与禁止事项（Anti-Patterns）。
 * **[核心扩展契约](docs/extension-contracts.md)**：6 大可插拔扩展点（Typology / StyleDNA / HybridScene / TectonicKit / BYOK LLM / Scene Sensing）的正式接口规范。
-* **[架构决策记录](docs/decisions.md)**：从早期原型到 UE 5.8 真机编译闭环的每一条架构取舍记录。
+* **[架构决策记录](docs/decisions.md)**：从早期原型到 v2 架构的每一条架构取舍记录（UE 编译声称的证据状态见路线图）。
 * **[UE 真机验收清单](docs/ue-acceptance-checklist.md)**：构建日志、插件加载、Nanite 烘焙与卸载、CompiledGeometry 四例对账的真机验收步骤、通过判据与证据留存（2026-12-26 验收用）。
 
 ---
@@ -62,4 +64,4 @@ python scripts/sync_ue_plugin.py `
 ```
 打开 UE 5.8 编辑器后，点击 **`窗口 (Window) -> Parti Architect Studio`** 即可开始设计：
 * 在 **Settings (LLM BYOK)** 区域填写你的 API Key、Base URL 与模型（或直接使用内置离线确定性规划器）；
-* 输入自然语言 Brief（如 `24x20米南向新中式两层合院别墅`），实时生成建筑、切换 8 套全球风格、查看 2D 建筑平面图 SVG、生成贴合真实 UE 地形的建筑群，并一键烘焙为原生 Nanite 资产！
+* 输入自然语言 Brief（如 `24x20米南向新中式两层合院别墅`），实时生成建筑、切换 8 套全球风格、查看 2D 建筑平面图 SVG、生成建筑群，并把预览壳烘焙为原生 Nanite 资产（真机效果以 2026-12-26 验收结论为准）。

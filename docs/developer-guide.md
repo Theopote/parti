@@ -20,15 +20,15 @@ parti/
 │   ├── providers.py / llm.py   # BYOK 多供应商 LLM 适配 (OpenAI / Gemini / Anthropic)
 │   └── schemas.py              # 跨端 JSON Schema 单一事实源导出
 ├── schemas/ & presets/         # 自动生成的跨端契约（禁止手改！由脚本生成并由测试守卫）
-├── ue-plugin/Parti/            # 真实可编译的 UE 5.8 双模块 C++ 插件
+├── ue-plugin/Parti/            # UE 5.8 双模块 C++ 插件源码（真机验收待 2026-12-26，见 roadmap 证据表）
 │   ├── Parti.uplugin
 │   └── Source/
 │       ├── PartiCore/          # Runtime: HybridTypes / Parser / 3通道薄编译器 / HTTP / Actor
-│       └── PartiEditor/        # Editor: Slate 建筑师面板 / Nanite 一键烘焙
+│       └── PartiEditor/        # Editor: Slate 建筑师面板 / 预览壳 Nanite 烘焙
 ├── scripts/
 │   ├── export_schemas.py       # 重新导出 schemas/*.json 与 presets/*.json
 │   └── sync_ue_plugin.py       # 一键用 RunUAT 编译 UE 插件并同步到目标 UE 项目
-├── tests/                      # 450+ 单元测试（含 Schema/Preset 漂移守卫）
+├── tests/                      # 580+ 单元测试（含 Schema/Preset 漂移守卫；准确数以 discover 结果为准）
 └── docs/                       # 架构文档与决策记录
 ```
 

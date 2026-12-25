@@ -237,7 +237,9 @@
      `Parti Architect Studio`（支持 `FScopedTransaction` 撤销）。
 - 真机编译验证：已在本机 `UE_5.8` 上通过 `RunUAT.bat BuildPlugin`
   全量编译（`UnrealEditor` + `UnrealGame Development` + `UnrealGame Shipping`，
-  `ExitCode=0`）。
+  `ExitCode=0`）。（2026-12-25 增量 44 注：构建日志未入仓，此声称在
+  roadmap 证据表中记为「源码存在、编译声称无仓内证据」，待验收清单
+  第 1 项留日志复验后升级为已验证。）
 
 ## 2026-12-25 增量 40：HTTP 边界与平面图诚实化（Muse 冲刺）
 
