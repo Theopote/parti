@@ -10,7 +10,7 @@
 允许建筑师在 UE5 视口中直接绘制任意多边形用地（梯形、转角地块、斜向红线），并点击选中单个房间进行锁定或局部重算。
 
 ### 已搭建好的基础设施
-* **Python 端**：[parti/plot_polygon.py](file:///d:/development/parti/parti/plot_polygon.py) + `POST /v1/site/polygon`（已完成 CCW 归一化、主街道朝向角提取、Sutherland-Hodgman 退界裁剪与最大内接可建矩形求解）。
+* **Python 端**：[parti/plot_polygon.py](file:///d:/development/parti/parti/plot_polygon.py) + `POST /v1/site/polygon`（已完成 CCW 归一化、主街道朝向角提取、退界求解与最大内接可建矩形求解）。2026-12-25 诚实化：CW 输入按物理边重映射退界与街道边索引（此前贴错边）；凹地块改用偏移线 miter 交点（此前半平面裁剪静默切掉凹翼，L 形退界面积 64→224 m²），miter 校验失败回退保守裁剪并具名 `plot:concave_setback`；内接矩形网格改为整格在内判定（不越斜边）；自交/NaN/重复顶点/越界索引直接报错；`north_offset_deg` 尚未应用、非零时具名 `plot:north_offset`。回归测试 `tests/test_plot_polygon.py`（15 项）。
 * **UE C++ 端**：[PartiSitePolygonTypes.h](file:///d:/development/parti/ue-plugin/Parti/Source/PartiCore/Public/Data/PartiSitePolygonTypes.h)（`FPartiPlotPolygon` 与 `FPartiBuildableEnvelope`）。
 
 ### 后续细节实现步骤

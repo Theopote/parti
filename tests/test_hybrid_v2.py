@@ -161,7 +161,9 @@ class TestLocalHttpServer(unittest.TestCase):
             headers={"Content-Type": "application/json"} if data else {},
             method="POST" if data is not None else "GET",
         )
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        # /v1/masterplan alone takes ~5s on a CPU-throttled VM;
+        # the client timeout is infrastructure, not a perf assertion.
+        with urllib.request.urlopen(req, timeout=30) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
 
     def test_health_presets_compile_candidates_masterplan(self):
@@ -229,7 +231,7 @@ class TestLocalHttpServer(unittest.TestCase):
         self.assertEqual(rb["decision"]["typology"], "u_courtyard")
 
         # 4. 2D Architectural Plan SVG endpoint
-        with urllib.request.urlopen(self.base + "/v1/plan.svg?example=house&typology=u_courtyard&style_id=neo_chinese", timeout=5) as resp:
+        with urllib.request.urlopen(self.base + "/v1/plan.svg?example=house&typology=u_courtyard&style_id=neo_chinese", timeout=30) as resp:
             self.assertEqual(resp.status, 200)
             svg_text = resp.read().decode("utf-8")
             self.assertIn("<svg", svg_text)
