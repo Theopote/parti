@@ -1,5 +1,5 @@
 """Style culture genes: Chinese (43), Kyoto machiya (46),
-classical (47).
+classical (47), ando_concrete (48).
 
 Genes are design knowledge for the AI architect, distilled from
 FormaCraft's Chinese building work. These tests pin: every gene is
@@ -12,7 +12,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from parti.style import PRESETS
-from parti.style_genes import (CHINESE_GENES, CLASSICAL_GENES,
+from parti.style_genes import (ANDO_CONCRETE_GENES,
+                               CHINESE_GENES, CLASSICAL_GENES,
                                GENE_SETS,
                                KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
                                StyleGene, gene_brief,
@@ -175,7 +176,7 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
         self.assertEqual(genes_for_style("kyoto_machiya"),
                          KYOTO_MACHIYA_GENES)
         # Styles without a gene set get None, not another style's.
-        for style_id in ("ando_concrete", "plain",
+        for style_id in ("plain",
                          "no_such_style"):
             self.assertIsNone(genes_for_style(style_id), style_id)
             self.assertIsNone(gene_brief_for_style(style_id),
@@ -186,7 +187,7 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
             self.assertIn(g.id, brief)
         self.assertEqual(set(STYLE_GENE_SETS),
                          {"neo_chinese", "kyoto_machiya",
-                          "classical"})
+                          "classical", "ando_concrete"})
 
     def test_brief_injected_into_llm_messages(self):
         from parti.llm import build_messages
@@ -235,8 +236,8 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
         with mock.patch.object(agent, "translate_description",
                                fake_translate):
             r2 = s.design(DesignBrief(
-                prompt="混凝土住宅", use_llm=True,
-                preferred_style="ando_concrete",
+                prompt="普通住宅", use_llm=True,
+                preferred_style="plain",
                 site_width_m=14.0, site_depth_m=12.0, max_floors=1))
         self.assertIsNone(captured["style_context"])
         self.assertTrue(any("no gene set yet" in a
@@ -311,6 +312,87 @@ class TestClassicalGenes(unittest.TestCase):
         brief, count, name = gene_brief_for_style("classical")
         self.assertEqual((count, name), (12, "classical"))
         for g in CLASSICAL_GENES:
+            self.assertIn(g.id, brief)
+
+
+ANDO_DOC = (ROOT / "docs" / "style-genes" /
+            "ando-concrete.md").read_text(encoding="utf-8")
+
+
+class TestAndoConcreteGenes(unittest.TestCase):
+    """Fourth station (increment 48): exposed-concrete genes,
+    with the preset's unsupported_traits mirrored as named gaps
+    and the comfort/thermal costs stated, not romanticised."""
+
+    def test_genes_validate_and_cover_dimensions(self):
+        self.assertEqual(validate_genes(ANDO_CONCRETE_GENES), [])
+        self.assertEqual(GENE_SETS["ando_concrete"],
+                         ANDO_CONCRETE_GENES)
+        self.assertEqual(len(ANDO_CONCRETE_GENES), 12)
+        for dim in ("spatial", "roof", "structure", "facade",
+                    "material", "ornament"):
+            self.assertTrue(
+                genes_for_dimension(ANDO_CONCRETE_GENES, dim), dim)
+
+    def test_capability_honesty(self):
+        by_id = {g.id: g for g in ANDO_CONCRETE_GENES}
+        for gid in ("sequence_compression_release",
+                    "formwork_tiehole_grid", "frameless_glass",
+                    "geometric_motif_voids", "nature_water_sky"):
+            self.assertEqual(by_id[gid].capability, "gap", gid)
+            self.assertTrue(by_id[gid].gap_note, gid)
+        counts = {}
+        for g in ANDO_CONCRETE_GENES:
+            counts[g.capability] = counts.get(g.capability, 0) + 1
+            self.assertTrue(g.sources and g.taboos and g.variants,
+                            g.id)
+        self.assertEqual(counts,
+                         {"expressed": 1, "partial": 6, "gap": 5})
+        traits = PRESETS["ando_concrete"].unsupported_traits
+        self.assertEqual(set(traits),
+                         {"formwork tie-hole grid",
+                          "frameless glass detail",
+                          "geometric motif voids"})
+        for trait, gid in (
+                ("formwork tie-hole grid", "formwork_tiehole_grid"),
+                ("frameless glass detail", "frameless_glass"),
+                ("geometric motif voids", "geometric_motif_voids")):
+            self.assertIn(trait, by_id[gid].gap_note)
+        # Costs are named in the genes, not left as praise.
+        self.assertIn("不便", by_id["enclosed_courtyard_void"]
+                      .principle + "".join(
+                          by_id["enclosed_courtyard_void"].taboos))
+        self.assertIn("热工", "".join(
+            by_id["wall_as_structure"].guidance))
+
+    def test_doc_mirrors_code(self):
+        for g in ANDO_CONCRETE_GENES:
+            self.assertIn(g.id, ANDO_DOC)
+            self.assertIn(g.name_zh, ANDO_DOC)
+            self.assertIn(g.capability, ANDO_DOC)
+        self.assertIn("1.8", ANDO_DOC)
+        self.assertIn("capability_gap", ANDO_DOC)
+        self.assertIn("不代表其背书", ANDO_DOC)
+
+    def test_preset_coverage_and_brief(self):
+        report = dict((gid, status) for gid, status, _f in
+                      preset_gene_report(
+                          PRESETS["ando_concrete"],
+                          ANDO_CONCRETE_GENES))
+        self.assertEqual(report["formwork_tiehole_grid"],
+                         "fields_set")
+        self.assertEqual(report["sequence_compression_release"],
+                         "no_fields")
+        plain = dict((gid, status) for gid, status, _f in
+                     preset_gene_report(PRESETS["plain"],
+                                        ANDO_CONCRETE_GENES))
+        self.assertEqual(plain["formwork_tiehole_grid"],
+                         "fields_default")
+        self.assertEqual(genes_for_style("ando_concrete"),
+                         ANDO_CONCRETE_GENES)
+        brief, count, name = gene_brief_for_style("ando_concrete")
+        self.assertEqual((count, name), (12, "ando_concrete"))
+        for g in ANDO_CONCRETE_GENES:
             self.assertIn(g.id, brief)
 
 
