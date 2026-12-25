@@ -368,7 +368,36 @@ atlases, or merged coplanar charts is the S0/S1 decision these
 densities inform; sub-texel charts (none at default density,
 named when a lower target creates them) and the excluded-kind
 counts are degradations, not silent policy. Smoothing groups
-remain a named UE-side gap.
+were the remaining named UE-side gap until increment 31.
+
+## Reference smoothing-group derivation (increment 31, S0/S1 prep)
+
+`parti/smoothing.py` closes that gap: which shared edges shade
+as one surface and which meet hard. Two faces join a group only
+across an exactly shared edge, only when their normals meet
+within a stated threshold (default 30 degrees), and only within
+one material slot; a non-manifold edge (3+ faces) joins nothing
+and is named in aggregate; coplanar faces meeting only at a
+T-junction stay separate groups (identical corner normals, so
+split vertices, never a shading seam). Corner normals are
+corner-angle-weighted inside a group, so a singleton group
+reproduces the flat normal exactly.
+
+Measured on the golden corpus: it is entirely hard-edged. Every
+manifold edge meets at exactly 90 degrees (house 736, cafe 644,
+office 640, office2 1420), groups are all singletons, and the
+smoothed split-vertex count equals the flat count (house 1472).
+The shortcut this forbids is measured, not asserted: averaging
+face normals by vertex position would bend every corner normal
+by more than 5 degrees, by up to 90 degrees (107.5 on office2,
+where opposite faces at one vertex drag the average past
+perpendicular) — a counted hazard degradation in every result.
+Sloped roofs are the first real candidates: the gable ridge
+normals meet at 60 degrees (twice the pitch), hard at the
+default threshold, one smooth edge and 30-degree corner
+deviation if S0 raises the threshold to 65 — a stated decision
+the derivation makes measurable. The golden manifest records
+the summary; `--compiled` prints it.
 
 ## Honest limits (named in every result)
 
@@ -385,7 +414,10 @@ remain a named UE-side gap.
   and no proxy above the eaves on sloped roofs. Lightmap UV1
   derives since increment 30, at densities below the stated
   32 texels/metre target in a single 1024 atlas on every
-  example — measured, not tuned away.
+  example — measured, not tuned away. Smoothing groups derive
+  since increment 31: the corpus is entirely hard-edged and
+  position-averaged normals are a measured hazard, not a
+  fallback.
 - Rectangular footprint only (the solver's current world);
   multi-box stacks (increment 16) are evaluated, not yet compiled
   — compiling a podium/tower stack is the natural v1 once S0

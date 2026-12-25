@@ -16,6 +16,7 @@ from .consumer import assemble_compiled_document
 from .topology import audit_compiled_document
 from .collision import derive_compiled_document_collision
 from .lightmap import derive_compiled_document_lightmap
+from .smoothing import derive_compiled_document_smoothing
 from .tangents import derive_compiled_document_tangents
 from .uv import derive_compiled_document_uvs
 from .openings import generate_openings
@@ -265,6 +266,24 @@ def main(argv=None) -> None:
             for d in lightmap.degradations:
                 if d.kind.startswith("lightmap_"):
                     print(f"  [lightmap:{d.kind}] "
+                          f"{d.element_id}: {d.detail}")
+            smoothing = derive_compiled_document_smoothing(
+                cg.to_dict())
+            print(f"  reference smoothing: "
+                  f"{smoothing.group_count} group(s) for "
+                  f"{len(smoothing.faces)} face(s), "
+                  f"{smoothing.smooth_edge_count} smooth / "
+                  f"{smoothing.hard_edge_count} hard edge(s), "
+                  f"min manifold angle "
+                  f"{smoothing.min_manifold_angle_deg:.1f} deg, "
+                  f"position-averaging would bend "
+                  f"{smoothing.position_average_hazard_corner_count}"
+                  f" corner(s) by up to "
+                  f"{smoothing.position_average_max_deviation_deg:.1f}"
+                  f" deg")
+            for d in smoothing.degradations:
+                if d.kind.startswith("smoothing_"):
+                    print(f"  [smoothing:{d.kind}] "
                           f"{d.element_id}: {d.detail}")
         if args.style:
             doc = BuildingPlan(program=program, plan=plan)

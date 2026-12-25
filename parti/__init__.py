@@ -59,6 +59,8 @@ from .tangents import (TangentDerivation, TriangleTangent,
 from .collision import (DYNAMIC_KINDS, CollisionBox,
                         CollisionDerivation,
                         derive_compiled_document_collision)
+from .smoothing import (FaceSmoothing, SmoothingDerivation,
+                        derive_compiled_document_smoothing)
 from .structure import (Bay, CantileverSpec, StructureColumn,
                         StructureMetrics, StructureParams,
                         StructureResult, choose_bay_count,
@@ -117,6 +119,8 @@ __all__ = [
     "derive_compiled_document_tangents",
     "DYNAMIC_KINDS", "CollisionBox", "CollisionDerivation",
     "derive_compiled_document_collision",
+    "FaceSmoothing", "SmoothingDerivation",
+    "derive_compiled_document_smoothing",
     "Bay", "CantileverSpec", "StructureColumn", "StructureMetrics",
     "StructureParams", "StructureResult", "choose_bay_count",
     "evaluate_structure",

@@ -187,8 +187,17 @@ overflow — no golden example reaches the target in one atlas:
 house 27.9, cafe 25.5, office 28.1, office2 21.7 texels/metre;
 door leaves/glazing excluded by named policy with `uv1=None`,
 split-vertex cost counted — see
+[docs/compiled-geometry.md](docs/compiled-geometry.md)), and
+a reference smoothing-group derivation (increment 31:
+`parti/smoothing.py` groups faces only across exact shared
+edges within a stated 30-degree threshold and one material
+slot, non-manifold edges kept hard and named, corner normals
+angle-weighted inside a group — the golden corpus is entirely
+hard-edged, every manifold edge at exactly 90 degrees, and
+position-averaged normals are a measured hazard bending every
+corner by up to 90-107.5 degrees; see
 [docs/compiled-geometry.md](docs/compiled-geometry.md))
-— in pure Python (standard library only), 437 tests. Cross-end
+— in pure Python (standard library only), 444 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -272,7 +281,8 @@ increment 24, consumer topology audit in increment 25,
 reference UV derivation in increment 26, OBJ-with-UVs in
 increment 27, reference tangent derivation in increment 28,
 reference collision-proxy derivation in increment 29,
-reference lightmap-UV derivation in increment 30):
+reference lightmap-UV derivation in increment 30,
+reference smoothing-group derivation in increment 31):
 UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.

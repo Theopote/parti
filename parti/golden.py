@@ -14,9 +14,10 @@ since increment 25 it also records the topology audit summary
 reference UV derivation summary (parti.uv), since
 increment 28 the reference tangent derivation summary
 (parti.tangents), since increment 29 the reference
-collision-proxy derivation summary (parti.collision), and since
+collision-proxy derivation summary (parti.collision), since
 increment 30 the reference lightmap-UV derivation summary
-(parti.lightmap).
+(parti.lightmap), and since increment 31 the reference
+smoothing-group derivation summary (parti.smoothing).
 
 This module is the generator; ``scripts/export_golden.py`` writes
 ``examples/compiled/*.json`` and a drift test pins the committed
@@ -42,6 +43,7 @@ from .ir import DOCUMENT_SCHEMA_VERSION
 from .solver import solve
 from .collision import derive_compiled_document_collision
 from .lightmap import derive_compiled_document_lightmap
+from .smoothing import derive_compiled_document_smoothing
 from .tangents import derive_compiled_document_tangents
 from .topology import audit_compiled_document
 from .uv import derive_compiled_document_uvs
@@ -120,6 +122,12 @@ def export_golden() -> dict:
             # S1 recounts before baking static lighting.
             "lightmap":
                 derive_compiled_document_lightmap(doc).summary(),
+            # Increment 31: expected smoothing derivation for
+            # that mesh — group/hard-edge facts and the
+            # position-averaging hazard S1 recounts before it
+            # shades a corner.
+            "smoothing":
+                derive_compiled_document_smoothing(doc).summary(),
         }
     manifest = {
         "schema_version": DOCUMENT_SCHEMA_VERSION,
