@@ -24,6 +24,7 @@ from .hybrid_compiler import (HYBRID_SCHEMA_VERSION,
 from .ir import Program, Site
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
                          solve_masterplan)
+from .plan_svg import render_typology_svg
 from .style import PRESETS
 from .tools import _dna_to_dict
 from .typology import TYPOLOGIES, solve_typology, typology_candidates
@@ -201,6 +202,24 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     "status": "ok",
                     "presets": {k: _dna_to_dict(v) for k, v in sorted(PRESETS.items())},
                 })
+                return
+            if self.path.startswith("/v1/plan.svg"):
+                from urllib.parse import parse_qs, urlparse
+                qs = parse_qs(urlparse(self.path).query)
+                ex = qs.get("example", ["house"])[0]
+                typ = qs.get("typology", ["u_courtyard"])[0]
+                sid = qs.get("style_id", ["neo_chinese"])[0]
+                fl = int(qs.get("floor", ["0"])[0])
+                seed = int(qs.get("seed", ["0"])[0])
+                prog = _program_from_request({"example": ex})
+                tp = solve_typology(prog, typology=typ, seed=seed)
+                svg = render_typology_svg(tp, floor=fl, title=f"Parti Plan — {ex} ({typ})", style_id=sid)
+                raw = svg.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
                 return
             self._send_json(404, {"status": "error", "detail": f"unknown route {self.path!r}"})
 

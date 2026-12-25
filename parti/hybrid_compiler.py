@@ -607,6 +607,65 @@ def _emit_volume_tectonics(
     # 6. Roof (curved/pitched/flat)
     _compile_curved_or_pitched_roof(sb, vol, dna, z_top, building_id, offset_m, sweeps, instances)
 
+    # 6b. Entrance rain canopy over main south door
+    if vol.base_floor == 0 and vol.role in ("main", "entry_wing", "podium") and vol.w_m >= 3.2:
+        cw = min(2.6, vol.w_m * 0.35)
+        cx0 = vol.x_m + (vol.w_m - cw) * 0.5
+        cz = z_base + min(2.55, vol.floor_height_m - 0.35)
+        sb.box("slab", f"{vol.id}:entry_canopy", "accent",
+               cx0, vol.y_m - 1.15, cz, cx0 + cw, vol.y_m + 0.05, cz + 0.14)
+
+    # 6c. Upper-floor south cantilevered balconies + railings
+    if vol.floors >= 2 and vol.w_m >= 4.0:
+        bal_w = min(4.2, vol.w_m * 0.45)
+        bal_d = 1.25
+        bx0 = vol.x_m + (vol.w_m - bal_w) * 0.5
+        for fl in range(1, vol.floors):
+            bz = z_base + fl * vol.floor_height_m
+            sb.box("slab", f"{vol.id}:balcony_f{fl}", "floor",
+                   bx0, vol.y_m - bal_d, bz - 0.16, bx0 + bal_w, vol.y_m, bz)
+            instances.append(KitInstance(
+                id=f"{building_id}:{vol.id}:railing_f{fl}",
+                building_id=building_id,
+                semantic_role="balcony_railing",
+                kit_tag="railing_glass_trim",
+                style_id=dna.id,
+                material_slot=_SLOT["accent"],
+                location_cm=_pt_ue(bx0 + bal_w * 0.5, vol.y_m - bal_d, bz, offset_m),
+                rotation_deg=[0.0, 0.0, 0.0],
+                target_bounds_cm=[round(bal_w * 100, 1), round(bal_d * 100, 1), 105.0],
+                semantic_id=f"{vol.id}:balcony_railing_f{fl}",
+            ))
+
+    # 6d. East Asian under-eave stepped brackets supporting deep overhangs
+    if dna.cantilever_strategy == "stepped_brackets" or dna.eave_depth_m >= 1.2:
+        nb = max(2, int(round(vol.w_m / 2.4)) + 1)
+        for bi in range(nb):
+            bx = vol.x_m + bi * (vol.w_m / max(1, nb - 1))
+            for side_name, by, yaw in (("s", vol.y_m - 0.35, 0.0), ("n", vol.y_m + vol.d_m + 0.35, 180.0)):
+                instances.append(KitInstance(
+                    id=f"{building_id}:{vol.id}:ebracket_{side_name}_{bi}",
+                    building_id=building_id,
+                    semantic_role="eave_bracket",
+                    kit_tag="stepped_eave_bracket",
+                    style_id=dna.id,
+                    material_slot=_SLOT["accent"],
+                    location_cm=_pt_ue(bx, by, z_top - 0.42, offset_m),
+                    rotation_deg=[0.0, yaw, 0.0],
+                    target_bounds_cm=[28.0, round(min(1.2, max(0.5, dna.eave_depth_m * 0.7)) * 100, 1), 40.0],
+                    semantic_id=f"{vol.id}:eave_bracket_{side_name}_{bi}",
+                ))
+
+    # 6e. Pitched-roof masonry chimney for Nordic / Mediterranean residential styles
+    if dna.roof in ("gable", "hip") and dna.id in ("nordic_timber", "mediterranean_villa") and vol.role == "main":
+        ch_x = vol.x_m + vol.w_m * 0.72
+        ch_y = vol.y_m + vol.d_m * 0.65
+        ch_top = z_top + min(3.2, (min(vol.w_m, vol.d_m) * 0.5) * math.tan(math.radians(dna.roof_pitch_deg)) + 0.85)
+        sb.box("exterior_wall", f"{vol.id}:chimney", "wall",
+               ch_x, ch_y, z_top - 0.5, ch_x + 0.75, ch_y + 0.75, ch_top)
+        sb.box("parapet", f"{vol.id}:chimney_cap", "accent",
+               ch_x - 0.08, ch_y - 0.08, ch_top, ch_x + 0.83, ch_y + 0.83, ch_top + 0.14)
+
     # 7. Architectural Lighting Accent Anchors (Channel C)
     if dna.lighting_accent_targets:
         for t_idx, target in enumerate(dna.lighting_accent_targets):
@@ -720,10 +779,21 @@ def _compile_building_into(
                 sb.box("slab", f"{vol.id}:stair_f{fl}_s{st}", "trim",
                        sx0, sy, sz, sx0 + stair_w, sy + tread_d + 0.03, sz + riser)
 
-    # Courtyard paving slabs
+    # Courtyard paving slabs + architectural reflecting pool for generous courtyards
     for c in typology_plan.courtyards:
         sb.box("courtyard_paving", f"{building_id}:{c.id}", "floor",
                c.x_m, c.y_m, c.elevation_m, c.x_m + c.w_m, c.y_m + c.d_m, c.elevation_m + 0.12)
+        if c.area_m2 >= 12.0 and c.kind != "terrace":
+            inset_x = max(0.8, c.w_m * 0.22)
+            inset_y = max(0.8, c.d_m * 0.22)
+            if c.w_m - 2 * inset_x >= 1.4 and c.d_m - 2 * inset_y >= 1.4:
+                # Stone coping rim + reflective water basin (glass/water slot)
+                sb.box("plinth", f"{building_id}:{c.id}:pool_rim", "accent",
+                       c.x_m + inset_x - 0.15, c.y_m + inset_y - 0.15, c.elevation_m + 0.12,
+                       c.x_m + c.w_m - inset_x + 0.15, c.y_m + c.d_m - inset_y + 0.15, c.elevation_m + 0.28)
+                sb.box("courtyard_water", f"{building_id}:{c.id}:pool_water", "glass",
+                       c.x_m + inset_x, c.y_m + inset_y, c.elevation_m + 0.14,
+                       c.x_m + c.w_m - inset_x, c.y_m + c.d_m - inset_y, c.elevation_m + 0.24)
 
     shells.append(sb.build())
 

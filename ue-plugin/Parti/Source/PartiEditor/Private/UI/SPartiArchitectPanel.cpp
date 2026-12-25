@@ -185,6 +185,25 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 				[
 					SNew(SButton)
 					.HAlign(HAlign_Center)
+					.Text(LOCTEXT("NextVariantBtn", "Next Variant (Seed +1)"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnNextVariantClicked)
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f)
+				[
+					SNew(SButton)
+					.HAlign(HAlign_Center)
+					.Text(LOCTEXT("OpenSvgBtn", "Open 2D Architectural Plan (SVG)"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnOpenSvgPlanClicked)
+				]
+			]
+
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+				[
+					SNew(SButton)
+					.HAlign(HAlign_Center)
 					.Text(LOCTEXT("ComparePartis", "Compare 3 Parti Candidates"))
 					.OnClicked_Raw(this, &SPartiArchitectPanel::OnCompareCandidatesClicked)
 				]
@@ -257,6 +276,7 @@ FReply SPartiArchitectPanel::OnGenerateClicked(bool bMasterplan)
 	Actor->Typology = SelectedTypology.IsValid() ? *SelectedTypology : TEXT("u_courtyard");
 	Actor->StyleId = SelectedStyle.IsValid() ? *SelectedStyle : TEXT("neo_chinese");
 	Actor->MasterplanLayout = SelectedLayout.IsValid() ? *SelectedLayout : TEXT("courtyard_complex");
+	Actor->Seed = CurrentSeed;
 	Actor->GenerateFromBackend();
 
 	StatusText = FString::Printf(
@@ -350,6 +370,25 @@ FReply SPartiArchitectPanel::OnStartBackendClicked()
 	{
 		StatusText = TEXT("Could not launch 'python -m parti --serve 18765'. Ensure Python is on PATH.");
 	}
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnNextVariantClicked()
+{
+	++CurrentSeed;
+	return OnGenerateClicked(false);
+}
+
+FReply SPartiArchitectPanel::OnOpenSvgPlanClicked()
+{
+	const FString Prog = SelectedProgram.IsValid() ? *SelectedProgram : TEXT("house");
+	const FString Typ = SelectedTypology.IsValid() ? *SelectedTypology : TEXT("u_courtyard");
+	const FString Style = SelectedStyle.IsValid() ? *SelectedStyle : TEXT("neo_chinese");
+	const FString Url = FString::Printf(
+		TEXT("%s/v1/plan.svg?example=%s&typology=%s&style_id=%s&seed=%d"),
+		*BackendUrl, *Prog, *Typ, *Style, CurrentSeed);
+	FPlatformProcess::LaunchURL(*Url, nullptr, nullptr);
+	StatusText = FString::Printf(TEXT("Opened 2D Architectural Plan SVG: %s"), *Url);
 	return FReply::Handled();
 }
 

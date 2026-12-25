@@ -83,6 +83,7 @@ from .server import (PartiLocalServer, handle_candidates_request,
 from .architect_agent import (ArchitectSession, DesignBrief, DesignResult,
                               DesignSnapshot, LockedElement, PartiDecision,
                               plan_from_brief)
+from .plan_svg import render_typology_svg
 
 __all__ = [
     "BuildingPlan", "Degradation", "Facade", "FloorPlan", "Massing",

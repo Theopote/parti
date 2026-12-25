@@ -94,13 +94,20 @@ class TestHybridCompilerAndGlobalStyles(unittest.TestCase):
     def test_four_distinct_global_styles_compile_tectonic_channels(self):
         tp = solve_typology(house(), typology="u_courtyard", seed=0)
 
-        # 1. Neo-Chinese: curved roof, columns, dougong/chiwen ornaments, louvers, cornice
+        # 1. Neo-Chinese: curved roof, columns, dougong/chiwen ornaments, louvers, cornice, eave brackets, courtyard pool
         s_cn = compile_typology_hybrid(tp, PRESETS["neo_chinese"])
         self.assertEqual(s_cn.schema_version, HYBRID_SCHEMA_VERSION)
         self.assertGreater(s_cn.metrics.sweep_count, 0)
         self.assertIn("column", s_cn.metrics.instance_counts_by_role)
         self.assertIn("ornament_node", s_cn.metrics.instance_counts_by_role)
         self.assertIn("shading_louver", s_cn.metrics.instance_counts_by_role)
+        self.assertIn("eave_bracket", s_cn.metrics.instance_counts_by_role)
+        self.assertTrue(any(f.kind == "courtyard_water" for f in s_cn.shells[0].faces))
+
+        # Multi-storey building emits upper-floor balconies & railings
+        tp2 = solve_typology(office_two_floor(), typology="u_courtyard", seed=0)
+        s_2f = compile_typology_hybrid(tp2, PRESETS["mediterranean_villa"])
+        self.assertIn("balcony_railing", s_2f.metrics.instance_counts_by_role)
 
         # 2. Mediterranean: arched window trims, hip roof, cornice, plinth
         s_med = compile_typology_hybrid(tp, PRESETS["mediterranean_villa"])
@@ -219,6 +226,14 @@ class TestLocalHttpServer(unittest.TestCase):
         })
         self.assertEqual(code, 200)
         self.assertEqual(rb["decision"]["typology"], "u_courtyard")
+
+        # 4. 2D Architectural Plan SVG endpoint
+        with urllib.request.urlopen(self.base + "/v1/plan.svg?example=house&typology=u_courtyard&style_id=neo_chinese", timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            svg_text = resp.read().decode("utf-8")
+            self.assertIn("<svg", svg_text)
+            self.assertIn("u_courtyard", svg_text)
+            self.assertIn("neo_chinese", svg_text)
 
 
 if __name__ == "__main__":

@@ -22,9 +22,13 @@ private:
 	FReply OnLockCurrentStyleClicked();
 	FReply OnCheckBackendClicked();
 	FReply OnStartBackendClicked();
+	FReply OnNextVariantClicked();
+	FReply OnOpenSvgPlanClicked();
 	FReply OnRollbackClicked();
 	FReply OnBakeNaniteClicked();
 	APartiBuildingActor* FindOrSpawnPartiActor();
+
+	int32 CurrentSeed = 0;
 
 	TArray<TSharedPtr<FString>> ProgramOptions;
 	TArray<TSharedPtr<FString>> TypologyOptions;

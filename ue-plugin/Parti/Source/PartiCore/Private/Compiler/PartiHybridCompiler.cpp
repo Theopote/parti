@@ -183,7 +183,9 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 		if (!bHasCustomMesh && (
 			Inst.SemanticRole == TEXT("window_assembly") ||
 			Inst.SemanticRole == TEXT("door_assembly") ||
-			Inst.SemanticRole == TEXT("shading_louver")))
+			Inst.SemanticRole == TEXT("shading_louver") ||
+			Inst.SemanticRole == TEXT("balcony_railing") ||
+			Inst.SemanticRole == TEXT("eave_bracket")))
 		{
 			ProceduralAssemblies.Add(&Inst);
 		}
@@ -285,6 +287,30 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 					const double U = -W * 0.45 + (W * 0.90) * (static_cast<double>(s) / FMath::Max(1, NumSlats - 1));
 					AppendOrientedBox(Mesh, MatAttr, Frame, FVector(U, 0, H * 0.5), FVector(1.8, D * 0.5, H * 0.5), 4, Receipt.ShellTriangles);
 				}
+				++Receipt.InstancesPlaced;
+			}
+			else if (Inst->SemanticRole == TEXT("balcony_railing"))
+			{
+				// Front & side top handrails + posts + glass balustrade panel
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H - 3.0), FVector(W * 0.5, 3.5, 3.0), 4, Receipt.ShellTriangles);
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(-W * 0.5, -D * 0.5, H - 3.0), FVector(3.5, D * 0.5, 3.0), 4, Receipt.ShellTriangles);
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(+W * 0.5, -D * 0.5, H - 3.0), FVector(3.5, D * 0.5, 3.0), 4, Receipt.ShellTriangles);
+				// Corner posts
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(-W * 0.5, 0, H * 0.5), FVector(3.5, 3.5, H * 0.5), 4, Receipt.ShellTriangles);
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(+W * 0.5, 0, H * 0.5), FVector(3.5, 3.5, H * 0.5), 4, Receipt.ShellTriangles);
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H * 0.5), FVector(3.0, 3.0, H * 0.5), 4, Receipt.ShellTriangles);
+				// Glass balustrade front & sides
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H * 0.48), FVector(W * 0.5 - 4.0, 1.5, H * 0.42), 2, Receipt.ShellTriangles);
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(-W * 0.5, -D * 0.5, H * 0.48), FVector(1.5, D * 0.5 - 4.0, H * 0.42), 2, Receipt.ShellTriangles);
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(+W * 0.5, -D * 0.5, H * 0.48), FVector(1.5, D * 0.5 - 4.0, H * 0.42), 2, Receipt.ShellTriangles);
+				++Receipt.InstancesPlaced;
+			}
+			else if (Inst->SemanticRole == TEXT("eave_bracket"))
+			{
+				// 3-tier stepped East Asian dougong / corbel bracket supporting deep eaves
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H * 0.2), FVector(W * 0.30, D * 0.25, H * 0.16), 4, Receipt.ShellTriangles);
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H * 0.52), FVector(W * 0.42, D * 0.38, H * 0.16), 4, Receipt.ShellTriangles);
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H * 0.84), FVector(W * 0.50, D * 0.50, H * 0.16), 4, Receipt.ShellTriangles);
 				++Receipt.InstancesPlaced;
 			}
 		}
