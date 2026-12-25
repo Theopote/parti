@@ -6,10 +6,15 @@ import sys
 
 from .examples import cafe, house, office, office_two_floor
 from .massing import MassingParams, derive_massing
+from .multibox import (MultiBoxParams, evaluate_multibox,
+                       podium_tower_boxes)
 from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .ir import BuildingPlan
+from .compiled import compile_geometry
+from .openings import generate_openings
 from .solver import candidates, layout_distance, render_ascii, score, solve
+from .structure import StructureParams, evaluate_structure
 from .style import PRESETS, translate_style
 
 
@@ -52,6 +57,24 @@ def main(argv=None) -> None:
     parser.add_argument("--roof", default="flat",
                         choices=["flat", "gable", "hip"],
                         help="roof form for the massing summary")
+    parser.add_argument("--structure", action="store_true",
+                        help="overlay the regular column grid; openings "
+                             "are generated on the bay rhythm "
+                             "(increment 18) and prints bays/spans, "
+                             "column intrusions and any remaining "
+                             "opening-vs-column conflicts with their "
+                             "named trade-offs (coordination check, "
+                             "not structural design)")
+    parser.add_argument("--multibox", action="store_true",
+                        help="evaluate a podium/tower multi-box stack "
+                             "(1 podium floor, upper floors inset "
+                             "1.5 m) over the example footprint; "
+                             "prints terrace/envelope/support metrics")
+    parser.add_argument("--compiled", action="store_true",
+                        help="compile absolute geometry (the UE "
+                             "thin-compiler hand-off); prints "
+                             "vertex/face counts by kind, wall area "
+                             "conservation and every named gap")
     parser.add_argument("--style", default=None, choices=sorted(PRESETS),
                         help="re-tectonize under a Style DNA preset; "
                              "prints before/after WWR, conflicts and "
@@ -85,6 +108,83 @@ def main(argv=None) -> None:
     if not args.candidates:
         plan = solve(program, seed=args.seed)
         _show(program, plan, roof=args.roof)
+        if args.structure:
+            openings = generate_openings(
+                program, plan, structure_params=StructureParams())
+            for d in openings.degradations:
+                print(f"  [openings:{d.kind}] {d.element_id}: "
+                      f"{d.detail}")
+            result = evaluate_structure(
+                program, plan, openings=openings.openings)
+            m = result.metrics
+            print(f"\nstructure: grid x {list(m.grid_x_m)} "
+                  f"y {list(m.grid_y_m)}, {m.column_count} columns "
+                  f"({m.interior_column_count} interior), max span "
+                  f"{m.max_span_m:.2f} m, slab span "
+                  f"{m.slab_span_m:.2f} m, indicative beam "
+                  f"{m.indicative_beam_depth_m:.2f} m, clear "
+                  f"{m.clear_height_below_beam_m:.2f} m")
+            for d in result.degradations:
+                print(f"  [structure:{d.kind}] {d.element_id}: "
+                      f"{d.detail}")
+            if not result.degradations:
+                print("  [structure] no findings")
+        if args.multibox:
+            floors = max(plan.floors) + 1
+            if floors < 2:
+                print("\nmultibox: example has one floor; a "
+                      "podium/tower stack needs >= 2 floors "
+                      "(try office2) — nothing evaluated")
+            else:
+                site = program.site
+                result = evaluate_multibox(
+                    podium_tower_boxes(site.width_m, site.depth_m,
+                                       podium_floors=1,
+                                       total_floors=floors,
+                                       inset_m=1.5),
+                    params=MultiBoxParams(
+                        floor_height_m=site.floor_height_m,
+                        footprint_limit_m=(site.width_m,
+                                           site.depth_m)))
+                m = result.metrics
+                print(f"\nmultibox podium/tower: GFA "
+                      f"{m.gross_floor_area_m2:.0f} m2, volume "
+                      f"{m.volume_m3:.0f} m3 ({m.volume_vs_bbox:.2f} "
+                      f"of bbox), envelope {m.envelope_area_m2:.0f} "
+                      f"m2 ({m.envelope_vs_bbox:.2f} of bbox), "
+                      f"terrace {m.terrace_area_m2:.0f} m2, roof "
+                      f"{m.roof_area_m2:.0f} m2, form factor "
+                      f"{m.form_factor:.2f} /m")
+                for b in m.boxes:
+                    print(f"  box {b.id}: plate "
+                          f"{b.plate_area_m2:.0f} m2, support "
+                          f"{b.support_ratio:.2f}, unsupported "
+                          f"{b.unsupported_area_m2:.0f} m2")
+                for d in result.degradations:
+                    print(f"  [multibox:{d.kind}] {d.element_id}: "
+                          f"{d.detail}")
+                if not result.degradations:
+                    print("  [multibox] no findings")
+        if args.compiled:
+            cg = compile_geometry(
+                program, plan,
+                massing_params=MassingParams(roof=args.roof))
+            m = cg.metrics
+            print(f"\ncompiled geometry ({cg.frame}): "
+                  f"{m.vertex_count} vertices, {m.face_count} faces "
+                  f"{m.element_counts}")
+            print(f"  exterior wall gross {m.exterior_wall_gross_area_m2:.1f} "
+                  f"= net {m.exterior_wall_net_area_m2:.1f} + opening cuts "
+                  f"{m.opening_cut_area_m2:.1f} m2; partitions "
+                  f"{m.partition_length_m:.1f} m with "
+                  f"{m.interior_door_count} interior doors "
+                  f"(cut {m.partition_cut_area_m2:.1f} m2); roof "
+                  f"{m.roof_area_m2:.1f} m2; bbox cm "
+                  f"{[round(v) for v in m.bbox_min_cm]}.."
+                  f"{[round(v) for v in m.bbox_max_cm]}")
+            for d in cg.degradations:
+                print(f"  [compiled:{d.kind}] {d.element_id}: "
+                      f"{d.detail}")
         if args.style:
             doc = BuildingPlan(program=program, plan=plan)
             res = translate_style(doc, PRESETS[args.style])

@@ -48,8 +48,12 @@ IR, report, change nothing else.
   the receipt state this instead of hiding it. Separating plot from
   footprint is a future increment (it changes the solver's rectangle,
   not just this layer).
-- Single box: no step-backs, podium/tower, or roof overhang; wall
-  thickness ignored (areas to the site boundary, as the plan's are).
+- Single box here: step-backs, podium/tower, cantilever and atrium
+  volumes live in the multi-box layer (increment 16,
+  [multibox.md](multibox.md)), which evaluates a stated stack but
+  does not reshape the solved plan; roof overhang still absent;
+  wall thickness ignored (areas to the site boundary, as the
+  plan's are).
 - Efficiency counts solver-placed corridor/stair as circulation and
   everything else as net; open-plan circulation inside a program room
   (cafe seating) therefore reads as net. Stated, not adjusted.

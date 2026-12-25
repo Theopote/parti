@@ -65,8 +65,41 @@ opt-in preferred orientation reported by name when missed, real
 coverage into massing — see
 [docs/site-context.md](docs/site-context.md); the solver does not
 yet shrink to setbacks, and the receipt says so when the footprint
-does not fit)
-— in pure Python (standard library only), 259 tests. Cross-end
+does not fit), and a structure layer v0 (regular column-grid
+overlay with deterministic bay choice, span/bay bound checks,
+column-intrusion naming per room, opening-vs-column facade
+rhythm, cantilever ratio checks with geometry as a named gap —
+see [docs/structure.md](docs/structure.md); coordination only,
+no structural-design claim, and every worked example currently
+has named structure findings the plan score cannot see), and a
+multi-box massing layer v0 (podium/tower setback with measured
+terrace, cantilever support ratio/soffit, atrium voids with
+enclosed-void naming; exact rectilinear union metrics by
+coordinate compression, single box reproducing massing v0 —
+see [docs/multibox.md](docs/multibox.md); it evaluates a stated
+stack and does not reshape solved rooms to fit it), and a
+CompiledGeometry layer v0 (the absolute-geometry hand-off to the
+thin UE compiler: deduplicated UE-cm vertices, faces carrying kind
+/ semantic id / material slot, exterior walls decomposed around
+openings with exact area conservation, partitions unioned per
+shared line, roof facets agreeing with the massing layer, compile
+receipt with every gap named — see
+[docs/compiled-geometry.md](docs/compiled-geometry.md); stair flights are a named gap, not silently absent),
+and bay-rhythm openings (opt-in `structure_params`: openings
+laid out inside the structural bays at generation time,
+daylight minimum outranking bay clearance outranking desired
+area, entrance door scored jointly with the windows, every
+trade-off named — conflicts on the worked examples house 5→3,
+cafe 5→4, office 2→2, office2 6→6 with no daylight regression;
+see [docs/openings.md](docs/openings.md)), and interior doors
+v0 (requested adjacencies get doorways, remaining rooms connect
+via a circulation-preferring spanning tree from the entrance,
+too-short shared walls and unreachable rooms named per room;
+partitions cut with area conservation — see
+[docs/interior-doors.md](docs/interior-doors.md); it exposed that
+the house example's corridor reaches only three rooms, recorded
+there as an architect call, not silently re-weighted)
+— in pure Python (standard library only), 339 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -139,10 +172,10 @@ Near-term increment queue (from the 2026-12-24 external-concept
 reviews, [docs/inspiration-ue-agent-studio.md](docs/inspiration-ue-agent-studio.md)
 and [docs/style-dna.md](docs/style-dna.md); style-translation loop,
 visual-review contract and tool registry landed in increment 6,
-SiteContext IR v0 in increment 14):
-structure layer v0 (column-grid
-overlay, span/cantilever checks, rhythm-composing openings) →
-multi-box massing (cantilever/setback/atrium) → UE spike S0
+SiteContext IR v0 in increment 14, structure layer v0 in
+increment 15, multi-box massing v0 in increment 16,
+CompiledGeometry v0 in increment 17, bay-rhythm openings in
+increment 18, interior doors in increment 19): UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.
 Rejected there, with reasons: 3D-GenAI ornament assets,
@@ -152,8 +185,8 @@ All nineteen external concepts synthesised in
 [docs/inspiration-synthesis-19.md](docs/inspiration-synthesis-19.md)
 (adoption ledger, queue judgement: SiteContext first, UE S0 prepared
 in parallel, no new C++ drafts before S0 runs). CompiledGeometry
-document (absolute-geometry hand-off to the thin UE compiler) joins
-the S0-preparation track (increment 13).
+document (absolute-geometry hand-off to the thin UE compiler)
+landed in increment 17 on the S0-preparation track.
 
 ## Relation to FormaCraft
 
@@ -172,6 +205,9 @@ python3 -m parti house                 # or: cafe | office | office2
 python3 -m parti house --candidates 3  # 2-3 candidates + comparison
 python3 -m parti house --roof gable    # massing summary, pitched roof
 python3 -m parti house --style neo_chinese  # re-tectonize + gaps
+python3 -m parti house --structure     # bay-rhythm openings + grid
+python3 -m parti office2 --multibox    # podium/tower stack metrics
+python3 -m parti house --roof gable --compiled  # absolute geometry
 python3 -m parti --describe "a small house..."  # BYOK: PARTI_LLM_* env
 python3 -m unittest discover -s tests
 ```

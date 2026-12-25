@@ -69,6 +69,59 @@ first, then rooms in program order. Every shortfall is a named
 All numbers above are `OpeningParams` fields — rules of thumb stated
 in one place so they can be argued with, not constants buried in code.
 
+## Bay rhythm (increment 18)
+
+`generate_openings(..., structure_params=StructureParams())` lays
+openings out inside the structural bays: each column line on a
+wall, expanded by half the column plus
+`min_opening_clearance_m`, becomes a keep-out interval at
+generation time — repairing the increment-15
+`opening_column_conflict` findings instead of only reporting
+them. Opt-in: without `structure_params` behaviour is exactly
+v0 and `result.opening_column_conflicts is None` (not checked,
+never a fake 0); with it, the count is the openings still in
+conflict, each named.
+
+Priority is explicit and tested: **daylight minimum (when
+achievable at all) > bay clearance > desired glazed area**.
+
+- A room that can meet daylight inside its bays gets the
+  bay-clean placement; if that trades away desired width it
+  carries `window_area_reduced_for_bay_rhythm` with both widths.
+- A room whose segment geometry makes daylight + clearance
+  jointly impossible keeps its daylight (or its smallest
+  shortfall) and carries `opening_bay_rhythm_unmet` naming the
+  column lines — the repair is then a grid or partition move,
+  which this layer does not make silently.
+- The entrance door is scored jointly with the windows: the
+  centred placement and the nearest bay-clean placements each
+  run a full generation pass, scored by daylight shortfall,
+  then remaining conflicts, then glazed area, then door
+  displacement. Moving the door therefore never silently
+  starves a room (cafe: every bay-clean door costs the seating
+  its daylight minimum, so the centred door stays, named;
+  house: the door slides to end exactly at the keep-out
+  boundary; office2: the bay-clean door also frees the
+  reception segment, which gains its first window).
+
+Measured on the worked examples (seed 0, default params):
+conflicts house 5→3, cafe 5→4, office 2→2, office2 6→6, with
+no daylight regression anywhere (satisfied rooms stay
+satisfied; total shortfall never grows). The remaining
+conflicts are segment-geometry facts, not placement laziness:
+e.g. the house living segment (west 1.20–5.76 m, column line
+at y=5) cannot fit its daylight width clear of the line.
+Honest limit: the choice is all-or-nothing per room (bay-clean
+placement vs plain placement); a mixed placement that cleans
+some windows and sacrifices one is not searched yet, and
+corner rooms still get one primary facade, so a secondary
+segment cannot rescue a bay-starved primary. Both are named
+follow-ups, after UE spike S0 in the queue. (This increment
+also fixed a latent `_place_widths` bug: empty usable
+intervals were treated as interchangeable regardless of
+length, which bay keep-outs exposed by splitting segments
+into unequal intervals.)
+
 ## Evaluation (`evaluate_openings`)
 
 Re-checks any opening set (generated or hand-edited):

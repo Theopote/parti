@@ -243,7 +243,8 @@ class FloorPlan:
 
 @dataclass
 class Massing:
-    """Layer 3: volume. v0 derives a single box + roof form from plan."""
+    """Layer 3: volume. v0 derives a single box + roof form from plan;
+    multi-box stacks live in parti.multibox (increment 16)."""
     footprint_w_m: float
     footprint_d_m: float
     floors: int
