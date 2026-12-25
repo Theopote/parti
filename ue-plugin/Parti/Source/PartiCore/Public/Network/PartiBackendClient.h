@@ -59,6 +59,15 @@ public:
 		const FString& PinnedValue,
 		FOnPartiTextReceived OnComplete);
 
+	static void RequestConfigureLlm(
+		const FString& BackendUrl,
+		const FString& Provider,
+		const FString& BaseUrl,
+		const FString& Model,
+		const FString& ApiKey,
+		bool bClear,
+		FOnPartiTextReceived OnComplete);
+
 private:
 	static void PostJsonAndParseScene(
 		const FString& Url,

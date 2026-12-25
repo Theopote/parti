@@ -25,6 +25,7 @@ private:
 	FReply OnNextVariantClicked();
 	FReply OnOpenSvgPlanClicked();
 	FReply OnRollbackClicked();
+	FReply OnApplyLlmSettingsClicked(bool bClear);
 	FReply OnBakeNaniteClicked();
 	APartiBuildingActor* FindOrSpawnPartiActor();
 
@@ -34,13 +35,18 @@ private:
 	TArray<TSharedPtr<FString>> TypologyOptions;
 	TArray<TSharedPtr<FString>> StyleOptions;
 	TArray<TSharedPtr<FString>> LayoutOptions;
+	TArray<TSharedPtr<FString>> LlmProviderOptions;
 
 	TSharedPtr<FString> SelectedProgram;
 	TSharedPtr<FString> SelectedTypology;
 	TSharedPtr<FString> SelectedStyle;
 	TSharedPtr<FString> SelectedLayout;
+	TSharedPtr<FString> SelectedLlmProvider;
 
 	FString BackendUrl = TEXT("http://127.0.0.1:18765");
 	FString DesignPrompt = TEXT("24x20米南向新中式两层合院别墅");
+	FString LlmBaseUrl = TEXT("https://api.openai.com/v1");
+	FString LlmModel = TEXT("gpt-4o-mini");
+	FString LlmApiKey;
 	FString StatusText = TEXT("Ready. Start local backend: python -m parti --serve");
 };

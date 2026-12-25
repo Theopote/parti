@@ -16,6 +16,8 @@
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SExpandableArea.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -31,11 +33,14 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 		StyleOptions.Add(MakeShared<FString>(S));
 	for (const TCHAR* L : { TEXT("courtyard_complex"), TEXT("street_block"), TEXT("hillside_cluster"), TEXT("single_plot") })
 		LayoutOptions.Add(MakeShared<FString>(L));
+	for (const TCHAR* Prov : { TEXT("openai_compatible"), TEXT("gemini"), TEXT("anthropic") })
+		LlmProviderOptions.Add(MakeShared<FString>(Prov));
 
 	SelectedProgram = ProgramOptions[0];
 	SelectedTypology = TypologyOptions[2]; // u_courtyard
 	SelectedStyle = StyleOptions[0];       // neo_chinese
 	SelectedLayout = LayoutOptions[0];     // courtyard_complex
+	SelectedLlmProvider = LlmProviderOptions[0];
 
 	auto MakeCombo = [](const TArray<TSharedPtr<FString>>& Options, TSharedPtr<FString>& SelectedRef)
 	{
@@ -60,6 +65,9 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 
 	ChildSlot
 	[
+		SNew(SScrollBox)
+		+ SScrollBox::Slot()
+		[
 		SNew(SBorder)
 		.Padding(12.0f)
 		[
@@ -240,6 +248,124 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 				.AutoWrapText(true)
 				.Text_Lambda([this]() { return FText::FromString(StatusText); })
 			]
+
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
+			[
+				SNew(SExpandableArea)
+				.InitiallyCollapsed(true)
+				.HeaderContent()
+				[
+					SNew(STextBlock)
+					.Text(LOCTEXT("SettingsHeader", "Settings — LLM API Key (BYOK, Local Memory Only)"))
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
+				]
+				.BodyContent()
+				[
+					SNew(SVerticalBox)
+
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+						[ SNew(STextBlock).Text(LOCTEXT("ProvLbl", "Provider:")) ]
+						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						[
+							SNew(SComboBox<TSharedPtr<FString>>)
+							.OptionsSource(&LlmProviderOptions)
+							.InitiallySelectedItem(SelectedLlmProvider)
+							.OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
+							{
+								return SNew(STextBlock).Text(FText::FromString(*Item));
+							})
+							.OnSelectionChanged_Lambda([this](TSharedPtr<FString> NewVal, ESelectInfo::Type)
+							{
+								if (!NewVal.IsValid()) return;
+								SelectedLlmProvider = NewVal;
+								if (*NewVal == TEXT("gemini"))
+								{
+									LlmBaseUrl = TEXT("https://generativelanguage.googleapis.com/v1beta/openai");
+									LlmModel = TEXT("gemini-2.5-flash");
+								}
+								else if (*NewVal == TEXT("anthropic"))
+								{
+									LlmBaseUrl = TEXT("https://api.anthropic.com/v1");
+									LlmModel = TEXT("claude-sonnet-4-20250514");
+								}
+								else
+								{
+									LlmBaseUrl = TEXT("https://api.openai.com/v1");
+									LlmModel = TEXT("gpt-4o-mini");
+								}
+							})
+							[
+								SNew(STextBlock).Text_Lambda([this]()
+								{
+									return SelectedLlmProvider.IsValid() ? FText::FromString(*SelectedLlmProvider) : FText::GetEmpty();
+								})
+							]
+						]
+					]
+
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+						[ SNew(STextBlock).Text(LOCTEXT("BaseUrlLbl", "Base URL:")) ]
+						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						[
+							SNew(SEditableTextBox)
+							.Text_Lambda([this]() { return FText::FromString(LlmBaseUrl); })
+							.OnTextChanged_Lambda([this](const FText& NewText) { LlmBaseUrl = NewText.ToString(); })
+						]
+					]
+
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+						[ SNew(STextBlock).Text(LOCTEXT("ModelLbl", "Model:")) ]
+						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						[
+							SNew(SEditableTextBox)
+							.Text_Lambda([this]() { return FText::FromString(LlmModel); })
+							.OnTextChanged_Lambda([this](const FText& NewText) { LlmModel = NewText.ToString(); })
+						]
+					]
+
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+						[ SNew(STextBlock).Text(LOCTEXT("ApiKeyLbl", "API Key:")) ]
+						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						[
+							SNew(SEditableTextBox)
+							.IsPassword(true)
+							.HintText(LOCTEXT("ApiKeyHint", "Enter provider API key (never saved to project)"))
+							.OnTextChanged_Lambda([this](const FText& NewText) { LlmApiKey = NewText.ToString(); })
+						]
+					]
+
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 2)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+						[
+							SNew(SButton)
+							.HAlign(HAlign_Center)
+							.Text(LOCTEXT("ApplyLlmBtn", "Apply LLM Settings"))
+							.OnClicked_Lambda([this]() { return OnApplyLlmSettingsClicked(false); })
+						]
+						+ SHorizontalBox::Slot().AutoWidth()
+						[
+							SNew(SButton)
+							.Text(LOCTEXT("ClearLlmBtn", "Clear Key"))
+							.OnClicked_Lambda([this]() { return OnApplyLlmSettingsClicked(true); })
+						]
+					]
+				]
+			]
+		]
 		]
 	];
 }
@@ -419,6 +545,27 @@ FReply SPartiArchitectPanel::OnRollbackClicked()
 					A->ApplyHybridScene(Scene);
 					Self->StatusText = FString::Printf(TEXT("Rolled back to v1 -> %s"), *A->LastStatusMessage);
 				}
+			}
+		}));
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnApplyLlmSettingsClicked(bool bClear)
+{
+	const FString Prov = SelectedLlmProvider.IsValid() ? *SelectedLlmProvider : TEXT("openai_compatible");
+	if (bClear)
+	{
+		LlmApiKey.Empty();
+	}
+	StatusText = bClear ? TEXT("Clearing LLM API Key...") : TEXT("Applying BYOK LLM settings to local backend...");
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	FPartiBackendClient::RequestConfigureLlm(
+		BackendUrl, Prov, LlmBaseUrl, LlmModel, LlmApiKey, bClear,
+		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
+		{
+			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
+			{
+				Self->StatusText = Msg;
 			}
 		}));
 	return FReply::Handled();

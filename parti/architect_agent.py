@@ -36,11 +36,82 @@ from .typology import TYPOLOGIES, solve_typology
 MAX_SNAPSHOTS = 50
 
 
+_PROVIDER_DEFAULTS = {
+    "openai_compatible": ("https://api.openai.com/v1", "gpt-4o-mini"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
+    "anthropic": ("https://api.anthropic.com/v1", "claude-sonnet-4-20250514"),
+}
+
+
 def llm_configured() -> bool:
     """Return True iff BYOK PARTI_LLM_* env vars are all set."""
     return all(os.environ.get(k, "").strip() for k in (
         "PARTI_LLM_BASE_URL", "PARTI_LLM_API_KEY", "PARTI_LLM_MODEL",
     ))
+
+
+def _mask_key(key: str) -> str:
+    k = key.strip()
+    if not k:
+        return ""
+    if len(k) <= 8:
+        return "****"
+    return f"{k[:3]}...{k[-4:]}"
+
+
+def get_llm_settings_status() -> dict:
+    """Return non-secret LLM configuration status (never returns raw key)."""
+    key = os.environ.get("PARTI_LLM_API_KEY", "")
+    return {
+        "configured": llm_configured(),
+        "provider": os.environ.get("PARTI_LLM_PROVIDER", "openai_compatible"),
+        "base_url": os.environ.get("PARTI_LLM_BASE_URL", ""),
+        "model": os.environ.get("PARTI_LLM_MODEL", ""),
+        "api_key_masked": _mask_key(key),
+    }
+
+
+def configure_llm_settings(
+    provider: str = "openai_compatible",
+    base_url: str = "",
+    model: str = "",
+    api_key: Optional[str] = None,
+    clear: bool = False,
+) -> dict:
+    """Update in-memory BYOK LLM settings for the local backend session.
+
+    Enforces provider-endpoint binding: named providers ('gemini',
+    'anthropic') reject custom third-party URLs; custom relays/local
+    endpoints must use 'openai_compatible'. Keys live only in process
+    memory and are never echoed back in full.
+    """
+    if provider not in _PROVIDER_DEFAULTS:
+        raise ValueError(f"unknown provider {provider!r}; choose from {sorted(_PROVIDER_DEFAULTS)}")
+    default_url, default_model = _PROVIDER_DEFAULTS[provider]
+
+    if clear:
+        for env_key in ("PARTI_LLM_API_KEY", "PARTI_LLM_BASE_URL", "PARTI_LLM_MODEL", "PARTI_LLM_PROVIDER"):
+            os.environ.pop(env_key, None)
+        return get_llm_settings_status()
+
+    resolved_url = (base_url or "").strip() or default_url
+    if provider != "openai_compatible" and resolved_url != default_url:
+        raise ValueError(
+            f"named provider {provider!r} is bound to {default_url!r}; "
+            "use provider='openai_compatible' for custom endpoints"
+        )
+    resolved_model = (model or "").strip() or default_model
+
+    os.environ["PARTI_LLM_PROVIDER"] = provider
+    os.environ["PARTI_LLM_BASE_URL"] = resolved_url
+    os.environ["PARTI_LLM_MODEL"] = resolved_model
+    if api_key is not None:
+        cleaned = api_key.strip()
+        if cleaned:
+            os.environ["PARTI_LLM_API_KEY"] = cleaned
+        else:
+            os.environ.pop("PARTI_LLM_API_KEY", None)
+    return get_llm_settings_status()
 
 
 @dataclass

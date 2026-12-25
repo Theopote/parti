@@ -15,7 +15,9 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 
-from .architect_agent import ArchitectSession, DesignBrief, llm_configured
+from .architect_agent import (ArchitectSession, DesignBrief,
+                              configure_llm_settings, get_llm_settings_status,
+                              llm_configured)
 from .backend import Backend
 from .examples import cafe, house, office, office_two_floor
 from .hybrid_compiler import (HYBRID_SCHEMA_VERSION,
@@ -188,14 +190,20 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
 
         def do_GET(self) -> None:  # noqa: N802
             if self.path == "/health":
+                llm_stat = get_llm_settings_status()
                 self._send_json(200, {
                     "status": "ok",
                     "hybrid_schema_version": HYBRID_SCHEMA_VERSION,
-                    "llm_configured": llm_configured(),
+                    "llm_configured": llm_stat["configured"],
+                    "llm_provider": llm_stat["provider"],
+                    "llm_model": llm_stat["model"],
                     "presets": sorted(PRESETS),
                     "typologies": list(TYPOLOGIES),
                     "layouts": list(MASTERPLAN_LAYOUTS),
                 })
+                return
+            if self.path == "/v1/settings/llm":
+                self._send_json(200, {"status": "ok", "llm": get_llm_settings_status()})
                 return
             if self.path == "/v1/presets":
                 self._send_json(200, {
@@ -277,6 +285,15 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         self._send_json(404, {"status": "rejected", "detail": f"version {body.get('version')} not found"})
                     else:
                         self._send_json(200, {"status": "ok", **res.to_dict()})
+                elif self.path == "/v1/settings/llm":
+                    stat = configure_llm_settings(
+                        provider=str(body.get("provider") or "openai_compatible"),
+                        base_url=str(body.get("base_url") or ""),
+                        model=str(body.get("model") or ""),
+                        api_key=body.get("api_key"),
+                        clear=bool(body.get("clear", False)),
+                    )
+                    self._send_json(200, {"status": "ok", "llm": stat})
                 else:
                     self._send_json(404, {"status": "error", "detail": f"unknown route {self.path!r}"})
             except ValueError as exc:

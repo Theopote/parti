@@ -2,6 +2,7 @@
 Hybrid Compiler, Global Styles, and Local HTTP Backend Server."""
 import json
 import unittest
+import urllib.error
 import urllib.request
 
 from parti.examples import cafe, house, office, office_two_floor
@@ -234,6 +235,36 @@ class TestLocalHttpServer(unittest.TestCase):
             self.assertIn("<svg", svg_text)
             self.assertIn("u_courtyard", svg_text)
             self.assertIn("neo_chinese", svg_text)
+
+    def test_llm_settings_masking_and_endpoint_binding(self):
+        # Set OpenAI-compatible key -> never echoed back in full
+        code, res = self._req("/v1/settings/llm", {
+            "provider": "openai_compatible",
+            "base_url": "https://api.example.com/v1",
+            "model": "gpt-4o-mini",
+            "api_key": "sk-secret-test-9876",
+        })
+        self.assertEqual(code, 200)
+        self.assertTrue(res["llm"]["configured"])
+        self.assertEqual(res["llm"]["api_key_masked"], "sk-...9876")
+        self.assertNotIn("sk-secret-test-9876", json.dumps(res))
+
+        # Named provider rejects custom third-party URL (422)
+        try:
+            self._req("/v1/settings/llm", {
+                "provider": "gemini",
+                "base_url": "https://evil.example.com/v1",
+                "api_key": "AIza-fake",
+            })
+            self.fail("Expected HTTP 422 for named provider custom URL")
+        except urllib.error.HTTPError as err:
+            self.assertEqual(err.code, 422)
+
+        # Clear key cleanly
+        code, cleared = self._req("/v1/settings/llm", {"clear": True})
+        self.assertEqual(code, 200)
+        self.assertFalse(cleared["llm"]["configured"])
+        self.assertEqual(cleared["llm"]["api_key_masked"], "")
 
 
 if __name__ == "__main__":
