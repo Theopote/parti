@@ -18,6 +18,8 @@ public:
 private:
 	FReply OnGenerateClicked(bool bMasterplan);
 	FReply OnDesignFromPromptClicked();
+	FReply OnCompareCandidatesClicked();
+	FReply OnLockCurrentStyleClicked();
 	FReply OnBakeNaniteClicked();
 	APartiBuildingActor* FindOrSpawnPartiActor();
 

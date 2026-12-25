@@ -54,6 +54,93 @@ void FPartiBackendClient::RequestDesignFromPrompt(
 	PostJsonAndParseScene(BackendUrl + TEXT("/v1/design"), Payload, MoveTemp(OnComplete));
 }
 
+void FPartiBackendClient::RequestCandidatesSummary(
+	const FString& BackendUrl,
+	const FString& ExampleName,
+	int32 Seed,
+	FOnPartiTextReceived OnComplete)
+{
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
+	Req->SetURL(BackendUrl + TEXT("/v1/candidates"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(FString::Printf(TEXT("{\"example\":\"%s\",\"seed\":%d}"), *ExampleName, Seed));
+
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		{
+			if (!bOk || !Resp.IsValid() || Resp->GetResponseCode() >= 300)
+			{
+				Callback.ExecuteIfBound(false, TEXT("Failed to fetch 3-candidate comparison from backend."));
+				return;
+			}
+			TSharedPtr<FJsonObject> Root;
+			if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Resp->GetContentAsString()), Root) || !Root.IsValid())
+			{
+				Callback.ExecuteIfBound(false, TEXT("Invalid candidates JSON."));
+				return;
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+			FString Summary = TEXT("3-Parti Comparison:\n");
+			if (Root->TryGetArrayField(TEXT("candidates"), Arr) && Arr)
+			{
+				for (const TSharedPtr<FJsonValue>& Val : *Arr)
+				{
+					const TSharedPtr<FJsonObject> C = Val->AsObject();
+					if (!C.IsValid()) continue;
+					const TSharedPtr<FJsonObject>* M = nullptr;
+					if (C->TryGetObjectField(TEXT("metrics"), M) && M && M->IsValid())
+					{
+						Summary += FString::Printf(
+							TEXT("• %s: footprint %.0f m², courtyard %.0f m², GFA %.0f m², degradations %d\n"),
+							*C->GetStringField(TEXT("typology")),
+							(*M)->GetNumberField(TEXT("footprint_area_m2")),
+							(*M)->GetNumberField(TEXT("courtyard_area_m2")),
+							(*M)->GetNumberField(TEXT("total_gfa_m2")),
+							static_cast<int32>(C->GetNumberField(TEXT("degradation_count"))));
+					}
+				}
+			}
+			Callback.ExecuteIfBound(true, Summary);
+		});
+	Req->ProcessRequest();
+}
+
+void FPartiBackendClient::RequestLockElement(
+	const FString& BackendUrl,
+	const FString& SessionId,
+	const FString& ElementId,
+	const FString& Kind,
+	const FString& PinnedValue,
+	FOnPartiTextReceived OnComplete)
+{
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("session_id"), SessionId);
+	Body->SetStringField(TEXT("element_id"), ElementId);
+	Body->SetStringField(TEXT("kind"), Kind);
+	Body->SetStringField(TEXT("pinned_value"), PinnedValue);
+
+	FString Payload;
+	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
+	Req->SetURL(BackendUrl + TEXT("/v1/session/lock"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(Payload);
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete), ElementId, PinnedValue](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		{
+			if (!bOk || !Resp.IsValid() || Resp->GetResponseCode() >= 300)
+			{
+				Callback.ExecuteIfBound(false, FString::Printf(TEXT("Failed to lock %s."), *ElementId));
+				return;
+			}
+			Callback.ExecuteIfBound(true, FString::Printf(TEXT("Locked %s = '%s' (protected from AI overwrite)."), *ElementId, *PinnedValue));
+		});
+	Req->ProcessRequest();
+}
+
 void FPartiBackendClient::PostJsonAndParseScene(
 	const FString& Url,
 	const FString& PayloadJson,

@@ -203,6 +203,23 @@ bool FPartiHybridParser::ParseSceneJson(const FString& JsonString, FPartiHybridS
 		}
 	}
 
+	// Material palettes per StyleDNA
+	const TSharedPtr<FJsonObject>* PalettesObj = nullptr;
+	if (SceneObj->TryGetObjectField(TEXT("material_palettes"), PalettesObj) && PalettesObj && PalettesObj->IsValid())
+	{
+		for (const auto& Pair : (*PalettesObj)->Values)
+		{
+			const TSharedPtr<FJsonObject> PObj = Pair.Value->AsObject();
+			if (!PObj.IsValid()) continue;
+			FPartiMaterialPalette Pal;
+			PObj->TryGetStringField(TEXT("wall"), Pal.Wall);
+			PObj->TryGetStringField(TEXT("roof"), Pal.Roof);
+			PObj->TryGetStringField(TEXT("floor"), Pal.Floor);
+			PObj->TryGetStringField(TEXT("accent"), Pal.Accent);
+			OutScene.MaterialPalettes.Add(FString(Pair.Key), MoveTemp(Pal));
+		}
+	}
+
 	// Degradations
 	const TArray<TSharedPtr<FJsonValue>>* DegArr = nullptr;
 	if (SceneObj->TryGetArrayField(TEXT("degradations"), DegArr) && DegArr)

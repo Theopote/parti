@@ -4,6 +4,7 @@
 #include "Data/PartiHybridTypes.h"
 
 DECLARE_DELEGATE_ThreeParams(FOnPartiSceneReceived, bool /*bSuccess*/, const FPartiHybridScene& /*Scene*/, const FString& /*ErrorMessage*/);
+DECLARE_DELEGATE_TwoParams(FOnPartiTextReceived, bool /*bSuccess*/, const FString& /*SummaryText*/);
 
 /** Localhost HTTP client talking to parti.server (127.0.0.1:18765). */
 class PARTICORE_API FPartiBackendClient
@@ -32,6 +33,20 @@ public:
 		const FString& SessionId,
 		int32 Seed,
 		FOnPartiSceneReceived OnComplete);
+
+	static void RequestCandidatesSummary(
+		const FString& BackendUrl,
+		const FString& ExampleName,
+		int32 Seed,
+		FOnPartiTextReceived OnComplete);
+
+	static void RequestLockElement(
+		const FString& BackendUrl,
+		const FString& SessionId,
+		const FString& ElementId,
+		const FString& Kind,
+		const FString& PinnedValue,
+		FOnPartiTextReceived OnComplete);
 
 private:
 	static void PostJsonAndParseScene(

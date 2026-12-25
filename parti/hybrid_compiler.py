@@ -641,24 +641,84 @@ def _compile_building_into(
     for vol in typology_plan.volumes:
         _emit_volume_tectonics(sb, vol, dna, plinth_h, building_id, offset_m, sweeps, instances)
 
-    # Interior room partitions (simplified clean slabs inside volumes)
+    # Interior room partitions with real walkthrough doorway cutouts
     seen_edges = set()
+    door_w = 0.95
+    door_h = 2.15
     for r in typology_plan.floor_plan.rooms:
         zf0 = plinth_h + r.floor * typology_plan.site.floor_height_m
         zf1 = zf0 + typology_plan.site.floor_height_m
+        dh = min(door_h, (zf1 - zf0) - 0.35)
         # Emit east & north internal edges that aren't on site boundary
         if r.x + r.w < typology_plan.site.width_m - 0.05:
             key = ("v", round(r.x + r.w, 2), round(r.y, 2), round(r.y + r.d, 2), r.floor)
             if key not in seen_edges:
                 seen_edges.add(key)
-                sb.box("partition", f"{r.id}:part_e", "wall",
-                       r.x + r.w - 0.05, r.y, zf0, r.x + r.w + 0.05, r.y + r.d, zf1)
+                px = r.x + r.w
+                if r.d >= door_w + 0.6:
+                    mid_y = r.y + r.d * 0.5
+                    dy0, dy1 = mid_y - door_w * 0.5, mid_y + door_w * 0.5
+                    sb.box("partition", f"{r.id}:part_e_a", "wall", px - 0.05, r.y, zf0, px + 0.05, dy0, zf1)
+                    sb.box("partition", f"{r.id}:part_e_b", "wall", px - 0.05, dy1, zf0, px + 0.05, r.y + r.d, zf1)
+                    sb.box("partition", f"{r.id}:part_e_hdr", "wall", px - 0.05, dy0, zf0 + dh, px + 0.05, dy1, zf1)
+                    instances.append(KitInstance(
+                        id=f"{building_id}:{r.id}:idoor_e",
+                        building_id=building_id,
+                        semantic_role="door_assembly",
+                        kit_tag="door_interior",
+                        style_id=dna.id,
+                        material_slot=_SLOT["trim"],
+                        location_cm=_pt_ue(px, mid_y, zf0, offset_m),
+                        rotation_deg=[0.0, 90.0, 0.0],
+                        target_bounds_cm=[round(door_w * 100, 1), 12.0, round(dh * 100, 1)],
+                        semantic_id=f"{r.id}:interior_door_e",
+                    ))
+                else:
+                    sb.box("partition", f"{r.id}:part_e", "wall", px - 0.05, r.y, zf0, px + 0.05, r.y + r.d, zf1)
         if r.y + r.d < typology_plan.site.depth_m - 0.05:
             key = ("h", round(r.y + r.d, 2), round(r.x, 2), round(r.x + r.w, 2), r.floor)
             if key not in seen_edges:
                 seen_edges.add(key)
-                sb.box("partition", f"{r.id}:part_n", "wall",
-                       r.x, r.y + r.d - 0.05, zf0, r.x + r.w, r.y + r.d + 0.05, zf1)
+                py = r.y + r.d
+                if r.w >= door_w + 0.6:
+                    mid_x = r.x + r.w * 0.5
+                    dx0, dx1 = mid_x - door_w * 0.5, mid_x + door_w * 0.5
+                    sb.box("partition", f"{r.id}:part_n_a", "wall", r.x, py - 0.05, zf0, dx0, py + 0.05, zf1)
+                    sb.box("partition", f"{r.id}:part_n_b", "wall", dx1, py - 0.05, zf0, r.x + r.w, py + 0.05, zf1)
+                    sb.box("partition", f"{r.id}:part_n_hdr", "wall", dx0, py - 0.05, zf0 + dh, dx1, py + 0.05, zf1)
+                    instances.append(KitInstance(
+                        id=f"{building_id}:{r.id}:idoor_n",
+                        building_id=building_id,
+                        semantic_role="door_assembly",
+                        kit_tag="door_interior",
+                        style_id=dna.id,
+                        material_slot=_SLOT["trim"],
+                        location_cm=_pt_ue(mid_x, py, zf0, offset_m),
+                        rotation_deg=[0.0, 0.0, 0.0],
+                        target_bounds_cm=[round(door_w * 100, 1), 12.0, round(dh * 100, 1)],
+                        semantic_id=f"{r.id}:interior_door_n",
+                    ))
+                else:
+                    sb.box("partition", f"{r.id}:part_n", "wall", r.x, py - 0.05, zf0, r.x + r.w, py + 0.05, zf1)
+
+    # Walkable stair flights for multi-storey volumes
+    for vol in typology_plan.volumes:
+        if vol.floors < 2 or vol.w_m < 3.0 or vol.d_m < 3.6:
+            continue
+        stair_w = 1.15
+        n_steps = 14
+        run_len = min(vol.d_m - 1.2, 3.6)
+        tread_d = run_len / n_steps
+        sx0 = vol.x_m + vol.w_m - stair_w - 0.35
+        sy0 = vol.y_m + 0.6
+        for fl in range(vol.floors - 1):
+            z0 = plinth_h + (vol.base_floor + fl) * vol.floor_height_m
+            riser = vol.floor_height_m / n_steps
+            for st in range(n_steps):
+                sz = z0 + st * riser
+                sy = sy0 + st * tread_d
+                sb.box("slab", f"{vol.id}:stair_f{fl}_s{st}", "trim",
+                       sx0, sy, sz, sx0 + stair_w, sy + tread_d + 0.03, sz + riser)
 
     # Courtyard paving slabs
     for c in typology_plan.courtyards:

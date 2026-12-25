@@ -1,5 +1,6 @@
 #include "UI/SPartiArchitectPanel.h"
 #include "Actors/PartiBuildingActor.h"
+#include "Network/PartiBackendClient.h"
 
 #include "Components/DynamicMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -166,6 +167,25 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
 			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+				[
+					SNew(SButton)
+					.HAlign(HAlign_Center)
+					.Text(LOCTEXT("ComparePartis", "Compare 3 Parti Candidates"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnCompareCandidatesClicked)
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f)
+				[
+					SNew(SButton)
+					.HAlign(HAlign_Center)
+					.Text(LOCTEXT("LockStyle", "Lock Current Style DNA"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnLockCurrentStyleClicked)
+				]
+			]
+
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
+			[
 				SNew(SButton)
 				.HAlign(HAlign_Center)
 				.Text(LOCTEXT("BakeNanite", "Bake Preview Shell to Native Nanite StaticMesh"))
@@ -239,6 +259,39 @@ FReply SPartiArchitectPanel::OnDesignFromPromptClicked()
 	Actor->BackendUrl = BackendUrl;
 	Actor->DesignFromPrompt(DesignPrompt, TEXT("ue_editor"));
 	StatusText = FString::Printf(TEXT("Designing from brief: \"%s\""), *DesignPrompt);
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnCompareCandidatesClicked()
+{
+	const FString Prog = SelectedProgram.IsValid() ? *SelectedProgram : TEXT("house");
+	StatusText = TEXT("Comparing 3 architectural parti candidates...");
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	FPartiBackendClient::RequestCandidatesSummary(
+		BackendUrl, Prog, 0,
+		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Summary)
+		{
+			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
+			{
+				Self->StatusText = Summary;
+			}
+		}));
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnLockCurrentStyleClicked()
+{
+	const FString Style = SelectedStyle.IsValid() ? *SelectedStyle : TEXT("neo_chinese");
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	FPartiBackendClient::RequestLockElement(
+		BackendUrl, TEXT("ue_editor"), TEXT("style_id"), TEXT("style"), Style,
+		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
+		{
+			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
+			{
+				Self->StatusText = Msg;
+			}
+		}));
 	return FReply::Handled();
 }
 

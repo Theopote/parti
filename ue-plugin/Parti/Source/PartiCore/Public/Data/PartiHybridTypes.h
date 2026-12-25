@@ -131,6 +131,25 @@ struct PARTICORE_API FPartiDegradation
 	FString Detail;
 };
 
+/** Semantic material names exported per StyleDNA preset. */
+USTRUCT(BlueprintType)
+struct PARTICORE_API FPartiMaterialPalette
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	FString Wall;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	FString Roof;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	FString Floor;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	FString Accent;
+};
+
 /** Complete 3-channel HybridCompiledScene v2 document. */
 USTRUCT(BlueprintType)
 struct PARTICORE_API FPartiHybridScene
@@ -154,6 +173,9 @@ struct PARTICORE_API FPartiHybridScene
 
 	UPROPERTY(BlueprintReadOnly, Category = "Parti")
 	TArray<FPartiKitInstance> Instances;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti")
+	TMap<FString, FPartiMaterialPalette> MaterialPalettes;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Parti")
 	TArray<FPartiDegradation> Degradations;
