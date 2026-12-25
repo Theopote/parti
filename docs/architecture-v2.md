@@ -13,7 +13,7 @@
 2. **降级必须出声（No Silent Degradation）**
    * 面积不足、邻接未满足、采光不足、坡地落差过大、退距不足、风格特征未支持——任何一项短板都必须作为具名 `Degradation` 写入回执，绝不静默丢弃、静默缩放或强行“凑合通过”。
 3. **非破坏性协同设计（Element Locking）**
-   * 建筑师手动锁定的元素（`typology`、`style_id`、房间、立面锚点）在后续 AI 迭代中**必须被保留**；若新指令与锁定项冲突，系统保留锁定并输出具名 `lock_notices`，永不悄悄覆盖用户意图。
+   * 建筑师手动锁定的元素（`typology`、`style_id`、房间、立面锚点）在后续 AI 迭代中**必须被保留**；若新指令与锁定项冲突，系统保留锁定并输出具名 `lock_notices`，永不悄悄覆盖用户意图。当前实现边界（增量 35 核实）：规则规划器只真正兑现 `typology`/`style_id` 两种锁定；房间/立面锚点等其余锁定尚不能兑现，会在 `lock_notices` 中逐项点名为 capability gap，不假装已保留。brief 未述明而由规划器默认/钳制/替换的值（风格、原型、程序、场地尺寸、层数、未知偏好）逐项写入 `decision.assumptions`；显式传入的非正场地尺寸/层数直接报错（HTTP 422），不静默换默认场地。
 4. **原生资产交付（Zero Plugin Lock-in）**
    * 预览期使用 `UDynamicMeshComponent` + `UInstancedStaticMeshComponent` 实现毫秒级实时推演与风格切换；交付期支持一键烘焙为 UE 原生 **Nanite `UStaticMesh` + 原生 Actor**，卸载插件后关卡依然完全正常。
 5. **零外部核心依赖 + 严格本地安全边界**

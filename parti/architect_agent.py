@@ -18,6 +18,7 @@ foundational long-term guarantees:
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import asdict, dataclass, field
@@ -142,6 +143,10 @@ class PartiDecision:
     max_floors: int
     lock_notices: list = field(default_factory=list)
     capability_gaps: list = field(default_factory=list)
+    # Every value the planner defaulted, clamped or substituted because
+    # the brief did not state it (or stated something unknown), named
+    # one by one. Empty only when the brief fully determined the plan.
+    assumptions: list = field(default_factory=list)
 
 
 @dataclass
@@ -217,78 +222,197 @@ _PROGRAM_KEYWORDS = [
 ]
 
 
-def _match_first(text: str, table: list[tuple[str, tuple[str, ...]]], default: str) -> str:
+def _match_first_opt(text: str, table: list[tuple[str, tuple[str, ...]]]) -> Optional[str]:
+    """First keyword-table hit, or None when the brief said nothing."""
     low = text.lower()
     for value, kws in table:
         if any(k in low for k in kws):
             return value
-    return default
+    return None
 
 
-def _extract_dimensions(text: str) -> tuple[Optional[float], Optional[float], Optional[int]]:
+def _extract_dimensions(
+    text: str,
+) -> tuple[Optional[float], Optional[float], Optional[int], list[str]]:
+    """Parse site size / floors from the prompt, naming every clamp.
+
+    Prompt-stated values outside the supported range are clamped to
+    it, but each clamp is returned as a note so the decision can
+    report it instead of silently designing a different building.
+    """
+    notes: list[str] = []
     # Match patterns like "24x20", "24*20", "24m x 18m"
     w_m = d_m = None
     m = re.search(r"(\d+(?:\.\d+)?)\s*[m米]?\s*[xX×\*]\s*(\d+(?:\.\d+)?)", text)
     if m:
-        w_m = max(6.0, min(120.0, float(m.group(1))))
-        d_m = max(6.0, min(120.0, float(m.group(2))))
+        for label, raw in (("site width", m.group(1)), ("site depth", m.group(2))):
+            value = float(raw)
+            clamped = max(6.0, min(120.0, value))
+            if clamped != value:
+                notes.append(
+                    f"{label}: prompt value {value:g}m clamped to {clamped:g}m "
+                    "(supported prompt range 6-120m)")
+            if label == "site width":
+                w_m = clamped
+            else:
+                d_m = clamped
 
     floors = None
     fm = re.search(r"(\d+)\s*(?:层|floors?|storeys?|stories)", text.lower())
     if fm:
-        floors = max(1, min(6, int(fm.group(1))))
+        stated = int(fm.group(1))
+        floors = max(1, min(6, stated))
+        if floors != stated:
+            notes.append(
+                f"max_floors: prompt value {stated} clamped to {floors} "
+                "(supported prompt range 1-6)")
     elif any(k in text for k in ("两层", "二层", "双层")):
         floors = 2
     elif "三层" in text:
         floors = 3
-    return w_m, d_m, floors
+    return w_m, d_m, floors, notes
+
+
+def _validate_explicit_brief(brief: DesignBrief) -> None:
+    """Explicit numeric fields must be usable as stated.
+
+    A non-positive or non-finite site size / floor count is a caller
+    error (the HTTP layer maps ValueError to 422), never something to
+    quietly replace with a default site.
+    """
+    for label, value in (("site_width_m", brief.site_width_m),
+                         ("site_depth_m", brief.site_depth_m)):
+        if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value) or value <= 0):
+            raise ValueError(f"{label} must be a positive finite number, got {value!r}")
+    if brief.max_floors is not None and (
+            isinstance(brief.max_floors, bool)
+            or not isinstance(brief.max_floors, int)
+            or brief.max_floors < 1):
+        raise ValueError(f"max_floors must be a positive integer, got {brief.max_floors!r}")
 
 
 def plan_from_brief(
     brief: DesignBrief,
     locks: Optional[dict[str, LockedElement]] = None,
 ) -> PartiDecision:
-    """Deterministic architectural intent planner (honestly tagged rule_planner)."""
+    """Deterministic architectural intent planner (honestly tagged rule_planner).
+
+    Anything the brief does not determine — a defaulted style,
+    typology, program, site size or floor count, a clamped prompt
+    value, an unknown preference replaced by a keyword match or a
+    default — is named in ``decision.assumptions``. The planner
+    still always produces a plan; it just never pretends the brief
+    asked for what it invented.
+    """
+    _validate_explicit_brief(brief)
     locks = locks or {}
     text = brief.prompt or ""
     low = text.lower()
+    assumptions: list[str] = []
 
     is_mp = brief.is_masterplan
     if is_mp is None:
         is_mp = any(k in low for k in _MASTERPLAN_KEYWORDS)
 
-    mp_layout = brief.masterplan_layout or _match_first(text, _LAYOUT_KEYWORDS, "courtyard_complex")
-    if mp_layout not in MASTERPLAN_LAYOUTS:
-        mp_layout = "courtyard_complex"
+    def _resolve(label: str, preferred: Optional[str], table, known,
+                 default: str) -> str:
+        if preferred:
+            if preferred in known:
+                return preferred
+            matched = _match_first_opt(text, table)
+            if matched is not None:
+                assumptions.append(
+                    f"{label}: unknown preference {preferred!r} ignored; "
+                    f"used prompt keyword match {matched!r}")
+                return matched
+            assumptions.append(
+                f"{label}: unknown preference {preferred!r} ignored; "
+                f"defaulted to {default!r}")
+            return default
+        matched = _match_first_opt(text, table)
+        if matched is not None:
+            return matched
+        assumptions.append(
+            f"{label}: not stated in brief; defaulted to {default!r}")
+        return default
 
-    style_id = brief.preferred_style or _match_first(text, _STYLE_KEYWORDS, "neo_chinese")
-    if style_id not in PRESETS:
-        style_id = "neo_chinese"
+    mp_layout = _resolve("masterplan_layout", brief.masterplan_layout,
+                         _LAYOUT_KEYWORDS, MASTERPLAN_LAYOUTS,
+                         "courtyard_complex")
+    if not is_mp:
+        # Layout only takes effect for a masterplan; do not report a
+        # default the plan never uses.
+        assumptions = [a for a in assumptions
+                       if not a.startswith("masterplan_layout:")]
+    style_id = _resolve("style", brief.preferred_style, _STYLE_KEYWORDS,
+                        PRESETS, "neo_chinese")
+    typology = _resolve("typology", brief.preferred_typology,
+                        _TYPOLOGY_KEYWORDS, TYPOLOGIES, "u_courtyard")
 
-    typology = brief.preferred_typology or _match_first(text, _TYPOLOGY_KEYWORDS, "u_courtyard")
-    if typology not in TYPOLOGIES:
-        typology = "u_courtyard"
-
-    example_prog = _match_first(text, _PROGRAM_KEYWORDS, "house")
-    w_parsed, d_parsed, f_parsed = _extract_dimensions(text)
+    example_prog = _match_first_opt(text, _PROGRAM_KEYWORDS)
+    if example_prog is None:
+        example_prog = "house"
+        if not is_mp:
+            assumptions.append(
+                "program: not stated in brief; defaulted to 'house' "
+                "example program")
+    w_parsed, d_parsed, f_parsed, clamp_notes = _extract_dimensions(text)
+    assumptions.extend(clamp_notes)
     default_w = 48.0 if is_mp else 14.0
     default_d = 42.0 if is_mp else 12.0
-    site_w = brief.site_width_m or w_parsed or default_w
-    site_d = brief.site_depth_m or d_parsed or default_d
-    max_floors = brief.max_floors or f_parsed or (2 if example_prog == "office2" or typology in ("podium_tower", "stepped_terrace") else 1)
+    site_w = brief.site_width_m if brief.site_width_m is not None else w_parsed
+    if site_w is None:
+        site_w = default_w
+        assumptions.append(
+            f"site width: not stated in brief; defaulted to {default_w:g}m")
+    site_d = brief.site_depth_m if brief.site_depth_m is not None else d_parsed
+    if site_d is None:
+        site_d = default_d
+        assumptions.append(
+            f"site depth: not stated in brief; defaulted to {default_d:g}m")
+    if brief.max_floors is not None:
+        max_floors = brief.max_floors
+    elif f_parsed is not None:
+        max_floors = f_parsed
+    else:
+        max_floors = (2 if example_prog == "office2"
+                      or typology in ("podium_tower", "stepped_terrace") else 1)
+        assumptions.append(
+            f"max_floors: not stated in brief; defaulted to {max_floors}")
 
-    # Honour locked elements (never silently overwrite user locks!)
+    # Honour locked elements (never silently overwrite user locks!),
+    # and name every lock this planner cannot honour instead of
+    # dropping it on the floor.
     lock_notices: list[str] = []
-    if "typology" in locks and locks["typology"].pinned_value in TYPOLOGIES:
-        pinned = locks["typology"].pinned_value
-        if pinned != typology:
-            lock_notices.append(f"kept locked typology '{pinned}' instead of '{typology}' ({locks['typology'].reason})")
-            typology = pinned
-    if "style_id" in locks and locks["style_id"].pinned_value in PRESETS:
-        pinned = locks["style_id"].pinned_value
-        if pinned != style_id:
-            lock_notices.append(f"kept locked style '{pinned}' instead of '{style_id}' ({locks['style_id'].reason})")
-            style_id = pinned
+    for element_id, lock in locks.items():
+        if element_id == "typology":
+            if lock.pinned_value not in TYPOLOGIES:
+                lock_notices.append(
+                    f"ignored locked typology {lock.pinned_value!r}: "
+                    "not a known typology")
+            elif lock.pinned_value != typology:
+                lock_notices.append(
+                    f"kept locked typology '{lock.pinned_value}' instead of "
+                    f"'{typology}' ({lock.reason})")
+                typology = lock.pinned_value
+        elif element_id == "style_id":
+            if lock.pinned_value not in PRESETS:
+                lock_notices.append(
+                    f"ignored locked style {lock.pinned_value!r}: "
+                    "not a known style preset")
+            elif lock.pinned_value != style_id:
+                lock_notices.append(
+                    f"kept locked style '{lock.pinned_value}' instead of "
+                    f"'{style_id}' ({lock.reason})")
+                style_id = lock.pinned_value
+        else:
+            lock_notices.append(
+                f"lock '{element_id}' ({lock.kind}={lock.pinned_value!r}) "
+                "not applied: rule planner only honours typology/style_id "
+                "locks (capability gap)")
 
     rationale = (
         f"Parti: {'masterplan (' + mp_layout + ')' if is_mp else 'single building (' + typology + ')'} "
@@ -306,6 +430,7 @@ def plan_from_brief(
         site_depth_m=round(site_d, 2),
         max_floors=max_floors,
         lock_notices=lock_notices,
+        assumptions=assumptions,
     )
 
 
@@ -419,6 +544,7 @@ class ArchitectSession:
             "prompt": brief.prompt,
             "rationale": decision.rationale,
             "lock_notices": decision.lock_notices,
+            "assumptions": decision.assumptions,
         })
         return DesignResult(
             session_id=self.session_id,
