@@ -51,6 +51,7 @@ from .consumer import (ConsumerGroup, ConsumerMesh,
                        assemble_compiled_document)
 from .obj_export import (OBJ_FRAME, ObjExport,
                          export_compiled_document_obj)
+from .topology import TopologyAudit, audit_compiled_document
 from .structure import (Bay, CantileverSpec, StructureColumn,
                         StructureMetrics, StructureParams,
                         StructureResult, choose_bay_count,
@@ -102,6 +103,7 @@ __all__ = [
     "ConsumerGroup", "ConsumerMesh", "ConsumerTriangle",
     "assemble_compiled_document",
     "OBJ_FRAME", "ObjExport", "export_compiled_document_obj",
+    "TopologyAudit", "audit_compiled_document",
     "Bay", "CantileverSpec", "StructureColumn", "StructureMetrics",
     "StructureParams", "StructureResult", "choose_bay_count",
     "evaluate_structure",

@@ -136,8 +136,17 @@ stated proper rotation `obj = (x, z, -y) / 100` from
 `ue_cm:x_east,y_south,z_up` to right-handed Y-up metres so
 winding/outward normals survive; no UVs or material library,
 named in the header — see
-[docs/compiled-geometry.md](docs/compiled-geometry.md))
-— in pure Python (standard library only), 395 tests. Cross-end
+[docs/compiled-geometry.md](docs/compiled-geometry.md)), and a
+consumer topology audit (increment 25: `parti/topology.py`
+counts what S1 must not assume about the reference mesh — the
+golden corpus has zero open edges and orientation-consistent
+manifold edges, but 40-102 non-manifold interface edges and
+25-61 edge-connected components per example, and office2 has 6
+coincident opposite-winding triangle pairs at the stacked-floor
+interface; every finding named, nothing repaired or culled, and
+the golden manifest records each document's topology summary —
+see [docs/compiled-geometry.md](docs/compiled-geometry.md))
+— in pure Python (standard library only), 408 tests. Cross-end
 contracts are machine-readable: `schemas/*.json` and
 `presets/*.json` are generated from the Python sources
 (`scripts/export_schemas.py`, drift-guarded by tests), the
@@ -217,7 +226,7 @@ increment 18, interior doors in increment 19, stair flights
 in increment 20, consumer document validation in increment 21,
 golden compiled-document corpus in increment 22, reference
 consumer assembly in increment 23, reference OBJ export in
-increment 24):
+increment 24, consumer topology audit in increment 25):
 UE spike S0
 (version decision + skeleton drafts actually compiling + module-name
 verification) then S1-S6.

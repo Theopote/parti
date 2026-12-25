@@ -190,6 +190,40 @@ library (`.mtl` not invented; `usemtl` only names the slot), no
 smoothing groups or collision. This is the inspectable form of
 the expected-output contract, not evidence the UE side works.
 
+## Consumer topology audit (increment 25, S0/S1 prep)
+
+`parti/topology.py` pins what S1 must not assume about increment
+23's reference mesh when handing it to a UE DynamicMesh: the
+compiled building is a collection of closed box components that
+touch and overlap at interfaces, not one manifold solid.
+`audit_compiled_document(doc)` counts, over the reference
+assembly, edge incidence (open / manifold / non-manifold, with
+maximum incidence), orientation consistency of manifold edges,
+coincident triangle pairs split same-winding vs
+opposite-winding, edge-connected components, unreferenced
+vertices, and V-E+T as a recountable number (not a genus claim).
+A refused document audits nothing; assembly degradations are
+carried through; findings are named Degradations, aggregated
+where per-item naming would flood. Nothing is repaired, welded,
+culled or reoriented — whether S1 splits components, drops
+internal caps, or feeds DynamicMesh as-is is the S0/S1 decision
+this audit informs.
+
+Measured on the golden corpus: zero open edges and zero
+orientation-inconsistent manifold edges on all four examples;
+non-manifold edges house 46, cafe 44, office 40, office2 102
+(max incidence 4, office2 also 2 edges at incidence 6);
+components 30 / 25 / 26 / 61. Office2 additionally has 6
+coincident opposite-winding triangle pairs — the f1 east-wall
+and partition box caps sitting exactly on the f0 caps at the
+floor interface — named by provenance in the audit (coincident
+opposite faces are a z-fighting risk where exposed and dead
+geometry where not). The golden manifest now records each
+document's topology summary, and `--compiled` prints the audit
+with its findings. A consumer written against a
+single-manifold assumption would fail or silently repair on
+this input; that assumption is now counted false in advance.
+
 ## Honest limits (named in every result)
 
 - **Door swing / furniture clearance unchecked**, open-plan pairs

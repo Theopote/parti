@@ -95,6 +95,25 @@
    "face_count": 366,
    "file": "cafe.json",
    "sha256": "e3e7d6bdacf9f6e7828ee5707e373d29d4b1c9c9df5dd9fad4c20828dc460a6b",
+   "topology": {
+    "audit_degradation_count": 1,
+    "coincident_opposite_winding_count": 0,
+    "coincident_same_winding_count": 0,
+    "coincident_triangle_pair_count": 0,
+    "component_count": 25,
+    "edge_count": 1054,
+    "euler_characteristic": 78,
+    "largest_component_triangles": 180,
+    "manifold_edge_count": 1010,
+    "max_edge_incidence": 4,
+    "non_manifold_edge_count": 44,
+    "open_edge_count": 0,
+    "orientation_inconsistent_edge_count": 0,
+    "referenced_vertex_count": 400,
+    "refused": false,
+    "triangle_count": 732,
+    "unreferenced_vertex_count": 0
+   },
    "vertex_count": 400
   },
   "house": {
@@ -192,6 +211,25 @@
    "face_count": 414,
    "file": "house.json",
    "sha256": "0247da99bc35d059a40e58013bd098c41cda2b0788f532bbaf41193cff74923c",
+   "topology": {
+    "audit_degradation_count": 1,
+    "coincident_opposite_winding_count": 0,
+    "coincident_same_winding_count": 0,
+    "coincident_triangle_pair_count": 0,
+    "component_count": 30,
+    "edge_count": 1196,
+    "euler_characteristic": 92,
+    "largest_component_triangles": 120,
+    "manifold_edge_count": 1150,
+    "max_edge_incidence": 4,
+    "non_manifold_edge_count": 46,
+    "open_edge_count": 0,
+    "orientation_inconsistent_edge_count": 0,
+    "referenced_vertex_count": 460,
+    "refused": false,
+    "triangle_count": 828,
+    "unreferenced_vertex_count": 0
+   },
    "vertex_count": 460
   },
   "office": {
@@ -289,6 +327,25 @@
    "face_count": 360,
    "file": "office.json",
    "sha256": "abc238d3f89531e6132f0c671a23ee733205eb937fd5397f9331af3616da67e0",
+   "topology": {
+    "audit_degradation_count": 1,
+    "coincident_opposite_winding_count": 0,
+    "coincident_same_winding_count": 0,
+    "coincident_triangle_pair_count": 0,
+    "component_count": 26,
+    "edge_count": 1040,
+    "euler_characteristic": 80,
+    "largest_component_triangles": 120,
+    "manifold_edge_count": 1000,
+    "max_edge_incidence": 4,
+    "non_manifold_edge_count": 40,
+    "open_edge_count": 0,
+    "orientation_inconsistent_edge_count": 0,
+    "referenced_vertex_count": 400,
+    "refused": false,
+    "triangle_count": 720,
+    "unreferenced_vertex_count": 0
+   },
    "vertex_count": 400
   },
   "office2": {
@@ -398,6 +455,25 @@
    "face_count": 810,
    "file": "office2.json",
    "sha256": "fb54eabf0d7eb47931ee65f29e9937885c492f4904ac49b60952f774315ca173",
+   "topology": {
+    "audit_degradation_count": 7,
+    "coincident_opposite_winding_count": 6,
+    "coincident_same_winding_count": 0,
+    "coincident_triangle_pair_count": 6,
+    "component_count": 61,
+    "edge_count": 2326,
+    "euler_characteristic": 184,
+    "largest_component_triangles": 228,
+    "manifold_edge_count": 2224,
+    "max_edge_incidence": 6,
+    "non_manifold_edge_count": 102,
+    "open_edge_count": 0,
+    "orientation_inconsistent_edge_count": 0,
+    "referenced_vertex_count": 890,
+    "refused": false,
+    "triangle_count": 1620,
+    "unreferenced_vertex_count": 0
+   },
    "vertex_count": 890
   }
  },

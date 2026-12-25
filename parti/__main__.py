@@ -13,6 +13,7 @@ from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
 from .ir import BuildingPlan
 from .compiled import compile_geometry
 from .consumer import assemble_compiled_document
+from .topology import audit_compiled_document
 from .openings import generate_openings
 from .solver import candidates, layout_distance, render_ascii, score, solve
 from .structure import StructureParams, evaluate_structure
@@ -199,6 +200,17 @@ def main(argv=None) -> None:
                   f"{mesh.total_area_m2:.1f} m2 total; {slots}")
             for d in mesh.degradations:
                 print(f"  [consumer:{d.kind}] {d.element_id}: "
+                      f"{d.detail}")
+            audit = audit_compiled_document(cg.to_dict())
+            print(f"  topology audit: {audit.edge_count} edges "
+                  f"({audit.open_edge_count} open, "
+                  f"{audit.non_manifold_edge_count} non-manifold "
+                  f"max incidence {audit.max_edge_incidence}), "
+                  f"{audit.component_count} component(s), "
+                  f"{audit.coincident_triangle_pair_count} "
+                  f"coincident triangle pair(s)")
+            for d in audit.degradations:
+                print(f"  [topology:{d.kind}] {d.element_id}: "
                       f"{d.detail}")
         if args.style:
             doc = BuildingPlan(program=program, plan=plan)
