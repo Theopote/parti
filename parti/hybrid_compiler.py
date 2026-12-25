@@ -52,6 +52,122 @@ _SLOT = {
     "accent": _SLOT_BY_NAME["trim"],
 }
 _EPS = 1e-6
+_DOOR_ROLES = ("main", "entry_wing", "podium")
+
+
+def _validate_dna(dna: StyleDNA) -> None:
+    """Reject an invalid StyleDNA at the compiler door.
+
+    Without this, ``roof="mansard"`` silently compiled as gable and a
+    negative window width reached the UE contract as a negative
+    ``target_bounds_cm`` — validation existed but this entry point
+    never called it.
+    """
+    errs = dna.validate()
+    if errs:
+        raise ValueError(
+            f"invalid StyleDNA {dna.id!r}: " + "; ".join(errs))
+
+
+def _unconsumed_traits(dna: StyleDNA) -> list[str]:
+    """Style traits this compiler does not actually emit.
+
+    Legal DNA values that produce no geometry/instance here must be
+    named in the receipt, not silently dropped (e.g. ando_concrete's
+    panel joints, high_tech's diagonal struts).
+    """
+    out: list[str] = []
+    for trait in dna.unsupported_traits:
+        out.append(f"unsupported trait {trait!r}")
+    if dna.shading_type == "perforated_screen":
+        out.append("shading_type 'perforated_screen' (no screen "
+                   "geometry emitted)")
+    elif dna.shading_type == "deep_reveal":
+        out.append("shading_type 'deep_reveal' (no distinct shading "
+                   "geometry; only wall reveal thickness)")
+    if dna.cantilever_strategy in ("diagonal_struts", "transfer_beam"):
+        out.append(f"cantilever_strategy {dna.cantilever_strategy!r} "
+                   "(only stepped_brackets are emitted)")
+    columns_emitted = (
+        dna.structure_exposure != "concealed"
+        or dna.column_shape != "none"
+        or dna.corner_treatment == "chamfered_pilaster")
+    for node in dna.ornament_nodes:
+        if node.anchor == "column_capital" and columns_emitted:
+            continue
+        if node.anchor == "roof_ridge_end" and dna.ridge_ornament \
+                and dna.roof in ("gable", "hip", "any"):
+            continue
+        out.append(f"ornament node {node.kind!r} at anchor "
+                   f"{node.anchor!r} (anchor not emitted)")
+    if dna.rhythm_pattern:
+        out.append(f"rhythm_pattern {dna.rhythm_pattern!r} "
+                   "(bay rhythm is uniform)")
+    if dna.relief_depth_m > 0:
+        out.append(f"relief_depth_m {dna.relief_depth_m:g} "
+                   "(no facade-relief geometry)")
+    if dna.panel_joint_module_m > 0 or dna.panel_joint_groove_m > 0:
+        out.append(f"panel joints module {dna.panel_joint_module_m:g}m "
+                   f"/ groove {dna.panel_joint_groove_m:g}m "
+                   "(no panel-joint geometry)")
+    if dna.shading_spacing_m > 0 and dna.shading_type in (
+            "vertical_timber_louvers", "horizontal_fins"):
+        out.append(f"shading_spacing_m {dna.shading_spacing_m:g} "
+                   "(one louver per window; spacing unused)")
+    if tuple(dna.tripartite_ratio) != (0.0, 1.0, 0.0):
+        out.append(f"tripartite_ratio {tuple(dna.tripartite_ratio)} "
+                   "(string course position is fixed, ratio unused)")
+    for target in dna.lighting_accent_targets:
+        if target != "under_eave":
+            out.append(f"lighting accent {target!r} placed at the "
+                       "south facade centre (anchor approximated)")
+    if dna.ornament_density > 0:
+        out.append(f"ornament_density {dna.ornament_density:g} "
+                   "(no ornament-density backend)")
+    if dna.weathering_rain_streak > 0 or dna.weathering_moss_height_m > 0 \
+            or dna.weathering_edge_wear > 0:
+        out.append("weathering rules (no weathering channel in "
+                   "hybrid scene)")
+    if dna.material_roughness:
+        out.append("material_roughness (palettes carry no roughness)")
+    if dna.lighting_wash_temp_k:
+        out.append(f"lighting_wash_temp_k {dna.lighting_wash_temp_k:g} "
+                   "(accent lights carry no colour temperature)")
+    return out
+
+
+def _trait_degradation(building_id: str, dna: StyleDNA):
+    traits = _unconsumed_traits(dna)
+    if not traits:
+        return None
+    return Degradation(
+        "capability_gap", building_id,
+        f"style {dna.id!r} traits not emitted by hybrid compiler: "
+        + "; ".join(traits))
+
+
+def _validate_volume(vol: MassingVolume) -> None:
+    for name in ("x_m", "y_m", "w_m", "d_m", "floor_height_m"):
+        v = getattr(vol, name)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) \
+                or not math.isfinite(v):
+            raise ValueError(
+                f"volume {vol.id!r}: {name} must be finite, got {v!r}")
+    if vol.w_m <= 0 or vol.d_m <= 0:
+        raise ValueError(
+            f"volume {vol.id!r}: footprint must be positive, "
+            f"got {vol.w_m:g}x{vol.d_m:g}m")
+    if vol.floors < 1:
+        raise ValueError(
+            f"volume {vol.id!r}: floors must be >= 1, got {vol.floors}")
+    if vol.base_floor < 0:
+        raise ValueError(
+            f"volume {vol.id!r}: base_floor must be >= 0, "
+            f"got {vol.base_floor}")
+    if vol.floor_height_m <= 0:
+        raise ValueError(
+            f"volume {vol.id!r}: floor_height_m must be > 0, "
+            f"got {vol.floor_height_m:g}")
 
 
 @dataclass
@@ -352,6 +468,7 @@ def _emit_volume_tectonics(
     offset_m: tuple[float, float, float],
     sweeps: list[ProfileSweep],
     instances: list[KitInstance],
+    degradations: list,
 ) -> None:
     """Emit shells, sweeps, and tectonic kit instances for one MassingVolume."""
     wall_t = max(0.22, min(0.55, dna.wall_reveal_depth_m if dna.wall_reveal_depth_m > 0 else 0.24))
@@ -418,7 +535,12 @@ def _emit_volume_tectonics(
             for b in range(n_bays):
                 u0 = b * bay_len + (bay_len - actual_win_w) / 2.0
                 u1 = u0 + actual_win_w
-                is_door = (fl == 0 and edge_name == "south" and b == n_bays // 2 and vol.role in ("main", "entry_wing", "podium"))
+                is_door = (fl == 0 and edge_name == "south" and b == n_bays // 2 and vol.role in _DOOR_ROLES)
+                if target_wwr <= 0 and not is_door:
+                    # WWR 0 is a legal "no windows on this edge"
+                    # instruction; the 0.8m width floor must not
+                    # override it. The pier run covers the bay.
+                    continue
                 o_sill = 0.0 if is_door else sill_h
                 o_h = min(2.2, vol.floor_height_m - 0.35) if is_door else win_h
                 o_top = o_sill + o_h
@@ -522,6 +644,12 @@ def _emit_volume_tectonics(
                 else:
                     sb.box("exterior_wall", f"{vol.id}:{edge_name}:f{fl}:pier_end", "wall",
                            ex + cursor, ey, zf0, ex + span, ey + wall_t, zf1)
+
+    if vol.base_floor == 0 and vol.role in _DOOR_ROLES and vol.w_m < 2.2:
+        degradations.append(Degradation(
+            "capability_gap", f"{building_id}:{vol.id}",
+            f"no entrance door emitted: south span {vol.w_m:g}m "
+            "< 2.2m opening threshold, facade is solid"))
 
     # 3. Exposed Structural Columns & Capitals (Channel C)
     if dna.structure_exposure != "concealed" or dna.column_shape != "none" or dna.corner_treatment == "chamfered_pilaster":
@@ -693,12 +821,38 @@ def _compile_building_into(
     shells: list[ShellMesh],
     sweeps: list[ProfileSweep],
     instances: list[KitInstance],
+    degradations: list,
 ) -> None:
+    _validate_dna(dna)
+    for _name, _v in zip(("offset_x", "offset_y", "offset_z"),
+                         offset_m):
+        if not math.isfinite(_v):
+            raise ValueError(
+                f"building {building_id!r}: {_name} must be finite, "
+                f"got {_v!r}")
+    if not math.isfinite(extra_plinth_m):
+        raise ValueError(
+            f"building {building_id!r}: plinth height must be "
+            f"finite, got {extra_plinth_m!r}")
+    for vol in typology_plan.volumes:
+        _validate_volume(vol)
+    trait_deg = _trait_degradation(building_id, dna)
+    if trait_deg is not None:
+        degradations.append(trait_deg)
     sb = _ShellBuilder(f"{building_id}:shell", building_id, dna.id, offset_m)
     plinth_h = max(dna.base_plinth_height_m, extra_plinth_m)
+    instances_before = len(instances)
 
     for vol in typology_plan.volumes:
-        _emit_volume_tectonics(sb, vol, dna, plinth_h, building_id, offset_m, sweeps, instances)
+        _emit_volume_tectonics(sb, vol, dna, plinth_h, building_id, offset_m, sweeps, instances, degradations)
+
+    if not any(i.kit_tag == "door_entrance"
+               for i in instances[instances_before:]):
+        degradations.append(Degradation(
+            "capability_gap", building_id,
+            "no entrance door emitted for this building (no "
+            "main/entry_wing/podium volume with a south span "
+            ">= 2.2m at ground floor)"))
 
     # Interior room partitions with real walkthrough doorway cutouts
     seen_edges = set()
@@ -734,6 +888,11 @@ def _compile_building_into(
                     ))
                 else:
                     sb.box("partition", f"{r.id}:part_e", "wall", px - 0.05, r.y, zf0, px + 0.05, r.y + r.d, zf1)
+                    degradations.append(Degradation(
+                        "capability_gap", f"{building_id}:{r.id}",
+                        f"east partition has no doorway: segment "
+                        f"{r.d:g}m < {door_w + 0.6:g}m doorway "
+                        "threshold (solid wall emitted)"))
         if r.y + r.d < typology_plan.site.depth_m - 0.05:
             key = ("h", round(r.y + r.d, 2), round(r.x, 2), round(r.x + r.w, 2), r.floor)
             if key not in seen_edges:
@@ -759,10 +918,22 @@ def _compile_building_into(
                     ))
                 else:
                     sb.box("partition", f"{r.id}:part_n", "wall", r.x, py - 0.05, zf0, r.x + r.w, py + 0.05, zf1)
+                    degradations.append(Degradation(
+                        "capability_gap", f"{building_id}:{r.id}",
+                        f"north partition has no doorway: segment "
+                        f"{r.w:g}m < {door_w + 0.6:g}m doorway "
+                        "threshold (solid wall emitted)"))
 
     # Walkable stair flights for multi-storey volumes
     for vol in typology_plan.volumes:
-        if vol.floors < 2 or vol.w_m < 3.0 or vol.d_m < 3.6:
+        if vol.floors < 2:
+            continue
+        if vol.w_m < 3.0 or vol.d_m < 3.6:
+            degradations.append(Degradation(
+                "stair_missing", f"{building_id}:{vol.id}",
+                f"no stair flight emitted for {vol.floors}-storey "
+                f"volume {vol.w_m:g}x{vol.d_m:g}m (needs "
+                ">= 3.0x3.6m); upper floors unreachable in scene"))
             continue
         stair_w = 1.15
         n_steps = 14
@@ -829,13 +1000,15 @@ def compile_typology_hybrid(
 ) -> HybridCompiledScene:
     """Compile one TypologyPlan + StyleDNA into a 3-channel HybridCompiledScene."""
     style = dna or PRESETS["plain"]
+    _validate_dna(style)
     shells: list[ShellMesh] = []
     sweeps: list[ProfileSweep] = []
     instances: list[KitInstance] = []
+    degs = list(typology_plan.degradations)
 
     _compile_building_into(
         "bldg_0", typology_plan, style, (0.0, 0.0, 0.0), 0.0,
-        shells, sweeps, instances,
+        shells, sweeps, instances, degs,
     )
     palettes = {style.id: asdict(style.materials)}
     metrics = _build_metrics(
@@ -851,7 +1024,7 @@ def compile_typology_hybrid(
         instances=instances,
         material_palettes=palettes,
         metrics=metrics,
-        degradations=list(typology_plan.degradations),
+        degradations=degs,
     )
 
 
@@ -868,9 +1041,24 @@ def compile_masterplan_hybrid(
     styles_used: list[str] = []
     degs = list(masterplan.degradations)
 
+    slot_ids = {slot.id for slot in masterplan.buildings}
+    for key in overrides:
+        if key not in slot_ids:
+            degs.append(Degradation(
+                "capability_gap", str(key),
+                "style override names no building slot; ignored"))
+
     # Site public spaces (plazas, streets, gardens)
     site_sb = _ShellBuilder("site:public_spaces", "site", "plain", (0.0, 0.0, 0.0))
     for ps in masterplan.public_spaces:
+        if not all(math.isfinite(v) for v in
+                   (ps.x_m, ps.y_m, ps.w_m, ps.d_m, ps.elevation_m)) \
+                or ps.w_m <= 0 or ps.d_m <= 0:
+            degs.append(Degradation(
+                "capability_gap", f"site:{ps.id}",
+                f"public space not emitted: degenerate geometry "
+                f"{ps.w_m:g}x{ps.d_m:g}m at ({ps.x_m:g}, {ps.y_m:g})"))
+            continue
         site_sb.box("plaza_paving", f"site:{ps.id}", "floor",
                     ps.x_m, ps.y_m, ps.elevation_m - 0.1,
                     ps.x_m + ps.w_m, ps.y_m + ps.d_m, ps.elevation_m + 0.05)
@@ -878,11 +1066,40 @@ def compile_masterplan_hybrid(
         shells.append(site_sb.build())
 
     courtyard_total = 0
+    compiled = 0
+    seen_degs = {(d.kind, d.element_id, d.detail) for d in degs}
     for slot in masterplan.buildings:
         if slot.typology_plan is None:
             degs.append(Degradation("capability_gap", slot.id, "building slot has no solved typology_plan"))
             continue
-        style = overrides.get(slot.id) or PRESETS.get(slot.style_id) or PRESETS["plain"]
+        # Hand-built masterplans may not have merged per-building
+        # degradations into the top-level list (solve_masterplan
+        # does, prefixed); add any that are missing, never twice.
+        for d in slot.typology_plan.degradations:
+            key = (d.kind, f"{slot.id}:{d.element_id}", d.detail)
+            if key not in seen_degs:
+                seen_degs.add(key)
+                degs.append(Degradation(key[0], key[1], key[2]))
+        if slot.id in overrides:
+            style = overrides[slot.id]
+        elif slot.style_id in PRESETS:
+            style = PRESETS[slot.style_id]
+        else:
+            style = PRESETS["plain"]
+            degs.append(Degradation(
+                "capability_gap", slot.id,
+                f"unknown style_id {slot.style_id!r}; compiled as "
+                "'plain' instead"))
+        _validate_dna(style)
+        if slot.rotation_deg:
+            if not math.isfinite(slot.rotation_deg):
+                raise ValueError(
+                    f"building slot {slot.id!r}: rotation_deg must "
+                    f"be finite, got {slot.rotation_deg!r}")
+            degs.append(Degradation(
+                "capability_gap", slot.id,
+                f"rotation_deg {slot.rotation_deg:g} not applied: "
+                "hybrid compiler emits axis-aligned buildings only"))
         styles_used.append(style.id)
         palettes[style.id] = asdict(style.materials)
         courtyard_total += len(slot.typology_plan.courtyards)
@@ -892,11 +1109,12 @@ def compile_masterplan_hybrid(
             style,
             (slot.x_m, slot.y_m, slot.base_elevation_m),
             slot.plinth_height_m,
-            shells, sweeps, instances,
+            shells, sweeps, instances, degs,
         )
+        compiled += 1
 
     metrics = _build_metrics(
-        len(masterplan.buildings), courtyard_total, shells, sweeps, instances, styles_used,
+        compiled, courtyard_total, shells, sweeps, instances, styles_used,
     )
     return HybridCompiledScene(
         schema_version=HYBRID_SCHEMA_VERSION,

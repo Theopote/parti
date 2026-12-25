@@ -1,20 +1,25 @@
 """Tests for Parti v2 architecture: Typologies, Masterplan, 3-Channel
 Hybrid Compiler, Global Styles, and Local HTTP Backend Server."""
 import json
+import math
 import unittest
 import urllib.error
 import urllib.request
+from dataclasses import replace
 
 from parti.examples import cafe, house, office, office_two_floor
 from parti.hybrid_compiler import (HYBRID_SCHEMA_VERSION,
                                    compile_masterplan_hybrid,
                                    compile_typology_hybrid)
-from parti.masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
-                              solve_masterplan)
+from parti.ir import Degradation, FloorPlan, PlacedRoom, RoomUse
+from parti.masterplan import (MASTERPLAN_LAYOUTS, BuildingSlot,
+                              MasterplanMetrics, MasterplanResult,
+                              MasterplanSpec, TerrainGrid, solve_masterplan)
 from parti.server import PartiLocalServer
 from parti.structure import StructureParams
 from parti.style import PRESETS
-from parti.typology import TYPOLOGIES, solve_typology, typology_candidates
+from parti.typology import (TYPOLOGIES, MassingVolume, solve_typology,
+                            typology_candidates)
 
 
 class TestTypologies(unittest.TestCase):
@@ -316,6 +321,121 @@ class TestLocalHttpServer(unittest.TestCase):
         })
         self.assertEqual(code, 200)
         self.assertEqual(applied["decision"]["typology"], "u_courtyard")
+
+
+class TestHybridHonesty(unittest.TestCase):
+    """Increment 38: hybrid compiler entry validation + receipt."""
+
+    def setUp(self):
+        self.tp = solve_typology(house(), typology="bar", seed=0)
+
+    def test_invalid_dna_rejected_by_name(self):
+        for dna, needle in (
+            (replace(PRESETS["plain"], roof="mansard"), "roof"),
+            (replace(PRESETS["plain"], window_widths_m=(-1.0,)),
+             "window_widths_m"),
+            (replace(PRESETS["plain"], eave_depth_m=math.nan),
+             "eave_depth_m"),
+            (replace(PRESETS["plain"], roof_pitch_deg=math.inf),
+             "roof_pitch_deg"),
+        ):
+            with self.assertRaises(ValueError) as cm:
+                compile_typology_hybrid(self.tp, dna)
+            self.assertIn(needle, str(cm.exception))
+
+    def test_wwr_zero_means_no_windows_but_door_remains(self):
+        dna = replace(PRESETS["plain"], wwr_by_orientation=(
+            ("south", 0.0), ("north", 0.0),
+            ("east", 0.0), ("west", 0.0)))
+        scene = compile_typology_hybrid(self.tp, dna)
+        self.assertEqual(
+            [i for i in scene.instances
+             if i.semantic_role == "window_assembly"], [])
+        self.assertTrue(any(i.kit_tag == "door_entrance"
+                            for i in scene.instances))
+
+    def test_unconsumed_style_traits_named(self):
+        scene = compile_typology_hybrid(self.tp, PRESETS["ando_concrete"])
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("panel joints", details)
+        self.assertIn("formwork tie-hole grid", details)
+        scene = compile_typology_hybrid(self.tp, PRESETS["high_tech"])
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("diagonal_struts", details)
+        dna = replace(PRESETS["plain"],
+                      shading_type="perforated_screen")
+        scene = compile_typology_hybrid(self.tp, dna)
+        self.assertIn("perforated_screen",
+                      " ".join(d.detail for d in scene.degradations))
+        # Plain style on a clean plan stays clean.
+        scene = compile_typology_hybrid(self.tp, PRESETS["plain"])
+        self.assertEqual(scene.degradations, [])
+
+    def test_narrow_two_storey_volume_names_missing_door_and_stair(self):
+        vol = MassingVolume("main", "main", 0.0, 0.0, 2.0, 8.0,
+                            0, 2, 3.0)
+        tp = replace(self.tp, volumes=[vol], courtyards=[],
+                     floor_plan=FloorPlan(rooms=[],
+                                          site=self.tp.site))
+        scene = compile_typology_hybrid(tp, PRESETS["plain"])
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("no entrance door", details)
+        self.assertTrue(any(d.kind == "stair_missing"
+                            for d in scene.degradations))
+
+    def test_degenerate_volume_rejected(self):
+        for vol in (
+            MassingVolume("main", "main", 0.0, 0.0, 8.0, 8.0, 0, 0, 3.0),
+            MassingVolume("main", "main", 0.0, 0.0, -8.0, 8.0, 0, 1, 3.0),
+            MassingVolume("main", "main", 0.0, 0.0, 8.0, 8.0, 0, 1,
+                          math.nan),
+        ):
+            tp = replace(self.tp, volumes=[vol])
+            with self.assertRaises(ValueError):
+                compile_typology_hybrid(tp, PRESETS["plain"])
+
+    def test_partition_without_doorway_named(self):
+        room = PlacedRoom("wc", RoomUse.WC, 0.0, 0.0, 1.2, 1.2)
+        tp = replace(self.tp, floor_plan=FloorPlan(
+            rooms=[room], site=self.tp.site))
+        scene = compile_typology_hybrid(tp, PRESETS["plain"])
+        self.assertTrue(any("partition has no doorway" in d.detail
+                            for d in scene.degradations))
+
+    def _masterplan(self, slots):
+        return MasterplanResult(
+            schema_version="1", name="t", layout="single_plot",
+            site_width_m=40.0, site_depth_m=40.0, axes=[],
+            public_spaces=[], buildings=slots,
+            metrics=MasterplanMetrics(
+                layout="single_plot", site_area_m2=1600.0,
+                building_count=len(slots), total_footprint_m2=0.0,
+                total_gfa_m2=0.0, coverage_ratio=0.0, far=0.0,
+                public_space_area_m2=0.0, min_actual_spacing_m=0.0,
+                max_plinth_height_m=0.0),
+            degradations=[])
+
+    def test_masterplan_fallbacks_named_and_count_is_compiled(self):
+        tp = replace(self.tp, degradations=[
+            Degradation("capability_gap", "x", "own plan gap")])
+        slots = [
+            BuildingSlot(id="a", name="A", x_m=0.0, y_m=0.0, w_m=10.0,
+                         d_m=10.0, rotation_deg=90.0,
+                         style_id="no_such_style", typology_plan=tp),
+            BuildingSlot(id="b", name="B", x_m=20.0, y_m=0.0, w_m=10.0,
+                         d_m=10.0, style_id="plain",
+                         typology_plan=None),
+        ]
+        scene = compile_masterplan_hybrid(
+            self._masterplan(slots),
+            style_overrides={"ghost": PRESETS["plain"]})
+        self.assertEqual(scene.metrics.building_count, 1)
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("unknown style_id 'no_such_style'", details)
+        self.assertIn("rotation_deg 90 not applied", details)
+        self.assertIn("names no building slot", details)
+        self.assertIn("own plan gap", details)
+        self.assertIn("no solved typology_plan", details)
 
 
 if __name__ == "__main__":

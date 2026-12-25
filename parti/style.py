@@ -32,6 +32,7 @@ state), and silent conflict arbitration.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 
 from .ir import (DOCUMENT_SCHEMA_VERSION, BuildingPlan, Degradation,
@@ -158,6 +159,47 @@ class StyleDNA:
 
     def validate(self) -> list:
         errs = []
+        # NaN slips through every range comparison below (all False),
+        # so finiteness is checked explicitly, by field name, first.
+        _scalars = (
+            "window_ratio_target", "window_sill_m", "window_height_m",
+            "roof_pitch_deg", "eave_depth_m", "relief_depth_m",
+            "ornament_density", "symmetry_bias", "emphasis",
+            "base_plinth_height_m", "column_radius_ratio",
+            "column_entasis", "roof_curve_concavity",
+            "opening_aspect_ratio", "arch_rise_ratio",
+            "wall_reveal_depth_m", "shading_spacing_m",
+            "shading_depth_m", "molding_complexity",
+            "panel_joint_module_m", "panel_joint_groove_m",
+            "weathering_rain_streak", "weathering_moss_height_m",
+            "weathering_edge_wear", "lighting_wash_temp_k",
+        )
+        for _name in _scalars:
+            _v = getattr(self, _name)
+            if isinstance(_v, bool) or not isinstance(_v, (int, float)) \
+                    or not math.isfinite(_v):
+                errs.append(f"{_name} must be a finite number, "
+                            f"got {_v!r}")
+        _seqs = (
+            ("window_widths_m", self.window_widths_m),
+            ("tripartite_ratio", self.tripartite_ratio),
+            ("wwr_by_orientation",
+             tuple(r for _e, r in self.wwr_by_orientation)),
+            ("cornice_profile_2d",
+             tuple(c for _p in self.cornice_profile_2d for c in _p)),
+            ("ornament_nodes.scale_m",
+             tuple(n.scale_m for n in self.ornament_nodes)),
+            ("material_roughness",
+             tuple(r for _s, r in self.material_roughness)),
+        )
+        for _name, _vals in _seqs:
+            for _v in _vals:
+                if isinstance(_v, bool) \
+                        or not isinstance(_v, (int, float)) \
+                        or not math.isfinite(_v):
+                    errs.append(f"{_name} must contain only finite "
+                                f"numbers, got {_v!r}")
+                    break
         if not self.id or not self.id.replace("_", "").isalnum():
             errs.append(f"style id {self.id!r} must be a slug")
         if self.symmetry not in SYMMETRIES:
