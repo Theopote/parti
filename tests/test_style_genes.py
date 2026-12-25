@@ -1,4 +1,5 @@
-"""Style culture genes, first station: Chinese (increment 43).
+"""Style culture genes: Chinese (43), Kyoto machiya (46),
+classical (47).
 
 Genes are design knowledge for the AI architect, distilled from
 FormaCraft's Chinese building work. These tests pin: every gene is
@@ -11,7 +12,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from parti.style import PRESETS
-from parti.style_genes import (CHINESE_GENES, GENE_SETS,
+from parti.style_genes import (CHINESE_GENES, CLASSICAL_GENES,
+                               GENE_SETS,
                                KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
                                StyleGene, gene_brief,
                                gene_brief_for_style,
@@ -173,7 +175,7 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
         self.assertEqual(genes_for_style("kyoto_machiya"),
                          KYOTO_MACHIYA_GENES)
         # Styles without a gene set get None, not another style's.
-        for style_id in ("classical", "ando_concrete", "plain",
+        for style_id in ("ando_concrete", "plain",
                          "no_such_style"):
             self.assertIsNone(genes_for_style(style_id), style_id)
             self.assertIsNone(gene_brief_for_style(style_id),
@@ -183,7 +185,8 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
         for g in KYOTO_MACHIYA_GENES:
             self.assertIn(g.id, brief)
         self.assertEqual(set(STYLE_GENE_SETS),
-                         {"neo_chinese", "kyoto_machiya"})
+                         {"neo_chinese", "kyoto_machiya",
+                          "classical"})
 
     def test_brief_injected_into_llm_messages(self):
         from parti.llm import build_messages
@@ -232,12 +235,83 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
         with mock.patch.object(agent, "translate_description",
                                fake_translate):
             r2 = s.design(DesignBrief(
-                prompt="古典住宅", use_llm=True,
-                preferred_style="classical",
+                prompt="混凝土住宅", use_llm=True,
+                preferred_style="ando_concrete",
                 site_width_m=14.0, site_depth_m=12.0, max_floors=1))
         self.assertIsNone(captured["style_context"])
         self.assertTrue(any("no gene set yet" in a
                             for a in r2.decision.assumptions))
+
+
+CLASSICAL_DOC = (ROOT / "docs" / "style-genes" /
+                 "classical.md").read_text(encoding="utf-8")
+
+
+class TestClassicalGenes(unittest.TestCase):
+    """Third station (increment 47): classical genes, with the
+    preset's unsupported_traits mirrored as named gap genes."""
+
+    def test_genes_validate_and_cover_dimensions(self):
+        self.assertEqual(validate_genes(CLASSICAL_GENES), [])
+        self.assertEqual(GENE_SETS["classical"], CLASSICAL_GENES)
+        self.assertEqual(len(CLASSICAL_GENES), 12)
+        for dim in ("spatial", "roof", "structure", "facade",
+                    "material", "ornament"):
+            self.assertTrue(
+                genes_for_dimension(CLASSICAL_GENES, dim), dim)
+
+    def test_capability_honesty(self):
+        by_id = {g.id: g for g in CLASSICAL_GENES}
+        for gid in ("harmonic_room_ratios", "column_orders",
+                    "pediment_portico", "arched_openings",
+                    "rusticated_base"):
+            self.assertEqual(by_id[gid].capability, "gap", gid)
+            self.assertTrue(by_id[gid].gap_note, gid)
+        counts = {}
+        for g in CLASSICAL_GENES:
+            counts[g.capability] = counts.get(g.capability, 0) + 1
+            self.assertTrue(g.sources and g.taboos and g.variants,
+                            g.id)
+        self.assertEqual(counts,
+                         {"expressed": 1, "partial": 6, "gap": 5})
+        # The preset's unsupported traits are exactly named gaps,
+        # not free-floating strings.
+        traits = PRESETS["classical"].unsupported_traits
+        self.assertEqual(set(traits),
+                         {"arched openings", "column orders",
+                          "rusticated base"})
+        for trait, gid in (("arched openings", "arched_openings"),
+                           ("column orders", "column_orders"),
+                           ("rusticated base", "rusticated_base")):
+            self.assertIn(trait, by_id[gid].gap_note)
+
+    def test_doc_mirrors_code(self):
+        for g in CLASSICAL_GENES:
+            self.assertIn(g.id, CLASSICAL_DOC)
+            self.assertIn(g.name_zh, CLASSICAL_DOC)
+            self.assertIn(g.capability, CLASSICAL_DOC)
+        # Treatise-vs-archaeology distinction is stated, not implied.
+        self.assertIn("5.5D", CLASSICAL_DOC)
+        self.assertIn("capability_gap", CLASSICAL_DOC)
+
+    def test_preset_coverage_and_brief(self):
+        report = dict((gid, status) for gid, status, _f in
+                      preset_gene_report(PRESETS["classical"],
+                                         CLASSICAL_GENES))
+        self.assertEqual(report["tripartite_piano_nobile"],
+                         "fields_set")
+        self.assertEqual(report["harmonic_room_ratios"], "no_fields")
+        plain = dict((gid, status) for gid, status, _f in
+                     preset_gene_report(PRESETS["plain"],
+                                        CLASSICAL_GENES))
+        self.assertEqual(plain["tripartite_piano_nobile"],
+                         "fields_default")
+        self.assertEqual(genes_for_style("classical"),
+                         CLASSICAL_GENES)
+        brief, count, name = gene_brief_for_style("classical")
+        self.assertEqual((count, name), (12, "classical"))
+        for g in CLASSICAL_GENES:
+            self.assertIn(g.id, brief)
 
 
 if __name__ == "__main__":
