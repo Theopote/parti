@@ -258,7 +258,7 @@ class GoldenObjUVTest(unittest.TestCase):
     # Measured distinct-vt counts at increment 27. A change here
     # means compiler/UV output moved; update deliberately.
     EXPECTED_VT = {"house": 751, "cafe": 631,
-                   "office": 653, "office2": 1461}
+                   "office": 653, "office2": 2371}  # inc.33 guard
 
     def test_uvs_survive_file_boundary(self):
         for name in GOLDEN_EXAMPLES:

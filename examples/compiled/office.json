@@ -4018,6 +4018,7 @@
   "roof_area_m2": 140.0,
   "slab_opening_area_m2": 0.0,
   "stair_flight_count": 0,
+  "stair_guard_segment_count": 0,
   "stair_step_count": 0,
   "vertex_count": 400
  },

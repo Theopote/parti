@@ -9,7 +9,8 @@ from parti.examples import house, office_two_floor
 from parti.interior_doors import InteriorDoor
 from parti.ir import PlacedRoom, RoomUse
 from parti.solver import solve
-from parti.stair import StairParams, check_stair_doors, plan_stair
+from parti.stair import (StairParams, check_stair_doors, plan_stair,
+                         plan_stair_guard)
 
 
 def core(x=11.6, y=4.6, w=2.4, d=5.4, floor=0):
@@ -204,6 +205,107 @@ class TestCompiledStair(unittest.TestCase):
         self.assertEqual(cg.metrics.slab_opening_area_m2, 0.0)
         self.assertTrue(any("not aligned" in d.detail
                             for d in cg.degradations))
+
+
+class TestStairGuard(unittest.TestCase):
+    """Increment 33: inner-edge handrail + balusters."""
+
+    def test_office_core_guard_geometry(self):
+        plan, _ = plan_stair(core(), 3.0)
+        segments, findings = plan_stair_guard(plan, core())
+        self.assertEqual(findings, [])
+        rails = [s for s in segments if s.kind == "handrail"]
+        posts = [s for s in segments if s.kind == "baluster"]
+        # One stepped rail per tread (8 + 8); tread 0.297 m needs
+        # 2 posts to keep clear gaps <= 0.10 m.
+        self.assertEqual(len(rails), 16)
+        self.assertEqual(len(posts), 32)
+        # Rails flush against the shared inner edge x = 12.8:
+        # flight 1 in its half, flight 2 in its half.
+        for s in rails:
+            if s.flight == 1:
+                self.assertAlmostEqual(s.x + s.w, 12.8)
+            else:
+                self.assertAlmostEqual(s.x, 12.8)
+            self.assertAlmostEqual(s.w, 0.05)
+        # Rail top 0.9 m above its tread top; posts stand on the
+        # tread and meet the rail underside.
+        steps = {(s.flight, s.index): s for s in plan.steps
+                 if s.flight in (1, 2)}
+        for s in rails:
+            self.assertAlmostEqual(
+                s.z_top_m - steps[(s.flight, s.index)].z_top_m, 0.9)
+        for s in posts:
+            self.assertAlmostEqual(s.w, 0.04)
+            self.assertGreater(s.z_top_m, s.z_bottom_m)
+        # Arrival guard: flight 2's last rail tops out 0.9 m above
+        # the last tread, guarding the drop to flight 1 at entry.
+        last = max((s for s in rails if s.flight == 2),
+                   key=lambda s: s.z_top_m)
+        self.assertAlmostEqual(last.z_top_m, 3.0 - plan.riser_m + 0.9)
+        # Everything inside the core footprint.
+        for s in segments:
+            self.assertGreaterEqual(s.x, 11.6 - 1e-9)
+            self.assertLessEqual(s.x + s.w, 14.0 + 1e-9)
+            self.assertGreaterEqual(s.y, 4.6 - 1e-9)
+            self.assertLessEqual(s.y + s.d, 10.0 + 1e-9)
+
+    def test_baluster_gap_rule_holds(self):
+        # Wider gap allowance -> fewer posts, gaps still bounded.
+        plan, _ = plan_stair(core(), 3.0)
+        params = StairParams(max_baluster_gap_m=0.15)
+        segments, _ = plan_stair_guard(plan, core(), params)
+        posts = [s for s in segments
+                 if s.kind == "baluster" and s.flight == 1]
+        self.assertEqual(len(posts), 8)  # 1 per tread at 0.15 m
+
+    def test_narrow_flight_clear_width_named_guard_kept(self):
+        # 1.8 m core -> 0.9 m flights; rail leaves 0.85 m clear,
+        # below the stated minimum: named, guard still planned.
+        narrow = core(w=1.8)
+        plan, _ = plan_stair(narrow, 3.0)
+        self.assertIsNotNone(plan)
+        segments, findings = plan_stair_guard(plan, narrow)
+        self.assertTrue(segments)
+        self.assertTrue(any("clear flight width 0.85" in d.detail
+                            for d in findings))
+
+    def test_width_running_core_guard_on_inner_edge(self):
+        wide = core(x=0.0, y=0.0, w=5.4, d=2.4)
+        plan, _ = plan_stair(wide, 3.0)
+        segments, findings = plan_stair_guard(plan, wide)
+        self.assertEqual(findings, [])
+        for s in segments:
+            if s.kind != "handrail":
+                continue
+            if s.flight == 1:
+                self.assertAlmostEqual(s.y + s.d, 1.2)
+            else:
+                self.assertAlmostEqual(s.y, 1.2)
+
+    def test_bad_guard_params_rejected(self):
+        plan, _ = plan_stair(core(), 3.0)
+        with self.assertRaises(ValueError):
+            plan_stair_guard(plan, core(),
+                             StairParams(handrail_height_m=0))
+
+    def test_compiled_guard_emitted_and_gap_updated(self):
+        program = office_two_floor()
+        cg = compile_geometry(program, solve(program))
+        m = cg.metrics
+        self.assertEqual(m.stair_guard_segment_count, 48)
+        self.assertEqual(m.element_counts["stair_handrail"], 16 * 6)
+        self.assertEqual(m.element_counts["stair_baluster"], 32 * 6)
+        detail = [d.detail for d in cg.degradations
+                  if d.element_id == "compiled:stair_detail"]
+        self.assertEqual(len(detail), 1)
+        self.assertIn("wall-side handrail", detail[0])
+        self.assertIn("stepped", detail[0])
+        # House: no stair, no guard.
+        program = house()
+        cg = compile_geometry(program, solve(program))
+        self.assertEqual(cg.metrics.stair_guard_segment_count, 0)
+        self.assertNotIn("stair_handrail", cg.metrics.element_counts)
 
 
 if __name__ == "__main__":

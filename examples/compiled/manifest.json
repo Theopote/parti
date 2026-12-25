@@ -1,7 +1,7 @@
 {
  "documents": {
   "cafe": {
-   "bytes": 75473,
+   "bytes": 75507,
    "collision": {
     "box_count": 65,
     "collision_degradation_count": 1,
@@ -126,7 +126,7 @@
     "uv01_split_vertex_count": 1464,
     "uv0_split_vertex_count": 1282
    },
-   "sha256": "e3e7d6bdacf9f6e7828ee5707e373d29d4b1c9c9df5dd9fad4c20828dc460a6b",
+   "sha256": "a57e06cccdf5c3e8809f11b176336b06fa873af8743e4f93598142de81816d0c",
    "smoothing": {
     "cross_slot_blocked_count": 0,
     "face_count": 366,
@@ -243,7 +243,7 @@
    "vertex_count": 400
   },
   "house": {
-   "bytes": 87209,
+   "bytes": 87243,
    "collision": {
     "box_count": 71,
     "collision_degradation_count": 1,
@@ -368,7 +368,7 @@
     "uv01_split_vertex_count": 1656,
     "uv0_split_vertex_count": 1466
    },
-   "sha256": "0247da99bc35d059a40e58013bd098c41cda2b0788f532bbaf41193cff74923c",
+   "sha256": "0d170b68ad4d4b10bede11e43f8030c0a6d2167787eb0ab8aeb091e47c6fb4d5",
    "smoothing": {
     "cross_slot_blocked_count": 0,
     "face_count": 414,
@@ -485,7 +485,7 @@
    "vertex_count": 460
   },
   "office": {
-   "bytes": 76332,
+   "bytes": 76366,
    "collision": {
     "box_count": 61,
     "collision_degradation_count": 1,
@@ -610,7 +610,7 @@
     "uv01_split_vertex_count": 1440,
     "uv0_split_vertex_count": 1274
    },
-   "sha256": "abc238d3f89531e6132f0c671a23ee733205eb937fd5397f9331af3616da67e0",
+   "sha256": "2df310c50f165f3368abc1014a7d788403774e6f8b168b6e0078322fac0d01f6",
    "smoothing": {
     "cross_slot_blocked_count": 0,
     "face_count": 360,
@@ -727,17 +727,17 @@
    "vertex_count": 400
   },
   "office2": {
-   "bytes": 173480,
+   "bytes": 244840,
    "collision": {
-    "box_count": 180,
+    "box_count": 228,
     "collision_degradation_count": 1,
     "dynamic_leaf_count": 14,
-    "included_face_count": 726,
+    "included_face_count": 1014,
     "non_axis_face_count": 0,
     "non_rectangular_face_count": 0,
     "open_row_count": 0,
     "refused": false,
-    "total_volume_m3": 150.769335
+    "total_volume_m3": 150.824722
    },
    "consumer": {
     "assembly_degradation_count": 0,
@@ -788,6 +788,16 @@
       "triangle_count": 36
      },
      {
+      "area_m2": 4.4544,
+      "kind": "stair_baluster",
+      "triangle_count": 384
+     },
+     {
+      "area_m2": 1.029333,
+      "kind": "stair_handrail",
+      "triangle_count": 192
+     },
+     {
       "area_m2": 16.156002,
       "kind": "stair_landing",
       "triangle_count": 12
@@ -820,14 +830,14 @@
       "triangle_count": 12
      },
      {
-      "area_m2": 58.41,
+      "area_m2": 63.893733,
       "slot": "trim",
-      "triangle_count": 168
+      "triangle_count": 744
      }
     ],
     "refused": false,
-    "total_area_m2": 2005.228671,
-    "triangle_count": 1620
+    "total_area_m2": 2010.712405,
+    "triangle_count": 2196
    },
    "degradation_count": 10,
    "element_counts": {
@@ -838,91 +848,93 @@
     "partition": 228,
     "roof": 6,
     "slab": 18,
+    "stair_baluster": 192,
+    "stair_handrail": 96,
     "stair_landing": 6,
     "stair_step": 96
    },
-   "face_count": 810,
+   "face_count": 1098,
    "file": "office2.json",
    "lightmap": {
-    "achieved_texels_per_metre": 21.695652,
+    "achieved_texels_per_metre": 21.616057,
     "atlas_resolution": 1024,
-    "chart_count": 648,
+    "chart_count": 936,
     "excluded_by_kind": {
      "door_leaf": 12,
      "glazing": 156,
      "interior_door_leaf": 156
     },
     "excluded_triangle_count": 324,
-    "lightmap_degradation_count": 2,
-    "packed_fraction": 0.999664,
+    "lightmap_degradation_count": 3,
+    "packed_fraction": 1.0,
     "padding_texels": 2.0,
     "refused": false,
-    "subtexel_chart_count": 0,
+    "subtexel_chart_count": 192,
     "target_texels_per_metre": 32.0,
-    "triangle_count": 1620,
-    "utilization": 0.849414,
-    "uv01_split_vertex_count": 3240,
-    "uv0_split_vertex_count": 2846
+    "triangle_count": 2196,
+    "utilization": 0.845637,
+    "uv01_split_vertex_count": 4392,
+    "uv0_split_vertex_count": 3994
    },
-   "sha256": "fb54eabf0d7eb47931ee65f29e9937885c492f4904ac49b60952f774315ca173",
+   "sha256": "20b887f795978c8450232e0211626510498283022cf6c05a5722197297a5b604",
    "smoothing": {
     "cross_slot_blocked_count": 0,
-    "face_count": 810,
+    "face_count": 1098,
     "faces_in_multi_groups": 0,
-    "flat_split_vertex_count": 2860,
-    "group_count": 810,
-    "hard_edge_count": 1420,
+    "flat_split_vertex_count": 4008,
+    "group_count": 1098,
+    "hard_edge_count": 1994,
     "largest_group_size": 1,
     "max_corner_deviation_deg": 0.0,
     "min_manifold_angle_deg": 90.0,
     "mixed_kind_group_count": 0,
     "multi_face_group_count": 0,
-    "non_manifold_edge_count": 99,
+    "non_manifold_edge_count": 100,
     "open_edge_count": 0,
-    "position_average_hazard_corner_count": 3240,
+    "position_average_hazard_corner_count": 4392,
     "position_average_max_deviation_deg": 107.548401,
     "refused": false,
     "smooth_edge_count": 0,
-    "smoothed_split_vertex_count": 2860,
+    "smoothed_split_vertex_count": 4008,
     "smoothing_degradation_count": 2,
     "threshold_deg": 30.0
    },
    "tangents": {
     "anisotropic_count": 0,
     "degenerate_count": 0,
-    "derived_count": 1620,
-    "full_split_vertex_count": 2860,
+    "derived_count": 2196,
+    "full_split_vertex_count": 4008,
     "max_bitangent_scale": 1.0,
     "max_normal_dot": 0.0,
     "max_shear_deg": 0.0,
     "max_tangent_scale": 1.0,
     "min_bitangent_scale": 1.0,
     "min_tangent_scale": 1.0,
-    "negative_handedness_count": 1620,
+    "negative_handedness_count": 2196,
     "positive_handedness_count": 0,
     "refused": false,
     "sheared_count": 0,
     "tangent_degradation_count": 0,
-    "triangle_count": 1620,
-    "uv_split_vertex_count": 2846
+    "triangle_count": 2196,
+    "uv_split_vertex_count": 3994
    },
    "topology": {
     "audit_degradation_count": 7,
     "coincident_opposite_winding_count": 6,
     "coincident_same_winding_count": 0,
     "coincident_triangle_pair_count": 6,
-    "component_count": 61,
-    "edge_count": 2326,
-    "euler_characteristic": 184,
+    "component_count": 108,
+    "edge_count": 3189,
+    "euler_characteristic": 279,
     "largest_component_triangles": 228,
-    "manifold_edge_count": 2224,
+    "manifold_edge_count": 3086,
     "max_edge_incidence": 6,
-    "non_manifold_edge_count": 102,
+    "non_manifold_edge_count": 103,
     "open_edge_count": 0,
     "orientation_inconsistent_edge_count": 0,
-    "referenced_vertex_count": 890,
+    "referenced_vertex_count": 1272,
     "refused": false,
-    "triangle_count": 1620,
+    "triangle_count": 2196,
     "unreferenced_vertex_count": 0
    },
    "uv": {
@@ -945,28 +957,28 @@
      },
      {
       "slot": "trim",
-      "uv_area_m2": 58.41
+      "uv_area_m2": 63.893733
      }
     ],
     "by_plane": {
-     "+x": 270,
-     "+y": 270,
-     "+z": 270,
-     "-x": 270,
-     "-y": 270,
-     "-z": 270
+     "+x": 366,
+     "+y": 366,
+     "+z": 366,
+     "-x": 366,
+     "-y": 366,
+     "-z": 366
     },
     "degenerate_uv_count": 0,
     "distorted_triangle_count": 0,
-    "exact_scale_triangle_count": 1620,
-    "mesh_area_m2": 2005.228671,
-    "negative_signed_count": 1620,
+    "exact_scale_triangle_count": 2196,
+    "mesh_area_m2": 2010.712405,
+    "negative_signed_count": 2196,
     "positive_signed_count": 0,
-    "referenced_vertex_count": 890,
+    "referenced_vertex_count": 1272,
     "refused": false,
-    "split_vertex_count": 2846,
-    "triangle_count": 1620,
-    "uv_area_m2": 2005.228671,
+    "split_vertex_count": 3994,
+    "triangle_count": 2196,
+    "uv_area_m2": 2010.712405,
     "uv_degradation_count": 0,
     "uv_max": [
      14.1,
@@ -978,7 +990,7 @@
     ],
     "worst_factor": 1.0
    },
-   "vertex_count": 890
+   "vertex_count": 1272
   }
  },
  "generated_by": "scripts/export_golden.py",

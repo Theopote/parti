@@ -38,9 +38,21 @@ Sizing rules (all here, none on the UE side):
   reserved footprint is program area someone is paying for.
 - Steps and landing are tread slabs of ``step_thickness_m``, not
   solid mass, so identical flights stack storey over storey with
-  headroom ``floor_height - step_thickness``. Stringer, handrail,
-  balustrade and under-stair use are not modelled; the compiled
-  layer names them wherever a flight is emitted.
+  headroom ``floor_height - step_thickness``.
+
+Guard layer v0 (increment 33): ``plan_stair_guard`` plans the
+inner-edge handrail and balusters for both flights — the edge
+where the drop to the neighbouring flight grows toward the entry
+end (flight 2 arrives a full storey above flight 1's first tread,
+so that rail is also the well guard at arrival). The compiled
+document only carries axis-aligned boxes, so the rail is stepped
+per tread at ``handrail_height_m`` above each tread top, not a
+sloped rail; that approximation is named wherever it compiles.
+Baluster count per tread keeps the clear gap at or below
+``max_baluster_gap_m`` (the stated sphere rule). Stringer,
+wall-side handrail and under-stair use remain named gaps, and the
+landing gets no rail: it spans the full core width and its edge
+drop onto either flight is one riser.
 """
 from __future__ import annotations
 
@@ -66,12 +78,21 @@ class StairParams:
     # Landing deeper than this multiple of the flight width is
     # reported as core surplus, not silently absorbed.
     landing_surplus_factor: float = 1.5
+    # Guard v0 (increment 33): rail top above each tread top,
+    # square rail section, square balusters, and the largest clear
+    # gap allowed between balusters (sphere rule, stated).
+    handrail_height_m: float = 0.9
+    handrail_thickness_m: float = 0.05
+    baluster_size_m: float = 0.04
+    max_baluster_gap_m: float = 0.10
 
     def validate(self) -> None:
         for name in ("max_riser_m", "min_tread_m", "max_tread_m",
                      "blondel_m", "min_flight_width_m",
                      "min_headroom_m", "step_thickness_m",
-                     "landing_surplus_factor"):
+                     "landing_surplus_factor",
+                     "handrail_height_m", "handrail_thickness_m",
+                     "baluster_size_m", "max_baluster_gap_m"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0, "
                                  f"got {getattr(self, name)}")
@@ -235,6 +256,102 @@ def plan_stair(core, floor_height_m: float,
                       across_origin + across),
         degradations=degradations)
     return plan, degradations
+
+
+@dataclass
+class StairGuardSegment:
+    """One axis-aligned guard box in plan coordinates (increment
+    33). ``kind`` is "handrail" (stepped rail over one tread) or
+    "baluster" (one post). ``z_bottom_m``/``z_top_m`` are relative
+    to the lower floor level, like ``StairStep.z_top_m``."""
+    kind: str
+    flight: int
+    index: int            # running index within (flight, kind)
+    x: float
+    y: float
+    w: float
+    d: float
+    z_bottom_m: float
+    z_top_m: float
+
+
+def plan_stair_guard(plan: StairFlightPlan, core,
+                     params: StairParams = None):
+    """Plan inner-edge handrail + balusters for a planned flight
+    (increment 33). Returns (segments, degradations).
+
+    Each flight's rail sits flush against the shared inner edge
+    (flight 1's rail in flight 1's half, flight 2's in its half —
+    at different heights, so both are real), stepped per tread:
+    the rail top is ``handrail_height_m`` above that tread's top.
+    Balusters stand on the tread under the rail, counted so the
+    clear gap between posts (and tread ends) never exceeds
+    ``max_baluster_gap_m``. If the rail eats into the stated
+    minimum flight width, the reduced clear width is named — the
+    guard is still planned, never silently dropped to keep the
+    width, and the core is not widened behind the architect's
+    back."""
+    params = params or StairParams()
+    params.validate()
+    degradations = []
+    clear = plan.flight_width_m - params.handrail_thickness_m
+    if clear < params.min_flight_width_m - _EPS:
+        degradations.append(Degradation(
+            "stair_fit", core.id,
+            f"inner handrail leaves clear flight width "
+            f"{clear:.2f} m ({plan.flight_width_m:.2f} m flight "
+            f"less {params.handrail_thickness_m:.2f} m rail), "
+            f"below the stated minimum "
+            f"{params.min_flight_width_m:.2f} m; guard planned "
+            "anyway, core not widened silently"))
+    segments = []
+    counters = {}
+    for step in sorted((s for s in plan.steps if s.flight in (1, 2)),
+                       key=lambda s: (s.flight, s.index)):
+        # Inner edge of this tread: the side facing the other
+        # flight. Flight 1 occupies the first half across the
+        # core, flight 2 the second, on either run axis.
+        if plan.run_axis == "y":
+            run0, run_len = step.y, step.d
+            edge = step.x + step.w if step.flight == 1 else step.x
+            rail_across0 = edge - params.handrail_thickness_m \
+                if step.flight == 1 else edge
+        else:
+            run0, run_len = step.x, step.w
+            edge = step.y + step.d if step.flight == 1 else step.y
+            rail_across0 = edge - params.handrail_thickness_m \
+                if step.flight == 1 else edge
+        z_top = step.z_top_m + params.handrail_height_m
+        z_bottom = z_top - params.handrail_thickness_m
+
+        def emit(kind, along0, along_len, across0, across_len,
+                 zb, zt):
+            idx = counters.get((step.flight, kind), 0)
+            counters[(step.flight, kind)] = idx + 1
+            if plan.run_axis == "y":
+                x, y, w, d = across0, along0, across_len, along_len
+            else:
+                x, y, w, d = along0, across0, along_len, across_len
+            segments.append(StairGuardSegment(
+                kind, step.flight, idx, x, y, w, d, zb, zt))
+
+        emit("handrail", run0, run_len, rail_across0,
+             params.handrail_thickness_m, z_bottom, z_top)
+        # Smallest post count keeping every clear gap (between
+        # posts and at both tread ends) <= max_baluster_gap_m:
+        # (run_len - n*size) / (n + 1) <= gap.
+        size = params.baluster_size_m
+        gap = params.max_baluster_gap_m
+        posts = max(1, math.ceil(
+            (run_len - gap) / (size + gap) - _EPS))
+        clear_gap = (run_len - posts * size) / (posts + 1)
+        post_across0 = rail_across0 + (
+            params.handrail_thickness_m - size) / 2.0
+        for i in range(posts):
+            along0 = run0 + clear_gap + i * (size + clear_gap)
+            emit("baluster", along0, size, post_across0, size,
+                 step.z_top_m, z_bottom)
+    return segments, degradations
 
 
 def check_stair_doors(cores_by_floor: dict, flights: dict,

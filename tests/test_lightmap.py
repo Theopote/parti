@@ -32,7 +32,7 @@ EXPECTED = {
     "house": (318, 27.9016, 0.7754, 192, 1656),
     "cafe": (282, 25.45, 0.6491, 168, 1464),
     "office": (276, 28.1127, 0.8368, 168, 1440),
-    "office2": (648, 21.6957, 0.8494, 324, 3240),
+    "office2": (936, 21.6161, 0.8456, 324, 4392),  # inc.33 guard
 }
 
 
@@ -59,8 +59,18 @@ class LightmapCorpusTest(unittest.TestCase):
                     result.excluded_triangle_count, excluded)
                 self.assertEqual(
                     result.uv01_split_vertex_count, split)
-                self.assertEqual(result.subtexel_chart_count, 0)
+                # Increment 33: office2's 32 balusters (0.04 m
+                # square) put all 192 post faces under one texel
+                # in one dimension at the achieved density — a
+                # measured cost of the guard, named below, not
+                # tuned away. Other examples stay at zero.
+                self.assertEqual(
+                    result.subtexel_chart_count,
+                    192 if name == "office2" else 0)
                 kinds = [d.kind for d in result.degradations]
+                if name == "office2":
+                    self.assertIn(
+                        "lightmap_subtexel_charts", kinds)
                 self.assertIn(
                     "lightmap_density_below_target", kinds)
                 self.assertIn("lightmap_excluded_kinds", kinds)

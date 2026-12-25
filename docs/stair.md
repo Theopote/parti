@@ -68,11 +68,29 @@ the convention — the planner does not silently flip per project.
   flight 1 mid-height. The door layer's circulation preference
   does not know the core's inside is a well.
 
+## Guard v0 (increment 33)
+
+`plan_stair_guard` plans the inner-edge handrail and balusters
+for both flights — the edge where the drop to the neighbouring
+flight grows toward the entry end, so flight 2's rail is also
+the well guard at arrival. Stated parameters (`StairParams`):
+rail top 0.9 m above each tread top, 0.05 m square rail section
+flush against the inner edge (each flight's rail in its own
+half, at its own height), 0.04 m square balusters counted so
+every clear gap stays ≤ 0.10 m. If the rail leaves clear width
+below the stated 0.9 m flight minimum, that is named and the
+guard is planned anyway. Compiled as `stair_handrail` /
+`stair_baluster` boxes (trim slot), counted in
+`stair_guard_segment_count`. Worked example (office2): 16 rail
+segments + 32 balusters.
+
 ## Honest limits (named wherever a flight compiles)
 
-Stringer, handrail, balustrade and under-stair use are not
-modelled (`compiled:stair_detail`); the well edge is unguarded
-in the document. No winders, no straight/L/U variants — dog-leg
-in a rectangular core only. Nothing here has run inside Unreal
-Engine; whether tread slabs want collision proxies is an S0
-question like the rest of the compiled document.
+Stringer, wall-side handrail and under-stair use are not
+modelled (`compiled:stair_detail`); the inner rail is stepped
+per tread (axis-aligned boxes), not sloped, and the landing —
+full core width, one-riser edge drop — carries no guard. No
+winders, no straight/L/U variants — dog-leg in a rectangular
+core only. Nothing here has run inside Unreal Engine; whether
+tread slabs want collision proxies is an S0 question like the
+rest of the compiled document.

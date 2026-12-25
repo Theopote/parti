@@ -59,9 +59,10 @@ Compilation rules (all here, none on the UE side):
 
 Honest limits, named in every result: door swing/furniture
 clearance and open-plan cased openings are not modelled (every
-doorway gets the same leaf); stair stringer, handrail, balustrade
-and under-stair use are not modelled (tread slabs only, the well
-edge is unguarded in the document); no roof overhang, no
+doorway gets the same leaf); stair stringer, wall-side handrail
+and under-stair use are not modelled, and the inner handrail
+(increment 33) is stepped per tread rather than sloped; no roof
+overhang, no
 wall finish layers, no collision proxies (the UE side derives
 those from faces, or S0 says otherwise). Rooms no doorway can
 reach are named per room by the door layer, not hidden here.
@@ -77,7 +78,8 @@ from .ir import DOCUMENT_SCHEMA_VERSION, BuildingPlan, Degradation
 from .interior_doors import generate_interior_doors
 from .massing import MassingParams
 from .openings import OpeningKind, WallEdge, generate_openings
-from .stair import StairParams, check_stair_doors, plan_stair
+from .stair import (StairParams, check_stair_doors, plan_stair,
+                    plan_stair_guard)
 
 _EPS = 1e-9
 
@@ -134,6 +136,7 @@ class CompiledMetrics:
     partition_net_area_m2: float         # after doorway cuts
     partition_cut_area_m2: float         # gross - net, by construction
     roof_area_m2: float                  # sloped surface compiled
+    stair_guard_segment_count: int = 0   # handrail + baluster boxes
 
 
 @dataclass
@@ -567,6 +570,7 @@ def _compile_stairs(builder, program, plan, params, stair_params,
     flights = {}
     wells = {}
     step_count = 0
+    guard_count = 0
     for floor in sorted(cores):
         core = cores[floor]
         above = cores.get(floor + 1)
@@ -609,15 +613,31 @@ def _compile_stairs(builder, program, plan, params, stair_params,
                            step.x + step.w, step.y + step.d,
                            z_base + step.z_top_m):
                 step_count += 1
+        # Guard v0 (increment 33): inner-edge handrail + balusters,
+        # trim slot, stepped per tread (boxes only in this document).
+        segments, guard_findings = plan_stair_guard(
+            flight, core, stair_params)
+        degradations.extend(guard_findings)
+        for seg in segments:
+            semantic = (f"stair:{core.id}:f{floor}"
+                        f":guard:flight{seg.flight}"
+                        f":{seg.kind}:{seg.index}")
+            if builder.box(f"stair_{seg.kind}", semantic, "trim",
+                           seg.x, seg.y, z_base + seg.z_bottom_m,
+                           seg.x + seg.w, seg.y + seg.d,
+                           z_base + seg.z_top_m):
+                guard_count += 1
     if flights:
         degradations.extend(check_stair_doors(
             cores, flights, interior_doors))
         degradations.append(Degradation(
             "capability_gap", "compiled:stair_detail",
-            "stair stringer, handrail, balustrade and under-stair "
-            "use are not modelled; tread slabs only and the well "
-            "edge in the slab above is unguarded in the document"))
-    return flights, step_count, wells
+            "stair stringer, wall-side handrail and under-stair "
+            "use are not modelled; the inner handrail is stepped "
+            "per tread (axis-aligned boxes), not a sloped rail, "
+            "and the landing edge carries no guard beyond its "
+            "one-riser drop"))
+    return flights, step_count, wells, guard_count
 
 
 def _compile_slab(builder, site, floor, thickness, well):
@@ -692,7 +712,7 @@ def compile_geometry(program_or_doc, plan=None, openings=None,
      partition_cut, door_count) = _compile_partitions(
         builder, program, plan, params, interior_doors,
         degradations)
-    flights, stair_step_count, wells = _compile_stairs(
+    flights, stair_step_count, wells, guard_count = _compile_stairs(
         builder, program, plan, params, stair_params,
         interior_doors, degradations)
     slab_opening_area = 0.0
@@ -744,7 +764,8 @@ def compile_geometry(program_or_doc, plan=None, openings=None,
         partition_gross_area_m2=partition_gross,
         partition_net_area_m2=partition_net,
         partition_cut_area_m2=partition_cut,
-        roof_area_m2=roof_area)
+        roof_area_m2=roof_area,
+        stair_guard_segment_count=guard_count)
     receipt = CompileReceipt(
         generation=generation,
         degradations=list(degradations),
@@ -768,6 +789,7 @@ COMPILED_FACE_KINDS = frozenset({
     "exterior_wall", "partition", "slab", "roof", "gable",
     "glazing", "door_leaf", "interior_door_leaf",
     "stair_step", "stair_landing",
+    "stair_handrail", "stair_baluster",   # increment 33 guard
 })
 
 _FRAME = "ue_cm:x_east,y_south,z_up"

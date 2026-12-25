@@ -36,7 +36,7 @@
    "kind": "stair_fit"
   },
   {
-   "detail": "stair stringer, handrail, balustrade and under-stair use are not modelled; tread slabs only and the well edge in the slab above is unguarded in the document",
+   "detail": "stair stringer, wall-side handrail and under-stair use are not modelled; the inner handrail is stepped per tread (axis-aligned boxes), not a sloped rail, and the landing edge carries no guard beyond its one-riser drop",
    "element_id": "compiled:stair_detail",
    "kind": "capability_gap"
   },
@@ -8699,9 +8699,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f0",
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:0",
    "vertices": [
     860,
     861,
@@ -8710,9 +8710,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f0",
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:0",
    "vertices": [
     864,
     865,
@@ -8721,9 +8721,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f0",
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:0",
    "vertices": [
     867,
     866,
@@ -8732,9 +8732,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f0",
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:0",
    "vertices": [
     865,
     864,
@@ -8743,9 +8743,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f0",
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:0",
    "vertices": [
     862,
     864,
@@ -8754,9 +8754,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f0",
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:0",
    "vertices": [
     866,
     865,
@@ -8765,9 +8765,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p0",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:0",
    "vertices": [
     868,
     869,
@@ -8776,9 +8776,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p0",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:0",
    "vertices": [
     872,
     873,
@@ -8787,9 +8787,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p0",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:0",
    "vertices": [
     875,
     874,
@@ -8798,9 +8798,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p0",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:0",
    "vertices": [
     873,
     872,
@@ -8809,9 +8809,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p0",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:0",
    "vertices": [
     870,
     872,
@@ -8820,9 +8820,9 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p0",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:0",
    "vertices": [
     874,
     873,
@@ -8831,135 +8831,3303 @@
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p1",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:1",
    "vertices": [
     876,
     877,
     878,
-    868
+    879
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p1",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:1",
    "vertices": [
-    879,
     880,
     881,
-    874
+    882,
+    883
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p1",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:1",
    "vertices": [
-    874,
-    881,
+    883,
+    882,
     876,
-    868
+    879
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p1",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:1",
    "vertices": [
+    881,
     880,
-    879,
     878,
     877
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p1",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:1",
    "vertices": [
     878,
-    879,
-    874,
-    868
+    880,
+    883,
+    879
    ]
   },
   {
-   "kind": "slab",
-   "material_slot": 0,
-   "semantic_id": "slab:f1:p1",
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:1",
    "vertices": [
+    882,
     881,
-    880,
     877,
     876
    ]
   },
   {
-   "kind": "roof",
-   "material_slot": 3,
-   "semantic_id": "roof:flat",
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:1",
    "vertices": [
-    882,
-    883,
     884,
-    885
-   ]
-  },
-  {
-   "kind": "roof",
-   "material_slot": 3,
-   "semantic_id": "roof:flat",
-   "vertices": [
+    885,
     886,
-    887,
-    888,
-    889
+    887
    ]
   },
   {
-   "kind": "roof",
-   "material_slot": 3,
-   "semantic_id": "roof:flat",
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:1",
+   "vertices": [
+    888,
+    889,
+    890,
+    891
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:1",
+   "vertices": [
+    891,
+    890,
+    884,
+    887
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:1",
    "vertices": [
     889,
     888,
-    882,
+    886,
     885
    ]
   },
   {
-   "kind": "roof",
-   "material_slot": 3,
-   "semantic_id": "roof:flat",
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:1",
    "vertices": [
-    887,
     886,
-    884,
-    883
-   ]
-  },
-  {
-   "kind": "roof",
-   "material_slot": 3,
-   "semantic_id": "roof:flat",
-   "vertices": [
-    884,
-    886,
-    889,
-    885
-   ]
-  },
-  {
-   "kind": "roof",
-   "material_slot": 3,
-   "semantic_id": "roof:flat",
-   "vertices": [
     888,
-    887,
-    883,
-    882
+    891,
+    887
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:1",
+   "vertices": [
+    890,
+    889,
+    885,
+    884
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:2",
+   "vertices": [
+    892,
+    893,
+    894,
+    895
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:2",
+   "vertices": [
+    896,
+    897,
+    898,
+    899
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:2",
+   "vertices": [
+    899,
+    898,
+    892,
+    895
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:2",
+   "vertices": [
+    897,
+    896,
+    894,
+    893
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:2",
+   "vertices": [
+    894,
+    896,
+    899,
+    895
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:2",
+   "vertices": [
+    898,
+    897,
+    893,
+    892
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:3",
+   "vertices": [
+    900,
+    901,
+    902,
+    903
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:3",
+   "vertices": [
+    904,
+    905,
+    906,
+    907
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:3",
+   "vertices": [
+    907,
+    906,
+    900,
+    903
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:3",
+   "vertices": [
+    905,
+    904,
+    902,
+    901
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:3",
+   "vertices": [
+    902,
+    904,
+    907,
+    903
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:3",
+   "vertices": [
+    906,
+    905,
+    901,
+    900
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:2",
+   "vertices": [
+    908,
+    909,
+    910,
+    911
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:2",
+   "vertices": [
+    912,
+    913,
+    914,
+    915
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:2",
+   "vertices": [
+    915,
+    914,
+    908,
+    911
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:2",
+   "vertices": [
+    913,
+    912,
+    910,
+    909
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:2",
+   "vertices": [
+    910,
+    912,
+    915,
+    911
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:2",
+   "vertices": [
+    914,
+    913,
+    909,
+    908
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:4",
+   "vertices": [
+    916,
+    917,
+    918,
+    919
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:4",
+   "vertices": [
+    920,
+    921,
+    922,
+    923
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:4",
+   "vertices": [
+    923,
+    922,
+    916,
+    919
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:4",
+   "vertices": [
+    921,
+    920,
+    918,
+    917
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:4",
+   "vertices": [
+    918,
+    920,
+    923,
+    919
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:4",
+   "vertices": [
+    922,
+    921,
+    917,
+    916
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:5",
+   "vertices": [
+    924,
+    925,
+    926,
+    927
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:5",
+   "vertices": [
+    928,
+    929,
+    930,
+    931
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:5",
+   "vertices": [
+    931,
+    930,
+    924,
+    927
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:5",
+   "vertices": [
+    929,
+    928,
+    926,
+    925
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:5",
+   "vertices": [
+    926,
+    928,
+    931,
+    927
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:5",
+   "vertices": [
+    930,
+    929,
+    925,
+    924
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:3",
+   "vertices": [
+    932,
+    933,
+    934,
+    935
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:3",
+   "vertices": [
+    936,
+    937,
+    938,
+    939
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:3",
+   "vertices": [
+    939,
+    938,
+    932,
+    935
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:3",
+   "vertices": [
+    937,
+    936,
+    934,
+    933
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:3",
+   "vertices": [
+    934,
+    936,
+    939,
+    935
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:3",
+   "vertices": [
+    938,
+    937,
+    933,
+    932
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:6",
+   "vertices": [
+    940,
+    941,
+    942,
+    943
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:6",
+   "vertices": [
+    944,
+    945,
+    946,
+    947
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:6",
+   "vertices": [
+    947,
+    946,
+    940,
+    943
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:6",
+   "vertices": [
+    945,
+    944,
+    942,
+    941
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:6",
+   "vertices": [
+    942,
+    944,
+    947,
+    943
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:6",
+   "vertices": [
+    946,
+    945,
+    941,
+    940
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:7",
+   "vertices": [
+    948,
+    949,
+    950,
+    951
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:7",
+   "vertices": [
+    952,
+    953,
+    954,
+    955
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:7",
+   "vertices": [
+    955,
+    954,
+    948,
+    951
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:7",
+   "vertices": [
+    953,
+    952,
+    950,
+    949
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:7",
+   "vertices": [
+    950,
+    952,
+    955,
+    951
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:7",
+   "vertices": [
+    954,
+    953,
+    949,
+    948
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:4",
+   "vertices": [
+    956,
+    957,
+    958,
+    959
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:4",
+   "vertices": [
+    960,
+    961,
+    962,
+    963
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:4",
+   "vertices": [
+    963,
+    962,
+    956,
+    959
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:4",
+   "vertices": [
+    961,
+    960,
+    958,
+    957
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:4",
+   "vertices": [
+    958,
+    960,
+    963,
+    959
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:4",
+   "vertices": [
+    962,
+    961,
+    957,
+    956
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:8",
+   "vertices": [
+    964,
+    965,
+    966,
+    967
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:8",
+   "vertices": [
+    968,
+    969,
+    970,
+    971
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:8",
+   "vertices": [
+    971,
+    970,
+    964,
+    967
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:8",
+   "vertices": [
+    969,
+    968,
+    966,
+    965
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:8",
+   "vertices": [
+    966,
+    968,
+    971,
+    967
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:8",
+   "vertices": [
+    970,
+    969,
+    965,
+    964
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:9",
+   "vertices": [
+    972,
+    973,
+    974,
+    975
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:9",
+   "vertices": [
+    976,
+    977,
+    978,
+    979
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:9",
+   "vertices": [
+    979,
+    978,
+    972,
+    975
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:9",
+   "vertices": [
+    977,
+    976,
+    974,
+    973
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:9",
+   "vertices": [
+    974,
+    976,
+    979,
+    975
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:9",
+   "vertices": [
+    978,
+    977,
+    973,
+    972
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:5",
+   "vertices": [
+    815,
+    814,
+    980,
+    981
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:5",
+   "vertices": [
+    982,
+    983,
+    984,
+    985
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:5",
+   "vertices": [
+    985,
+    984,
+    815,
+    981
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:5",
+   "vertices": [
+    983,
+    982,
+    980,
+    814
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:5",
+   "vertices": [
+    980,
+    982,
+    985,
+    981
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:5",
+   "vertices": [
+    984,
+    983,
+    814,
+    815
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:10",
+   "vertices": [
+    986,
+    987,
+    988,
+    989
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:10",
+   "vertices": [
+    990,
+    991,
+    992,
+    993
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:10",
+   "vertices": [
+    993,
+    992,
+    986,
+    989
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:10",
+   "vertices": [
+    991,
+    990,
+    988,
+    987
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:10",
+   "vertices": [
+    988,
+    990,
+    993,
+    989
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:10",
+   "vertices": [
+    992,
+    991,
+    987,
+    986
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:11",
+   "vertices": [
+    994,
+    995,
+    996,
+    997
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:11",
+   "vertices": [
+    998,
+    999,
+    1000,
+    1001
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:11",
+   "vertices": [
+    1001,
+    1000,
+    994,
+    997
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:11",
+   "vertices": [
+    999,
+    998,
+    996,
+    995
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:11",
+   "vertices": [
+    996,
+    998,
+    1001,
+    997
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:11",
+   "vertices": [
+    1000,
+    999,
+    995,
+    994
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:6",
+   "vertices": [
+    1002,
+    1003,
+    1004,
+    1005
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:6",
+   "vertices": [
+    1006,
+    1007,
+    1008,
+    1009
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:6",
+   "vertices": [
+    1009,
+    1008,
+    1002,
+    1005
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:6",
+   "vertices": [
+    1007,
+    1006,
+    1004,
+    1003
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:6",
+   "vertices": [
+    1004,
+    1006,
+    1009,
+    1005
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:6",
+   "vertices": [
+    1008,
+    1007,
+    1003,
+    1002
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:12",
+   "vertices": [
+    1010,
+    1011,
+    1012,
+    1013
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:12",
+   "vertices": [
+    1014,
+    1015,
+    1016,
+    1017
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:12",
+   "vertices": [
+    1017,
+    1016,
+    1010,
+    1013
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:12",
+   "vertices": [
+    1015,
+    1014,
+    1012,
+    1011
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:12",
+   "vertices": [
+    1012,
+    1014,
+    1017,
+    1013
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:12",
+   "vertices": [
+    1016,
+    1015,
+    1011,
+    1010
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:13",
+   "vertices": [
+    1018,
+    1019,
+    1020,
+    1021
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:13",
+   "vertices": [
+    1022,
+    1023,
+    1024,
+    1025
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:13",
+   "vertices": [
+    1025,
+    1024,
+    1018,
+    1021
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:13",
+   "vertices": [
+    1023,
+    1022,
+    1020,
+    1019
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:13",
+   "vertices": [
+    1020,
+    1022,
+    1025,
+    1021
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:13",
+   "vertices": [
+    1024,
+    1023,
+    1019,
+    1018
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:7",
+   "vertices": [
+    1026,
+    1027,
+    1028,
+    1029
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:7",
+   "vertices": [
+    1030,
+    1031,
+    1032,
+    1033
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:7",
+   "vertices": [
+    1033,
+    1032,
+    1026,
+    1029
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:7",
+   "vertices": [
+    1031,
+    1030,
+    1028,
+    1027
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:7",
+   "vertices": [
+    1028,
+    1030,
+    1033,
+    1029
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:handrail:7",
+   "vertices": [
+    1032,
+    1031,
+    1027,
+    1026
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:14",
+   "vertices": [
+    1034,
+    1035,
+    1036,
+    1037
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:14",
+   "vertices": [
+    1038,
+    1039,
+    1040,
+    1041
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:14",
+   "vertices": [
+    1041,
+    1040,
+    1034,
+    1037
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:14",
+   "vertices": [
+    1039,
+    1038,
+    1036,
+    1035
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:14",
+   "vertices": [
+    1036,
+    1038,
+    1041,
+    1037
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:14",
+   "vertices": [
+    1040,
+    1039,
+    1035,
+    1034
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:15",
+   "vertices": [
+    1042,
+    1043,
+    1044,
+    1045
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:15",
+   "vertices": [
+    1046,
+    1047,
+    1048,
+    1049
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:15",
+   "vertices": [
+    1049,
+    1048,
+    1042,
+    1045
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:15",
+   "vertices": [
+    1047,
+    1046,
+    1044,
+    1043
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:15",
+   "vertices": [
+    1044,
+    1046,
+    1049,
+    1045
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight1:baluster:15",
+   "vertices": [
+    1048,
+    1047,
+    1043,
+    1042
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:0",
+   "vertices": [
+    1050,
+    1051,
+    1052,
+    1053
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:0",
+   "vertices": [
+    1054,
+    1055,
+    1056,
+    1057
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:0",
+   "vertices": [
+    1057,
+    1056,
+    1050,
+    1053
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:0",
+   "vertices": [
+    1055,
+    1054,
+    1052,
+    1051
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:0",
+   "vertices": [
+    1052,
+    1054,
+    1057,
+    1053
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:0",
+   "vertices": [
+    1056,
+    1055,
+    1051,
+    1050
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:0",
+   "vertices": [
+    1058,
+    1059,
+    1060,
+    1061
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:0",
+   "vertices": [
+    1062,
+    1063,
+    1064,
+    1065
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:0",
+   "vertices": [
+    1065,
+    1064,
+    1058,
+    1061
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:0",
+   "vertices": [
+    1063,
+    1062,
+    1060,
+    1059
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:0",
+   "vertices": [
+    1060,
+    1062,
+    1065,
+    1061
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:0",
+   "vertices": [
+    1064,
+    1063,
+    1059,
+    1058
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:1",
+   "vertices": [
+    1066,
+    1067,
+    1068,
+    1069
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:1",
+   "vertices": [
+    1070,
+    1071,
+    1072,
+    1073
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:1",
+   "vertices": [
+    1073,
+    1072,
+    1066,
+    1069
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:1",
+   "vertices": [
+    1071,
+    1070,
+    1068,
+    1067
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:1",
+   "vertices": [
+    1068,
+    1070,
+    1073,
+    1069
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:1",
+   "vertices": [
+    1072,
+    1071,
+    1067,
+    1066
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:1",
+   "vertices": [
+    1074,
+    1075,
+    1076,
+    1077
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:1",
+   "vertices": [
+    1078,
+    1079,
+    1080,
+    1081
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:1",
+   "vertices": [
+    1081,
+    1080,
+    1074,
+    1077
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:1",
+   "vertices": [
+    1079,
+    1078,
+    1076,
+    1075
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:1",
+   "vertices": [
+    1076,
+    1078,
+    1081,
+    1077
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:1",
+   "vertices": [
+    1080,
+    1079,
+    1075,
+    1074
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:2",
+   "vertices": [
+    1082,
+    1083,
+    1084,
+    1085
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:2",
+   "vertices": [
+    1086,
+    1087,
+    1088,
+    1089
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:2",
+   "vertices": [
+    1089,
+    1088,
+    1082,
+    1085
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:2",
+   "vertices": [
+    1087,
+    1086,
+    1084,
+    1083
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:2",
+   "vertices": [
+    1084,
+    1086,
+    1089,
+    1085
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:2",
+   "vertices": [
+    1088,
+    1087,
+    1083,
+    1082
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:3",
+   "vertices": [
+    1090,
+    1091,
+    1092,
+    1093
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:3",
+   "vertices": [
+    1094,
+    1095,
+    1096,
+    1097
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:3",
+   "vertices": [
+    1097,
+    1096,
+    1090,
+    1093
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:3",
+   "vertices": [
+    1095,
+    1094,
+    1092,
+    1091
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:3",
+   "vertices": [
+    1092,
+    1094,
+    1097,
+    1093
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:3",
+   "vertices": [
+    1096,
+    1095,
+    1091,
+    1090
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:2",
+   "vertices": [
+    1098,
+    1099,
+    1100,
+    1101
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:2",
+   "vertices": [
+    1102,
+    1103,
+    1104,
+    1105
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:2",
+   "vertices": [
+    1105,
+    1104,
+    1098,
+    1101
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:2",
+   "vertices": [
+    1103,
+    1102,
+    1100,
+    1099
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:2",
+   "vertices": [
+    1100,
+    1102,
+    1105,
+    1101
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:2",
+   "vertices": [
+    1104,
+    1103,
+    1099,
+    1098
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:4",
+   "vertices": [
+    1106,
+    1107,
+    1108,
+    1109
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:4",
+   "vertices": [
+    1110,
+    1111,
+    1112,
+    1113
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:4",
+   "vertices": [
+    1113,
+    1112,
+    1106,
+    1109
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:4",
+   "vertices": [
+    1111,
+    1110,
+    1108,
+    1107
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:4",
+   "vertices": [
+    1108,
+    1110,
+    1113,
+    1109
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:4",
+   "vertices": [
+    1112,
+    1111,
+    1107,
+    1106
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:5",
+   "vertices": [
+    1114,
+    1115,
+    1116,
+    1117
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:5",
+   "vertices": [
+    1118,
+    1119,
+    1120,
+    1121
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:5",
+   "vertices": [
+    1121,
+    1120,
+    1114,
+    1117
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:5",
+   "vertices": [
+    1119,
+    1118,
+    1116,
+    1115
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:5",
+   "vertices": [
+    1116,
+    1118,
+    1121,
+    1117
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:5",
+   "vertices": [
+    1120,
+    1119,
+    1115,
+    1114
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:3",
+   "vertices": [
+    1122,
+    1123,
+    1124,
+    1125
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:3",
+   "vertices": [
+    1126,
+    1127,
+    1128,
+    1129
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:3",
+   "vertices": [
+    1129,
+    1128,
+    1122,
+    1125
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:3",
+   "vertices": [
+    1127,
+    1126,
+    1124,
+    1123
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:3",
+   "vertices": [
+    1124,
+    1126,
+    1129,
+    1125
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:3",
+   "vertices": [
+    1128,
+    1127,
+    1123,
+    1122
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:6",
+   "vertices": [
+    1130,
+    1131,
+    1132,
+    1133
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:6",
+   "vertices": [
+    1134,
+    1135,
+    1136,
+    1137
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:6",
+   "vertices": [
+    1137,
+    1136,
+    1130,
+    1133
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:6",
+   "vertices": [
+    1135,
+    1134,
+    1132,
+    1131
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:6",
+   "vertices": [
+    1132,
+    1134,
+    1137,
+    1133
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:6",
+   "vertices": [
+    1136,
+    1135,
+    1131,
+    1130
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:7",
+   "vertices": [
+    1138,
+    1139,
+    1140,
+    1141
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:7",
+   "vertices": [
+    1142,
+    1143,
+    1144,
+    1145
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:7",
+   "vertices": [
+    1145,
+    1144,
+    1138,
+    1141
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:7",
+   "vertices": [
+    1143,
+    1142,
+    1140,
+    1139
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:7",
+   "vertices": [
+    1140,
+    1142,
+    1145,
+    1141
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:7",
+   "vertices": [
+    1144,
+    1143,
+    1139,
+    1138
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:4",
+   "vertices": [
+    1146,
+    1147,
+    1148,
+    1149
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:4",
+   "vertices": [
+    1150,
+    1151,
+    1152,
+    1153
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:4",
+   "vertices": [
+    1153,
+    1152,
+    1146,
+    1149
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:4",
+   "vertices": [
+    1151,
+    1150,
+    1148,
+    1147
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:4",
+   "vertices": [
+    1148,
+    1150,
+    1153,
+    1149
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:4",
+   "vertices": [
+    1152,
+    1151,
+    1147,
+    1146
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:8",
+   "vertices": [
+    1154,
+    1155,
+    1156,
+    1157
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:8",
+   "vertices": [
+    1158,
+    1159,
+    1160,
+    1161
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:8",
+   "vertices": [
+    1161,
+    1160,
+    1154,
+    1157
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:8",
+   "vertices": [
+    1159,
+    1158,
+    1156,
+    1155
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:8",
+   "vertices": [
+    1156,
+    1158,
+    1161,
+    1157
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:8",
+   "vertices": [
+    1160,
+    1159,
+    1155,
+    1154
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:9",
+   "vertices": [
+    1162,
+    1163,
+    1164,
+    1165
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:9",
+   "vertices": [
+    1166,
+    1167,
+    1168,
+    1169
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:9",
+   "vertices": [
+    1169,
+    1168,
+    1162,
+    1165
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:9",
+   "vertices": [
+    1167,
+    1166,
+    1164,
+    1163
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:9",
+   "vertices": [
+    1164,
+    1166,
+    1169,
+    1165
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:9",
+   "vertices": [
+    1168,
+    1167,
+    1163,
+    1162
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:5",
+   "vertices": [
+    1170,
+    1171,
+    1172,
+    1173
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:5",
+   "vertices": [
+    1174,
+    1175,
+    1176,
+    1177
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:5",
+   "vertices": [
+    1177,
+    1176,
+    1170,
+    1173
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:5",
+   "vertices": [
+    1175,
+    1174,
+    1172,
+    1171
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:5",
+   "vertices": [
+    1172,
+    1174,
+    1177,
+    1173
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:5",
+   "vertices": [
+    1176,
+    1175,
+    1171,
+    1170
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:10",
+   "vertices": [
+    1178,
+    1179,
+    1180,
+    1181
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:10",
+   "vertices": [
+    1182,
+    1183,
+    1184,
+    1185
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:10",
+   "vertices": [
+    1185,
+    1184,
+    1178,
+    1181
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:10",
+   "vertices": [
+    1183,
+    1182,
+    1180,
+    1179
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:10",
+   "vertices": [
+    1180,
+    1182,
+    1185,
+    1181
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:10",
+   "vertices": [
+    1184,
+    1183,
+    1179,
+    1178
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:11",
+   "vertices": [
+    1186,
+    1187,
+    1188,
+    1189
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:11",
+   "vertices": [
+    1190,
+    1191,
+    1192,
+    1193
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:11",
+   "vertices": [
+    1193,
+    1192,
+    1186,
+    1189
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:11",
+   "vertices": [
+    1191,
+    1190,
+    1188,
+    1187
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:11",
+   "vertices": [
+    1188,
+    1190,
+    1193,
+    1189
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:11",
+   "vertices": [
+    1192,
+    1191,
+    1187,
+    1186
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:6",
+   "vertices": [
+    1194,
+    1195,
+    1196,
+    1197
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:6",
+   "vertices": [
+    1198,
+    1199,
+    1200,
+    1201
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:6",
+   "vertices": [
+    1201,
+    1200,
+    1194,
+    1197
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:6",
+   "vertices": [
+    1199,
+    1198,
+    1196,
+    1195
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:6",
+   "vertices": [
+    1196,
+    1198,
+    1201,
+    1197
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:6",
+   "vertices": [
+    1200,
+    1199,
+    1195,
+    1194
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:12",
+   "vertices": [
+    1202,
+    1203,
+    1204,
+    1205
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:12",
+   "vertices": [
+    1206,
+    1207,
+    1208,
+    1209
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:12",
+   "vertices": [
+    1209,
+    1208,
+    1202,
+    1205
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:12",
+   "vertices": [
+    1207,
+    1206,
+    1204,
+    1203
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:12",
+   "vertices": [
+    1204,
+    1206,
+    1209,
+    1205
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:12",
+   "vertices": [
+    1208,
+    1207,
+    1203,
+    1202
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:13",
+   "vertices": [
+    1210,
+    1211,
+    1212,
+    1213
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:13",
+   "vertices": [
+    1214,
+    1215,
+    1216,
+    1217
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:13",
+   "vertices": [
+    1217,
+    1216,
+    1210,
+    1213
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:13",
+   "vertices": [
+    1215,
+    1214,
+    1212,
+    1211
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:13",
+   "vertices": [
+    1212,
+    1214,
+    1217,
+    1213
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:13",
+   "vertices": [
+    1216,
+    1215,
+    1211,
+    1210
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:7",
+   "vertices": [
+    1218,
+    1219,
+    1220,
+    1221
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:7",
+   "vertices": [
+    1222,
+    1223,
+    1224,
+    1225
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:7",
+   "vertices": [
+    1225,
+    1224,
+    1218,
+    1221
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:7",
+   "vertices": [
+    1223,
+    1222,
+    1220,
+    1219
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:7",
+   "vertices": [
+    1220,
+    1222,
+    1225,
+    1221
+   ]
+  },
+  {
+   "kind": "stair_handrail",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:handrail:7",
+   "vertices": [
+    1224,
+    1223,
+    1219,
+    1218
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:14",
+   "vertices": [
+    1226,
+    1227,
+    1228,
+    1229
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:14",
+   "vertices": [
+    1230,
+    1231,
+    1232,
+    1233
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:14",
+   "vertices": [
+    1233,
+    1232,
+    1226,
+    1229
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:14",
+   "vertices": [
+    1231,
+    1230,
+    1228,
+    1227
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:14",
+   "vertices": [
+    1228,
+    1230,
+    1233,
+    1229
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:14",
+   "vertices": [
+    1232,
+    1231,
+    1227,
+    1226
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:15",
+   "vertices": [
+    1234,
+    1235,
+    1236,
+    1237
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:15",
+   "vertices": [
+    1238,
+    1239,
+    1240,
+    1241
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:15",
+   "vertices": [
+    1241,
+    1240,
+    1234,
+    1237
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:15",
+   "vertices": [
+    1239,
+    1238,
+    1236,
+    1235
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:15",
+   "vertices": [
+    1236,
+    1238,
+    1241,
+    1237
+   ]
+  },
+  {
+   "kind": "stair_baluster",
+   "material_slot": 4,
+   "semantic_id": "stair:stair_0:f0:guard:flight2:baluster:15",
+   "vertices": [
+    1240,
+    1239,
+    1235,
+    1234
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    1242,
+    1243,
+    1244,
+    1245
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    1246,
+    1247,
+    1248,
+    1249
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    1249,
+    1248,
+    1242,
+    1245
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    1247,
+    1246,
+    1244,
+    1243
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    1244,
+    1246,
+    1249,
+    1245
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f0",
+   "vertices": [
+    1248,
+    1247,
+    1243,
+    1242
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    1250,
+    1251,
+    1252,
+    1253
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    1254,
+    1255,
+    1256,
+    1257
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    1257,
+    1256,
+    1250,
+    1253
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    1255,
+    1254,
+    1252,
+    1251
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    1252,
+    1254,
+    1257,
+    1253
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p0",
+   "vertices": [
+    1256,
+    1255,
+    1251,
+    1250
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    1258,
+    1259,
+    1260,
+    1250
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    1261,
+    1262,
+    1263,
+    1256
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    1256,
+    1263,
+    1258,
+    1250
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    1262,
+    1261,
+    1260,
+    1259
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    1260,
+    1261,
+    1256,
+    1250
+   ]
+  },
+  {
+   "kind": "slab",
+   "material_slot": 0,
+   "semantic_id": "slab:f1:p1",
+   "vertices": [
+    1263,
+    1262,
+    1259,
+    1258
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    1264,
+    1265,
+    1266,
+    1267
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    1268,
+    1269,
+    1270,
+    1271
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    1271,
+    1270,
+    1264,
+    1267
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    1269,
+    1268,
+    1266,
+    1265
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    1266,
+    1268,
+    1271,
+    1267
+   ]
+  },
+  {
+   "kind": "roof",
+   "material_slot": 3,
+   "semantic_id": "roof:flat",
+   "vertices": [
+    1270,
+    1269,
+    1265,
+    1264
    ]
   }
  ],
@@ -8983,12 +12151,14 @@
    "partition": 228,
    "roof": 6,
    "slab": 18,
+   "stair_baluster": 192,
+   "stair_handrail": 96,
    "stair_landing": 6,
    "stair_step": 96
   },
   "exterior_wall_gross_area_m2": 288.0,
   "exterior_wall_net_area_m2": 258.93,
-  "face_count": 810,
+  "face_count": 1098,
   "interior_door_count": 13,
   "material_slots_used": [
    0,
@@ -9005,8 +12175,9 @@
   "roof_area_m2": 140.0,
   "slab_opening_area_m2": 12.960000000000003,
   "stair_flight_count": 1,
+  "stair_guard_segment_count": 48,
   "stair_step_count": 17,
-  "vertex_count": 890
+  "vertex_count": 1272
  },
  "receipt": {
   "compile_ms": null,
@@ -9048,7 +12219,7 @@
     "kind": "stair_fit"
    },
    {
-    "detail": "stair stringer, handrail, balustrade and under-stair use are not modelled; tread slabs only and the well edge in the slab above is unguarded in the document",
+    "detail": "stair stringer, wall-side handrail and under-stair use are not modelled; the inner handrail is stepped per tread (axis-aligned boxes), not a sloped rail, and the landing edge carries no guard beyond its one-riser drop",
     "element_id": "compiled:stair_detail",
     "kind": "capability_gap"
    },
@@ -9071,6 +12242,8 @@
    "partition": 228,
    "roof": 6,
    "slab": 18,
+   "stair_baluster": 192,
+   "stair_handrail": 96,
    "stair_landing": 6,
    "stair_step": 96
   },
@@ -13385,6 +16558,1916 @@
    1280.0,
    -459.99999999999994,
    283.3333
+  ],
+  [
+   1280.0,
+   -459.99999999999994,
+   101.66669999999999
+  ],
+  [
+   1280.0,
+   -489.6667,
+   101.66669999999999
+  ],
+  [
+   1275.0,
+   -489.6667,
+   101.66669999999999
+  ],
+  [
+   1275.0,
+   -459.99999999999994,
+   101.66669999999999
+  ],
+  [
+   1275.0,
+   -489.6667,
+   106.6667
+  ],
+  [
+   1280.0,
+   -489.6667,
+   106.6667
+  ],
+  [
+   1280.0,
+   -459.99999999999994,
+   106.6667
+  ],
+  [
+   1275.0,
+   -459.99999999999994,
+   106.6667
+  ],
+  [
+   1279.5,
+   -467.2222,
+   16.666700000000002
+  ],
+  [
+   1279.5,
+   -471.2222,
+   16.666700000000002
+  ],
+  [
+   1275.5,
+   -471.2222,
+   16.666700000000002
+  ],
+  [
+   1275.5,
+   -467.2222,
+   16.666700000000002
+  ],
+  [
+   1275.5,
+   -471.2222,
+   101.66669999999999
+  ],
+  [
+   1279.5,
+   -471.2222,
+   101.66669999999999
+  ],
+  [
+   1279.5,
+   -467.2222,
+   101.66669999999999
+  ],
+  [
+   1275.5,
+   -467.2222,
+   101.66669999999999
+  ],
+  [
+   1279.5,
+   -478.4444,
+   16.666700000000002
+  ],
+  [
+   1279.5,
+   -482.4444,
+   16.666700000000002
+  ],
+  [
+   1275.5,
+   -482.4444,
+   16.666700000000002
+  ],
+  [
+   1275.5,
+   -478.4444,
+   16.666700000000002
+  ],
+  [
+   1275.5,
+   -482.4444,
+   101.66669999999999
+  ],
+  [
+   1279.5,
+   -482.4444,
+   101.66669999999999
+  ],
+  [
+   1279.5,
+   -478.4444,
+   101.66669999999999
+  ],
+  [
+   1275.5,
+   -478.4444,
+   101.66669999999999
+  ],
+  [
+   1280.0,
+   -489.6667,
+   118.3333
+  ],
+  [
+   1280.0,
+   -519.3333,
+   118.3333
+  ],
+  [
+   1275.0,
+   -519.3333,
+   118.3333
+  ],
+  [
+   1275.0,
+   -489.6667,
+   118.3333
+  ],
+  [
+   1275.0,
+   -519.3333,
+   123.33330000000001
+  ],
+  [
+   1280.0,
+   -519.3333,
+   123.33330000000001
+  ],
+  [
+   1280.0,
+   -489.6667,
+   123.33330000000001
+  ],
+  [
+   1275.0,
+   -489.6667,
+   123.33330000000001
+  ],
+  [
+   1279.5,
+   -496.8889,
+   33.3333
+  ],
+  [
+   1279.5,
+   -500.8889,
+   33.3333
+  ],
+  [
+   1275.5,
+   -500.8889,
+   33.3333
+  ],
+  [
+   1275.5,
+   -496.8889,
+   33.3333
+  ],
+  [
+   1275.5,
+   -500.8889,
+   118.3333
+  ],
+  [
+   1279.5,
+   -500.8889,
+   118.3333
+  ],
+  [
+   1279.5,
+   -496.8889,
+   118.3333
+  ],
+  [
+   1275.5,
+   -496.8889,
+   118.3333
+  ],
+  [
+   1279.5,
+   -508.11109999999996,
+   33.3333
+  ],
+  [
+   1279.5,
+   -512.1111,
+   33.3333
+  ],
+  [
+   1275.5,
+   -512.1111,
+   33.3333
+  ],
+  [
+   1275.5,
+   -508.11109999999996,
+   33.3333
+  ],
+  [
+   1275.5,
+   -512.1111,
+   118.3333
+  ],
+  [
+   1279.5,
+   -512.1111,
+   118.3333
+  ],
+  [
+   1279.5,
+   -508.11109999999996,
+   118.3333
+  ],
+  [
+   1275.5,
+   -508.11109999999996,
+   118.3333
+  ],
+  [
+   1280.0,
+   -519.3333,
+   135.0
+  ],
+  [
+   1280.0,
+   -549.0,
+   135.0
+  ],
+  [
+   1275.0,
+   -549.0,
+   135.0
+  ],
+  [
+   1275.0,
+   -519.3333,
+   135.0
+  ],
+  [
+   1275.0,
+   -549.0,
+   140.0
+  ],
+  [
+   1280.0,
+   -549.0,
+   140.0
+  ],
+  [
+   1280.0,
+   -519.3333,
+   140.0
+  ],
+  [
+   1275.0,
+   -519.3333,
+   140.0
+  ],
+  [
+   1279.5,
+   -526.5556,
+   50.0
+  ],
+  [
+   1279.5,
+   -530.5556,
+   50.0
+  ],
+  [
+   1275.5,
+   -530.5556,
+   50.0
+  ],
+  [
+   1275.5,
+   -526.5556,
+   50.0
+  ],
+  [
+   1275.5,
+   -530.5556,
+   135.0
+  ],
+  [
+   1279.5,
+   -530.5556,
+   135.0
+  ],
+  [
+   1279.5,
+   -526.5556,
+   135.0
+  ],
+  [
+   1275.5,
+   -526.5556,
+   135.0
+  ],
+  [
+   1279.5,
+   -537.7778000000001,
+   50.0
+  ],
+  [
+   1279.5,
+   -541.7778000000001,
+   50.0
+  ],
+  [
+   1275.5,
+   -541.7778000000001,
+   50.0
+  ],
+  [
+   1275.5,
+   -537.7778000000001,
+   50.0
+  ],
+  [
+   1275.5,
+   -541.7778000000001,
+   135.0
+  ],
+  [
+   1279.5,
+   -541.7778000000001,
+   135.0
+  ],
+  [
+   1279.5,
+   -537.7778000000001,
+   135.0
+  ],
+  [
+   1275.5,
+   -537.7778000000001,
+   135.0
+  ],
+  [
+   1280.0,
+   -549.0,
+   151.6667
+  ],
+  [
+   1280.0,
+   -578.6667,
+   151.6667
+  ],
+  [
+   1275.0,
+   -578.6667,
+   151.6667
+  ],
+  [
+   1275.0,
+   -549.0,
+   151.6667
+  ],
+  [
+   1275.0,
+   -578.6667,
+   156.6667
+  ],
+  [
+   1280.0,
+   -578.6667,
+   156.6667
+  ],
+  [
+   1280.0,
+   -549.0,
+   156.6667
+  ],
+  [
+   1275.0,
+   -549.0,
+   156.6667
+  ],
+  [
+   1279.5,
+   -556.2222,
+   66.6667
+  ],
+  [
+   1279.5,
+   -560.2222,
+   66.6667
+  ],
+  [
+   1275.5,
+   -560.2222,
+   66.6667
+  ],
+  [
+   1275.5,
+   -556.2222,
+   66.6667
+  ],
+  [
+   1275.5,
+   -560.2222,
+   151.6667
+  ],
+  [
+   1279.5,
+   -560.2222,
+   151.6667
+  ],
+  [
+   1279.5,
+   -556.2222,
+   151.6667
+  ],
+  [
+   1275.5,
+   -556.2222,
+   151.6667
+  ],
+  [
+   1279.5,
+   -567.4444,
+   66.6667
+  ],
+  [
+   1279.5,
+   -571.4444000000001,
+   66.6667
+  ],
+  [
+   1275.5,
+   -571.4444000000001,
+   66.6667
+  ],
+  [
+   1275.5,
+   -567.4444,
+   66.6667
+  ],
+  [
+   1275.5,
+   -571.4444000000001,
+   151.6667
+  ],
+  [
+   1279.5,
+   -571.4444000000001,
+   151.6667
+  ],
+  [
+   1279.5,
+   -567.4444,
+   151.6667
+  ],
+  [
+   1275.5,
+   -567.4444,
+   151.6667
+  ],
+  [
+   1280.0,
+   -578.6667,
+   168.3333
+  ],
+  [
+   1280.0,
+   -608.3333,
+   168.3333
+  ],
+  [
+   1275.0,
+   -608.3333,
+   168.3333
+  ],
+  [
+   1275.0,
+   -578.6667,
+   168.3333
+  ],
+  [
+   1275.0,
+   -608.3333,
+   173.3333
+  ],
+  [
+   1280.0,
+   -608.3333,
+   173.3333
+  ],
+  [
+   1280.0,
+   -578.6667,
+   173.3333
+  ],
+  [
+   1275.0,
+   -578.6667,
+   173.3333
+  ],
+  [
+   1279.5,
+   -585.8888999999999,
+   83.3333
+  ],
+  [
+   1279.5,
+   -589.8888999999999,
+   83.3333
+  ],
+  [
+   1275.5,
+   -589.8888999999999,
+   83.3333
+  ],
+  [
+   1275.5,
+   -585.8888999999999,
+   83.3333
+  ],
+  [
+   1275.5,
+   -589.8888999999999,
+   168.3333
+  ],
+  [
+   1279.5,
+   -589.8888999999999,
+   168.3333
+  ],
+  [
+   1279.5,
+   -585.8888999999999,
+   168.3333
+  ],
+  [
+   1275.5,
+   -585.8888999999999,
+   168.3333
+  ],
+  [
+   1279.5,
+   -597.1111,
+   83.3333
+  ],
+  [
+   1279.5,
+   -601.1111,
+   83.3333
+  ],
+  [
+   1275.5,
+   -601.1111,
+   83.3333
+  ],
+  [
+   1275.5,
+   -597.1111,
+   83.3333
+  ],
+  [
+   1275.5,
+   -601.1111,
+   168.3333
+  ],
+  [
+   1279.5,
+   -601.1111,
+   168.3333
+  ],
+  [
+   1279.5,
+   -597.1111,
+   168.3333
+  ],
+  [
+   1275.5,
+   -597.1111,
+   168.3333
+  ],
+  [
+   1275.0,
+   -638.0,
+   185.0
+  ],
+  [
+   1275.0,
+   -608.3333,
+   185.0
+  ],
+  [
+   1275.0,
+   -638.0,
+   190.0
+  ],
+  [
+   1280.0,
+   -638.0,
+   190.0
+  ],
+  [
+   1280.0,
+   -608.3333,
+   190.0
+  ],
+  [
+   1275.0,
+   -608.3333,
+   190.0
+  ],
+  [
+   1279.5,
+   -615.5556,
+   100.0
+  ],
+  [
+   1279.5,
+   -619.5556,
+   100.0
+  ],
+  [
+   1275.5,
+   -619.5556,
+   100.0
+  ],
+  [
+   1275.5,
+   -615.5556,
+   100.0
+  ],
+  [
+   1275.5,
+   -619.5556,
+   185.0
+  ],
+  [
+   1279.5,
+   -619.5556,
+   185.0
+  ],
+  [
+   1279.5,
+   -615.5556,
+   185.0
+  ],
+  [
+   1275.5,
+   -615.5556,
+   185.0
+  ],
+  [
+   1279.5,
+   -626.7778,
+   100.0
+  ],
+  [
+   1279.5,
+   -630.7778,
+   100.0
+  ],
+  [
+   1275.5,
+   -630.7778,
+   100.0
+  ],
+  [
+   1275.5,
+   -626.7778,
+   100.0
+  ],
+  [
+   1275.5,
+   -630.7778,
+   185.0
+  ],
+  [
+   1279.5,
+   -630.7778,
+   185.0
+  ],
+  [
+   1279.5,
+   -626.7778,
+   185.0
+  ],
+  [
+   1275.5,
+   -626.7778,
+   185.0
+  ],
+  [
+   1280.0,
+   -638.0,
+   201.6667
+  ],
+  [
+   1280.0,
+   -667.6667,
+   201.6667
+  ],
+  [
+   1275.0,
+   -667.6667,
+   201.6667
+  ],
+  [
+   1275.0,
+   -638.0,
+   201.6667
+  ],
+  [
+   1275.0,
+   -667.6667,
+   206.6667
+  ],
+  [
+   1280.0,
+   -667.6667,
+   206.6667
+  ],
+  [
+   1280.0,
+   -638.0,
+   206.6667
+  ],
+  [
+   1275.0,
+   -638.0,
+   206.6667
+  ],
+  [
+   1279.5,
+   -645.2222,
+   116.66669999999999
+  ],
+  [
+   1279.5,
+   -649.2222,
+   116.66669999999999
+  ],
+  [
+   1275.5,
+   -649.2222,
+   116.66669999999999
+  ],
+  [
+   1275.5,
+   -645.2222,
+   116.66669999999999
+  ],
+  [
+   1275.5,
+   -649.2222,
+   201.6667
+  ],
+  [
+   1279.5,
+   -649.2222,
+   201.6667
+  ],
+  [
+   1279.5,
+   -645.2222,
+   201.6667
+  ],
+  [
+   1275.5,
+   -645.2222,
+   201.6667
+  ],
+  [
+   1279.5,
+   -656.4444,
+   116.66669999999999
+  ],
+  [
+   1279.5,
+   -660.4444,
+   116.66669999999999
+  ],
+  [
+   1275.5,
+   -660.4444,
+   116.66669999999999
+  ],
+  [
+   1275.5,
+   -656.4444,
+   116.66669999999999
+  ],
+  [
+   1275.5,
+   -660.4444,
+   201.6667
+  ],
+  [
+   1279.5,
+   -660.4444,
+   201.6667
+  ],
+  [
+   1279.5,
+   -656.4444,
+   201.6667
+  ],
+  [
+   1275.5,
+   -656.4444,
+   201.6667
+  ],
+  [
+   1280.0,
+   -667.6667,
+   218.3333
+  ],
+  [
+   1280.0,
+   -697.3333,
+   218.3333
+  ],
+  [
+   1275.0,
+   -697.3333,
+   218.3333
+  ],
+  [
+   1275.0,
+   -667.6667,
+   218.3333
+  ],
+  [
+   1275.0,
+   -697.3333,
+   223.3333
+  ],
+  [
+   1280.0,
+   -697.3333,
+   223.3333
+  ],
+  [
+   1280.0,
+   -667.6667,
+   223.3333
+  ],
+  [
+   1275.0,
+   -667.6667,
+   223.3333
+  ],
+  [
+   1279.5,
+   -674.8889,
+   133.3333
+  ],
+  [
+   1279.5,
+   -678.8889,
+   133.3333
+  ],
+  [
+   1275.5,
+   -678.8889,
+   133.3333
+  ],
+  [
+   1275.5,
+   -674.8889,
+   133.3333
+  ],
+  [
+   1275.5,
+   -678.8889,
+   218.3333
+  ],
+  [
+   1279.5,
+   -678.8889,
+   218.3333
+  ],
+  [
+   1279.5,
+   -674.8889,
+   218.3333
+  ],
+  [
+   1275.5,
+   -674.8889,
+   218.3333
+  ],
+  [
+   1279.5,
+   -686.1111,
+   133.3333
+  ],
+  [
+   1279.5,
+   -690.1111000000001,
+   133.3333
+  ],
+  [
+   1275.5,
+   -690.1111000000001,
+   133.3333
+  ],
+  [
+   1275.5,
+   -686.1111,
+   133.3333
+  ],
+  [
+   1275.5,
+   -690.1111000000001,
+   218.3333
+  ],
+  [
+   1279.5,
+   -690.1111000000001,
+   218.3333
+  ],
+  [
+   1279.5,
+   -686.1111,
+   218.3333
+  ],
+  [
+   1275.5,
+   -686.1111,
+   218.3333
+  ],
+  [
+   1285.0,
+   -667.6667,
+   251.6667
+  ],
+  [
+   1285.0,
+   -697.3333,
+   251.6667
+  ],
+  [
+   1280.0,
+   -697.3333,
+   251.6667
+  ],
+  [
+   1280.0,
+   -667.6667,
+   251.6667
+  ],
+  [
+   1280.0,
+   -697.3333,
+   256.6667
+  ],
+  [
+   1285.0,
+   -697.3333,
+   256.6667
+  ],
+  [
+   1285.0,
+   -667.6667,
+   256.6667
+  ],
+  [
+   1280.0,
+   -667.6667,
+   256.6667
+  ],
+  [
+   1284.5,
+   -674.8889,
+   166.6667
+  ],
+  [
+   1284.5,
+   -678.8889,
+   166.6667
+  ],
+  [
+   1280.5,
+   -678.8889,
+   166.6667
+  ],
+  [
+   1280.5,
+   -674.8889,
+   166.6667
+  ],
+  [
+   1280.5,
+   -678.8889,
+   251.6667
+  ],
+  [
+   1284.5,
+   -678.8889,
+   251.6667
+  ],
+  [
+   1284.5,
+   -674.8889,
+   251.6667
+  ],
+  [
+   1280.5,
+   -674.8889,
+   251.6667
+  ],
+  [
+   1284.5,
+   -686.1111,
+   166.6667
+  ],
+  [
+   1284.5,
+   -690.1111000000001,
+   166.6667
+  ],
+  [
+   1280.5,
+   -690.1111000000001,
+   166.6667
+  ],
+  [
+   1280.5,
+   -686.1111,
+   166.6667
+  ],
+  [
+   1280.5,
+   -690.1111000000001,
+   251.6667
+  ],
+  [
+   1284.5,
+   -690.1111000000001,
+   251.6667
+  ],
+  [
+   1284.5,
+   -686.1111,
+   251.6667
+  ],
+  [
+   1280.5,
+   -686.1111,
+   251.6667
+  ],
+  [
+   1285.0,
+   -638.0,
+   268.3333
+  ],
+  [
+   1285.0,
+   -667.6667,
+   268.3333
+  ],
+  [
+   1280.0,
+   -667.6667,
+   268.3333
+  ],
+  [
+   1280.0,
+   -638.0,
+   268.3333
+  ],
+  [
+   1280.0,
+   -667.6667,
+   273.3333
+  ],
+  [
+   1285.0,
+   -667.6667,
+   273.3333
+  ],
+  [
+   1285.0,
+   -638.0,
+   273.3333
+  ],
+  [
+   1280.0,
+   -638.0,
+   273.3333
+  ],
+  [
+   1284.5,
+   -645.2222,
+   183.3333
+  ],
+  [
+   1284.5,
+   -649.2222,
+   183.3333
+  ],
+  [
+   1280.5,
+   -649.2222,
+   183.3333
+  ],
+  [
+   1280.5,
+   -645.2222,
+   183.3333
+  ],
+  [
+   1280.5,
+   -649.2222,
+   268.3333
+  ],
+  [
+   1284.5,
+   -649.2222,
+   268.3333
+  ],
+  [
+   1284.5,
+   -645.2222,
+   268.3333
+  ],
+  [
+   1280.5,
+   -645.2222,
+   268.3333
+  ],
+  [
+   1284.5,
+   -656.4444,
+   183.3333
+  ],
+  [
+   1284.5,
+   -660.4444,
+   183.3333
+  ],
+  [
+   1280.5,
+   -660.4444,
+   183.3333
+  ],
+  [
+   1280.5,
+   -656.4444,
+   183.3333
+  ],
+  [
+   1280.5,
+   -660.4444,
+   268.3333
+  ],
+  [
+   1284.5,
+   -660.4444,
+   268.3333
+  ],
+  [
+   1284.5,
+   -656.4444,
+   268.3333
+  ],
+  [
+   1280.5,
+   -656.4444,
+   268.3333
+  ],
+  [
+   1285.0,
+   -608.3333,
+   285.0
+  ],
+  [
+   1285.0,
+   -638.0,
+   285.0
+  ],
+  [
+   1280.0,
+   -638.0,
+   285.0
+  ],
+  [
+   1280.0,
+   -608.3333,
+   285.0
+  ],
+  [
+   1280.0,
+   -638.0,
+   290.0
+  ],
+  [
+   1285.0,
+   -638.0,
+   290.0
+  ],
+  [
+   1285.0,
+   -608.3333,
+   290.0
+  ],
+  [
+   1280.0,
+   -608.3333,
+   290.0
+  ],
+  [
+   1284.5,
+   -615.5556,
+   200.0
+  ],
+  [
+   1284.5,
+   -619.5556,
+   200.0
+  ],
+  [
+   1280.5,
+   -619.5556,
+   200.0
+  ],
+  [
+   1280.5,
+   -615.5556,
+   200.0
+  ],
+  [
+   1280.5,
+   -619.5556,
+   285.0
+  ],
+  [
+   1284.5,
+   -619.5556,
+   285.0
+  ],
+  [
+   1284.5,
+   -615.5556,
+   285.0
+  ],
+  [
+   1280.5,
+   -615.5556,
+   285.0
+  ],
+  [
+   1284.5,
+   -626.7778,
+   200.0
+  ],
+  [
+   1284.5,
+   -630.7778,
+   200.0
+  ],
+  [
+   1280.5,
+   -630.7778,
+   200.0
+  ],
+  [
+   1280.5,
+   -626.7778,
+   200.0
+  ],
+  [
+   1280.5,
+   -630.7778,
+   285.0
+  ],
+  [
+   1284.5,
+   -630.7778,
+   285.0
+  ],
+  [
+   1284.5,
+   -626.7778,
+   285.0
+  ],
+  [
+   1280.5,
+   -626.7778,
+   285.0
+  ],
+  [
+   1285.0,
+   -578.6667,
+   301.6667
+  ],
+  [
+   1285.0,
+   -608.3333,
+   301.6667
+  ],
+  [
+   1280.0,
+   -608.3333,
+   301.6667
+  ],
+  [
+   1280.0,
+   -578.6667,
+   301.6667
+  ],
+  [
+   1280.0,
+   -608.3333,
+   306.6667
+  ],
+  [
+   1285.0,
+   -608.3333,
+   306.6667
+  ],
+  [
+   1285.0,
+   -578.6667,
+   306.6667
+  ],
+  [
+   1280.0,
+   -578.6667,
+   306.6667
+  ],
+  [
+   1284.5,
+   -585.8888999999999,
+   216.6667
+  ],
+  [
+   1284.5,
+   -589.8888999999999,
+   216.6667
+  ],
+  [
+   1280.5,
+   -589.8888999999999,
+   216.6667
+  ],
+  [
+   1280.5,
+   -585.8888999999999,
+   216.6667
+  ],
+  [
+   1280.5,
+   -589.8888999999999,
+   301.6667
+  ],
+  [
+   1284.5,
+   -589.8888999999999,
+   301.6667
+  ],
+  [
+   1284.5,
+   -585.8888999999999,
+   301.6667
+  ],
+  [
+   1280.5,
+   -585.8888999999999,
+   301.6667
+  ],
+  [
+   1284.5,
+   -597.1111,
+   216.6667
+  ],
+  [
+   1284.5,
+   -601.1111,
+   216.6667
+  ],
+  [
+   1280.5,
+   -601.1111,
+   216.6667
+  ],
+  [
+   1280.5,
+   -597.1111,
+   216.6667
+  ],
+  [
+   1280.5,
+   -601.1111,
+   301.6667
+  ],
+  [
+   1284.5,
+   -601.1111,
+   301.6667
+  ],
+  [
+   1284.5,
+   -597.1111,
+   301.6667
+  ],
+  [
+   1280.5,
+   -597.1111,
+   301.6667
+  ],
+  [
+   1285.0,
+   -549.0,
+   318.3333
+  ],
+  [
+   1285.0,
+   -578.6667,
+   318.3333
+  ],
+  [
+   1280.0,
+   -578.6667,
+   318.3333
+  ],
+  [
+   1280.0,
+   -549.0,
+   318.3333
+  ],
+  [
+   1280.0,
+   -578.6667,
+   323.3333
+  ],
+  [
+   1285.0,
+   -578.6667,
+   323.3333
+  ],
+  [
+   1285.0,
+   -549.0,
+   323.3333
+  ],
+  [
+   1280.0,
+   -549.0,
+   323.3333
+  ],
+  [
+   1284.5,
+   -556.2222,
+   233.3333
+  ],
+  [
+   1284.5,
+   -560.2222,
+   233.3333
+  ],
+  [
+   1280.5,
+   -560.2222,
+   233.3333
+  ],
+  [
+   1280.5,
+   -556.2222,
+   233.3333
+  ],
+  [
+   1280.5,
+   -560.2222,
+   318.3333
+  ],
+  [
+   1284.5,
+   -560.2222,
+   318.3333
+  ],
+  [
+   1284.5,
+   -556.2222,
+   318.3333
+  ],
+  [
+   1280.5,
+   -556.2222,
+   318.3333
+  ],
+  [
+   1284.5,
+   -567.4444,
+   233.3333
+  ],
+  [
+   1284.5,
+   -571.4444000000001,
+   233.3333
+  ],
+  [
+   1280.5,
+   -571.4444000000001,
+   233.3333
+  ],
+  [
+   1280.5,
+   -567.4444,
+   233.3333
+  ],
+  [
+   1280.5,
+   -571.4444000000001,
+   318.3333
+  ],
+  [
+   1284.5,
+   -571.4444000000001,
+   318.3333
+  ],
+  [
+   1284.5,
+   -567.4444,
+   318.3333
+  ],
+  [
+   1280.5,
+   -567.4444,
+   318.3333
+  ],
+  [
+   1285.0,
+   -519.3333,
+   335.0
+  ],
+  [
+   1285.0,
+   -549.0,
+   335.0
+  ],
+  [
+   1280.0,
+   -549.0,
+   335.0
+  ],
+  [
+   1280.0,
+   -519.3333,
+   335.0
+  ],
+  [
+   1280.0,
+   -549.0,
+   340.0
+  ],
+  [
+   1285.0,
+   -549.0,
+   340.0
+  ],
+  [
+   1285.0,
+   -519.3333,
+   340.0
+  ],
+  [
+   1280.0,
+   -519.3333,
+   340.0
+  ],
+  [
+   1284.5,
+   -526.5556,
+   250.0
+  ],
+  [
+   1284.5,
+   -530.5556,
+   250.0
+  ],
+  [
+   1280.5,
+   -530.5556,
+   250.0
+  ],
+  [
+   1280.5,
+   -526.5556,
+   250.0
+  ],
+  [
+   1280.5,
+   -530.5556,
+   335.0
+  ],
+  [
+   1284.5,
+   -530.5556,
+   335.0
+  ],
+  [
+   1284.5,
+   -526.5556,
+   335.0
+  ],
+  [
+   1280.5,
+   -526.5556,
+   335.0
+  ],
+  [
+   1284.5,
+   -537.7778000000001,
+   250.0
+  ],
+  [
+   1284.5,
+   -541.7778000000001,
+   250.0
+  ],
+  [
+   1280.5,
+   -541.7778000000001,
+   250.0
+  ],
+  [
+   1280.5,
+   -537.7778000000001,
+   250.0
+  ],
+  [
+   1280.5,
+   -541.7778000000001,
+   335.0
+  ],
+  [
+   1284.5,
+   -541.7778000000001,
+   335.0
+  ],
+  [
+   1284.5,
+   -537.7778000000001,
+   335.0
+  ],
+  [
+   1280.5,
+   -537.7778000000001,
+   335.0
+  ],
+  [
+   1285.0,
+   -489.6667,
+   351.6667
+  ],
+  [
+   1285.0,
+   -519.3333,
+   351.6667
+  ],
+  [
+   1280.0,
+   -519.3333,
+   351.6667
+  ],
+  [
+   1280.0,
+   -489.6667,
+   351.6667
+  ],
+  [
+   1280.0,
+   -519.3333,
+   356.6667
+  ],
+  [
+   1285.0,
+   -519.3333,
+   356.6667
+  ],
+  [
+   1285.0,
+   -489.6667,
+   356.6667
+  ],
+  [
+   1280.0,
+   -489.6667,
+   356.6667
+  ],
+  [
+   1284.5,
+   -496.8889,
+   266.6667
+  ],
+  [
+   1284.5,
+   -500.8889,
+   266.6667
+  ],
+  [
+   1280.5,
+   -500.8889,
+   266.6667
+  ],
+  [
+   1280.5,
+   -496.8889,
+   266.6667
+  ],
+  [
+   1280.5,
+   -500.8889,
+   351.6667
+  ],
+  [
+   1284.5,
+   -500.8889,
+   351.6667
+  ],
+  [
+   1284.5,
+   -496.8889,
+   351.6667
+  ],
+  [
+   1280.5,
+   -496.8889,
+   351.6667
+  ],
+  [
+   1284.5,
+   -508.11109999999996,
+   266.6667
+  ],
+  [
+   1284.5,
+   -512.1111,
+   266.6667
+  ],
+  [
+   1280.5,
+   -512.1111,
+   266.6667
+  ],
+  [
+   1280.5,
+   -508.11109999999996,
+   266.6667
+  ],
+  [
+   1280.5,
+   -512.1111,
+   351.6667
+  ],
+  [
+   1284.5,
+   -512.1111,
+   351.6667
+  ],
+  [
+   1284.5,
+   -508.11109999999996,
+   351.6667
+  ],
+  [
+   1280.5,
+   -508.11109999999996,
+   351.6667
+  ],
+  [
+   1285.0,
+   -459.99999999999994,
+   368.3333
+  ],
+  [
+   1285.0,
+   -489.6667,
+   368.3333
+  ],
+  [
+   1280.0,
+   -489.6667,
+   368.3333
+  ],
+  [
+   1280.0,
+   -459.99999999999994,
+   368.3333
+  ],
+  [
+   1280.0,
+   -489.6667,
+   373.3333
+  ],
+  [
+   1285.0,
+   -489.6667,
+   373.3333
+  ],
+  [
+   1285.0,
+   -459.99999999999994,
+   373.3333
+  ],
+  [
+   1280.0,
+   -459.99999999999994,
+   373.3333
+  ],
+  [
+   1284.5,
+   -467.2222,
+   283.3333
+  ],
+  [
+   1284.5,
+   -471.2222,
+   283.3333
+  ],
+  [
+   1280.5,
+   -471.2222,
+   283.3333
+  ],
+  [
+   1280.5,
+   -467.2222,
+   283.3333
+  ],
+  [
+   1280.5,
+   -471.2222,
+   368.3333
+  ],
+  [
+   1284.5,
+   -471.2222,
+   368.3333
+  ],
+  [
+   1284.5,
+   -467.2222,
+   368.3333
+  ],
+  [
+   1280.5,
+   -467.2222,
+   368.3333
+  ],
+  [
+   1284.5,
+   -478.4444,
+   283.3333
+  ],
+  [
+   1284.5,
+   -482.4444,
+   283.3333
+  ],
+  [
+   1280.5,
+   -482.4444,
+   283.3333
+  ],
+  [
+   1280.5,
+   -478.4444,
+   283.3333
+  ],
+  [
+   1280.5,
+   -482.4444,
+   368.3333
+  ],
+  [
+   1284.5,
+   -482.4444,
+   368.3333
+  ],
+  [
+   1284.5,
+   -478.4444,
+   368.3333
+  ],
+  [
+   1280.5,
+   -478.4444,
+   368.3333
   ],
   [
    1400.0,

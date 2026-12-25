@@ -403,11 +403,13 @@ the summary; `--compiled` prints it.
 
 - **Door swing / furniture clearance unchecked**, open-plan pairs
   get a standard leaf (increment 19; `compiled:door_swing`).
-- **Stair detail is not modelled**: flights compile as tread/
+- **Stair detail is partial**: flights compile as tread/
   landing slabs with the slab above cut around the well
-  (increment 20, [stair.md](stair.md)), but stringer, handrail,
-  balustrade and under-stair use are named gaps and the well
-  edge is unguarded in the document.
+  (increment 20, [stair.md](stair.md)) and, since increment 33,
+  an inner-edge handrail + balusters stepped per tread (the
+  arrival rail doubles as the well guard). Stringer, wall-side
+  handrail and under-stair use remain named gaps, and the rail
+  is stepped boxes, not a sloped rail.
 - No roof overhang or wall finish layers; faces are the
   structural envelope. Collision proxies derive from those
   faces since increment 29 (above), with door leaves dynamic

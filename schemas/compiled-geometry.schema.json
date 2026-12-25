@@ -50,6 +50,9 @@
         "stair_flight_count": {
           "type": "integer"
         },
+        "stair_guard_segment_count": {
+          "type": "integer"
+        },
         "stair_step_count": {
           "type": "integer"
         },
