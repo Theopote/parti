@@ -37,6 +37,7 @@ perception tools answer from the skeleton/evaluation layers.
 from __future__ import annotations
 
 import copy
+import math
 from dataclasses import dataclass, field
 
 from .ir import BuildingPlan, Degradation
@@ -124,11 +125,14 @@ class ToolReceipt:
 class ToolSession:
     """In-memory session: one BuildingPlan, a version counter bumped
     on every applied mutation, and the design log (tool + reason +
-    outcome — the honest form of a thought stream)."""
+    outcome — the honest form of a thought stream). Semantic anchors
+    placed through the tool really persist here (increment 41: an
+    ``applied`` receipt for state stored nowhere was a fake)."""
     plan: BuildingPlan
     dna: StyleDNA = None
     state_version: int = 0
     log: list = field(default_factory=list)
+    anchors: list = field(default_factory=list)  # dicts, see tool
 
     def __post_init__(self):
         if self.dna is None:
@@ -152,12 +156,37 @@ def envelope(msg_type: str, action: str, payload: dict,
             "protocol_version": PROTOCOL_VERSION}
 
 
+# Anchor kinds the skeleton layer knows (parti/skeleton.py
+# SemanticAnchor). Anything else is named and rejected, never
+# recorded as if the backend understood it.
+ANCHOR_KINDS = ("entrance", "window_zone")
+
+# String-typed args per tool: an unhashable/wrong-typed id used to
+# crash execute_tool with no receipt at all (increment 41).
+_STRING_ARGS = {
+    "assign_spatial_zone": ("zone_id",),
+    "place_semantic_anchor": ("segment_id", "kind"),
+    "switch_style_preset": ("preset_id",),
+    "blend_style_dna": ("preset_a", "preset_b"),
+    "request_bespoke_genai_asset": ("anchor",),
+    "sculpt_slab_massing": ("operation",),
+    "modify_structural_grid": ("axis",),
+}
+
+
+def _is_number(value) -> bool:
+    # bool is an int subclass: t=True silently meant t=1.0.
+    return isinstance(value, (int, float)) \
+        and not isinstance(value, bool) \
+        and math.isfinite(value)
+
+
 def _validate_call(name: str, args: dict, reason: str) -> list:
     errs = []
-    if name not in TOOLS:
+    if not isinstance(name, str) or name not in TOOLS:
         errs.append(f"unknown tool {name!r}")
         return errs
-    if not reason or not str(reason).strip():
+    if not isinstance(reason, str) or not reason.strip():
         errs.append("reason is required (design log entry)")
     if not isinstance(args, dict):
         errs.append("args must be an object")
@@ -165,31 +194,71 @@ def _validate_call(name: str, args: dict, reason: str) -> list:
     for req in TOOLS[name].required_args:
         if req not in args:
             errs.append(f"missing required arg {req!r}")
-    # Strict boundary checks (the Pydantic role, stdlib edition):
-    if name == "blend_style_dna" and "t" in args:
-        if not isinstance(args["t"], (int, float)) \
-                or not 0.0 <= args["t"] <= 1.0:
-            errs.append("t must lie in [0, 1]")
-    if name == "place_semantic_anchor" and "u_position" in args:
-        if not 0.0 <= args["u_position"] <= 1.0:
-            errs.append("u_position must lie in [0, 1]")
-    if name == "update_level_heights" and "height_m" in args:
-        if not 2.4 <= args["height_m"] <= 6.0:
-            errs.append("height_m must lie in [2.4, 6.0] "
-                        "(storey-height sanity bound)")
+    # Unknown args are named, not silently ignored: a typo'd key
+    # otherwise looks exactly like a successful call.
+    for key in sorted(set(args) - set(TOOLS[name].required_args),
+                      key=repr):
+        errs.append(f"unknown arg {key!r} for {name}; "
+                    f"allowed: {list(TOOLS[name].required_args)}")
+    for key in _STRING_ARGS.get(name, ()):
+        if key in args and not isinstance(args[key], str):
+            errs.append(f"arg {key!r} must be a string, "
+                        f"got {args[key]!r}")
+    # Strict boundary checks (the Pydantic role, stdlib edition).
+    # Wrong-typed numerics are named errors, not TypeError crashes
+    # with no receipt; bool/NaN/inf never pass as numbers.
+    for key, lo, hi, note in (
+            ("t", 0.0, 1.0, ""),
+            ("u_position", 0.0, 1.0, ""),
+            ("height_m", 2.4, 6.0,
+             " (storey-height sanity bound)")):
+        if key in TOOLS[name].required_args and key in args:
+            if not _is_number(args[key]) \
+                    or not lo <= args[key] <= hi:
+                errs.append(f"{key} must be a number in "
+                            f"[{lo}, {hi}]{note}, "
+                            f"got {args[key]!r}")
+    if name == "place_semantic_anchor" \
+            and isinstance(args.get("kind"), str) \
+            and args["kind"] not in ANCHOR_KINDS:
+        errs.append(f"unknown anchor kind {args['kind']!r}; "
+                    f"known: {list(ANCHOR_KINDS)}")
+    if name == "modify_structural_grid" and "index" in args:
+        if not isinstance(args["index"], int) \
+                or isinstance(args["index"], bool):
+            errs.append(f"index must be an integer, "
+                        f"got {args['index']!r}")
+    if name == "modify_structural_grid" and "position_m" in args:
+        if not _is_number(args["position_m"]):
+            errs.append(f"position_m must be a finite number, "
+                        f"got {args['position_m']!r}")
     if name == "patch_style_dna" and "patch" in args:
         patch = args["patch"]
         if not isinstance(patch, list) or not patch:
             errs.append("patch must be a non-empty RFC 6902 list")
         else:
+            seen_paths = set()
             for op in patch:
                 if not isinstance(op, dict) \
+                        or set(op) != {"op", "path", "value"} \
                         or op.get("op") not in ("replace", "add") \
                         or op.get("path") not in PATCHABLE_PATHS:
                     errs.append(
-                        f"patch op {op!r} not allowed: only "
-                        "replace/add on whitelisted Style DNA paths "
+                        f"patch op {op!r} not allowed: exactly "
+                        "{op, path, value}, replace/add on "
+                        "whitelisted Style DNA paths "
                         f"{sorted(PATCHABLE_PATHS)}")
+                    continue
+                if op["path"] in seen_paths:
+                    errs.append(
+                        f"patch path {op['path']!r} appears twice; "
+                        "last-wins would silently discard the "
+                        "earlier op — send one op per path")
+                seen_paths.add(op["path"])
+                if not _is_number(op["value"]):
+                    errs.append(
+                        f"patch value for {op['path']!r} must be a "
+                        f"finite number, got {op['value']!r}")
     return errs
 
 
@@ -211,7 +280,8 @@ def execute_tool(session: ToolSession, name: str, args: dict = None,
     Rejected calls change nothing and say why. Gap tools change
     nothing and name the missing capability. Applied tools bump
     state_version. Every call lands in the design log."""
-    args = args or {}
+    if args is None:
+        args = {}
     errs = _validate_call(name, args, reason)
     if errs:
         receipt = ToolReceipt(
@@ -261,7 +331,7 @@ def execute_tool(session: ToolSession, name: str, args: dict = None,
             data[op["path"].lstrip("/")] = op.get("value")
         try:
             new_dna = parse_style_dna(data)
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             return finish("rejected",
                           f"patch failed re-validation: {exc}")
         session.dna = new_dna
@@ -273,7 +343,13 @@ def execute_tool(session: ToolSession, name: str, args: dict = None,
     if name == "blend_style_dna":
         a, b = PRESETS.get(args["preset_a"]), PRESETS.get(args["preset_b"])
         if a is None or b is None:
-            return finish("rejected", "unknown preset in blend")
+            bad = [f"{key}={args[key]!r}" for key, preset in
+                   (("preset_a", a), ("preset_b", b))
+                   if preset is None]
+            return finish(
+                "rejected",
+                f"unknown preset in blend: {', '.join(bad)}; "
+                f"known: {sorted(PRESETS)}")
         blended, notes = blend_styles(a, b, float(args["t"]))
         session.dna = blended
         result = apply_style(plan, blended)
@@ -302,12 +378,24 @@ def execute_tool(session: ToolSession, name: str, args: dict = None,
         if seg is None:
             return finish("rejected",
                           f"unknown segment {args['segment_id']!r}")
+        anchor = {"segment_id": seg.id, "kind": args["kind"],
+                  "u_position": float(args["u_position"])}
+        replaced = [a for a in session.anchors
+                    if a["segment_id"] == seg.id
+                    and a["kind"] == args["kind"]]
+        session.anchors = [a for a in session.anchors
+                           if a not in replaced] + [anchor]
+        note = (f"; replaced previous {args['kind']} anchor at "
+                f"u={replaced[0]['u_position']}" if replaced else "")
         return finish(
             "applied",
             f"anchor {args['kind']!r} recorded on segment {seg.id} "
-            f"at u={args['u_position']} (skeleton is derived; anchor "
-            "persists via program/style, backend honours keep-out)",
-            data={"segment": seg.id, "edge": seg.edge},
+            f"at u={args['u_position']} and stored in the session "
+            f"({len(session.anchors)} anchor(s) held){note}; "
+            "skeleton is derived, so the stored anchor is the "
+            "keep-out record the backend honours",
+            data={"segment": seg.id, "edge": seg.edge,
+                  "anchors": [dict(a) for a in session.anchors]},
             applied=True)
     if name == "query_site_context":
         skeleton = derive_skeleton(plan)

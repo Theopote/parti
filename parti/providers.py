@@ -543,7 +543,8 @@ def execute_tool_batch(session: ToolSession, calls: list,
     snapshot = (copy.deepcopy(session.dna),
                 copy.deepcopy(session.plan.facade),
                 copy.deepcopy(session.plan.materials),
-                session.state_version)
+                session.state_version,
+                copy.deepcopy(session.anchors))
     receipts = []
     for call in calls:
         r = execute_tool(session, call.get("name", ""),
@@ -557,7 +558,7 @@ def execute_tool_batch(session: ToolSession, calls: list,
     gaps = [r for r in receipts if r["status"] == "capability_gap"]
     if mode == "atomic" and rejected:
         (session.dna, session.plan.facade, session.plan.materials,
-         session.state_version) = snapshot
+         session.state_version, session.anchors) = snapshot
         return {"status": "rolled_back", "mode": mode,
                 "detail": f"{len(rejected)} call(s) rejected during "
                           "execution; whole batch rolled back to "

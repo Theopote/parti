@@ -38,23 +38,35 @@ machine-readable form, generated from Python, never hand-edited.
 
 | action | payload | response payload |
 |---|---|---|
-| `init_session` | `session_id` | `status`, `state_version`, `style_id` |
-| `user_directive` | `session_id`, `tool_calls[]` (each `tool`/`args`/`reason`) | `status`, `receipts[]`, `style_patch` (RFC 6902 whitelist diff), `state_version`, `mock_agent` flag |
-| `sync_rollback` | `session_id`, `state_version` | `status`, `state_version`, `style_id`; evicted versions named in `detail` |
-| `critique_views_ready` | `session_id`, view paths | `status: capability_gap` until UE capture exists — never pretends views were reviewed |
+| `init_session` | `session_id` | `status`, `state_version`, `style_id`, `detail` (init resets nothing) |
+| `user_directive` | `session_id`, `tool_calls[]` (each `tool`/`args`/`reason`) | `status` (`applied`/`partial`/`capability_gap`/`rejected`), `detail` counts, `receipts[]`, `style_patch` (RFC 6902 whitelist diff), `style_id`, `state_version`, `mock_agent` flag; `style_snapshot` + `style_snapshot_reason` when non-whitelisted fields changed; `evicted_versions` when history evicted |
+| `sync_rollback` | `session_id`, `state_version` (integer) | `status`, new monotonic `state_version`, `restored_from_version`, `style_id`; evicted versions named |
+| `critique_views_ready` | `session_id`, `paths[]` | `status: capability_gap` until UE capture exists — never pretends views were reviewed; received paths counted in `detail` |
 
 Unknown action, unknown session, unknown tool/target: `status:
 rejected` with a named `detail`. No implicit session creation, no
-silent no-op committing an empty patch.
+silent no-op committing an empty patch. Since increment 41 the
+boundary is strict in both directions: a non-object envelope or
+payload, unknown envelope/payload/tool-call fields, and malformed
+`tool_calls` structure are rejected by name before anything
+executes (a malformed list previously crashed `handle()` after
+earlier calls had applied); partial success reports `partial`,
+never `applied`; non-whitelisted style changes ship the full
+`style_snapshot` because the patch alone would leave the client
+silently diverged.
 
 ## Sessions, history, cancellation
 
 - Sessions are isolated by `session_id`; registering a duplicate
   id is an error.
 - Snapshot history is bounded (50); eviction is recorded and
-  reported on rollback, not silent.
+  reported in the response that caused it (`evicted_versions`),
+  not silent.
 - Every applied tool call bumps `state_version` and lands in the
-  design log with its mandatory `reason`.
+  design log with its mandatory `reason`. Versions are monotonic
+  and never reused: rollback restores a snapshot under a fresh
+  version (`restored_from_version` names the source), so a version
+  number always denotes one unique state.
 - Async compile results carry a generation counter; stale results
   are discarded **and counted** in the compile receipt
   (`parti/compile.py` GenerationGuard). Task cancellation beyond
