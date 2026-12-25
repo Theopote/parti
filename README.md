@@ -33,6 +33,7 @@ flowchart LR
 * **[路线图与里程碑控制](docs/roadmap-and-milestones.md)**：M1 → M4 阶段目标、硬性验收标准与禁止事项（Anti-Patterns）。
 * **[核心扩展契约](docs/extension-contracts.md)**：6 大可插拔扩展点（Typology / StyleDNA / HybridScene / TectonicKit / BYOK LLM / Scene Sensing）的正式接口规范。
 * **[架构决策记录](docs/decisions.md)**：从早期原型到 UE 5.8 真机编译闭环的每一条架构取舍记录。
+* **[UE 真机验收清单](docs/ue-acceptance-checklist.md)**：构建日志、插件加载、Nanite 烘焙与卸载、CompiledGeometry 四例对账的真机验收步骤、通过判据与证据留存（2026-12-26 验收用）。
 
 ---
 
