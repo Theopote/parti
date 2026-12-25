@@ -1,6 +1,7 @@
 """Style culture genes: Chinese (43), Kyoto machiya (46),
 classical (47), ando_concrete (48),
-mediterranean_villa (49).
+mediterranean_villa (49),
+nordic_timber (50).
 
 Genes are design knowledge for the AI architect, distilled from
 FormaCraft's Chinese building work. These tests pin: every gene is
@@ -15,6 +16,7 @@ from pathlib import Path
 from parti.style import PRESETS
 from parti.style_genes import (ANDO_CONCRETE_GENES,
                                MEDITERRANEAN_VILLA_GENES,
+                               NORDIC_TIMBER_GENES,
                                CHINESE_GENES, CLASSICAL_GENES,
                                GENE_SETS,
                                KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
@@ -190,7 +192,8 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
         self.assertEqual(set(STYLE_GENE_SETS),
                          {"neo_chinese", "kyoto_machiya",
                           "classical", "ando_concrete",
-                          "mediterranean_villa"})
+                          "mediterranean_villa",
+                          "nordic_timber"})
 
     def test_brief_injected_into_llm_messages(self):
         from parti.llm import build_messages
@@ -473,6 +476,94 @@ class TestMediterraneanVillaGenes(unittest.TestCase):
             "mediterranean_villa")
         self.assertEqual((count, name), (12, "mediterranean_villa"))
         for g in MEDITERRANEAN_VILLA_GENES:
+            self.assertIn(g.id, brief)
+
+
+NORDIC_DOC = (ROOT / "docs" / "style-genes" /
+              "nordic-timber.md").read_text(encoding="utf-8")
+
+
+class TestNordicTimberGenes(unittest.TestCase):
+    """Sixth station (increment 50): Nordic timber genes.
+    The North is not one style (and not an Alpine chalet), the
+    preset's one unsupported trait is mirrored as a named gap
+    beside four newly named ones, and two preset holes (no
+    orientation WWR, zero plinth) are named, not hidden."""
+
+    def test_genes_validate_and_cover_dimensions(self):
+        self.assertEqual(validate_genes(NORDIC_TIMBER_GENES), [])
+        self.assertEqual(GENE_SETS["nordic_timber"],
+                         NORDIC_TIMBER_GENES)
+        self.assertEqual(len(NORDIC_TIMBER_GENES), 12)
+        for dim in ("spatial", "roof", "structure", "facade",
+                    "material", "ornament"):
+            self.assertTrue(genes_for_dimension(
+                NORDIC_TIMBER_GENES, dim), dim)
+
+    def test_capability_honesty(self):
+        by_id = {g.id: g for g in NORDIC_TIMBER_GENES}
+        for gid in ("tun_farmstead_cluster",
+                    "entry_airlock_sauna", "turf_birchbark_roof",
+                    "laft_log_walls", "vertical_board_rhythm"):
+            self.assertEqual(by_id[gid].capability, "gap", gid)
+            self.assertTrue(by_id[gid].gap_note, gid)
+        counts = {}
+        for g in NORDIC_TIMBER_GENES:
+            counts[g.capability] = counts.get(g.capability, 0) + 1
+            self.assertTrue(g.sources and g.taboos and g.variants,
+                            g.id)
+        self.assertEqual(counts,
+                         {"expressed": 1, "partial": 6, "gap": 5})
+        traits = PRESETS["nordic_timber"].unsupported_traits
+        self.assertEqual(set(traits), {"vertical board rhythm"})
+        self.assertIn("vertical board rhythm",
+                      by_id["vertical_board_rhythm"].gap_note)
+        # Turf roof states its load; Falu red its industrial
+        # origin; neither is sold as rustic magic.
+        self.assertIn("250kg/m²",
+                      by_id["turf_birchbark_roof"].principle)
+        self.assertIn("副产品",
+                      by_id["falu_red_weathering_wood"].principle)
+        self.assertIn("chalet", "".join(
+            by_id["steep_snow_gable"].taboos))
+
+    def test_preset_holes_named(self):
+        dna = PRESETS["nordic_timber"]
+        self.assertEqual(dna.wwr_by_orientation, ())
+        self.assertEqual(dna.base_plinth_height_m, 0.0)
+        by_id = {g.id: g for g in NORDIC_TIMBER_GENES}
+        self.assertIn("未设", by_id["low_sun_south_light"].gap_note)
+        self.assertIn("未设",
+                      by_id["raised_stone_plinth"].gap_note)
+
+    def test_doc_mirrors_code(self):
+        for g in NORDIC_TIMBER_GENES:
+            self.assertIn(g.id, NORDIC_DOC)
+            self.assertIn(g.name_zh, NORDIC_DOC)
+            self.assertIn(g.capability, NORDIC_DOC)
+        self.assertIn("capability_gap", NORDIC_DOC)
+        self.assertIn("「北欧」不是一种风格", NORDIC_DOC)
+
+    def test_preset_coverage_and_brief(self):
+        report = dict((gid, status) for gid, status, _f in
+                      preset_gene_report(PRESETS["nordic_timber"],
+                                         NORDIC_TIMBER_GENES))
+        self.assertEqual(report["small_paned_deep_windows"],
+                         "fields_set")
+        self.assertEqual(report["entry_airlock_sauna"],
+                         "no_fields")
+        self.assertEqual(report["tun_farmstead_cluster"],
+                         "fields_default")
+        plain = dict((gid, status) for gid, status, _f in
+                     preset_gene_report(PRESETS["plain"],
+                                        NORDIC_TIMBER_GENES))
+        self.assertEqual(plain["small_paned_deep_windows"],
+                         "fields_default")
+        self.assertEqual(genes_for_style("nordic_timber"),
+                         NORDIC_TIMBER_GENES)
+        brief, count, name = gene_brief_for_style("nordic_timber")
+        self.assertEqual((count, name), (12, "nordic_timber"))
+        for g in NORDIC_TIMBER_GENES:
             self.assertIn(g.id, brief)
 
 

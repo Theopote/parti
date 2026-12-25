@@ -35,7 +35,7 @@ flowchart LR
 * **[路线图与里程碑控制](docs/roadmap-and-milestones.md)**：M1 → M4 阶段目标、硬性验收标准与禁止事项（Anti-Patterns）。
 * **[核心扩展契约](docs/extension-contracts.md)**：6 大可插拔扩展点（Typology / StyleDNA / HybridScene / TectonicKit / BYOK LLM / Scene Sensing）的正式接口规范。
 * **[架构决策记录](docs/decisions.md)**：从早期原型到 v2 架构的每一条架构取舍记录（UE 编译声称的证据状态见路线图）。
-* **[风格文化基因](docs/style-genes/chinese.md)**：中式（第一站）、[京都町家](docs/style-genes/kyoto-machiya.md)（第二站）、[古典](docs/style-genes/classical.md)（第三站）、[清水混凝土](docs/style-genes/ando-concrete.md)（第四站）、[地中海/托斯卡纳](docs/style-genes/mediterranean-villa.md)（第五站）各 12 条基因（原理/做法/禁忌/变体/AI 调用/引擎边界），gene_brief 已接入 LLM 规划提示词并在 decision 中留痕；无基因集的风格明说不借用。
+* **[风格文化基因](docs/style-genes/chinese.md)**：中式（第一站）、[京都町家](docs/style-genes/kyoto-machiya.md)（第二站）、[古典](docs/style-genes/classical.md)（第三站）、[清水混凝土](docs/style-genes/ando-concrete.md)（第四站）、[地中海/托斯卡纳](docs/style-genes/mediterranean-villa.md)（第五站）、[北欧木屋](docs/style-genes/nordic-timber.md)（第六站）各 12 条基因（原理/做法/禁忌/变体/AI 调用/引擎边界），gene_brief 已接入 LLM 规划提示词并在 decision 中留痕；无基因集的风格明说不借用。
 * **[UE 真机验收清单](docs/ue-acceptance-checklist.md)**：构建日志、插件加载、Nanite 烘焙与卸载、CompiledGeometry 四例对账的真机验收步骤、通过判据与证据留存（2026-12-26 验收用）。
 
 ---
