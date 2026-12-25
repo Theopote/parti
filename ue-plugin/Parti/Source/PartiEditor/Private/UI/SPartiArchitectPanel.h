@@ -17,6 +17,8 @@ public:
 
 private:
 	FReply OnGenerateClicked(bool bMasterplan);
+	FReply OnDesignFromPromptClicked();
+	FReply OnBakeNaniteClicked();
 	APartiBuildingActor* FindOrSpawnPartiActor();
 
 	TArray<TSharedPtr<FString>> ProgramOptions;
@@ -30,5 +32,6 @@ private:
 	TSharedPtr<FString> SelectedLayout;
 
 	FString BackendUrl = TEXT("http://127.0.0.1:18765");
+	FString DesignPrompt = TEXT("24x20米南向新中式两层合院别墅");
 	FString StatusText = TEXT("Ready. Start local backend: python -m parti --serve");
 };

@@ -15,6 +15,7 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 
+from .architect_agent import ArchitectSession, DesignBrief
 from .backend import Backend
 from .examples import cafe, house, office, office_two_floor
 from .hybrid_compiler import (HYBRID_SCHEMA_VERSION,
@@ -164,7 +165,14 @@ def handle_masterplan_request(body: dict) -> dict:
     }
 
 
-def make_handler(backend: Backend):
+def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None):
+    sessions = architect_sessions if architect_sessions is not None else {}
+
+    def _get_session(sid: str) -> ArchitectSession:
+        if sid not in sessions:
+            sessions[sid] = ArchitectSession(session_id=sid)
+        return sessions[sid]
+
     class PartiHandler(BaseHTTPRequestHandler):
         def _send_json(self, code: int, payload: Any) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -215,6 +223,40 @@ def make_handler(backend: Backend):
                     self._send_json(200, handle_masterplan_request(body))
                 elif self.path == "/v1/command":
                     self._send_json(200, backend.handle(body))
+                elif self.path == "/v1/design":
+                    sid = str(body.get("session_id") or "default")
+                    sess = _get_session(sid)
+                    brief = DesignBrief(
+                        prompt=str(body.get("prompt") or ""),
+                        site_width_m=body.get("site_width_m"),
+                        site_depth_m=body.get("site_depth_m"),
+                        max_floors=body.get("max_floors"),
+                        preferred_style=body.get("style_id") or body.get("preferred_style"),
+                        preferred_typology=body.get("typology") or body.get("preferred_typology"),
+                        is_masterplan=body.get("is_masterplan"),
+                        masterplan_layout=body.get("masterplan_layout"),
+                        seed=int(body.get("seed", 0)),
+                    )
+                    res = sess.design(brief)
+                    self._send_json(200, {"status": "ok", **res.to_dict()})
+                elif self.path == "/v1/session/lock":
+                    sid = str(body.get("session_id") or "default")
+                    sess = _get_session(sid)
+                    item = sess.lock(
+                        str(body["element_id"]),
+                        str(body.get("kind", "typology")),
+                        str(body["pinned_value"]),
+                        str(body.get("reason", "user_locked")),
+                    )
+                    self._send_json(200, {"status": "ok", "lock": asdict(item)})
+                elif self.path == "/v1/session/rollback":
+                    sid = str(body.get("session_id") or "default")
+                    sess = _get_session(sid)
+                    res = sess.rollback(int(body["version"]))
+                    if res is None:
+                        self._send_json(404, {"status": "rejected", "detail": f"version {body.get('version')} not found"})
+                    else:
+                        self._send_json(200, {"status": "ok", **res.to_dict()})
                 else:
                     self._send_json(404, {"status": "error", "detail": f"unknown route {self.path!r}"})
             except ValueError as exc:

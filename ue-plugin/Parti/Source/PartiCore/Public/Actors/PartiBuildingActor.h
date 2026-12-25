@@ -64,6 +64,10 @@ public:
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
 	void GenerateFromBackend();
 
+	/** Request AI Architect design from a natural-language brief (ZH or EN). */
+	UFUNCTION(BlueprintCallable, Category = "Parti|Actions")
+	void DesignFromPrompt(const FString& Prompt, const FString& SessionId = TEXT("ue_editor"));
+
 	/** Directly apply a parsed HybridCompiledScene document. */
 	UFUNCTION(BlueprintCallable, Category = "Parti|Actions")
 	FPartiCompileReceipt ApplyHybridScene(const FPartiHybridScene& Scene);

@@ -49,6 +49,28 @@ void APartiBuildingActor::GenerateFromBackend()
 	}
 }
 
+void APartiBuildingActor::DesignFromPrompt(const FString& Prompt, const FString& SessionId)
+{
+	LastStatusMessage = TEXT("Planning architectural parti from brief...");
+	TWeakObjectPtr<APartiBuildingActor> WeakSelf(this);
+
+	FPartiBackendClient::RequestDesignFromPrompt(
+		BackendUrl, Prompt, SessionId, Seed,
+		FOnPartiSceneReceived::CreateLambda(
+			[WeakSelf](bool bSuccess, const FPartiHybridScene& Scene, const FString& ErrorMsg)
+			{
+				APartiBuildingActor* Self = WeakSelf.Get();
+				if (!Self) return;
+				if (!bSuccess)
+				{
+					Self->LastStatusMessage = FString::Printf(TEXT("Error: %s"), *ErrorMsg);
+					UE_LOG(LogPartiCore, Error, TEXT("Parti design brief failed: %s"), *ErrorMsg);
+					return;
+				}
+				Self->ApplyHybridScene(Scene);
+			}));
+}
+
 FPartiCompileReceipt APartiBuildingActor::ApplyHybridScene(const FPartiHybridScene& Scene)
 {
 	LastReceipt = FPartiHybridCompiler::CompileSceneToActor(

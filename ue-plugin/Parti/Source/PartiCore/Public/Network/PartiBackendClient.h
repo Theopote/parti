@@ -26,6 +26,13 @@ public:
 		int32 Seed,
 		FOnPartiSceneReceived OnComplete);
 
+	static void RequestDesignFromPrompt(
+		const FString& BackendUrl,
+		const FString& Prompt,
+		const FString& SessionId,
+		int32 Seed,
+		FOnPartiSceneReceived OnComplete);
+
 private:
 	static void PostJsonAndParseScene(
 		const FString& Url,

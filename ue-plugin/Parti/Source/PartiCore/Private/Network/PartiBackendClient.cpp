@@ -3,6 +3,8 @@
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "Serialization/JsonWriter.h"
+#include "Serialization/JsonSerializer.h"
 
 void FPartiBackendClient::RequestSingleBuilding(
 	const FString& BackendUrl,
@@ -31,6 +33,25 @@ void FPartiBackendClient::RequestMasterplan(
 		TEXT("{\"layout\":\"%s\",\"style_family\":\"%s\",\"site_width_m\":%.2f,\"site_depth_m\":%.2f,\"seed\":%d}"),
 		*Layout, *StyleFamily, SiteWidthM, SiteDepthM, Seed);
 	PostJsonAndParseScene(BackendUrl + TEXT("/v1/masterplan"), Payload, MoveTemp(OnComplete));
+}
+
+void FPartiBackendClient::RequestDesignFromPrompt(
+	const FString& BackendUrl,
+	const FString& Prompt,
+	const FString& SessionId,
+	int32 Seed,
+	FOnPartiSceneReceived OnComplete)
+{
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("prompt"), Prompt);
+	Body->SetStringField(TEXT("session_id"), SessionId);
+	Body->SetNumberField(TEXT("seed"), Seed);
+
+	FString Payload;
+	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Payload);
+	FJsonSerializer::Serialize(Body, Writer);
+
+	PostJsonAndParseScene(BackendUrl + TEXT("/v1/design"), Payload, MoveTemp(OnComplete));
 }
 
 void FPartiBackendClient::PostJsonAndParseScene(

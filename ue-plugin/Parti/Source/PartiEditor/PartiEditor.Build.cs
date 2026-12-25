@@ -21,7 +21,10 @@ public class PartiEditor : ModuleRules
 			"InputCore",
 			"UnrealEd",
 			"LevelEditor",
-			"WorkspaceMenuStructure"
+			"WorkspaceMenuStructure",
+			"GeometryFramework",
+			"GeometryScriptingCore",
+			"GeometryScriptingEditor"
 		});
 	}
 }

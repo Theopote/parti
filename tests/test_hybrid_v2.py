@@ -179,6 +179,47 @@ class TestLocalHttpServer(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(mp["scene"]["metrics"]["building_count"], 4)
 
+    def test_architect_design_brief_lock_and_rollback(self):
+        # 1. Design from Chinese natural-language brief
+        code, d1 = self._req("/v1/design", {
+            "session_id": "s1",
+            "prompt": "24x20米南向新中式两层合院别墅",
+        })
+        self.assertEqual(code, 200)
+        self.assertEqual(d1["version"], 1)
+        self.assertEqual(d1["decision"]["source"], "rule_planner")
+        self.assertEqual(d1["decision"]["style_id"], "neo_chinese")
+        self.assertEqual(d1["decision"]["typology"], "u_courtyard")
+        self.assertEqual(d1["decision"]["max_floors"], 2)
+
+        # 2. Lock style_id to neo_chinese, then ask for Mediterranean -> lock MUST win and report notice
+        code, lk = self._req("/v1/session/lock", {
+            "session_id": "s1",
+            "element_id": "style_id",
+            "kind": "style",
+            "pinned_value": "neo_chinese",
+            "reason": "architect pinned East Asian tectonic language",
+        })
+        self.assertEqual(code, 200)
+
+        code, d2 = self._req("/v1/design", {
+            "session_id": "s1",
+            "prompt": "改成地中海四合院",
+        })
+        self.assertEqual(code, 200)
+        self.assertEqual(d2["version"], 2)
+        self.assertEqual(d2["decision"]["style_id"], "neo_chinese")
+        self.assertEqual(d2["decision"]["typology"], "o_courtyard")
+        self.assertTrue(len(d2["decision"]["lock_notices"]) >= 1)
+
+        # 3. Rollback to version 1
+        code, rb = self._req("/v1/session/rollback", {
+            "session_id": "s1",
+            "version": 1,
+        })
+        self.assertEqual(code, 200)
+        self.assertEqual(rb["decision"]["typology"], "u_courtyard")
+
 
 if __name__ == "__main__":
     unittest.main()

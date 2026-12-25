@@ -7,6 +7,7 @@
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMesh/MeshNormals.h"
 #include "GeometryScript/MeshPrimitiveFunctions.h"
+#include "GeometryScript/MeshUVFunctions.h"
 #include "UDynamicMesh.h"
 
 using namespace UE::Geometry;
@@ -152,6 +153,14 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 			!Sweep.bClosedPath);
 		++Receipt.SweepsBuilt;
 	}
+
+	// World-scale architectural Box UVs (1m = 100cm tiling) for PBR materials
+	const FTransform UVBoxTransform(FQuat::Identity, FVector::ZeroVector, FVector(100.0, 100.0, 100.0));
+	UGeometryScriptLibrary_MeshUVFunctions::SetMeshUVsFromBoxProjection(
+		DynMesh,
+		0,
+		UVBoxTransform,
+		FGeometryScriptMeshSelection());
 
 	ShellMeshComp->NotifyMeshUpdated();
 

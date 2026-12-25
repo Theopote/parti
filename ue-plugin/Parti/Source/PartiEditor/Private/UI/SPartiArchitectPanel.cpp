@@ -1,10 +1,15 @@
 #include "UI/SPartiArchitectPanel.h"
 #include "Actors/PartiBuildingActor.h"
 
+#include "Components/DynamicMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Editor.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GeometryScript/CreateNewAssetUtilityFunctions.h"
 #include "ScopedTransaction.h"
+#include "UDynamicMesh.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
@@ -113,7 +118,34 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeCombo(LayoutOptions, SelectedLayout) ]
 			]
 
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 4)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 4)
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("PromptHeader", "Natural Language Design Brief (ZH / EN):"))
+				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
+			]
+
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 6)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+				[
+					SNew(SEditableTextBox)
+					.Text(FText::FromString(DesignPrompt))
+					.OnTextChanged_Lambda([this](const FText& NewText)
+					{
+						DesignPrompt = NewText.ToString();
+					})
+				]
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("DesignBtn", "Design from Brief"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnDesignFromPromptClicked)
+				]
+			]
+
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 4)
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
@@ -130,6 +162,14 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 					.Text(LOCTEXT("GenMasterplan", "Generate Building Complex (Masterplan)"))
 					.OnClicked_Lambda([this]() { return OnGenerateClicked(true); })
 				]
+			]
+
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
+			[
+				SNew(SButton)
+				.HAlign(HAlign_Center)
+				.Text(LOCTEXT("BakeNanite", "Bake Preview Shell to Native Nanite StaticMesh"))
+				.OnClicked_Raw(this, &SPartiArchitectPanel::OnBakeNaniteClicked)
 			]
 
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 10)
@@ -183,6 +223,69 @@ FReply SPartiArchitectPanel::OnGenerateClicked(bool bMasterplan)
 		*Actor->StyleId,
 		*Actor->BackendUrl);
 
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnDesignFromPromptClicked()
+{
+	const FScopedTransaction Transaction(LOCTEXT("PartiDesignBriefTx", "Parti Design From Brief"));
+	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
+	if (!Actor)
+	{
+		StatusText = TEXT("Error: No active editor world found.");
+		return FReply::Handled();
+	}
+	Actor->Modify();
+	Actor->BackendUrl = BackendUrl;
+	Actor->DesignFromPrompt(DesignPrompt, TEXT("ue_editor"));
+	StatusText = FString::Printf(TEXT("Designing from brief: \"%s\""), *DesignPrompt);
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnBakeNaniteClicked()
+{
+	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
+	if (!Actor || !Actor->ShellMeshComponent || !Actor->ShellMeshComponent->GetDynamicMesh())
+	{
+		StatusText = TEXT("No generated Parti preview mesh found to bake.");
+		return FReply::Handled();
+	}
+
+	const FScopedTransaction Transaction(LOCTEXT("PartiBakeNaniteTx", "Parti Bake Native Nanite StaticMesh"));
+	FGeometryScriptCreateNewStaticMeshAssetOptions Opts;
+	Opts.bEnableNanite = true;
+	Opts.bEnableCollision = true;
+	Opts.bEnableRecomputeNormals = false;
+	Opts.bEnableRecomputeTangents = true;
+
+	const FString Timestamp = FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S"));
+	const FString AssetPath = FString::Printf(TEXT("/Game/PartiGenerated/SM_Parti_%s"), *Timestamp);
+
+	EGeometryScriptOutcomePins Outcome = EGeometryScriptOutcomePins::Failure;
+	UStaticMesh* BakedMesh = UGeometryScriptLibrary_CreateNewAssetFunctions::CreateNewStaticMeshAssetFromMesh(
+		Actor->ShellMeshComponent->GetDynamicMesh(),
+		AssetPath,
+		Opts,
+		Outcome);
+
+	if (Outcome != EGeometryScriptOutcomePins::Success || !BakedMesh)
+	{
+		StatusText = FString::Printf(TEXT("Bake failed for %s (check Output Log)."), *AssetPath);
+		return FReply::Handled();
+	}
+
+	if (UWorld* World = Actor->GetWorld())
+	{
+		AStaticMeshActor* BakedActor = World->SpawnActor<AStaticMeshActor>(
+			AStaticMeshActor::StaticClass(), Actor->GetActorLocation(), Actor->GetActorRotation());
+		if (BakedActor && BakedActor->GetStaticMeshComponent())
+		{
+			BakedActor->GetStaticMeshComponent()->SetStaticMesh(BakedMesh);
+			BakedActor->SetActorLabel(FString::Printf(TEXT("PartiBaked_%s"), *Timestamp));
+		}
+	}
+
+	StatusText = FString::Printf(TEXT("Baked native Nanite StaticMesh -> %s"), *AssetPath);
 	return FReply::Handled();
 }
 
