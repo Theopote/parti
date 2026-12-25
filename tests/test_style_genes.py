@@ -1,5 +1,6 @@
 """Style culture genes: Chinese (43), Kyoto machiya (46),
-classical (47), ando_concrete (48).
+classical (47), ando_concrete (48),
+mediterranean_villa (49).
 
 Genes are design knowledge for the AI architect, distilled from
 FormaCraft's Chinese building work. These tests pin: every gene is
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from parti.style import PRESETS
 from parti.style_genes import (ANDO_CONCRETE_GENES,
+                               MEDITERRANEAN_VILLA_GENES,
                                CHINESE_GENES, CLASSICAL_GENES,
                                GENE_SETS,
                                KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
@@ -187,7 +189,8 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
             self.assertIn(g.id, brief)
         self.assertEqual(set(STYLE_GENE_SETS),
                          {"neo_chinese", "kyoto_machiya",
-                          "classical", "ando_concrete"})
+                          "classical", "ando_concrete",
+                          "mediterranean_villa"})
 
     def test_brief_injected_into_llm_messages(self):
         from parti.llm import build_messages
@@ -393,6 +396,83 @@ class TestAndoConcreteGenes(unittest.TestCase):
         brief, count, name = gene_brief_for_style("ando_concrete")
         self.assertEqual((count, name), (12, "ando_concrete"))
         for g in ANDO_CONCRETE_GENES:
+            self.assertIn(g.id, brief)
+
+
+MED_DOC = (ROOT / "docs" / "style-genes" /
+           "mediterranean-villa.md").read_text(encoding="utf-8")
+
+
+class TestMediterraneanVillaGenes(unittest.TestCase):
+    """Fifth station (increment 49): Mediterranean/Tuscan genes.
+    The basin is not one style, thermal mass buys time rather
+    than making cold, and the preset's one unsupported trait is
+    mirrored as a named gap beside four newly named ones."""
+
+    def test_genes_validate_and_cover_dimensions(self):
+        self.assertEqual(validate_genes(MEDITERRANEAN_VILLA_GENES),
+                         [])
+        self.assertEqual(GENE_SETS["mediterranean_villa"],
+                         MEDITERRANEAN_VILLA_GENES)
+        self.assertEqual(len(MEDITERRANEAN_VILLA_GENES), 12)
+        for dim in ("spatial", "roof", "structure", "facade",
+                    "material", "ornament"):
+            self.assertTrue(genes_for_dimension(
+                MEDITERRANEAN_VILLA_GENES, dim), dim)
+
+    def test_capability_honesty(self):
+        by_id = {g.id: g for g in MEDITERRANEAN_VILLA_GENES}
+        for gid in ("loggia_threshold", "arched_openings",
+                    "juliet_balconies_iron",
+                    "external_stair_dovecote", "pergola_vine_shade"):
+            self.assertEqual(by_id[gid].capability, "gap", gid)
+            self.assertTrue(by_id[gid].gap_note, gid)
+        counts = {}
+        for g in MEDITERRANEAN_VILLA_GENES:
+            counts[g.capability] = counts.get(g.capability, 0) + 1
+            self.assertTrue(g.sources and g.taboos and g.variants,
+                            g.id)
+        self.assertEqual(counts,
+                         {"expressed": 1, "partial": 6, "gap": 5})
+        traits = PRESETS["mediterranean_villa"].unsupported_traits
+        self.assertEqual(set(traits),
+                         {"wrought iron juliet balconies"})
+        self.assertIn("wrought iron juliet balconies",
+                      by_id["juliet_balconies_iron"].gap_note)
+        # Thermal mass is stated with its limit, not as praise.
+        self.assertIn("不制冷只买时间",
+                      by_id["thick_masonry_thermal_mass"].principle)
+        self.assertIn("假百叶", "".join(
+            by_id["small_deep_openings"].taboos))
+
+    def test_doc_mirrors_code(self):
+        for g in MEDITERRANEAN_VILLA_GENES:
+            self.assertIn(g.id, MED_DOC)
+            self.assertIn(g.name_zh, MED_DOC)
+            self.assertIn(g.capability, MED_DOC)
+        self.assertIn("capability_gap", MED_DOC)
+        self.assertIn("海盆不是一种风格", MED_DOC)
+
+    def test_preset_coverage_and_brief(self):
+        report = dict((gid, status) for gid, status, _f in
+                      preset_gene_report(
+                          PRESETS["mediterranean_villa"],
+                          MEDITERRANEAN_VILLA_GENES))
+        self.assertEqual(report["small_deep_openings"],
+                         "fields_set")
+        self.assertEqual(report["juliet_balconies_iron"],
+                         "fields_set")
+        plain = dict((gid, status) for gid, status, _f in
+                     preset_gene_report(PRESETS["plain"],
+                                        MEDITERRANEAN_VILLA_GENES))
+        self.assertEqual(plain["small_deep_openings"],
+                         "fields_default")
+        self.assertEqual(genes_for_style("mediterranean_villa"),
+                         MEDITERRANEAN_VILLA_GENES)
+        brief, count, name = gene_brief_for_style(
+            "mediterranean_villa")
+        self.assertEqual((count, name), (12, "mediterranean_villa"))
+        for g in MEDITERRANEAN_VILLA_GENES:
             self.assertIn(g.id, brief)
 
 
