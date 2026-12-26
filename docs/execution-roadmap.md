@@ -19,7 +19,9 @@
 * **目标**：在 [parti/masterplan.py](file:///d:/development/parti/parti/masterplan.py) 中引入群体规则——主建筑高、配楼低（礼制/天际线梯度）、保护主轴线/观景视线通廊不被遮挡、山地坡度超过阈值自动做跌落退台。
 * **涉及文件**：`parti/masterplan.py`、`parti/hybrid_compiler.py`（增加场地挡土墙、台阶与连廊铺装）。
 * **验收标准**：`courtyard_complex` 与 `hillside_cluster` 在 6m 高差山地生成 4–8 栋建筑时，零悬空、零穿模、主轴线净空完整，且所有建筑檐口高度形成明确主次节奏。
-* **状态（2026-12-26 增量 56）**：v0 已落地 `parti/masterplan.py`——槽位带 role（principal/secondary/tertiary，按布局位置）与绝对檐口高 `eave_height_m`；`skyline_gradient` opt-in 时求解前按角色封顶次楼层数（封顶逐栋具名、计划一致），檐口主次按绝对高程判定（地形倒挂具名）；`check_view_corridors` 几何净空检查（侵入深度具名，礼制轴不误报、可豁免终点）；`check_setback_coordination` 高度相关退距（系数 opt-in、无默认法规比值，不与普通间距重复报告）。6m 高差 hillside 6 栋验收形状由 `tests/test_skyline_corridor.py` 钉住。边界：梯度默认关（封顶是设计决策）、山地跌落退台/挡土墙/台阶几何未做（hybrid_compiler 场地件仍缺）、零穿模仅由既有间距/溢出检查覆盖、未进 UE。
+* **状态（2026-12-26 增量 56）**：v0 已落地 `parti/masterplan.py`——槽位带 role（principal/secondary/tertiary，按布局位置）与绝对檐口高 `eave_height_m`；`skyline_gradient` opt-in 时求解前按角色封顶次楼层数（封顶逐栋具名、计划一致），檐口主次按绝对高程判定（地形倒挂具名）；`check_view_corridors` 几何净空检查（侵入深度具名，礼制轴不误报、可豁免终点）；`check_setback_coordination` 高度相关退距（系数 opt-in、无默认法规比值，不与普通间距重复报告）。6m 高差 hillside 6 栋验收形状由 `tests/test_skyline_corridor.py` 钉住。边界：梯度默认关（封顶是设计决策）、山地跌落退台/挡土墙/台阶几何当时未做（增量 58 已补，见下）、零穿模仅由既有间距/溢出检查覆盖、未进 UE。
+
+* **状态续（2026-12-26 增量 58）**：WP-2 余项场地件 v0 已落地 `parti/hybrid_compiler.py::_emit_site_works`——地形找平 plinth 超 0.45m 的槽位自动生成跌落退台台地（顶面=完成面标高、外扩 1.5m 被用地/邻栋/公共空间裁剪时具名）、四周挡土墙（台阶处留口）、入口台阶（踏步高 ≤0.18m，南向受阻改沿南侧台地边西向落步，两路皆阻具名 withholding）、相邻高差栋间连廊铺装+台阶（最近面对邻栋、间距 ≤14m，升高差在间距内排不下台阶时具名 unstepped）。平地总图不生成场地件、场景不变（风格高台基不误触发）。借鉴为山地建筑台地/挡土/室外台阶通用做法（几何层采纳）；拒绝按假定坡向只做单侧挡土——`MasterplanResult` 不带地形网格与坡向，四周收边与台阶方位逐栋具名。边界：公共空间仍单标高平铺（地形变化已具名、未分级）、连廊只连最近面对邻栋不构成路网、未进 UE 真机。验收形状（6m 高差 hillside 6 栋：6 台地、4 连廊）由 `tests/test_site_works.py` 10 测试钉住。
 
 ### WP-3：UE5 真实地形 + 周边已有建筑体块感知
 * **目标**：扩展 [PartiTerrainSampler.cpp](file:///d:/development/parti/ue-plugin/Parti/Source/PartiCore/Private/Data/PartiTerrainSampler.cpp)，除采样地表高程外，自动扫描用地周边 30m 内的现有 `StaticMeshActor` 包围盒作为“邻建上下文”传给 Python，用于日照遮挡与退距提示。
