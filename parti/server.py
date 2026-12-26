@@ -32,6 +32,7 @@ from .hybrid_compiler import (HYBRID_SCHEMA_VERSION,
                               compile_form_recipe_hybrid,
                               compile_masterplan_hybrid,
                               compile_typology_hybrid)
+from .interior_fitout import fit_out_form_recipe
 from .ir import Program, Site
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
                          solve_masterplan)
@@ -488,6 +489,55 @@ def handle_form_compile_request(body: dict) -> dict:
     }
 
 
+def handle_interior_fitout_request(body: dict) -> dict:
+    """Pure function backing POST /v1/form/interior-fitout (WP-11).
+
+    Opt-in: ``enabled`` defaults to False and the receipt then
+    contains no interior at all. Enabled requires ``programs``
+    mapping node id -> {"example": name}; no program is invented.
+    """
+    route = "/v1/form/interior-fitout"
+    _reject_unknown(body, {"preset", "recipe", "enabled", "programs"},
+                    route)
+    has_preset = "preset" in body
+    has_recipe = "recipe" in body
+    if has_preset == has_recipe:
+        raise ValueError(
+            f"{route}: give exactly one of 'preset' or 'recipe' "
+            f"(presets: {sorted(_FORM_PRESETS)})")
+    if has_preset:
+        preset = _str_field(body["preset"], "preset")
+        if preset not in _FORM_PRESETS:
+            raise ValueError(
+                f"unknown preset {preset!r}; "
+                f"choose from {sorted(_FORM_PRESETS)}")
+        recipe = _FORM_PRESETS[preset]()
+    else:
+        recipe = _form_recipe_from_request(body["recipe"])
+    enabled = body.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError(f"enabled must be a boolean, got {enabled!r}")
+    programs = None
+    if "programs" in body:
+        raw = body["programs"]
+        if not isinstance(raw, dict):
+            raise ValueError(
+                f"programs must be an object mapping node id to "
+                f"{{'example': name}}, got {raw!r}")
+        programs = {}
+        for node_id, spec in raw.items():
+            if not isinstance(spec, dict):
+                raise ValueError(
+                    f"programs[{node_id!r}] must be an object, "
+                    f"got {spec!r}")
+            _reject_unknown(spec, {"example"},
+                            f"programs[{node_id!r}]")
+            programs[node_id] = _program_from_request(spec)
+    receipt = fit_out_form_recipe(recipe, programs=programs,
+                                  enabled=enabled)
+    return {"status": "ok", "interior_fitout": receipt.to_dict()}
+
+
 def handle_form_sculpt_request(body: dict) -> dict:
     """Pure function backing POST /v1/form/sculpt (WP-6 v0).
 
@@ -774,6 +824,9 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     self._send_json(200, handle_form_compile_request(body))
                 elif route == "/v1/form/sculpt":
                     self._send_json(200, handle_form_sculpt_request(body))
+                elif route == "/v1/form/interior-fitout":
+                    self._send_json(
+                        200, handle_interior_fitout_request(body))
                 elif route == "/v1/cameras/plan":
                     self._send_json(200, handle_camera_plan_request(body))
                 elif route == "/v1/command":

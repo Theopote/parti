@@ -106,5 +106,7 @@
 ### WP-11：包络内室内平面深化（Opt-In Interior Fit-Out）
 * **目标**：将现有 `solver.py`、`interior_doors.py`、`stair.py` 接入 `FormRecipe` 的每个体块包络内，作为可选的“深化室内平面”开关——用户先定好总图、形体与立面造型，满意后再一键生成可走入的精细室内隔墙、楼梯间楼板开洞与家具功能锚点。
 
+* **状态（2026-12-26 增量 80）**：Python 侧 opt-in 契约 v0 已落地 `parti/interior_fitout.py`——默认关（空回执明说 opt-in、不跑求解器），开启须逐节点显式给 Program（不按面积发明程序、不复制进每个翼楼，未分配体块具名）；净包络=节点−2×外墙厚、层高=高/层数，净宽<3m/层高不在 2.4–5.0m/program 超层/旋转体块/桥·基座具名跳过不钳制，目标面积超容量具名不缩放，carve 相交具名不减洞；输出房间（世界坐标）/隔墙中心线（含门 id）/室内门/狗腿楼梯/楼板开洞/家具锚点 footprint（放不下具名省略）；`POST /v1/form/interior-fitout` 已接。边界：隔墙无实体几何、家具只有锚点、旋转包络未拟合、未进 UE 真机。详见 `docs/interior-fitout.md`。
+
 ### WP-12：外部建筑软件互通（SketchUp / Rhino / IFC / glTF）
 * **目标**：支持导入外部红线与周边体块（OBJ / glTF / GeoJSON），支持导出带材质槽与语义分组的 3D 模型及 2D SVG 总图/平面/立面图纸包。
