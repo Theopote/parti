@@ -1,0 +1,31 @@
+Date: 2026-12-26 11:54:17 +08:00
+Machine: THEOPOTE
+OS: Microsoft Windows 11 专业版 10.0.26300
+--- UE Build.version ---
+{
+	"MajorVersion": 5,
+	"MinorVersion": 8,
+	"PatchVersion": 4,
+	"Changelist": 58902052,
+	"CompatibleChangelist": 55116800,
+	"IsLicenseeVersion": 0,
+	"IsPromotedBuild": 1,
+	"BranchName": "++UE5+Release-5.8"
+}
+--- Git Local HEAD ---
+57bc3dbac575f664efa26be18776402aec08e4fb
+--- Git Remote HEAD ---
+57bc3dbac575f664efa26be18776402aec08e4fb	HEAD
+--- Git Working Tree Status ---
+--- Python ---
+Python 3.13.10
+Backend Command: python -m parti --serve 18765 (127.0.0.1:18765)
+
+--- Python Test Baseline ---
+Ran 641 tests in 248.235s
+FAILED (failures=1): test_golden.TestGoldenCorpus.test_manifest_hashes_and_counts_recount (cafe sha256 b091501dc9c3... vs a57e06cccdf5... due to local Windows CRLF checkout)
+
+--- Built Plugin Binaries (我的项目\Plugins\Parti\Binaries\Win64) ---
+UnrealEditor-PartiCore.dll   377856 bytes (2026-12-26 11:55)
+UnrealEditor-PartiEditor.dll 636416 bytes (2026-12-26 11:55)
+UnrealEditor.modules         146 bytes    (BuildId: 55116800)

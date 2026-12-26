@@ -27,6 +27,7 @@ private:
 	FReply OnRollbackClicked();
 	FReply OnApplyLlmSettingsClicked(bool bClear);
 	FReply OnBakeNaniteClicked();
+	void RefreshModelsForProvider(const FString& ProviderName);
 	APartiBuildingActor* FindOrSpawnPartiActor();
 
 	int32 CurrentSeed = 0;
@@ -36,17 +37,20 @@ private:
 	TArray<TSharedPtr<FString>> StyleOptions;
 	TArray<TSharedPtr<FString>> LayoutOptions;
 	TArray<TSharedPtr<FString>> LlmProviderOptions;
+	TArray<TSharedPtr<FString>> LlmModelOptions;
 
 	TSharedPtr<FString> SelectedProgram;
 	TSharedPtr<FString> SelectedTypology;
 	TSharedPtr<FString> SelectedStyle;
 	TSharedPtr<FString> SelectedLayout;
 	TSharedPtr<FString> SelectedLlmProvider;
+	TSharedPtr<FString> SelectedLlmModel;
+	TSharedPtr<SComboBox<TSharedPtr<FString>>> LlmModelCombo;
 
 	FString BackendUrl = TEXT("http://127.0.0.1:18765");
 	FString DesignPrompt = TEXT("24x20米南向新中式两层合院别墅");
-	FString LlmBaseUrl = TEXT("https://api.openai.com/v1");
-	FString LlmModel = TEXT("gpt-4o-mini");
+	FString LlmBaseUrl;
+	FString LlmModel = TEXT("gemini-2.5-flash");
 	FString LlmApiKey;
 	FString StatusText = TEXT("Ready. Start local backend: python -m parti --serve");
 };

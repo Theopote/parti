@@ -271,6 +271,23 @@ class TestLocalHttpServer(unittest.TestCase):
         except urllib.error.HTTPError as err:
             self.assertEqual(err.code, 422)
 
+        # Auto-detect provider from key prefix (AIza -> gemini, sk-ant- -> anthropic)
+        code, auto_g = self._req("/v1/settings/llm", {
+            "provider": "auto",
+            "api_key": "AIzaSyTestAutoDetect1234",
+        })
+        self.assertEqual(code, 200)
+        self.assertEqual(auto_g["llm"]["provider"], "gemini")
+        self.assertEqual(auto_g["llm"]["model"], "gemini-2.5-flash")
+
+        code, auto_ds = self._req("/v1/settings/llm", {
+            "provider": "deepseek",
+            "api_key": "sk-deepseek-test-5678",
+        })
+        self.assertEqual(code, 200)
+        self.assertEqual(auto_ds["llm"]["provider"], "deepseek")
+        self.assertEqual(auto_ds["llm"]["model"], "deepseek-chat")
+
         # Clear key cleanly
         code, cleared = self._req("/v1/settings/llm", {"clear": True})
         self.assertEqual(code, 200)

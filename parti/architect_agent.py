@@ -40,9 +40,30 @@ MAX_SNAPSHOTS = 50
 
 _PROVIDER_DEFAULTS = {
     "openai_compatible": ("https://api.openai.com/v1", "gpt-4o-mini"),
+    "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
     "anthropic": ("https://api.anthropic.com/v1", "claude-sonnet-4-20250514"),
+    "deepseek": ("https://api.deepseek.com/v1", "deepseek-chat"),
+    "qwen": ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
+    "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+    "ollama": ("http://127.0.0.1:11434/v1", "qwen2.5:14b"),
 }
+
+_STRICT_NAMED_PROVIDERS = {"gemini", "anthropic", "openai", "deepseek", "qwen", "openrouter"}
+
+
+def detect_provider_from_key(api_key: str) -> str:
+    """Best-effort provider detection from standard API key prefixes."""
+    k = (api_key or "").strip()
+    if k.startswith("AIza"):
+        return "gemini"
+    if k.startswith("sk-ant-"):
+        return "anthropic"
+    if k.startswith("sk-or-v1-"):
+        return "openrouter"
+    if k.startswith("sk-proj-") or k.startswith("sk-"):
+        return "openai"
+    return "openai_compatible"
 
 
 def llm_configured() -> bool:
@@ -87,17 +108,20 @@ def configure_llm_settings(
     endpoints must use 'openai_compatible'. Keys live only in process
     memory and are never echoed back in full.
     """
-    if provider not in _PROVIDER_DEFAULTS:
-        raise ValueError(f"unknown provider {provider!r}; choose from {sorted(_PROVIDER_DEFAULTS)}")
-    default_url, default_model = _PROVIDER_DEFAULTS[provider]
-
     if clear:
         for env_key in ("PARTI_LLM_API_KEY", "PARTI_LLM_BASE_URL", "PARTI_LLM_MODEL", "PARTI_LLM_PROVIDER"):
             os.environ.pop(env_key, None)
         return get_llm_settings_status()
 
+    if provider == "auto":
+        provider = detect_provider_from_key(api_key or "")
+
+    if provider not in _PROVIDER_DEFAULTS:
+        raise ValueError(f"unknown provider {provider!r}; choose from {sorted(['auto', *_PROVIDER_DEFAULTS])}")
+    default_url, default_model = _PROVIDER_DEFAULTS[provider]
+
     resolved_url = (base_url or "").strip() or default_url
-    if provider != "openai_compatible" and resolved_url != default_url:
+    if provider in _STRICT_NAMED_PROVIDERS and resolved_url != default_url:
         raise ValueError(
             f"named provider {provider!r} is bound to {default_url!r}; "
             "use provider='openai_compatible' for custom endpoints"

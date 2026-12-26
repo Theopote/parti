@@ -35,14 +35,15 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 		StyleOptions.Add(MakeShared<FString>(S));
 	for (const TCHAR* L : { TEXT("courtyard_complex"), TEXT("street_block"), TEXT("hillside_cluster"), TEXT("single_plot") })
 		LayoutOptions.Add(MakeShared<FString>(L));
-	for (const TCHAR* Prov : { TEXT("openai_compatible"), TEXT("gemini"), TEXT("anthropic") })
+	for (const TCHAR* Prov : { TEXT("auto"), TEXT("gemini"), TEXT("openai"), TEXT("anthropic"), TEXT("deepseek"), TEXT("qwen"), TEXT("openrouter"), TEXT("ollama"), TEXT("openai_compatible") })
 		LlmProviderOptions.Add(MakeShared<FString>(Prov));
 
 	SelectedProgram = ProgramOptions[0];
 	SelectedTypology = TypologyOptions[2]; // u_courtyard
 	SelectedStyle = StyleOptions[0];       // neo_chinese
 	SelectedLayout = LayoutOptions[0];     // courtyard_complex
-	SelectedLlmProvider = LlmProviderOptions[0];
+	SelectedLlmProvider = LlmProviderOptions[0]; // auto
+	RefreshModelsForProvider(TEXT("auto"));
 
 	auto MakeCombo = [](const TArray<TSharedPtr<FString>>& Options, TSharedPtr<FString>& SelectedRef)
 	{
@@ -269,6 +270,30 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+						[ SNew(STextBlock).Text(LOCTEXT("ApiKeyLbl", "API Key:")) ]
+						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						[
+							SNew(SEditableTextBox)
+							.IsPassword(true)
+							.HintText(LOCTEXT("ApiKeyHint", "Paste API key (auto-detects Gemini / OpenAI / Claude / OpenRouter)"))
+							.OnTextChanged_Lambda([this](const FText& NewText)
+							{
+								LlmApiKey = NewText.ToString().TrimStartAndEnd();
+								if (SelectedLlmProvider.IsValid() && *SelectedLlmProvider == TEXT("auto"))
+								{
+									if (LlmApiKey.StartsWith(TEXT("AIza"))) RefreshModelsForProvider(TEXT("gemini"));
+									else if (LlmApiKey.StartsWith(TEXT("sk-ant-"))) RefreshModelsForProvider(TEXT("anthropic"));
+									else if (LlmApiKey.StartsWith(TEXT("sk-or-v1-"))) RefreshModelsForProvider(TEXT("openrouter"));
+									else if (LlmApiKey.StartsWith(TEXT("sk-"))) RefreshModelsForProvider(TEXT("openai"));
+								}
+							})
+						]
+					]
+
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
 						[ SNew(STextBlock).Text(LOCTEXT("ProvLbl", "Provider:")) ]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						[
@@ -283,21 +308,7 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 							{
 								if (!NewVal.IsValid()) return;
 								SelectedLlmProvider = NewVal;
-								if (*NewVal == TEXT("gemini"))
-								{
-									LlmBaseUrl = TEXT("https://generativelanguage.googleapis.com/v1beta/openai");
-									LlmModel = TEXT("gemini-2.5-flash");
-								}
-								else if (*NewVal == TEXT("anthropic"))
-								{
-									LlmBaseUrl = TEXT("https://api.anthropic.com/v1");
-									LlmModel = TEXT("claude-sonnet-4-20250514");
-								}
-								else
-								{
-									LlmBaseUrl = TEXT("https://api.openai.com/v1");
-									LlmModel = TEXT("gpt-4o-mini");
-								}
+								RefreshModelsForProvider(*NewVal);
 							})
 							[
 								SNew(STextBlock).Text_Lambda([this]()
@@ -312,25 +323,30 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-						[ SNew(STextBlock).Text(LOCTEXT("BaseUrlLbl", "Base URL:")) ]
-						+ SHorizontalBox::Slot().FillWidth(1.0f)
-						[
-							SNew(SEditableTextBox)
-							.Text_Lambda([this]() { return FText::FromString(LlmBaseUrl); })
-							.OnTextChanged_Lambda([this](const FText& NewText) { LlmBaseUrl = NewText.ToString(); })
-						]
-					]
-
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
-					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
 						[ SNew(STextBlock).Text(LOCTEXT("ModelLbl", "Model:")) ]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						[
-							SNew(SEditableTextBox)
-							.Text_Lambda([this]() { return FText::FromString(LlmModel); })
-							.OnTextChanged_Lambda([this](const FText& NewText) { LlmModel = NewText.ToString(); })
+							SAssignNew(LlmModelCombo, SComboBox<TSharedPtr<FString>>)
+							.OptionsSource(&LlmModelOptions)
+							.InitiallySelectedItem(SelectedLlmModel)
+							.OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
+							{
+								return SNew(STextBlock).Text(FText::FromString(*Item));
+							})
+							.OnSelectionChanged_Lambda([this](TSharedPtr<FString> NewVal, ESelectInfo::Type)
+							{
+								if (NewVal.IsValid())
+								{
+									SelectedLlmModel = NewVal;
+									LlmModel = *NewVal;
+								}
+							})
+							[
+								SNew(STextBlock).Text_Lambda([this]()
+								{
+									return FText::FromString(LlmModel);
+								})
+							]
 						]
 					]
 
@@ -338,13 +354,13 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-						[ SNew(STextBlock).Text(LOCTEXT("ApiKeyLbl", "API Key:")) ]
+						[ SNew(STextBlock).Text(LOCTEXT("BaseUrlLbl", "Base URL (Optional):")) ]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						[
 							SNew(SEditableTextBox)
-							.IsPassword(true)
-							.HintText(LOCTEXT("ApiKeyHint", "Enter provider API key (never saved to project)"))
-							.OnTextChanged_Lambda([this](const FText& NewText) { LlmApiKey = NewText.ToString(); })
+							.HintText(LOCTEXT("BaseUrlHint", "Auto-filled for named providers; edit only for custom relays"))
+							.Text_Lambda([this]() { return FText::FromString(LlmBaseUrl); })
+							.OnTextChanged_Lambda([this](const FText& NewText) { LlmBaseUrl = NewText.ToString(); })
 						]
 					]
 
@@ -554,15 +570,17 @@ FReply SPartiArchitectPanel::OnRollbackClicked()
 
 FReply SPartiArchitectPanel::OnApplyLlmSettingsClicked(bool bClear)
 {
-	const FString Prov = SelectedLlmProvider.IsValid() ? *SelectedLlmProvider : TEXT("openai_compatible");
+	const FString Prov = SelectedLlmProvider.IsValid() ? *SelectedLlmProvider : TEXT("auto");
 	if (bClear)
 	{
 		LlmApiKey.Empty();
 	}
 	StatusText = bClear ? TEXT("Clearing LLM API Key...") : TEXT("Applying BYOK LLM settings to local backend...");
 	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	// Send empty base_url for non-custom providers so backend binds the official endpoint cleanly
+	const FString UrlToSend = (Prov == TEXT("openai_compatible") || Prov == TEXT("ollama")) ? LlmBaseUrl : FString();
 	FPartiLlmSettingsClient::RequestConfigureLlm(
-		BackendUrl, Prov, LlmBaseUrl, LlmModel, LlmApiKey, bClear,
+		BackendUrl, Prov, UrlToSend, LlmModel, LlmApiKey, bClear,
 		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
 		{
 			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
@@ -571,6 +589,64 @@ FReply SPartiArchitectPanel::OnApplyLlmSettingsClicked(bool bClear)
 			}
 		}));
 	return FReply::Handled();
+}
+
+void SPartiArchitectPanel::RefreshModelsForProvider(const FString& ProviderName)
+{
+	LlmModelOptions.Reset();
+	if (ProviderName == TEXT("gemini"))
+	{
+		LlmBaseUrl = TEXT("https://generativelanguage.googleapis.com/v1beta/openai");
+		for (const TCHAR* M : { TEXT("gemini-2.5-flash"), TEXT("gemini-2.5-pro") })
+			LlmModelOptions.Add(MakeShared<FString>(M));
+	}
+	else if (ProviderName == TEXT("anthropic"))
+	{
+		LlmBaseUrl = TEXT("https://api.anthropic.com/v1");
+		for (const TCHAR* M : { TEXT("claude-sonnet-4-20250514"), TEXT("claude-3-7-sonnet-latest") })
+			LlmModelOptions.Add(MakeShared<FString>(M));
+	}
+	else if (ProviderName == TEXT("deepseek"))
+	{
+		LlmBaseUrl = TEXT("https://api.deepseek.com/v1");
+		for (const TCHAR* M : { TEXT("deepseek-chat"), TEXT("deepseek-reasoner") })
+			LlmModelOptions.Add(MakeShared<FString>(M));
+	}
+	else if (ProviderName == TEXT("qwen"))
+	{
+		LlmBaseUrl = TEXT("https://dashscope.aliyuncs.com/compatible-mode/v1");
+		for (const TCHAR* M : { TEXT("qwen-plus"), TEXT("qwen-max") })
+			LlmModelOptions.Add(MakeShared<FString>(M));
+	}
+	else if (ProviderName == TEXT("openrouter"))
+	{
+		LlmBaseUrl = TEXT("https://openrouter.ai/api/v1");
+		for (const TCHAR* M : { TEXT("openai/gpt-4o-mini"), TEXT("anthropic/claude-sonnet-4"), TEXT("google/gemini-2.5-flash") })
+			LlmModelOptions.Add(MakeShared<FString>(M));
+	}
+	else if (ProviderName == TEXT("ollama"))
+	{
+		LlmBaseUrl = TEXT("http://127.0.0.1:11434/v1");
+		for (const TCHAR* M : { TEXT("qwen2.5:14b"), TEXT("llama3.1") })
+			LlmModelOptions.Add(MakeShared<FString>(M));
+	}
+	else
+	{
+		LlmBaseUrl = (ProviderName == TEXT("auto")) ? FString() : TEXT("https://api.openai.com/v1");
+		for (const TCHAR* M : { TEXT("gpt-4o-mini"), TEXT("gpt-4o"), TEXT("gemini-2.5-flash"), TEXT("deepseek-chat") })
+			LlmModelOptions.Add(MakeShared<FString>(M));
+	}
+
+	if (LlmModelOptions.Num() > 0)
+	{
+		SelectedLlmModel = LlmModelOptions[0];
+		LlmModel = *SelectedLlmModel;
+	}
+	if (LlmModelCombo.IsValid())
+	{
+		LlmModelCombo->RefreshOptions();
+		LlmModelCombo->SetSelectedItem(SelectedLlmModel);
+	}
 }
 
 FReply SPartiArchitectPanel::OnBakeNaniteClicked()
