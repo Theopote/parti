@@ -28,7 +28,8 @@ public:
 		float SiteDepthM,
 		int32 Seed,
 		FOnPartiSceneReceived OnComplete,
-		const FString& OptionalTerrainJson = FString());
+		const FString& OptionalTerrainJson = FString(),
+		const FString& OptionalNeighborsJson = FString());
 
 	static void RequestDesignFromPrompt(
 		const FString& BackendUrl,

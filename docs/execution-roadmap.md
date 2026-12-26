@@ -27,6 +27,7 @@
 * **目标**：扩展 [PartiTerrainSampler.cpp](file:///d:/development/parti/ue-plugin/Parti/Source/PartiCore/Private/Data/PartiTerrainSampler.cpp)，除采样地表高程外，自动扫描用地周边 30m 内的现有 `StaticMeshActor` 包围盒作为“邻建上下文”传给 Python，用于日照遮挡与退距提示。
 * **涉及文件**：`PartiTerrainSampler.h/.cpp`、`parti/site.py`、`parti/server.py`。
 * **验收标准**：在 UE 关卡用地旁放置一栋邻建体块，Parti 自动识别其方位与高度并在回执中给出退距/采光提示。
+* **状态（2026-12-26 增量 59）**：v0 已落地——`PartiTerrainSampler::ScanNeighborBuildingsJson` 扫 30m 内 `StaticMeshActor` 包围盒（plot 坐标，扫空发 `[]`、未扫省略字段不混同）随 masterplan 请求 `neighbors` 发送；`parti/site.py::assess_neighbor_context` 逐栋回执方位/间距/高度/遮挡角，南向扇区遮挡角 ≥35° 具名采光风险（明示几何启发式、非日照模拟），退距只查调用方给的 `neighbor_min_gap_m`（无默认法规值），重叠/超半径逐名。边界：AABB 非立面、C++ 未编译验证待真机放体块验收、邻建只出回执不自动改布局。详见 `docs/neighbor-context.md`。
 
 ---
 

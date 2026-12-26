@@ -44,13 +44,19 @@ void APartiBuildingActor::GenerateFromBackend()
 	if (bMasterplanMode)
 	{
 		FString TerrainJson;
+		FString NeighborsJson;
 		if (bSampleWorldTerrain && GetWorld())
 		{
 			TerrainJson = FPartiTerrainSampler::SampleWorldTerrainJson(
 				GetWorld(), this, GetActorLocation(), 48.0f, 42.0f, 5);
+			// WP-3: 30 m neighbour scan rides the same opt-in;
+			// "[]" (scanned, none) is sent, empty (scan failed)
+			// is omitted so the backend claims nothing.
+			NeighborsJson = FPartiTerrainSampler::ScanNeighborBuildingsJson(
+				GetWorld(), this, GetActorLocation(), 48.0f, 42.0f, 30.0f);
 		}
 		FPartiBackendClient::RequestMasterplan(
-			BackendUrl, MasterplanLayout, StyleId, 48.0f, 42.0f, Seed, MoveTemp(Handler), TerrainJson);
+			BackendUrl, MasterplanLayout, StyleId, 48.0f, 42.0f, Seed, MoveTemp(Handler), TerrainJson, NeighborsJson);
 	}
 	else
 	{

@@ -29,6 +29,7 @@ from .ir import Program, Site
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
                          solve_masterplan)
 from .plan_svg import render_typology_svg
+from .site import NeighborBuilding, assess_neighbor_context
 from .plot_polygon import PlotPolygon, solve_plot_polygon
 from .style import PRESETS
 from .tools import _dna_to_dict
@@ -197,7 +198,9 @@ def handle_masterplan_request(body: dict) -> dict:
     """Pure function backing POST /v1/masterplan."""
     _reject_unknown(body, {"layout", "style_family", "site_width_m",
                            "site_depth_m", "seed", "buildings", "terrain",
-                           "name"}, "/v1/masterplan")
+                           "name", "neighbors", "neighbor_radius_m",
+                           "neighbor_min_gap_m", "north_offset_deg"},
+                    "/v1/masterplan")
     layout = _str_field(body.get("layout", "courtyard_complex"), "layout")
     style_family = _str_field(body.get("style_family", "neo_chinese"),
                               "style_family")
@@ -273,6 +276,62 @@ def handle_masterplan_request(body: dict) -> dict:
             heights_m=height_rows,
         )
 
+    # WP-3 neighbour context: absent field = not scanned (no claim);
+    # explicit [] = scanned, none found. Never conflated.
+    neighbor_context = None
+    if "neighbors" in body:
+        raw_neighbors = body["neighbors"]
+        if not isinstance(raw_neighbors, list):
+            raise ValueError(
+                f"neighbors must be a list, got {raw_neighbors!r}")
+        parsed = []
+        for i, entry in enumerate(raw_neighbors):
+            if not isinstance(entry, dict):
+                raise ValueError(
+                    f"neighbors[{i}] must be an object, got {entry!r}")
+            _reject_unknown(entry, {"name", "min_x_m", "min_y_m",
+                                    "max_x_m", "max_y_m", "height_m",
+                                    "base_z_m"}, f"neighbors[{i}]")
+            parsed.append(NeighborBuilding(
+                name=_str_field(_required(entry, "name",
+                                          f"neighbors[{i}]"),
+                                f"neighbors[{i}].name"),
+                min_x_m=_num_field(_required(entry, "min_x_m",
+                                             f"neighbors[{i}]"),
+                                   f"neighbors[{i}].min_x_m"),
+                min_y_m=_num_field(_required(entry, "min_y_m",
+                                             f"neighbors[{i}]"),
+                                   f"neighbors[{i}].min_y_m"),
+                max_x_m=_num_field(_required(entry, "max_x_m",
+                                             f"neighbors[{i}]"),
+                                   f"neighbors[{i}].max_x_m"),
+                max_y_m=_num_field(_required(entry, "max_y_m",
+                                             f"neighbors[{i}]"),
+                                   f"neighbors[{i}].max_y_m"),
+                height_m=_num_field(_required(entry, "height_m",
+                                              f"neighbors[{i}]"),
+                                    f"neighbors[{i}].height_m",
+                                    positive=True),
+                base_z_m=_num_field(entry.get("base_z_m", 0.0),
+                                    f"neighbors[{i}].base_z_m"),
+            ))
+        min_gap = body.get("neighbor_min_gap_m")
+        neighbor_context = assess_neighbor_context(
+            site_w, site_d, parsed,
+            north_offset_deg=_num_field(
+                body.get("north_offset_deg", 0.0), "north_offset_deg"),
+            radius_m=_num_field(body.get("neighbor_radius_m", 30.0),
+                                "neighbor_radius_m", positive=True),
+            min_gap_m=None if min_gap is None else _num_field(
+                min_gap, "neighbor_min_gap_m"))
+    elif any(k in body for k in ("neighbor_radius_m",
+                                 "neighbor_min_gap_m",
+                                 "north_offset_deg")):
+        raise ValueError(
+            "neighbor_radius_m/neighbor_min_gap_m/north_offset_deg "
+            "require a neighbors list (omit all four when the "
+            "surroundings were not scanned)")
+
     spec = MasterplanSpec(
         name=_str_field(body.get("name", f"masterplan_{layout}"), "name"),
         layout=layout,
@@ -285,11 +344,16 @@ def handle_masterplan_request(body: dict) -> dict:
     mp = solve_masterplan(spec, seed=seed)
     scene = compile_masterplan_hybrid(mp)
     scene_dict = scene.to_dict()
+    degradations = list(scene_dict["degradations"])
+    if neighbor_context is not None:
+        degradations += neighbor_context.to_dict()["degradations"]
     return {
         "status": "ok",
         "masterplan_metrics": asdict(mp.metrics),
-        "degradation_count": len(scene_dict["degradations"]),
-        "degradations": scene_dict["degradations"],
+        "neighbor_context": (None if neighbor_context is None
+                             else neighbor_context.to_dict()),
+        "degradation_count": len(degradations),
+        "degradations": degradations,
         "scene": scene_dict,
     }
 

@@ -28,21 +28,24 @@ void FPartiBackendClient::RequestMasterplan(
 	float SiteDepthM,
 	int32 Seed,
 	FOnPartiSceneReceived OnComplete,
-	const FString& OptionalTerrainJson)
+	const FString& OptionalTerrainJson,
+	const FString& OptionalNeighborsJson)
 {
-	FString Payload;
+	// Optional context fields are appended only when present:
+	// absent terrain/neighbors means "not sampled/scanned" to the
+	// backend, which must never read as flat ground / no neighbours.
+	FString Payload = FString::Printf(
+		TEXT("{\"layout\":\"%s\",\"style_family\":\"%s\",\"site_width_m\":%.2f,\"site_depth_m\":%.2f,\"seed\":%d"),
+		*Layout, *StyleFamily, SiteWidthM, SiteDepthM, Seed);
 	if (!OptionalTerrainJson.IsEmpty())
 	{
-		Payload = FString::Printf(
-			TEXT("{\"layout\":\"%s\",\"style_family\":\"%s\",\"site_width_m\":%.2f,\"site_depth_m\":%.2f,\"seed\":%d,\"terrain\":%s}"),
-			*Layout, *StyleFamily, SiteWidthM, SiteDepthM, Seed, *OptionalTerrainJson);
+		Payload += FString::Printf(TEXT(",\"terrain\":%s"), *OptionalTerrainJson);
 	}
-	else
+	if (!OptionalNeighborsJson.IsEmpty())
 	{
-		Payload = FString::Printf(
-			TEXT("{\"layout\":\"%s\",\"style_family\":\"%s\",\"site_width_m\":%.2f,\"site_depth_m\":%.2f,\"seed\":%d}"),
-			*Layout, *StyleFamily, SiteWidthM, SiteDepthM, Seed);
+		Payload += FString::Printf(TEXT(",\"neighbors\":%s"), *OptionalNeighborsJson);
 	}
+	Payload += TEXT("}");
 	PostJsonAndParseScene(BackendUrl + TEXT("/v1/masterplan"), Payload, MoveTemp(OnComplete));
 }
 
