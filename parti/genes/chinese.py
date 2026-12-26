@@ -160,8 +160,10 @@ CHINESE_GENES = (
         parti_fields=("cantilever_strategy", "ornament_nodes",
                       "column_shape"),
         capability="partial",
-        gap_note=("仅 ornament_nodes 的 abstracted_dougong 锚点与"
-                  "stepped_brackets 策略名，无斗拱几何后端。"),
+        gap_note=("增量 76 起 stepped_brackets 有抽象分层托架几何"
+                  "（南北柱头线斗+两跳华栱/横栱杆件、出跳受檐深"
+                  "约束）；东西/转角铺作、昂/耍头、彩画未建，"
+                  "非历史铺作制度、不作承重声称。"),
     ),
     StyleGene(
         id="plinth_tripartite",

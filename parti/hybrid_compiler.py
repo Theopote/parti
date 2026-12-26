@@ -33,9 +33,10 @@ from .compile import MATERIAL_SLOTS
 from .facade_grammar import (BASE_SILL_CAP_M, LOGGIA_CHEEK_M,
                              ZONE_OPENING_HEIGHT_SCALE,
                              STRUT_FACE_OFFSET_M, STRUT_SECTION_M,
+                             BRACKET_SECTION_M, BRACKET_STACK_M,
                              LATTICE_FACE_OFFSET_M,
                              arch_opening_profile,
-                             diagonal_strut_plan,
+                             diagonal_strut_plan, eave_bracket_plan,
                              lattice_screen_plan,
                              layout_facade_bays, loggia_recess_plan,
                              split_facade_zones,
@@ -260,6 +261,86 @@ def _emit_diagonal_struts(sweeps, degradations, building_id,
     degradations.append(Degradation(
         "capability_gap", f"{building_id}:{element_id}", detail))
     return count
+
+
+def _emit_eave_brackets(sweeps, degradations, building_id,
+                        element_id, x_m, y_m, w_m, d_m, z_top,
+                        dna, offset_m=(0.0, 0.0, 0.0),
+                        rotation_deg=0.0, pivot_m=(0.0, 0.0)):
+    """WP-7 eave brackets / 斗拱 v0, shared by both compilers.
+
+    Abstract layered brackets on the south/north column-head
+    line: a dou block plus two tiers, each tier an outward arm
+    carrying a transverse arm at its tip, projection growing
+    toward the eave drip. Replaces the pre-76 token instance
+    (bounds only, no members) and the deep-eave inference --
+    only a declared stepped_brackets strategy emits. East/west
+    and corner brackets, 昂/耍头, painted decoration and any
+    load claim are named unemitted; sections are magnitudes."""
+    plan, notes = eave_bracket_plan(w_m, dna.eave_depth_m)
+    if plan is None:
+        for note in notes:
+            degradations.append(Degradation(
+                "capability_gap", f"{building_id}:{element_id}",
+                note))
+        return 0
+    half_cm = round(BRACKET_SECTION_M * 50.0, 1)
+    profile = [[-half_cm, -half_cm], [half_cm, -half_cm],
+               [half_cm, half_cm], [-half_cm, half_cm]]
+    dou_half_cm = 12.0
+    dou_profile = [[-dou_half_cm, -dou_half_cm],
+                   [dou_half_cm, -dou_half_cm],
+                   [dou_half_cm, dou_half_cm],
+                   [-dou_half_cm, dou_half_cm]]
+    members = 0
+
+    def add(tag, pts, prof=profile):
+        nonlocal members
+        sweeps.append(ProfileSweep(
+            id=f"{building_id}:{element_id}:ebracket_{tag}",
+            building_id=building_id, kind="eave_bracket",
+            semantic_id=f"{element_id}:eave_bracket:{tag}",
+            material_slot=_SLOT["accent"],
+            path_cm=[_pt_ue(px, py, pz, offset_m,
+                            rotation_deg, pivot_m)
+                     for px, py, pz in pts],
+            profile_2d_cm=prof, closed_path=False))
+        members += 1
+
+    for side, face_y, out in (("south", y_m, -1.0),
+                              ("north", y_m + d_m, 1.0)):
+        for bi, u in enumerate(plan.positions_m):
+            bx = x_m + u
+            add(f"{side}_{bi}_dou",
+                [(bx, face_y + out * 0.07,
+                  z_top - BRACKET_STACK_M),
+                 (bx, face_y + out * 0.07, z_top - 0.42)],
+                dou_profile)
+            for ti, (dz, t_len, o_len) in enumerate(plan.tiers):
+                z = z_top + dz
+                add(f"{side}_{bi}_t{ti}_out",
+                    [(bx, face_y, z),
+                     (bx, face_y + out * o_len, z)])
+                add(f"{side}_{bi}_t{ti}_cross",
+                    [(bx - t_len / 2.0, face_y + out * o_len, z),
+                     (bx + t_len / 2.0, face_y + out * o_len, z)])
+    detail = (
+        f"eave brackets (abstracted dougong) emitted on "
+        f"south/north column-head lines only "
+        f"({len(plan.positions_m) * 2} brackets, spacing "
+        f"{plan.spacing_m:g}m, projection "
+        f"{plan.projection_m:g}m under a "
+        f"{dna.eave_depth_m:g}m eave, {members} members, "
+        f"{BRACKET_SECTION_M:g}m section is a magnitude not "
+        "sized timber); east/west and corner brackets, "
+        "ang/shuatou members and painted decoration not "
+        "emitted, not a historical bracket-set system, no "
+        "eave load claim")
+    for note in plan.notes:
+        detail += "; " + note
+    degradations.append(Degradation(
+        "capability_gap", f"{building_id}:{element_id}", detail))
+    return members
 
 
 _LATTICE_KIND = {"vertical_timber_louvers": "vertical",
@@ -1586,24 +1667,16 @@ def _emit_volume_tectonics(
                 semantic_id=f"{vol.id}:balcony_railing_f{fl}",
             ))
 
-    # 6d. East Asian under-eave stepped brackets supporting deep overhangs
-    if dna.cantilever_strategy == "stepped_brackets" or dna.eave_depth_m >= 1.2:
-        nb = max(2, int(round(vol.w_m / 2.4)) + 1)
-        for bi in range(nb):
-            bx = vol.x_m + bi * (vol.w_m / max(1, nb - 1))
-            for side_name, by, yaw in (("s", vol.y_m - 0.35, 0.0), ("n", vol.y_m + vol.d_m + 0.35, 180.0)):
-                instances.append(KitInstance(
-                    id=f"{building_id}:{vol.id}:ebracket_{side_name}_{bi}",
-                    building_id=building_id,
-                    semantic_role="eave_bracket",
-                    kit_tag="stepped_eave_bracket",
-                    style_id=dna.id,
-                    material_slot=_SLOT["accent"],
-                    location_cm=_pt_ue(bx, by, z_top - 0.42, offset_m),
-                    rotation_deg=[0.0, yaw, 0.0],
-                    target_bounds_cm=[28.0, round(min(1.2, max(0.5, dna.eave_depth_m * 0.7)) * 100, 1), 40.0],
-                    semantic_id=f"{vol.id}:eave_bracket_{side_name}_{bi}",
-                ))
+    # 6d. Eave brackets / 斗拱 (WP-7, increment 76): declared
+    # stepped_brackets only -- a deep eave alone no longer
+    # infers brackets (that conflated every deep-eave style
+    # with dougong), and members are real sweeps, not the old
+    # token instance.
+    if dna.cantilever_strategy == "stepped_brackets":
+        _emit_eave_brackets(
+            sweeps, degradations, building_id, vol.id,
+            vol.x_m, vol.y_m, vol.w_m, vol.d_m, z_top, dna,
+            offset_m=offset_m)
 
     # 6e. Pitched-roof masonry chimney for Nordic / Mediterranean residential styles
     if dna.roof in ("gable", "hip") and dna.id in ("nordic_timber", "mediterranean_villa") and vol.role == "main":
@@ -2279,7 +2352,9 @@ def compile_form_recipe_hybrid(
             or dna.column_shape != "none":
         unemitted.append("exposed columns")
     if dna.eave_depth_m >= 0.7:
-        unemitted.append("perimeter gallery / eave brackets")
+        # Eave brackets emit below (increment 76); the ground
+        # perimeter gallery / 檐廊 is the remaining WP-7 item.
+        unemitted.append("perimeter gallery")
     if dna.panel_joint_module_m > 0.3:
         unemitted.append("facade panel joints")
     if dna.lighting_accent_targets:
@@ -2691,6 +2766,22 @@ def compile_form_recipe_hybrid(
                                                      "podium")
                                    and node.op == "base_mass"
                                    else None))
+        # WP-7 eave brackets (increment 76), same plan as the
+        # volume path. A carved solid gets none: the eave line
+        # is broken by the court, named instead.
+        if dna.cantilever_strategy == "stepped_brackets":
+            if carved:
+                degs.append(Degradation(
+                    "capability_gap", node.id,
+                    "eave brackets not emitted on a carved "
+                    "solid: the eave line is broken by the "
+                    "court void"))
+            else:
+                _emit_eave_brackets(
+                    sweeps, degs, building_id, node.id,
+                    node.x_m, node.y_m, node.w_m, node.d_m,
+                    node.z_m + node.h_m, dna,
+                    rotation_deg=node.rotation_deg, pivot_m=pivot)
         # Setback terrace ring on the parent roof.
         if node.op == "setback":
             parent = by_id.get(node.parent_id)

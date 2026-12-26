@@ -641,3 +641,83 @@ def lattice_screen_plan(opening_w_m: float, opening_h_m: float,
         porosity=round(porosity, 4),
         vertical_centres_m=v_centres,
         horizontal_centres_m=h_centres), ()
+
+
+# --- Eave brackets / 斗拱 (WP-7 remainder, increment 76) ---
+# Borrowing, critically: the dougong logic in the chinese gene
+# station (layered 出跳 carrying the eave back to the column
+# head, densest shadow under the eave, never a decal on a wall
+# face) is adopted as an abstract layered bracket -- a dou block
+# on the column-head line, two tiers of outward arms (华栱
+# direction) each carrying a transverse arm (横栱 direction) at
+# its tip, projection growing tier by tier. Adapted: positions
+# follow the same 3.6m column module the volume compiler places
+# exposed columns on, so brackets land on column heads (corners
+# included), and projection is bounded by the declared eave
+# depth. Rejected: the pre-76 token KitInstance per bracket with
+# no members, inferring brackets from a deep eave alone (a
+# southeast_asian deep eave is not a dougong), and any claim of
+# a historical 铺作 system -- 昂/耍头/转角铺作 and load sizing
+# stay named gaps in the compilers.
+BRACKET_BAY_MODULE_M = 3.6    # same module as exposed columns
+BRACKET_MIN_SPAN_M = 2.4
+BRACKET_MIN_EAVE_M = 0.45     # shallower: decal, not support
+BRACKET_MAX_PROJECTION_M = 0.90
+BRACKET_EAVE_CLEARANCE_M = 0.25  # projection stays under drip
+BRACKET_SECTION_M = 0.14      # magnitude, not sized timber
+BRACKET_STACK_M = 0.60        # dou base -> eave underside
+
+
+@dataclass(frozen=True)
+class EaveBracketPlan:
+    positions_m: tuple        # u along facade (column heads)
+    spacing_m: float          # actual, after fitting the module
+    projection_m: float       # top tier outward reach from face
+    # (z_below_eave_m, transverse_len_m, outward_len_m) per tier
+    tiers: tuple = ()
+    notes: tuple = ()
+
+
+def eave_bracket_plan(span_m: float, eave_depth_m: float):
+    """Layered bracket plan for one facade span, or (None, notes).
+
+    A declared stepped_brackets strategy under an eave shallower
+    than BRACKET_MIN_EAVE_M refuses by name: there is no overhang
+    to carry, so a bracket would be wall decoration. Projection
+    is capped under the eave drip line and the cap is named."""
+    if not (math.isfinite(span_m) and span_m > 0):
+        raise ValueError(f"span_m must be positive, got {span_m!r}")
+    if not math.isfinite(eave_depth_m) or eave_depth_m < 0:
+        raise ValueError(
+            f"eave_depth_m must be >= 0, got {eave_depth_m!r}")
+    if span_m < BRACKET_MIN_SPAN_M:
+        return None, (
+            f"eave brackets not emitted: facade span "
+            f"{span_m:.2f}m is under the {BRACKET_MIN_SPAN_M:.1f}m "
+            "minimum for a bracket bay",)
+    if eave_depth_m < BRACKET_MIN_EAVE_M:
+        return None, (
+            f"eave brackets not emitted: declared "
+            f"stepped_brackets under a {eave_depth_m:.2f}m eave "
+            f"(under the {BRACKET_MIN_EAVE_M:.2f}m minimum) has "
+            "no overhang to carry -- a bracket there would be "
+            "wall decoration, not support (not clamped)",)
+    notes = []
+    projection = eave_depth_m - BRACKET_EAVE_CLEARANCE_M
+    if projection > BRACKET_MAX_PROJECTION_M:
+        notes.append(
+            f"bracket projection capped at "
+            f"{BRACKET_MAX_PROJECTION_M:.2f}m under the "
+            f"{eave_depth_m:.2f}m eave; the remaining overhang "
+            "is carried by the roof structure, not the bracket")
+        projection = BRACKET_MAX_PROJECTION_M
+    nx = max(2, int(round(span_m / BRACKET_BAY_MODULE_M)) + 1)
+    positions = tuple(
+        round(i * span_m / (nx - 1), 4) for i in range(nx))
+    tiers = ((-0.42, 0.72, round(projection * 0.55, 4)),
+             (-0.24, 0.54, round(projection, 4)))
+    return EaveBracketPlan(
+        positions_m=positions,
+        spacing_m=round(span_m / (nx - 1), 4),
+        projection_m=round(projection, 4),
+        tiers=tiers, notes=tuple(notes)), tuple(notes)

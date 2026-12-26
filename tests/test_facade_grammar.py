@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from parti.facade_grammar import (arch_opening_profile,
                                   diagonal_strut_plan,
+                                  eave_bracket_plan,
                                   lattice_screen_plan,
                                   layout_facade_bays,
                                   loggia_recess_plan, plan_facade,
@@ -665,6 +666,70 @@ class TestLatticeScreen(unittest.TestCase):
         details = " ".join(d.detail for d in scene.degradations)
         self.assertIn("perforated_screen", details)
         self.assertIn("not a default to invent", details)
+
+
+class TestEaveBrackets(unittest.TestCase):
+    """Increment 76: WP-7 eave brackets / 斗拱 v0, both compilers."""
+
+    def test_plan_positions_projection_and_refusals(self):
+        plan, notes = eave_bracket_plan(14.4, 1.8)
+        self.assertEqual(plan.positions_m,
+                         (0.0, 3.6, 7.2, 10.8, 14.4))
+        self.assertEqual(plan.spacing_m, 3.6)
+        self.assertEqual(plan.projection_m, 0.9)
+        self.assertIn("capped at 0.90m", notes[0])
+        # Tier projection grows toward the eave (出跳).
+        self.assertLess(plan.tiers[0][2], plan.tiers[1][2])
+        # Shallow eave / narrow span refuse by name, not clamped.
+        plan, notes = eave_bracket_plan(14.4, 0.3)
+        self.assertIsNone(plan)
+        self.assertIn("wall decoration", notes[0])
+        plan, notes = eave_bracket_plan(2.0, 1.8)
+        self.assertIsNone(plan)
+        self.assertIn("bracket bay", notes[0])
+
+    def test_form_path_emits_layered_members(self):
+        scene = compile_form_recipe_hybrid(FormRecipe(
+            name="cn_probe", style_id="neo_chinese",
+            nodes=[FormNode(id="main", op="base_mass", role="main",
+                            x_m=0.0, y_m=0.0, z_m=0.0, w_m=14.4,
+                            d_m=9.0, h_m=9.0, floors=3)]))
+        brackets = [sw for sw in scene.sweeps
+                    if sw.kind == "eave_bracket"]
+        # 5 positions x 2 facades x (dou + 2 tiers x 2 arms).
+        self.assertEqual(len(brackets), 50)
+        # Top-tier outward arm reaches 0.9m past the south face
+        # (UE y is south, so +90cm) just under the eave.
+        top = next(sw for sw in brackets
+                   if sw.id.endswith("south_2_t1_out"))
+        self.assertEqual(top.path_cm[1][1], 90.0)
+        self.assertEqual(top.path_cm[0][2], 876.0)
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("south/north column-head lines only", details)
+        self.assertIn("not a historical bracket-set", details)
+        self.assertIn("perimeter gallery", details)
+
+    def test_volume_path_and_deep_eave_not_inferred(self):
+        tp = solve_typology(house(), typology="bar", seed=0)
+        scene = compile_typology_hybrid(tp, PRESETS["neo_chinese"])
+        self.assertTrue(any(sw.kind == "eave_bracket"
+                            for sw in scene.sweeps))
+        self.assertFalse(any(
+            i.semantic_role == "eave_bracket"
+            for i in scene.instances))
+        # A deep eave alone is not a dougong: southeast_asian
+        # (1.8m eave, no stepped_brackets) emits none.
+        scene = compile_typology_hybrid(
+            tp, PRESETS["southeast_asian_tropical"])
+        self.assertFalse(any(sw.kind == "eave_bracket"
+                             for sw in scene.sweeps))
+        # Declared brackets under a shallow eave refuse by name.
+        dna = replace(PRESETS["neo_chinese"], eave_depth_m=0.3)
+        scene = compile_typology_hybrid(tp, dna)
+        self.assertFalse(any(sw.kind == "eave_bracket"
+                             for sw in scene.sweeps))
+        self.assertIn("wall decoration", " ".join(
+            d.detail for d in scene.degradations))
 
 
 if __name__ == "__main__":

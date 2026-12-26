@@ -110,7 +110,12 @@ class TestHybridCompilerAndGlobalStyles(unittest.TestCase):
         # lattice slat sweeps at the declared spacing.
         self.assertTrue(any(sw.kind == "lattice_screen"
                             for sw in s_cn.sweeps))
-        self.assertIn("eave_bracket", s_cn.metrics.instance_counts_by_role)
+        # Increment 76: token eave-bracket instance replaced by
+        # layered bracket member sweeps (abstracted dougong).
+        self.assertTrue(any(sw.kind == "eave_bracket"
+                            for sw in s_cn.sweeps))
+        self.assertNotIn("eave_bracket",
+                         s_cn.metrics.instance_counts_by_role)
         self.assertTrue(any(f.kind == "courtyard_water" for f in s_cn.shells[0].faces))
         self.assertTrue(any("xieshan_gable_" in f.semantic_id for f in s_cn.shells[0].faces))
 

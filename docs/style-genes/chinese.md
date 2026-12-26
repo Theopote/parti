@@ -138,7 +138,7 @@ AI 建筑师可调用、可解释、可变通的设计知识，不是写死模�
 - **变体**：江南民居多不用斗拱，以牛腿/撑拱代之
 - **AI 调用**：决定檐下层次时调用；AI 选抽象程度并说明，引擎只有锚点接口时报 gap。
 - **Parti 字段**：`cantilever_strategy`, `ornament_nodes`, `column_shape`
-- **引擎边界**：仅 ornament_nodes 的 abstracted_dougong 锚点与stepped_brackets 策略名，无斗拱几何后端。
+- **引擎边界**：增量 76 起 stepped_brackets 有抽象分层托架几何（南北柱头线斗+两跳华栱/横栱杆件、出跳受檐深约束）；东西/转角铺作、昂/耍头、彩画未建，非历史铺作制度、不作承重声称。
 - **来源**：FormaCraft docs/architecture/CHINESE_ARCHITECTURE_DEVELOPMENT_PLAN.md；FormaCraft docs/architecture/CHINESE_HALL_ACCEPTANCE.md
 
 ### 台基与三段式（`plinth_tripartite` · facade · partial）

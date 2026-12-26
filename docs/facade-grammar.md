@@ -120,7 +120,7 @@ CGA 贴图式立面操作与任何立面合并总分。开间级宽与既有
   入口门只从地面层（base_floor=0）体积发射。
 - `composition='tripartite'` 但比例平凡 (0,1,0) 时无分区边界、
   无腰线，具名不静默（旧固定腰线已全路径移除）。
-- 斗拱/檐廊仍未建，继续逐项具名；格栅/斜撑已落地（增量 75/74）；loggia 仅南向内凹
+- 檐廊仍未建，继续具名；斗拱（增量 76）/格栅/斜撑已落地（75/74）；loggia 仅南向内凹
   （WP-7 余项）；拱洞为阶梯 spandrel 刻面、门洞矩形；未进 UE 真机。
 
 ## 格栅 v0（增量 75）
@@ -144,3 +144,25 @@ louver 冒充声明间距。边界：平面杆件非车木/型材断面，
 neo_chinese 的 `lattice screens` 自 unsupported_traits 移除；
 基因 mashrabiya_screen/koshi_lattice/facade_bay_detail 边界
 同步更新（仍 partial，残留具名）。
+
+## 斗拱 v0（增量 76）
+
+`cantilever_strategy="stepped_brackets"`（neo_chinese 预设）驱动
+檐下抽象分层托架：`eave_bracket_plan` 按与外露柱相同的 3.6m
+开间模数把托架落在南北柱头线（含转角位），每副斗（栌斗量级
+竖块）+两跳——每跳一根出跳华栱方向杆件、尖端一根横栱方向
+杆件，出跳逐跳加深（0.55→1.0 倍投影），form 与体积/masterplan
+两路径同消费发射 `eave_bracket` sweep（0.14m 断面量级），取代
+旧体积路径「每副一个 token instance、无杆件」与 form 路径
+「eave brackets 未发射」具名。投影纪律：投影 = 檐深−0.25m、
+上限 0.90m 封顶具名（余下出檐由屋面结构承担，不冒充托架
+承托）；檐深 <0.45m 声明托架具名拒绝（无出檐可承、托架即
+墙面贴花，基因禁忌），跨度 <2.4m 具名拒绝。深檐本身不再
+推断斗拱——southeast_asian 1.8m 深檐无 stepped_brackets
+声明即不发（深檐≠斗拱）。借鉴中式基因 dougong_bracket 的
+层层出跳收回柱头、檐下最密阴影层次采纳，改造为抽象分层
+杆件；拒绝斗拱贴花、token 冒充、宣称历史铺作制度。边界：
+仅南北柱头线，东西/转角铺作、昂/耍头、彩画未建，断面量级
+非木作尺寸、不作承重声称，carve 实体不发具名，未进 UE
+真机。基因 dougong_bracket 仍 partial（边界更新）。WP-7
+余项剩檐廊（perimeter gallery）。
