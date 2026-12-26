@@ -53,7 +53,8 @@
   * 升级东亚屋顶：**真实翼角起翘（Corner Eave Upturn）** 与正脊/垂脊/戗脊扫掠。
 * **涉及文件**：`parti/hybrid_compiler.py`、`parti/geometry.py`、`tests/test_roof_grammar.py`。
 * **验收标准**：8 种屋顶均通过单测与 UE5 真机渲染验证，无自交面、UV 无拉伸。
-* **状态（2026-12-26 增量 61）**：四种新增屋顶 v0 已落地 `hybrid_compiler._compile_wp5_roof` 并接通 form 节点 `roof_form`（去掉平顶盖降级）——pyramid 攒尖环 loft（举折分段）、dome 鼓座（24 段+窗实例+压顶 sweep）+6 带分段半球、barrel_vault 真圆弧段（pitch=起拱切线角）+端墙、folded_plate 锯齿折板+端墙；`tests/test_roof_grammar.py` 钉尖高/冠高/刻面数/法线朝外/旋转/被 carve 具名。边界：东亚翼角起翘与脊扫掠未做（下一轮）、穹顶帆拱过渡未建、刻面非平滑、StyleDNA ROOF_PREFS 未扩（仅 form 节点可达）、UE5 真机渲染与 UV 验证待真机。
+* **状态（2026-12-26 增量 61）**：四种新增屋顶 v0 已落地 `hybrid_compiler._compile_wp5_roof` 并接通 form 节点 `roof_form`（去掉平顶盖降级）——pyramid 攒尖环 loft（举折分段）、dome 鼓座（24 段+窗实例+压顶 sweep）+6 带分段半球、barrel_vault 真圆弧段（pitch=起拱切线角）+端墙、folded_plate 锯齿折板+端墙；`tests/test_roof_grammar.py` 钉尖高/冠高/刻面数/法线朝外/旋转/被 carve 具名。边界：穹顶帆拱过渡未建、刻面非平滑、StyleDNA ROOF_PREFS 未扩（仅 form 节点可达）、UE5 真机渲染与 UV 验证待真机。
+  * **状态（2026-12-26 增量 62）**：WP-5 余项东亚屋顶升级落地——翼角起翘（举折凹度 ≥0.10 触发、角点抬升 ≤0.45m 向檐中/向脊衰减、直檐风格不变，gable/hip/hip_gable/pyramid 全覆盖）+ 正脊/垂脊/戗脊扫掠（歇山垂脊+戗脊、攒尖四垂脊、Y 轴正脊与脊饰补齐此前不对称缺口）；`tests/test_roof_grammar.py` 19 测试钉角点抬升/檐中不动/直檐不变/扫掠落角实点/法线朝上。边界：斗拱/檐廊 WP-7、瓦垄不假装、UE 真机待验。WP-5 至此收口，下一 WP-6。
 
 ### WP-6：UE5 视口形体推拉交互（Live Massing Sculpting）
 * **目标**：在 `PartiEditor` 中围绕 [PartiSiteBoundaryActor.h](file:///d:/development/parti/ue-plugin/Parti/Source/PartiCore/Public/Actors/PartiSiteBoundaryActor.h) 扩展体块控制手柄（拖拉单栋体块高度、退台深度、悬挑方向），实时驱动 `FormRecipe` 重编译，且每一步操作都支持 `Ctrl+Z` 撤销。

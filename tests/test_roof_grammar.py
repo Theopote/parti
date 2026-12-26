@@ -1,4 +1,5 @@
-"""WP-5 tests: pyramid / dome+drum / barrel vault / folded plate."""
+"""WP-5 tests: pyramid / dome+drum / barrel vault / folded plate,
+plus East Asian corner eave upturn and ridge sweeps."""
 import math
 import unittest
 
@@ -139,6 +140,99 @@ class TestWp5Honesty(unittest.TestCase):
     def test_deterministic(self):
         self.assertEqual(_scene("dome").to_dict(),
                          _scene("dome").to_dict())
+
+
+
+class TestEaveUpturnAndRidges(unittest.TestCase):
+    """Increment 62: WP-5 remainder."""
+
+    def _ridge_sweeps(self, scene, needle="ridge"):
+        return [s for s in scene.sweeps
+                if s.kind == "roof_ridge" and needle in s.semantic_id]
+
+    def _main_ridge(self, scene):
+        return [s for s in scene.sweeps
+                if s.semantic_id.endswith(":ridge")]
+
+    def _assert_corner_vertex(self, scene, sweep, z_cm):
+        # The sweep must land on a real shell vertex at the
+        # lifted eave corner, not float above the roof.
+        end = sweep.path_cm[-1]
+        self.assertAlmostEqual(end[2], z_cm, places=3)
+        verts = [p for sh in scene.shells for p in sh.vertices_cm]
+        self.assertTrue(any(
+            all(abs(p[k] - end[k]) < 0.01 for k in range(3))
+            for p in verts), sweep.semantic_id)
+
+    def test_hip_gable_corners_lift_mid_eave_stays(self):
+        # plain pitch 30, half-span 5 -> rise 2.887, concavity
+        # forced 0.18 -> upturn capped at 0.45m.
+        scene = _scene("hip_gable", w=16.0, d=10.0)
+        for sweep in self._ridge_sweeps(scene, "qiangji"):
+            self._assert_corner_vertex(scene, sweep, 445.0)
+        shell = scene.shells[0]
+        mid = [p for p in shell.vertices_cm
+               if abs(p[0] - 800.0) < 1.0 and abs(p[2] - 400.0) < 1.0]
+        self.assertTrue(mid)  # mid-eave not lifted
+        self.assertTrue(_faces(scene, "roof_s_0_0"))  # segmented
+
+    def test_straight_eave_style_unchanged(self):
+        scene = _scene("hip", w=16.0, d=10.0)  # plain concavity 0
+        for sweep in self._ridge_sweeps(scene, "chuiji"):
+            self._assert_corner_vertex(scene, sweep, 400.0)
+        self.assertTrue(_faces(scene, "roof_s_0"))
+        self.assertFalse(_faces(scene, "roof_s_0_0"))
+
+    def test_xieshan_chuiji_and_qiangji_to_lifted_corner(self):
+        scene = _scene("hip_gable", w=16.0, d=10.0)
+        self.assertEqual(len(self._ridge_sweeps(scene, "chuiji")), 4)
+        qiang = self._ridge_sweeps(scene, "qiangji")
+        self.assertEqual(len(qiang), 4)
+        for sweep in qiang:
+            self.assertAlmostEqual(sweep.path_cm[-1][2], 445.0,
+                                   places=3)
+
+    def test_hip_and_gable_chuiji_four_corners(self):
+        for form in ("hip", "gable"):
+            scene = _scene(form, w=16.0, d=10.0)
+            self.assertEqual(
+                len(self._ridge_sweeps(scene, "chuiji")), 4, form)
+            self.assertEqual(len(self._main_ridge(scene)), 1, form)
+
+    def test_y_axis_ridge_sweep_and_ornaments(self):
+        # Deep footprint: ridge runs north-south. This branch
+        # previously emitted neither ridge sweep nor ornaments.
+        scene = _scene("hip", w=8.0, d=14.0, style="neo_chinese")
+        main = self._main_ridge(scene)
+        self.assertEqual(len(main), 1)
+        xs = {round(p[0]) for p in main[0].path_cm}
+        self.assertEqual(len(xs), 1)  # constant x: ridge along y
+        orn = [i for i in scene.instances
+               if "ridge_end" in i.semantic_id]
+        self.assertEqual(len(orn), 2)
+        self.assertEqual(len(self._ridge_sweeps(scene, "qiangji")), 4)
+
+    def test_pyramid_chuiji_and_corner_lift(self):
+        scene = _scene("pyramid", style="neo_chinese")
+        chuiji = self._ridge_sweeps(scene, "chuiji")
+        self.assertEqual(len(chuiji), 4)
+        for sweep in chuiji:
+            self._assert_corner_vertex(scene, sweep, 445.0)
+
+    def test_gable_upturn_wall_follows_lifted_edge(self):
+        scene = _scene("gable", w=16.0, d=10.0,
+                       style="neo_chinese")
+        for sweep in self._ridge_sweeps(scene, "chuiji"):
+            self._assert_corner_vertex(scene, sweep, 445.0)
+        for face in _faces(scene, "gable_"):
+            self.assertGreater(len(face.vertices), 3)
+
+    def test_upturn_roof_normals_face_up(self):
+        scene = _scene("hip_gable", w=16.0, d=10.0)
+        for needle in ("roof_s_", "roof_n_", "_skirt"):
+            for face in _faces(scene, needle):
+                self.assertGreater(_normal(scene, face)[2], 0,
+                                   face.semantic_id)
 
 
 if __name__ == "__main__":

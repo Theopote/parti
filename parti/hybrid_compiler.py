@@ -340,6 +340,68 @@ def _pt_ue(x_m: float, y_m: float, z_m: float,
 
 _WP5_ROOFS = ("pyramid", "dome", "barrel_vault", "folded_plate")
 
+# --- WP-5 remainder: East Asian corner eave upturn + ridge sweeps ---
+# Borrowing, critically: 翼角起翘 is adopted as a parametric eave
+# lift driven by the existing 举折 concavity signal (the same
+# >=0.10 threshold that already switches hip to 歇山), not as a
+# decorative add-on for every pitched roof: straight-eave styles
+# (concavity < 0.10) keep identical shell geometry (ridge
+# sweeps below are construction lines, emitted for all pitched). The lift is
+# highest at the corner, decays quadratically toward mid-eave and
+# toward the ridge, so the eave line curves up only near corners
+# the way 角梁/仔角梁 raise a real corner. Rejected / not faked:
+# 斗拱 brackets under the corner (WP-7), tile-by-tile 瓦垄
+# corrugation, and a separate upturn style knob (no DNA field
+# exists; inventing one would silently change preset meaning).
+_UPTURN_MIN_CONCAVITY = 0.10
+_EAVE_SEG_FRACS = (0.0, 0.06, 0.14, 0.25, 0.5, 0.75, 0.86, 0.94, 1.0)
+_RIDGE_PROFILE = [[-10.0, 0.0], [10.0, 0.0], [8.0, 18.0], [-8.0, 18.0]]
+_CHUIJI_PROFILE = [[-7.0, 0.0], [7.0, 0.0], [5.0, 12.0], [-5.0, 12.0]]
+
+
+def _eave_upturn_m(dna, rise_m: float) -> float:
+    """Corner lift in metres; 0 unless the roof is East-Asian curved."""
+    if dna.roof_curve_concavity < _UPTURN_MIN_CONCAVITY:
+        return 0.0
+    return round(min(0.45, 1.2 * dna.roof_curve_concavity * rise_m), 4)
+
+
+def _corner_lift_m(u: float, eave_t: float, upturn_m: float) -> float:
+    """Lift at eave-length fraction u, eave_t 1 at eave / 0 at ridge."""
+    if upturn_m <= 0.0:
+        return 0.0
+    dist = min(u, 1.0 - u)
+    f = max(0.0, 1.0 - dist / 0.25)
+    return upturn_m * f * f * eave_t * eave_t
+
+
+def _ridge_sweep(sweeps, building_id, vol, name, pts_m, offset_m,
+                 rotation_deg, pivot_m, profile=_CHUIJI_PROFILE):
+    sweeps.append(ProfileSweep(
+        id=f"{building_id}:{vol.id}:{name}",
+        building_id=building_id, kind="roof_ridge",
+        semantic_id=f"{vol.id}:{name}",
+        material_slot=_SLOT["roof"],
+        path_cm=[_pt_ue(px, py, pz, offset_m, rotation_deg, pivot_m)
+                 for px, py, pz in pts_m],
+        profile_2d_cm=[list(q) for q in profile],
+        closed_path=False))
+
+
+def _diagonal_ridge_pts(start, corner, z_eave, rise, concavity,
+                        upturn_m):
+    """垂脊 path ridge-end -> eave corner along 举折 + corner lift."""
+    pts = []
+    for eave_t in (0.0, 0.25, 0.5, 0.75, 1.0):
+        x = start[0] + (corner[0] - start[0]) * eave_t
+        y = start[1] + (corner[1] - start[1]) * eave_t
+        z = (z_eave + rise * (1.0 - eave_t)
+             + roof_curve_deflection(1.0 - eave_t, concavity, rise)
+             + _corner_lift_m(0.0, eave_t, upturn_m))
+        pts.append((x, y, z))
+    return pts
+
+
 
 def _compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
                       sweeps, instances, rotation_deg, pivot_m):
@@ -395,6 +457,11 @@ def _compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
         rise = round(min(w_eff, d_eff) / 2.0 * math.tan(pitch), 4)
         concavity = dna.roof_curve_concavity
         steps = 4 if concavity > 0.01 else 1
+        upturn = _eave_upturn_m(dna, rise)
+        # Ring corners CCW from SW; each side is segmented only
+        # when corner upturn lifts its ends (翼角起翘), otherwise
+        # the original single-facet-per-side loft is unchanged.
+        fracs = _EAVE_SEG_FRACS if upturn > 0 else (0.0, 1.0)
         rings = []
         for s in range(steps + 1):
             t = s / steps  # 0 eave -> 1 apex
@@ -402,18 +469,42 @@ def _compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
             hy = (d_eff / 2.0) * (1.0 - t)
             z = (z_eave + rise * t
                  + roof_curve_deflection(t, concavity, rise))
-            rings.append([(cx - hx, cy - hy, z), (cx + hx, cy - hy, z),
-                          (cx + hx, cy + hy, z), (cx - hx, cy + hy, z)])
+            corners = [(cx - hx, cy - hy), (cx + hx, cy - hy),
+                       (cx + hx, cy + hy), (cx - hx, cy + hy)]
+            ring = []
+            for e in range(4):
+                ax, ay = corners[e]
+                bx, by = corners[(e + 1) % 4]
+                for u in fracs[:-1]:
+                    ring.append((ax + (bx - ax) * u,
+                                 ay + (by - ay) * u,
+                                 z + _corner_lift_m(u, 1.0 - t,
+                                                    upturn)))
+            rings.append(ring)
         side_names = ("s", "e", "n", "w")
+        per_side = len(fracs) - 1
         for s in range(steps):
             lo, hi = rings[s], rings[s + 1]
             for e in range(4):
-                a, b = lo[e], lo[(e + 1) % 4]
-                c, d = hi[(e + 1) % 4], hi[e]
-                pts = [a, b, c] if c == d else [a, b, c, d]
-                sb.face("roof",
-                        f"{vol.id}:roof_pyramid_{side_names[e]}_{s}",
-                        "roof", pts)
+                for j in range(per_side):
+                    k = e * per_side + j
+                    k2 = (k + 1) % len(lo)
+                    a, b, c, d = lo[k], lo[k2], hi[k2], hi[k]
+                    pts = [a, b, c] if c == d else [a, b, c, d]
+                    suffix = f"_{j}" if upturn > 0 else ""
+                    sb.face("roof",
+                            f"{vol.id}:roof_pyramid_"
+                            f"{side_names[e]}_{s}{suffix}",
+                            "roof", pts)
+        # 垂脊: four diagonal ridge sweeps apex -> eave corners,
+        # following the same 举折 + upturn curve as the facets.
+        for name, corner in (("sw", (x0, y0)), ("se", (x1, y0)),
+                             ("ne", (x1, y1)), ("nw", (x0, y1))):
+            _ridge_sweep(
+                sweeps, building_id, vol, f"ridge_chuiji_{name}",
+                _diagonal_ridge_pts((cx, cy), corner, z_eave,
+                                    rise, concavity, upturn),
+                offset_m, rotation_deg, pivot_m)
         finial(z_eave + rise)
         return
 
@@ -623,150 +714,212 @@ def _compile_curved_or_pitched_roof(
                           rotation_deg, pivot_m)
         return
 
-    # Pitched roof (gable or hip), ridge along longer axis
+    # Pitched roof (gable or hip), ridge along longer axis.
+    # Written once in (a=along ridge, b=across) coordinates; the
+    # y-ridge case is the x/y mirror, so face rings are reversed
+    # there to keep outward normals. (Previously the y-ridge
+    # branch was a hand copy that silently lacked the ridge sweep
+    # and ridge ornaments the x-ridge branch emitted.)
     pitch_rad = math.radians(max(5.0, min(60.0, dna.roof_pitch_deg)))
     ridge_x_axis = w_eff >= d_eff
     half_span = (d_eff / 2.0) if ridge_x_axis else (w_eff / 2.0)
     rise = round(half_span * math.tan(pitch_rad), 4)
     concavity = dna.roof_curve_concavity
     steps = 4 if concavity > 0.01 else 1
+    upturn = _eave_upturn_m(dna, rise)
+    fracs = _EAVE_SEG_FRACS if upturn > 0 else (0.0, 1.0)
+    a_lo, a_hi = (x0, x1) if ridge_x_axis else (y0, y1)
+    b_c = (y0 + y1) / 2.0 if ridge_x_axis else (x0 + x1) / 2.0
+    inset = (min(half_span, (w_eff if ridge_x_axis else d_eff) * 0.35)
+             if roof_kind == "hip" else 0.0)
+    ra0, ra1 = a_lo + inset, a_hi - inset
+    xieshan = (roof_kind == "hip" and concavity >= 0.1
+               and inset > 0.4)
+
+    def pt(a, b, z):
+        return (a, b, z) if ridge_x_axis else (b, a, z)
+
+    def face(kind, semantic_id, slot, pts):
+        if not ridge_x_axis:
+            pts = list(reversed(pts))
+        sb.face(kind, semantic_id, slot, pts)
+
+    def slope_z(eave_t):
+        # eave_t: 0 ridge -> 1 eave, with 举折 deflection.
+        return (z_eave + rise * (1.0 - eave_t)
+                + roof_curve_deflection(1.0 - eave_t, concavity,
+                                        rise))
+
+    def a_at(u, eave_t):
+        lo = ra0 - inset * eave_t
+        hi = ra1 + inset * eave_t
+        return lo + (hi - lo) * u
 
     # Eave soffit slab under overhang
     sb.box("slab", f"{vol.id}:roof_base", "roof", x0, y0, z_eave - 0.12, x1, y1, z_eave)
 
-    if ridge_x_axis:
-        yc = (y0 + y1) / 2.0
-        inset = min(half_span, w_eff * 0.35) if roof_kind == "hip" else 0.0
-        rx0, rx1 = x0 + inset, x1 - inset
-        # Subdivide south & north slopes (supports 举折 curve when concavity > 0)
-        for s in range(steps):
-            t0 = s / steps
-            t1 = (s + 1) / steps
-            # t=0 is ridge, t=1 is eave
-            z0_s = z_eave + rise * (1.0 - t0) + roof_curve_deflection(1.0 - t0, concavity, rise)
-            z1_s = z_eave + rise * (1.0 - t1) + roof_curve_deflection(1.0 - t1, concavity, rise)
-            ys0 = yc - half_span * t0
-            ys1 = yc - half_span * t1
-            yn0 = yc + half_span * t0
-            yn1 = yc + half_span * t1
-            xs_l0 = rx0 - inset * t0
-            xs_l1 = rx0 - inset * t1
-            xs_r0 = rx1 + inset * t0
-            xs_r1 = rx1 + inset * t1
-            # South slope facet
-            sb.face("roof", f"{vol.id}:roof_s_{s}", "roof", [
-                (xs_l1, ys1, z1_s), (xs_r1, ys1, z1_s),
-                (xs_r0, ys0, z0_s), (xs_l0, ys0, z0_s),
+    # South/west-side and north/east-side slopes, segmented along
+    # the eave only when corner upturn lifts the ends.
+    for s in range(steps):
+        t0, t1 = s / steps, (s + 1) / steps
+        for j in range(len(fracs) - 1):
+            u0, u1 = fracs[j], fracs[j + 1]
+            suffix = f"_{j}" if upturn > 0 else ""
+            face("roof", f"{vol.id}:roof_s_{s}{suffix}", "roof", [
+                pt(a_at(u0, t1), b_c - half_span * t1,
+                   slope_z(t1) + _corner_lift_m(u0, t1, upturn)),
+                pt(a_at(u1, t1), b_c - half_span * t1,
+                   slope_z(t1) + _corner_lift_m(u1, t1, upturn)),
+                pt(a_at(u1, t0), b_c - half_span * t0,
+                   slope_z(t0) + _corner_lift_m(u1, t0, upturn)),
+                pt(a_at(u0, t0), b_c - half_span * t0,
+                   slope_z(t0) + _corner_lift_m(u0, t0, upturn)),
             ])
-            # North slope facet
-            sb.face("roof", f"{vol.id}:roof_n_{s}", "roof", [
-                (xs_r1, yn1, z1_s), (xs_l1, yn1, z1_s),
-                (xs_l0, yn0, z0_s), (xs_r0, yn0, z0_s),
-            ])
-        if roof_kind == "hip":
-            if concavity >= 0.1 and inset > 0.4:
-                # East Asian Hip-and-Gable (歇山): lower hip skirts + recessed upper gable triangles
-                z_mid = z_eave + rise * 0.45
-                ym_s = yc - half_span * 0.55
-                ym_n = yc + half_span * 0.55
-                sb.face("roof", f"{vol.id}:roof_w_skirt", "roof", [
-                    (x0, y1, z_eave), (x0, y0, z_eave), (rx0, ym_s, z_mid), (rx0, ym_n, z_mid),
-                ])
-                sb.face("roof", f"{vol.id}:roof_e_skirt", "roof", [
-                    (x1, y0, z_eave), (x1, y1, z_eave), (rx1, ym_n, z_mid), (rx1, ym_s, z_mid),
-                ])
-                sb.face("gable", f"{vol.id}:xieshan_gable_w", "accent", [
-                    (rx0, ym_n, z_mid), (rx0, ym_s, z_mid), (rx0, yc, z_eave + rise),
-                ])
-                sb.face("gable", f"{vol.id}:xieshan_gable_e", "accent", [
-                    (rx1, ym_s, z_mid), (rx1, ym_n, z_mid), (rx1, yc, z_eave + rise),
-                ])
-            else:
-                sb.face("roof", f"{vol.id}:roof_w", "roof", [
-                    (x0, y1, z_eave), (x0, y0, z_eave), (rx0, yc, z_eave + rise),
-                ])
-                sb.face("roof", f"{vol.id}:roof_e", "roof", [
-                    (x1, y0, z_eave), (x1, y1, z_eave), (rx1, yc, z_eave + rise),
-                ])
-        else:
-            # Gable triangles on west & east
-            sb.face("gable", f"{vol.id}:gable_w", "wall", [
-                (x0, y1, z_eave), (x0, y0, z_eave), (x0, yc, z_eave + rise),
-            ])
-            sb.face("gable", f"{vol.id}:gable_e", "wall", [
-                (x1, y0, z_eave), (x1, y1, z_eave), (x1, yc, z_eave + rise),
-            ])
-        # Ridge sweep & ornament nodes
-        sweeps.append(ProfileSweep(
-            id=f"{building_id}:{vol.id}:ridge",
-            building_id=building_id,
-            kind="roof_ridge",
-            semantic_id=f"{vol.id}:ridge",
-            material_slot=_SLOT["roof"],
-            path_cm=[
-                _pt_ue(rx0, yc, z_eave + rise, offset_m,
-                       rotation_deg, pivot_m),
-                _pt_ue(rx1, yc, z_eave + rise, offset_m,
-                       rotation_deg, pivot_m),
-            ],
-            profile_2d_cm=[[-10.0, 0.0], [10.0, 0.0], [8.0, 18.0], [-8.0, 18.0]],
-            closed_path=False,
-        ))
-        if dna.ridge_ornament:
-            for idx_end, rx in enumerate((rx0, rx1)):
-                orn_kind = next((n.kind for n in dna.ornament_nodes if n.anchor == "roof_ridge_end"), "ridge_finial")
-                orn_scale = next((n.scale_m for n in dna.ornament_nodes if n.anchor == "roof_ridge_end"), 0.6)
-                instances.append(KitInstance(
-                    id=f"{building_id}:{vol.id}:ridge_orn_{idx_end}",
-                    building_id=building_id,
-                    semantic_role="ornament_node",
-                    kit_tag=orn_kind,
-                    style_id=dna.id,
-                    material_slot=_SLOT["accent"],
-                    location_cm=_pt_ue(rx, yc, z_eave + rise, offset_m,
-                                       rotation_deg, pivot_m),
-                    # UE y is south (mirrored), so a CCW Parti
-                    # rotation lands as negative UE yaw.
-                    rotation_deg=[0.0, (0.0 if idx_end == 0 else 180.0)
-                                  - rotation_deg, 0.0],
-                    target_bounds_cm=[round(orn_scale * 100, 1), round(orn_scale * 60, 1), round(orn_scale * 100, 1)],
-                    semantic_id=f"{vol.id}:ridge_end_{idx_end}",
-                ))
-    else:
-        xc = (x0 + x1) / 2.0
-        inset = min(half_span, d_eff * 0.35) if roof_kind == "hip" else 0.0
-        ry0, ry1 = y0 + inset, y1 - inset
-        for s in range(steps):
-            t0, t1 = s / steps, (s + 1) / steps
-            z0_s = z_eave + rise * (1.0 - t0) + roof_curve_deflection(1.0 - t0, concavity, rise)
-            z1_s = z_eave + rise * (1.0 - t1) + roof_curve_deflection(1.0 - t1, concavity, rise)
-            xw0, xw1 = xc - half_span * t0, xc - half_span * t1
-            xe0, xe1 = xc + half_span * t0, xc + half_span * t1
-            ys_l0, ys_l1 = ry0 - inset * t0, ry0 - inset * t1
-            ys_r0, ys_r1 = ry1 + inset * t0, ry1 + inset * t1
-            sb.face("roof", f"{vol.id}:roof_w_{s}", "roof", [
-                (xw1, ys_r1, z1_s), (xw1, ys_l1, z1_s),
-                (xw0, ys_l0, z0_s), (xw0, ys_r0, z0_s),
-            ])
-            sb.face("roof", f"{vol.id}:roof_e_{s}", "roof", [
-                (xe1, ys_l1, z1_s), (xe1, ys_r1, z1_s),
-                (xe0, ys_r0, z0_s), (xe0, ys_l0, z0_s),
-            ])
-        if roof_kind == "hip":
-            sb.face("roof", f"{vol.id}:roof_s", "roof", [
-                (x0, y0, z_eave), (x1, y0, z_eave), (xc, ry0, z_eave + rise),
-            ])
-            sb.face("roof", f"{vol.id}:roof_n", "roof", [
-                (x1, y1, z_eave), (x0, y1, z_eave), (xc, ry1, z_eave + rise),
-            ])
-        else:
-            sb.face("gable", f"{vol.id}:gable_s", "wall", [
-                (x0, y0, z_eave), (x1, y0, z_eave), (xc, y0, z_eave + rise),
-            ])
-            sb.face("gable", f"{vol.id}:gable_n", "wall", [
-                (x1, y1, z_eave), (x0, y1, z_eave), (xc, y1, z_eave + rise),
+            face("roof", f"{vol.id}:roof_n_{s}{suffix}", "roof", [
+                pt(a_at(u1, t1), b_c + half_span * t1,
+                   slope_z(t1) + _corner_lift_m(u1, t1, upturn)),
+                pt(a_at(u0, t1), b_c + half_span * t1,
+                   slope_z(t1) + _corner_lift_m(u0, t1, upturn)),
+                pt(a_at(u0, t0), b_c + half_span * t0,
+                   slope_z(t0) + _corner_lift_m(u0, t0, upturn)),
+                pt(a_at(u1, t0), b_c + half_span * t0,
+                   slope_z(t0) + _corner_lift_m(u1, t0, upturn)),
             ])
 
+    # End treatments. end 0 = a_lo side, end 1 = a_hi side; base
+    # runs b_hi->b_lo at end 0 and b_lo->b_hi at end 1 (winding).
+    for end in (0, 1):
+        a_end = a_lo if end == 0 else a_hi
+        ra_end = ra0 if end == 0 else ra1
+        tag = "w" if end == 0 else "e"
+        b_from = b_c + half_span if end == 0 else b_c - half_span
+        b_to = b_c - half_span if end == 0 else b_c + half_span
+        if xieshan:
+            # East Asian Hip-and-Gable (歇山): lower hip skirt +
+            # recessed upper gable triangle (山花).
+            z_mid = z_eave + rise * 0.45
+            top_from = b_c + half_span * 0.55 if end == 0 \
+                else b_c - half_span * 0.55
+            top_to = b_c - half_span * 0.55 if end == 0 \
+                else b_c + half_span * 0.55
+            for j in range(len(fracs) - 1):
+                u0, u1 = fracs[j], fracs[j + 1]
+                suffix = f"_{j}" if upturn > 0 else ""
+                face("roof",
+                     f"{vol.id}:roof_{tag}_skirt{suffix}", "roof", [
+                         pt(a_end, b_from + (b_to - b_from) * u0,
+                            z_eave + _corner_lift_m(u0, 1.0, upturn)),
+                         pt(a_end, b_from + (b_to - b_from) * u1,
+                            z_eave + _corner_lift_m(u1, 1.0, upturn)),
+                         pt(ra_end, top_from + (top_to - top_from) * u1,
+                            z_mid + _corner_lift_m(u1, 0.55, upturn)),
+                         pt(ra_end, top_from + (top_to - top_from) * u0,
+                            z_mid + _corner_lift_m(u0, 0.55, upturn)),
+                     ])
+            top_lift = _corner_lift_m(0.0, 0.55, upturn)
+            face("gable", f"{vol.id}:xieshan_gable_{tag}", "accent", [
+                pt(ra_end, top_from, z_mid + top_lift),
+                pt(ra_end, top_to, z_mid + top_lift),
+                pt(ra_end, b_c, z_eave + rise),
+            ])
+        elif roof_kind == "hip":
+            apex = pt(ra_end, b_c, z_eave + rise)
+            for j in range(len(fracs) - 1):
+                u0, u1 = fracs[j], fracs[j + 1]
+                suffix = f"_{j}" if upturn > 0 else ""
+                face("roof", f"{vol.id}:roof_{tag}{suffix}", "roof", [
+                    pt(a_end, b_from + (b_to - b_from) * u0,
+                       z_eave + _corner_lift_m(u0, 1.0, upturn)),
+                    pt(a_end, b_from + (b_to - b_from) * u1,
+                       z_eave + _corner_lift_m(u1, 1.0, upturn)),
+                    apex,
+                ])
+        else:
+            # Gable wall; with upturn its top edge follows the
+            # lifted slope edges so no gap opens at the corners.
+            if upturn > 0:
+                pts = [pt(a_end, b_from, z_eave),
+                       pt(a_end, b_to, z_eave)]
+                side = -1.0 if end == 0 else 1.0
+                for k in range(steps + 1):
+                    t = 1.0 - k / steps
+                    pts.append(pt(
+                        a_end, b_c + side * half_span * t,
+                        slope_z(t) + _corner_lift_m(0.0, t, upturn)))
+                for k in range(1, steps + 1):
+                    t = k / steps
+                    pts.append(pt(
+                        a_end, b_c - side * half_span * t,
+                        slope_z(t) + _corner_lift_m(0.0, t, upturn)))
+                # Drop the duplicated base corners at both ends.
+                pts = pts[:-1]
+            else:
+                pts = [pt(a_end, b_from, z_eave),
+                       pt(a_end, b_to, z_eave),
+                       pt(a_end, b_c, z_eave + rise)]
+            face("gable", f"{vol.id}:gable_{tag}", "wall", pts)
+
+    # 正脊 sweep + ridge-end ornaments, both ridge orientations.
+    _ridge_sweep(sweeps, building_id, vol, "ridge",
+                 [pt(ra0, b_c, z_eave + rise),
+                  pt(ra1, b_c, z_eave + rise)],
+                 offset_m, rotation_deg, pivot_m,
+                 profile=_RIDGE_PROFILE)
+    if dna.ridge_ornament:
+        for idx_end, ra in enumerate((ra0, ra1)):
+            orn_kind = next((n.kind for n in dna.ornament_nodes if n.anchor == "roof_ridge_end"), "ridge_finial")
+            orn_scale = next((n.scale_m for n in dna.ornament_nodes if n.anchor == "roof_ridge_end"), 0.6)
+            px, py, pz = pt(ra, b_c, z_eave + rise)
+            yaw = ((0.0 if idx_end == 0 else 180.0) if ridge_x_axis
+                   else (90.0 if idx_end == 0 else 270.0))
+            instances.append(KitInstance(
+                id=f"{building_id}:{vol.id}:ridge_orn_{idx_end}",
+                building_id=building_id,
+                semantic_role="ornament_node",
+                kit_tag=orn_kind,
+                style_id=dna.id,
+                material_slot=_SLOT["accent"],
+                location_cm=_pt_ue(px, py, pz, offset_m,
+                                   rotation_deg, pivot_m),
+                # UE y is south (mirrored), so a CCW Parti
+                # rotation lands as negative UE yaw.
+                rotation_deg=[0.0, yaw - rotation_deg, 0.0],
+                target_bounds_cm=[round(orn_scale * 100, 1), round(orn_scale * 60, 1), round(orn_scale * 100, 1)],
+                semantic_id=f"{vol.id}:ridge_end_{idx_end}",
+            ))
+
+    # 垂脊 (and 戗脊 on 歇山) diagonal ridge sweeps to all four
+    # eave corners, following 举折 + corner lift.
+    corner_names = (("sw", "nw", "se", "ne") if ridge_x_axis
+                    else ("sw", "se", "nw", "ne"))
+    corners_ab = ((a_lo, b_c - half_span), (a_lo, b_c + half_span),
+                  (a_hi, b_c - half_span), (a_hi, b_c + half_span))
+    for (ca, cb), cname in zip(corners_ab, corner_names):
+        ra_end = ra0 if ca == a_lo else ra1
+        if xieshan:
+            skirt_top = pt(ra_end,
+                           b_c + (half_span * 0.55 if cb > b_c
+                                  else -half_span * 0.55),
+                           z_eave + rise * 0.45
+                           + _corner_lift_m(0.0, 0.55, upturn))
+            _ridge_sweep(
+                sweeps, building_id, vol, f"ridge_chuiji_{cname}",
+                [pt(ra_end, b_c, z_eave + rise), skirt_top],
+                offset_m, rotation_deg, pivot_m)
+            corner_pt = pt(ca, cb, z_eave + upturn)
+            mid_pt = tuple((skirt_top[k] + corner_pt[k]) / 2.0
+                           for k in range(3))
+            _ridge_sweep(
+                sweeps, building_id, vol, f"ridge_qiangji_{cname}",
+                [skirt_top, mid_pt, corner_pt],
+                offset_m, rotation_deg, pivot_m)
+        else:
+            _ridge_sweep(
+                sweeps, building_id, vol, f"ridge_chuiji_{cname}",
+                [pt(a, b, z) for a, b, z in _diagonal_ridge_pts(
+                    (ra_end, b_c), (ca, cb), z_eave, rise,
+                    concavity, upturn)],
+                offset_m, rotation_deg, pivot_m)
 
 def _emit_volume_tectonics(
     sb: _ShellBuilder,
