@@ -43,5 +43,6 @@ Blender 可打开的 Wavefront OBJ + 配套 MTL；`POST /v1/export/obj`
 ## 边界
 
 无 UV（shell 面尚无 UV 契约）、无切线、sweep 未挤出、instance
-无几何、UE 导出 UI 未做、SVG 图纸包未做（下一候选）。导出
+无几何、UE 导出 UI 未做。SVG 图纸包已于增量 83 落地
+（`docs/drawing-pack.md`）。导出
 文件可被 WP-12 导入器以声明 unit/frame 读回（测试钉住）。

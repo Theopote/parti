@@ -40,6 +40,7 @@ from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
 from .plan_svg import render_typology_svg
 from .site import NeighborBuilding, assess_neighbor_context
 from .plot_polygon import PlotPolygon, solve_plot_polygon
+from .drawing_svg import export_drawing_pack
 from .scene_export import export_hybrid_scene_obj
 from .sculpt import SculptOp, sculpt_and_compile
 from .style import PRESETS
@@ -206,8 +207,11 @@ def handle_candidates_request(body: dict) -> dict:
     }
 
 
-def handle_masterplan_request(body: dict) -> dict:
-    """Pure function backing POST /v1/masterplan."""
+def _solve_masterplan_request(body: dict):
+    """Shared masterplan solve+compile for /v1/masterplan and
+    the drawing pack; returns (mp, scene_dict, degradations,
+    neighbor_context) so callers that need the MasterplanResult
+    itself (site-plan sheet) do not re-solve a second copy."""
     _reject_unknown(body, {"layout", "style_family", "site_width_m",
                            "site_depth_m", "seed", "buildings", "terrain",
                            "name", "neighbors", "neighbor_radius_m",
@@ -359,6 +363,13 @@ def handle_masterplan_request(body: dict) -> dict:
     degradations = list(scene_dict["degradations"])
     if neighbor_context is not None:
         degradations += neighbor_context.to_dict()["degradations"]
+    return mp, scene_dict, degradations, neighbor_context
+
+
+def handle_masterplan_request(body: dict) -> dict:
+    """Pure function backing POST /v1/masterplan."""
+    mp, scene_dict, degradations, neighbor_context = \
+        _solve_masterplan_request(body)
     return {
         "status": "ok",
         "masterplan_metrics": asdict(mp.metrics),
@@ -777,6 +788,42 @@ def handle_scene_export_request(body: dict) -> dict:
     return {"status": "ok", "export": export.to_dict()}
 
 
+def handle_drawing_pack_request(body: dict) -> dict:
+    """Pure function backing POST /v1/export/drawings (WP-12).
+
+    Exactly one selection: form (``preset``/``recipe`` +
+    optional ``style_id``, same as /v1/form/compile) for a roof
+    plan + four elevations, or ``masterplan`` (the
+    /v1/masterplan body) for a site plan with red line plus
+    the four elevations of its compiled scene. Mixing the two
+    selections is rejected by name, never silently prioritised.
+    """
+    route = "/v1/export/drawings"
+    _reject_unknown(body, {"preset", "recipe", "style_id",
+                           "masterplan"}, route)
+    if "masterplan" in body:
+        if any(k in body for k in ("preset", "recipe",
+                                   "style_id")):
+            raise ValueError(
+                f"{route}: give either 'masterplan' or a form "
+                "selection (preset/recipe/style_id), not both")
+        mp_body = body["masterplan"]
+        if not isinstance(mp_body, dict):
+            raise ValueError(
+                f"masterplan must be an object (the "
+                f"/v1/masterplan body), got {mp_body!r}")
+        mp, scene_dict, _degs, _neighbors = \
+            _solve_masterplan_request(mp_body)
+        pack = export_drawing_pack(scene_dict, masterplan=mp)
+    else:
+        compile_body = {k: body[k] for k in
+                        ("preset", "recipe", "style_id")
+                        if k in body}
+        compiled = handle_form_compile_request(compile_body)
+        pack = export_drawing_pack(compiled["scene"])
+    return {"status": "ok", "drawing_pack": pack.to_dict()}
+
+
 def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None):
     sessions = architect_sessions if architect_sessions is not None else {}
 
@@ -912,6 +959,9 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                 elif route == "/v1/export/obj":
                     self._send_json(
                         200, handle_scene_export_request(body))
+                elif route == "/v1/export/drawings":
+                    self._send_json(
+                        200, handle_drawing_pack_request(body))
                 elif route == "/v1/command":
                     self._send_json(200, backend.handle(body))
                 elif route == "/v1/design":
