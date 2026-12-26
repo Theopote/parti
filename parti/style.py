@@ -887,6 +887,58 @@ PRESETS = {
         unsupported_traits=("multi-tier stacked roof layers",
                             "kerawang ventilation lattice",
                             "carved gable finials")),
+    # WP-8 fourth new tradition (increment 72): 1920s-30s
+    # setback tower reusing landed parameters -- tripartite
+    # base/shaft/crown, vertical emphasis 0.9, narrow tall
+    # windows in deep reveals, stepped cornice profile, warm
+    # facade wash. Per-floor setback massing is NOT driven by
+    # this preset (no StyleDNA setback parameter; named in the
+    # genes), and sunburst bands, stepped crown silhouette and
+    # grille/relief craft stay unsupported_traits.
+    "art_deco_tower": StyleDNA(
+        id="art_deco_tower",
+        name="Art Deco tower / setback, vertical piers",
+        era_reference="1920s-1930s Art Deco skyscraper",
+        climate_affinity=("temperate", "continental"),
+        symmetry="axial", symmetry_bias=0.8,
+        composition="tripartite",
+        tripartite_ratio=(0.15, 0.70, 0.15), emphasis=0.9,
+        corner_treatment="solid_pier",
+        base_plinth_height_m=1.2,
+        structure_exposure="concealed",
+        column_shape="square", column_radius_ratio=0.05,
+        window_ratio_target=0.30,
+        window_widths_m=(0.75, 0.9, 1.2),
+        window_sill_m=0.9, window_height_m=2.1,
+        wwr_by_orientation=(("east", 0.30), ("north", 0.28),
+                            ("south", 0.34), ("west", 0.28)),
+        opening_aspect_ratio=0.4,
+        rhythm_pattern="A-B-A-B-A",
+        wall_reveal_depth_m=0.35,
+        shading_type="deep_reveal", shading_depth_m=0.35,
+        molding_complexity=0.65,
+        cornice_profile_2d=((0, 0), (0.15, 0), (0.15, 0.15),
+                            (0.3, 0.15), (0.3, 0.3),
+                            (0.45, 0.3), (0.45, 0.45),
+                            (0, 0.45)),
+        panel_joint_module_m=1.2, panel_joint_groove_m=0.01,
+        ornament_nodes=(OrnamentNode("entrance",
+                                     "stepped_portal", 3.0),),
+        roof="flat", relief_depth_m=0.3,
+        ornament_density=0.55,
+        material_roughness=(("accent", 0.3), ("wall", 0.55)),
+        weathering_rain_streak=0.25, weathering_edge_wear=0.25,
+        lighting_wash_temp_k=3000,
+        lighting_accent_targets=("entrance", "facade_wash"),
+        materials=MaterialPalette(
+            wall="limestone_and_brick",
+            roof="flat_terrace_metal",
+            floor="terrazzo_marble",
+            accent="bronze_and_nickel"),
+        unsupported_traits=("sunburst and chevron ornament bands",
+                            "stepped crown and spire silhouette",
+                            "metal grille lobby and relief "
+                            "sculpture")),
     "kyoto_machiya": StyleDNA(
         id="kyoto_machiya", name="Kyoto Machiya / Japanese timber",
         era_reference="Edo / Contemporary Japanese",

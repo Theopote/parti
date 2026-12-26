@@ -1,0 +1,125 @@
+{
+  "arch_rise_ratio": 0.0,
+  "base_plinth_height_m": 1.2,
+  "cantilever_strategy": "none",
+  "climate_affinity": [
+    "temperate",
+    "continental"
+  ],
+  "column_entasis": 0.0,
+  "column_radius_ratio": 0.05,
+  "column_shape": "square",
+  "composition": "tripartite",
+  "corner_treatment": "solid_pier",
+  "cornice_profile_2d": [
+    [
+      0,
+      0
+    ],
+    [
+      0.15,
+      0
+    ],
+    [
+      0.15,
+      0.15
+    ],
+    [
+      0.3,
+      0.15
+    ],
+    [
+      0.3,
+      0.3
+    ],
+    [
+      0.45,
+      0.3
+    ],
+    [
+      0.45,
+      0.45
+    ],
+    [
+      0,
+      0.45
+    ]
+  ],
+  "eave_depth_m": 0.0,
+  "emphasis": 0.9,
+  "era_reference": "1920s-1930s Art Deco skyscraper",
+  "id": "art_deco_tower",
+  "lighting_accent_targets": [
+    "entrance",
+    "facade_wash"
+  ],
+  "lighting_wash_temp_k": 3000,
+  "loggia_depth_m": 0.0,
+  "material_roughness": {
+    "accent": 0.3,
+    "wall": 0.55
+  },
+  "materials": {
+    "accent": "bronze_and_nickel",
+    "floor": "terrazzo_marble",
+    "roof": "flat_terrace_metal",
+    "wall": "limestone_and_brick"
+  },
+  "molding_complexity": 0.65,
+  "name": "Art Deco tower / setback, vertical piers",
+  "note": "",
+  "opening_aspect_ratio": 0.4,
+  "opening_shape": "rectangular",
+  "ornament_density": 0.55,
+  "ornament_nodes": [
+    {
+      "anchor": "entrance",
+      "kind": "stepped_portal",
+      "scale_m": 3.0
+    }
+  ],
+  "panel_joint_groove_m": 0.01,
+  "panel_joint_module_m": 1.2,
+  "relief_depth_m": 0.3,
+  "rhythm_pattern": "A-B-A-B-A",
+  "ridge_ornament": false,
+  "roof": "flat",
+  "roof_curve_concavity": 0.0,
+  "roof_pitch_deg": 30.0,
+  "schema_version": "1",
+  "shading_apply_to_uses": [],
+  "shading_depth_m": 0.35,
+  "shading_spacing_m": 0.0,
+  "shading_type": "deep_reveal",
+  "structure_exposure": "concealed",
+  "symmetry": "axial",
+  "symmetry_bias": 0.8,
+  "tripartite_ratio": [
+    0.15,
+    0.7,
+    0.15
+  ],
+  "unsupported_traits": [
+    "sunburst and chevron ornament bands",
+    "stepped crown and spire silhouette",
+    "metal grille lobby and relief sculpture"
+  ],
+  "wall_reveal_depth_m": 0.35,
+  "weathering_edge_wear": 0.25,
+  "weathering_moss_height_m": 0.0,
+  "weathering_rain_streak": 0.25,
+  "window_height_m": 2.1,
+  "window_ratio_target": 0.3,
+  "window_sill_m": 0.9,
+  "window_widths_m": [
+    0.75,
+    0.9,
+    1.2
+  ],
+  "wwr_by_orientation": {
+    "east": 0.3,
+    "north": 0.28,
+    "south": 0.34,
+    "west": 0.28
+  }
+}

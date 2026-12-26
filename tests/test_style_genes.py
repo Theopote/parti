@@ -5,7 +5,8 @@ nordic_timber (50),
 high_tech (51),
 islamic_courtyard (69, WP-8),
 gothic_stone (70, WP-8),
-southeast_asian_tropical (71, WP-8).
+southeast_asian_tropical (71, WP-8),
+art_deco_tower (72, WP-8).
 
 Genes are design knowledge for the AI architect, distilled from
 FormaCraft's Chinese building work. These tests pin: every gene is
@@ -25,6 +26,7 @@ from parti.style_genes import (ANDO_CONCRETE_GENES,
                                ISLAMIC_COURTYARD_GENES,
                                GOTHIC_STONE_GENES,
                                SOUTHEAST_ASIAN_TROPICAL_GENES,
+                               ART_DECO_TOWER_GENES,
                                CHINESE_GENES, CLASSICAL_GENES,
                                GENE_SETS,
                                KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
@@ -203,7 +205,8 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
                           "mediterranean_villa",
                           "nordic_timber", "high_tech",
                           "islamic_courtyard", "gothic_stone",
-                          "southeast_asian_tropical"})
+                          "southeast_asian_tropical",
+                          "art_deco_tower"})
 
     def test_brief_injected_into_llm_messages(self):
         from parti.llm import build_messages
@@ -1027,6 +1030,128 @@ class TestSoutheastAsianTropicalGenes(unittest.TestCase):
                        "kerawang ventilation lattice",
                        "carved gable finials",
                        "shading louvers"):
+            self.assertIn(phrase, details)
+
+
+DECO_DOC = (ROOT / "docs" / "style-genes" /
+            "art-deco-tower.md").read_text(encoding="utf-8")
+
+
+class TestArtDecoTowerGenes(unittest.TestCase):
+    """Eleventh station (increment 72, WP-8 fourth tradition):
+    preset + 12 genes reusing tripartite/vertical-emphasis/
+    rhythm-bay/narrow-window parameters; per-floor setback
+    massing is not preset-driven and stays named, sunburst
+    bands, stepped crown and grille/relief stay named gaps."""
+
+    def test_genes_validate_and_cover_dimensions(self):
+        self.assertEqual(validate_genes(ART_DECO_TOWER_GENES), [])
+        self.assertEqual(GENE_SETS["art_deco_tower"],
+                         ART_DECO_TOWER_GENES)
+        self.assertEqual(len(ART_DECO_TOWER_GENES), 12)
+        for dim in ("spatial", "roof", "structure", "facade",
+                    "material", "ornament"):
+            self.assertTrue(genes_for_dimension(
+                ART_DECO_TOWER_GENES, dim), dim)
+        self.assertEqual(set(STYLE_GENE_SETS),
+                         set(PRESETS) - {"plain"})
+
+    def test_capability_honesty_wp8_bar(self):
+        by_id = {g.id: g for g in ART_DECO_TOWER_GENES}
+        counts = {}
+        for g in ART_DECO_TOWER_GENES:
+            counts[g.capability] = counts.get(g.capability, 0) + 1
+            self.assertTrue(g.sources and g.taboos and g.variants,
+                            g.id)
+            if g.capability != "expressed":
+                self.assertTrue(g.gap_note, g.id)
+        self.assertEqual(counts,
+                         {"expressed": 2, "partial": 7, "gap": 3})
+        self.assertGreaterEqual(
+            (counts["expressed"] + counts["partial"]) / 12, 0.75)
+        traits = PRESETS["art_deco_tower"].unsupported_traits
+        self.assertEqual(
+            set(traits),
+            {"sunburst and chevron ornament bands",
+             "stepped crown and spire silhouette",
+             "metal grille lobby and relief sculpture"})
+        for trait, gid in (
+                ("sunburst and chevron ornament bands",
+                 "sunburst_chevron_bands"),
+                ("stepped crown and spire silhouette",
+                 "stepped_crown_silhouette"),
+                ("metal grille lobby and relief sculpture",
+                 "metal_grille_relief_sculpture")):
+            self.assertIn(trait, by_id[gid].gap_note)
+            self.assertEqual(by_id[gid].parti_fields, ())
+        # Setback massing is not preset-driven; named, not faked.
+        self.assertIn("逐层收分退台未由预设驱动",
+                      by_id["zoning_setback_envelope"].gap_note)
+        self.assertIn("不与竖向塔楼", DECO_DOC)
+
+    def test_preset_reuses_landed_parameters(self):
+        dna = PRESETS["art_deco_tower"]
+        self.assertEqual(dna.validate(), [])
+        self.assertEqual(dna.composition, "tripartite")
+        self.assertAlmostEqual(sum(dna.tripartite_ratio), 1.0)
+        self.assertGreaterEqual(dna.emphasis, 0.8)
+        self.assertEqual(dna.roof, "flat")
+        self.assertLessEqual(max(dna.window_widths_m), 1.2)
+        self.assertGreaterEqual(dna.window_height_m, 2.0)
+        self.assertGreaterEqual(dna.wall_reveal_depth_m, 0.3)
+        self.assertAlmostEqual(
+            sum(dna.wwr_map().values()) / 4,
+            dna.window_ratio_target)
+        report = dict((gid, status) for gid, status, _f in
+                      preset_gene_report(dna, ART_DECO_TOWER_GENES))
+        for gid in ("stepped_crown_silhouette",
+                    "sunburst_chevron_bands",
+                    "metal_grille_relief_sculpture"):
+            self.assertEqual(report[gid], "no_fields", gid)
+        self.assertEqual(report["tripartite_tower_order"],
+                         "fields_set")
+        self.assertEqual(report["vertical_pier_rhythm"],
+                         "fields_set")
+        brief, count, name = gene_brief_for_style("art_deco_tower")
+        self.assertEqual((count, name), (12, "art_deco_tower"))
+        for g in ART_DECO_TOWER_GENES:
+            self.assertIn(g.id, brief)
+
+    def test_doc_mirrors_code_and_keywords_hit(self):
+        for g in ART_DECO_TOWER_GENES:
+            self.assertIn(g.id, DECO_DOC)
+            self.assertIn(g.name_zh, DECO_DOC)
+            self.assertIn(g.capability, DECO_DOC)
+        self.assertIn("capability_gap", DECO_DOC)
+        from parti.architect_agent import (_STYLE_KEYWORDS,
+                                           _match_first_opt)
+        for text in ("装饰艺术退台塔楼", "art deco tower",
+                     "克莱斯勒式塔楼", "迈阿密流线型酒店"):
+            self.assertEqual(
+                _match_first_opt(text.lower(), _STYLE_KEYWORDS),
+                "art_deco_tower", text)
+        # Neighbouring styles still win their own briefs.
+        self.assertEqual(
+            _match_first_opt("地中海拱券别墅", _STYLE_KEYWORDS),
+            "mediterranean_villa")
+
+    def test_compile_names_gaps(self):
+        from parti.form_grammar import FormNode, FormRecipe
+        from parti.hybrid_compiler import \
+            compile_form_recipe_hybrid
+        recipe = FormRecipe(
+            name="deco_probe",
+            style_id="art_deco_tower",
+            nodes=[FormNode(id="main", op="base_mass",
+                            role="main", x_m=0.0, y_m=0.0,
+                            z_m=0.0, w_m=18.0, d_m=14.0,
+                            h_m=30.0, floors=10)])
+        scene = compile_form_recipe_hybrid(recipe)
+        details = " ".join(d.detail for d in scene.degradations)
+        for phrase in ("sunburst and chevron ornament bands",
+                       "stepped crown and spire silhouette",
+                       "metal grille lobby and relief sculpture",
+                       "stepped_portal"):
             self.assertIn(phrase, details)
 
 

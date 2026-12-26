@@ -84,7 +84,7 @@
   5. `brutalist_monolith`（粗野主义巨构悬挑 + 深凹窗洞 + 粗犷混凝土）
 * **涉及文件**：`parti/genes/*.py`、`parti/style.py`、`docs/style-genes/*.md`，每次改动跑 `scripts/export_schemas.py`。
 * **验收标准**：新增风格 `expressed + partial` 占比 ≥ 75%，所有 `gap` 诚实具名。
-* **状态（2026-12-26 增量 71）**：第 1 套 `islamic_courtyard` 已落地（增量 69，预设+12 基因 expressed 1/partial 8/gap 3=75%，穹顶/pishtaq/girih/muqarnas 具名 gap）；第 2 套 `gothic_stone` 已落地（增量 70，预设+12 基因 expressed 2/partial 7/gap 3=75%，复用尖券/开间韵律/陡坡顶既有几何，飞扶壁/肋拱顶/尖塔小尖塔具名 gap，窗棂只声明密度无石条分格几何）；第 3 套 `southeast_asian_tropical` 已落地（增量 71，预设+12 基因 expressed 2/partial 7/gap 3=75%，复用深挑檐 1.8m/陡四坡顶/木百叶/抬高量既有参数，实心台基不冒充开放架空柱底，kerawang 通风格栅/多层叠檐/山墙饰件具名 gap）；余 2 套未做。
+* **状态（2026-12-26 增量 72）**：第 1 套 `islamic_courtyard` 已落地（增量 69，预设+12 基因 expressed 1/partial 8/gap 3=75%，穹顶/pishtaq/girih/muqarnas 具名 gap）；第 2 套 `gothic_stone` 已落地（增量 70，预设+12 基因 expressed 2/partial 7/gap 3=75%，复用尖券/开间韵律/陡坡顶既有几何，飞扶壁/肋拱顶/尖塔小尖塔具名 gap，窗棂只声明密度无石条分格几何）；第 3 套 `southeast_asian_tropical` 已落地（增量 71，预设+12 基因 expressed 2/partial 7/gap 3=75%，复用深挑檐 1.8m/陡四坡顶/木百叶/抬高量既有参数，实心台基不冒充开放架空柱底，kerawang 通风格栅/多层叠檐/山墙饰件具名 gap）；第 4 套 `art_deco_tower` 已落地（增量 72，预设+12 基因 expressed 2/partial 7/gap 3=75%，复用三段式/竖向 emphasis/开间韵律/窄高窗深洞口既有参数，逐层收分退台未由预设驱动具名 partial，放射纹饰带/阶梯塔冠/金属格栅浮雕具名 gap）；余 1 套未做。
 
 ### WP-9：UE5 影视级材质与官方 `TectonicKit` 资产包
 * **目标**：打破默认 `BasicShapeMaterial` 的塑料感：
