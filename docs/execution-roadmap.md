@@ -84,7 +84,7 @@
   5. `brutalist_monolith`（粗野主义巨构悬挑 + 深凹窗洞 + 粗犷混凝土）
 * **涉及文件**：`parti/genes/*.py`、`parti/style.py`、`docs/style-genes/*.md`，每次改动跑 `scripts/export_schemas.py`。
 * **验收标准**：新增风格 `expressed + partial` 占比 ≥ 75%，所有 `gap` 诚实具名。
-* **状态（2026-12-26 增量 69）**：第 1 套 `islamic_courtyard` 已落地（预设+12 基因 expressed 1/partial 8/gap 3=75%，复用尖券/loggia/院落既有几何，穹顶/pishtaq/girih/muqarnas 具名 gap，mashrabiya 只声明 perforated_screen 并具名无几何）；余 4 套未做。
+* **状态（2026-12-26 增量 70）**：第 1 套 `islamic_courtyard` 已落地（增量 69，预设+12 基因 expressed 1/partial 8/gap 3=75%，穹顶/pishtaq/girih/muqarnas 具名 gap）；第 2 套 `gothic_stone` 已落地（增量 70，预设+12 基因 expressed 2/partial 7/gap 3=75%，复用尖券/开间韵律/陡坡顶既有几何，飞扶壁/肋拱顶/尖塔小尖塔具名 gap，窗棂只声明密度无石条分格几何）；余 3 套未做。
 
 ### WP-9：UE5 影视级材质与官方 `TectonicKit` 资产包
 * **目标**：打破默认 `BasicShapeMaterial` 的塑料感：

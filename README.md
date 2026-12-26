@@ -67,4 +67,4 @@ python scripts/sync_ue_plugin.py `
 ```
 打开 UE 5.8 编辑器后，点击 **`窗口 (Window) -> Parti Architect Studio`** 即可开始设计：
 * 在 **Settings (LLM BYOK)** 区域填写你的 API Key、Base URL 与模型（或直接使用内置离线确定性规划器）；
-* 输入自然语言 Brief（如 `24x20米南向新中式两层合院别墅`），实时生成建筑、切换 9 套全球风格、查看 2D 建筑平面图 SVG、生成建筑群，并把生成结果烘焙为原生 Nanite 资产（构建/加载已真机通过，烘焙实操待验收，见 verdict）。
+* 输入自然语言 Brief（如 `24x20米南向新中式两层合院别墅`），实时生成建筑、切换 10 套全球风格、查看 2D 建筑平面图 SVG、生成建筑群，并把生成结果烘焙为原生 Nanite 资产（构建/加载已真机通过，烘焙实操待验收，见 verdict）。

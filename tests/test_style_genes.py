@@ -3,7 +3,8 @@ classical (47), ando_concrete (48),
 mediterranean_villa (49),
 nordic_timber (50),
 high_tech (51),
-islamic_courtyard (69, WP-8).
+islamic_courtyard (69, WP-8),
+gothic_stone (70, WP-8).
 
 Genes are design knowledge for the AI architect, distilled from
 FormaCraft's Chinese building work. These tests pin: every gene is
@@ -21,6 +22,7 @@ from parti.style_genes import (ANDO_CONCRETE_GENES,
                                NORDIC_TIMBER_GENES,
                                HIGH_TECH_GENES,
                                ISLAMIC_COURTYARD_GENES,
+                               GOTHIC_STONE_GENES,
                                CHINESE_GENES, CLASSICAL_GENES,
                                GENE_SETS,
                                KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
@@ -198,7 +200,7 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
                           "classical", "ando_concrete",
                           "mediterranean_villa",
                           "nordic_timber", "high_tech",
-                          "islamic_courtyard"})
+                          "islamic_courtyard", "gothic_stone"})
 
     def test_brief_injected_into_llm_messages(self):
         from parti.llm import build_messages
@@ -803,6 +805,106 @@ class TestIslamicCourtyardGenes(unittest.TestCase):
         for phrase in ("dome on squinches", "pishtaq portal",
                        "girih geometric", "muqarnas",
                        "perforated_screen"):
+            self.assertIn(phrase, details)
+
+
+GOT_DOC = (ROOT / "docs" / "style-genes" /
+           "gothic-stone.md").read_text(encoding="utf-8")
+
+
+class TestGothicStoneGenes(unittest.TestCase):
+    """Ninth station (increment 70, WP-8 second tradition):
+    preset + 12 genes reusing pointed-arch/rhythm/steep-roof
+    geometry; flying buttress, rib vault and spire stay named
+    gaps, tracery is declared by density, not faked."""
+
+    def test_genes_validate_and_cover_dimensions(self):
+        self.assertEqual(validate_genes(GOTHIC_STONE_GENES), [])
+        self.assertEqual(GENE_SETS["gothic_stone"],
+                         GOTHIC_STONE_GENES)
+        self.assertEqual(len(GOTHIC_STONE_GENES), 12)
+        for dim in ("spatial", "roof", "structure", "facade",
+                    "material", "ornament"):
+            self.assertTrue(genes_for_dimension(
+                GOTHIC_STONE_GENES, dim), dim)
+        self.assertEqual(set(STYLE_GENE_SETS),
+                         set(PRESETS) - {"plain"})
+
+    def test_capability_honesty_wp8_bar(self):
+        by_id = {g.id: g for g in GOTHIC_STONE_GENES}
+        counts = {}
+        for g in GOTHIC_STONE_GENES:
+            counts[g.capability] = counts.get(g.capability, 0) + 1
+            self.assertTrue(g.sources and g.taboos and g.variants,
+                            g.id)
+            if g.capability != "expressed":
+                self.assertTrue(g.gap_note, g.id)
+        self.assertEqual(counts,
+                         {"expressed": 2, "partial": 7, "gap": 3})
+        self.assertGreaterEqual(
+            (counts["expressed"] + counts["partial"]) / 12, 0.75)
+        traits = PRESETS["gothic_stone"].unsupported_traits
+        self.assertEqual(set(traits),
+                         {"flying buttresses",
+                          "ribbed stone vault",
+                          "spire and pinnacles"})
+        for trait, gid in (
+                ("flying buttresses", "flying_buttress"),
+                ("ribbed stone vault", "ribbed_vault_bay"),
+                ("spire and pinnacles", "spire_and_pinnacles")):
+            self.assertIn(trait, by_id[gid].gap_note)
+            self.assertEqual(by_id[gid].parti_fields, ())
+        # Tracery: density declared, no stone-bar geometry.
+        self.assertIn("无窗棂", by_id["tracery_and_rose_window"]
+                      .gap_note)
+        self.assertIn("不被结构叙事吞掉", GOT_DOC)
+
+    def test_preset_reuses_landed_geometry(self):
+        dna = PRESETS["gothic_stone"]
+        self.assertEqual(dna.validate(), [])
+        self.assertEqual(dna.opening_shape, "pointed_arch")
+        self.assertGreater(dna.arch_rise_ratio, 1.0)
+        self.assertEqual(dna.roof, "gable")
+        self.assertGreaterEqual(dna.roof_pitch_deg, 50.0)
+        self.assertEqual(dna.rhythm_pattern, "A-B-A-B-A")
+        self.assertAlmostEqual(
+            sum(dna.wwr_map().values()) / 4,
+            dna.window_ratio_target)
+        report = dict((gid, status) for gid, status, _f in
+                      preset_gene_report(dna, GOTHIC_STONE_GENES))
+        for gid in ("flying_buttress", "ribbed_vault_bay",
+                    "spire_and_pinnacles"):
+            self.assertEqual(report[gid], "no_fields", gid)
+        self.assertEqual(report["bay_system_rhythm"],
+                         "fields_set")
+        brief, count, name = gene_brief_for_style("gothic_stone")
+        self.assertEqual((count, name), (12, "gothic_stone"))
+        for g in GOTHIC_STONE_GENES:
+            self.assertIn(g.id, brief)
+
+    def test_doc_mirrors_code(self):
+        for g in GOTHIC_STONE_GENES:
+            self.assertIn(g.id, GOT_DOC)
+            self.assertIn(g.name_zh, GOT_DOC)
+            self.assertIn(g.capability, GOT_DOC)
+        self.assertIn("capability_gap", GOT_DOC)
+
+    def test_compile_emits_arch_names_gaps(self):
+        from parti.form_grammar import FormNode, FormRecipe
+        from parti.hybrid_compiler import \
+            compile_form_recipe_hybrid
+        recipe = FormRecipe(
+            name="gothic_probe", style_id="gothic_stone",
+            nodes=[FormNode(id="main", op="base_mass", role="main",
+                            x_m=0.0, y_m=0.0, z_m=0.0, w_m=18.0,
+                            d_m=11.0, h_m=9.9, floors=3)])
+        scene = compile_form_recipe_hybrid(recipe)
+        self.assertTrue(any(
+            i.kit_tag == "window_pointed_arch"
+            for i in scene.instances))
+        details = " ".join(d.detail for d in scene.degradations)
+        for phrase in ("flying buttresses", "ribbed stone vault",
+                       "spire and pinnacles"):
             self.assertIn(phrase, details)
 
 

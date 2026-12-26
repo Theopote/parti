@@ -1,0 +1,107 @@
+{
+  "arch_rise_ratio": 1.6,
+  "base_plinth_height_m": 0.6,
+  "cantilever_strategy": "none",
+  "climate_affinity": [
+    "temperate",
+    "cold"
+  ],
+  "column_entasis": 0.0,
+  "column_radius_ratio": 0.0,
+  "column_shape": "none",
+  "composition": "plain",
+  "corner_treatment": "solid_pier",
+  "cornice_profile_2d": [
+    [
+      0,
+      0
+    ],
+    [
+      0.15,
+      0
+    ],
+    [
+      0.15,
+      0.12
+    ],
+    [
+      0.35,
+      0.2
+    ],
+    [
+      0.35,
+      0.4
+    ],
+    [
+      0,
+      0.4
+    ]
+  ],
+  "eave_depth_m": 0.3,
+  "emphasis": 0.9,
+  "era_reference": "High Gothic (12th-14th c. northern Europe)",
+  "id": "gothic_stone",
+  "lighting_accent_targets": [
+    "entrance",
+    "facade_wash"
+  ],
+  "lighting_wash_temp_k": 3000,
+  "loggia_depth_m": 0.0,
+  "material_roughness": {},
+  "materials": {
+    "accent": "lead_came_glass",
+    "floor": "stone_tile",
+    "roof": "slate_shingle",
+    "wall": "ashlar_limestone"
+  },
+  "molding_complexity": 0.7,
+  "name": "Gothic stone / pointed arch, lancet, steep roof",
+  "note": "",
+  "opening_aspect_ratio": 0.35,
+  "opening_shape": "pointed_arch",
+  "ornament_density": 0.65,
+  "ornament_nodes": [],
+  "panel_joint_groove_m": 0.0,
+  "panel_joint_module_m": 0.0,
+  "relief_depth_m": 0.35,
+  "rhythm_pattern": "A-B-A-B-A",
+  "ridge_ornament": false,
+  "roof": "gable",
+  "roof_curve_concavity": 0.0,
+  "roof_pitch_deg": 55.0,
+  "schema_version": "1",
+  "shading_apply_to_uses": [],
+  "shading_depth_m": 0.5,
+  "shading_spacing_m": 0.0,
+  "shading_type": "deep_reveal",
+  "structure_exposure": "concealed",
+  "symmetry": "axial",
+  "symmetry_bias": 0.85,
+  "tripartite_ratio": [
+    0.0,
+    1.0,
+    0.0
+  ],
+  "unsupported_traits": [
+    "flying buttresses",
+    "ribbed stone vault",
+    "spire and pinnacles"
+  ],
+  "wall_reveal_depth_m": 0.5,
+  "weathering_edge_wear": 0.4,
+  "weathering_moss_height_m": 0.3,
+  "weathering_rain_streak": 0.35,
+  "window_height_m": 2.4,
+  "window_ratio_target": 0.28,
+  "window_sill_m": 0.9,
+  "window_widths_m": [
+    0.6,
+    0.9
+  ],
+  "wwr_by_orientation": {
+    "east": 0.3,
+    "north": 0.22,
+    "south": 0.32,
+    "west": 0.28
+  }
+}
