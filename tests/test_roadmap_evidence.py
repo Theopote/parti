@@ -35,9 +35,9 @@ class TestRoadmapEvidence(unittest.TestCase):
 
     def test_counts_match_code(self):
         self.assertEqual(len(TYPOLOGIES), 6)
-        self.assertEqual(len(PRESETS), 12)  # inc.72 WP-8 art_deco_tower
+        self.assertEqual(len(PRESETS), 13)  # inc.73 WP-8 brutalist_monolith (12 styled + plain)
         self.assertIn("6 种体块原型", ROADMAP)
-        self.assertIn("12 套全球风格", ROADMAP)
+        self.assertIn("13 套全球风格", ROADMAP)  # inc.73 count 12->13
         preset_files = list((ROOT / "presets").glob("*.json"))
         self.assertEqual(len(preset_files), len(PRESETS))
 

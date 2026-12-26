@@ -6,7 +6,8 @@ high_tech (51),
 islamic_courtyard (69, WP-8),
 gothic_stone (70, WP-8),
 southeast_asian_tropical (71, WP-8),
-art_deco_tower (72, WP-8).
+art_deco_tower (72, WP-8),
+brutalist_monolith (73, WP-8).
 
 Genes are design knowledge for the AI architect, distilled from
 FormaCraft's Chinese building work. These tests pin: every gene is
@@ -27,6 +28,7 @@ from parti.style_genes import (ANDO_CONCRETE_GENES,
                                GOTHIC_STONE_GENES,
                                SOUTHEAST_ASIAN_TROPICAL_GENES,
                                ART_DECO_TOWER_GENES,
+                               BRUTALIST_MONOLITH_GENES,
                                CHINESE_GENES, CLASSICAL_GENES,
                                GENE_SETS,
                                KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
@@ -199,6 +201,7 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
         self.assertEqual((count, name), (12, "kyoto_machiya"))
         for g in KYOTO_MACHIYA_GENES:
             self.assertIn(g.id, brief)
+        # inc.73: brutalist_monolith joins (WP-8 complete).
         self.assertEqual(set(STYLE_GENE_SETS),
                          {"neo_chinese", "kyoto_machiya",
                           "classical", "ando_concrete",
@@ -206,7 +209,8 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
                           "nordic_timber", "high_tech",
                           "islamic_courtyard", "gothic_stone",
                           "southeast_asian_tropical",
-                          "art_deco_tower"})
+                          "art_deco_tower",
+                          "brutalist_monolith"})
 
     def test_brief_injected_into_llm_messages(self):
         from parti.llm import build_messages
@@ -1152,6 +1156,151 @@ class TestArtDecoTowerGenes(unittest.TestCase):
                        "stepped crown and spire silhouette",
                        "metal grille lobby and relief sculpture",
                        "stepped_portal"):
+            self.assertIn(phrase, details)
+
+
+BRUT_DOC = (ROOT / "docs" / "style-genes" /
+            "brutalist-monolith.md").read_text(encoding="utf-8")
+
+
+class TestBrutalistMonolithGenes(unittest.TestCase):
+    """Twelfth station (increment 73, WP-8 fifth and last
+    tradition): preset + 12 genes reusing grid composition/
+    horizontal emphasis/repeated bays/deep-recessed openings;
+    external service cores, board-formed texture and
+    megastructure cantilever stay named gaps. Distinct from
+    ando_concrete: collective megastructure, not minimalist
+    contemplation."""
+
+    def test_genes_validate_and_cover_dimensions(self):
+        self.assertEqual(validate_genes(BRUTALIST_MONOLITH_GENES),
+                         [])
+        self.assertEqual(GENE_SETS["brutalist_monolith"],
+                         BRUTALIST_MONOLITH_GENES)
+        self.assertEqual(len(BRUTALIST_MONOLITH_GENES), 12)
+        for dim in ("spatial", "roof", "structure", "facade",
+                    "material", "ornament"):
+            self.assertTrue(genes_for_dimension(
+                BRUTALIST_MONOLITH_GENES, dim), dim)
+        # WP-8 complete: every styled preset has genes.
+        self.assertEqual(set(STYLE_GENE_SETS),
+                         set(PRESETS) - {"plain"})
+        self.assertEqual(len(PRESETS), 13)
+
+    def test_capability_honesty_wp8_bar(self):
+        by_id = {g.id: g for g in BRUTALIST_MONOLITH_GENES}
+        counts = {}
+        for g in BRUTALIST_MONOLITH_GENES:
+            counts[g.capability] = counts.get(g.capability, 0) + 1
+            self.assertTrue(g.sources and g.taboos and g.variants,
+                            g.id)
+            if g.capability != "expressed":
+                self.assertTrue(g.gap_note, g.id)
+        self.assertEqual(counts,
+                         {"expressed": 2, "partial": 7, "gap": 3})
+        self.assertGreaterEqual(
+            (counts["expressed"] + counts["partial"]) / 12, 0.75)
+        traits = PRESETS["brutalist_monolith"].unsupported_traits
+        self.assertEqual(
+            set(traits),
+            {"external sculptural service cores and streets "
+             "in the sky",
+             "board-formed formwork texture and tie holes",
+             "megastructure cantilever and transfer structure"})
+        for trait, gid in (
+                ("external sculptural service cores and streets "
+                 "in the sky",
+                 "streets_in_the_sky_service_cores"),
+                ("board-formed formwork texture and tie holes",
+                 "board_formed_texture"),
+                ("megastructure cantilever and transfer structure",
+                 "cantilever_transfer_megastructure")):
+            self.assertIn(trait, by_id[gid].gap_note)
+            self.assertEqual(by_id[gid].parti_fields, ())
+        # Scale must report street/daylight, not oppression.
+        self.assertIn("不以压迫感为美", BRUT_DOC)
+
+    def test_preset_distinct_from_ando(self):
+        dna = PRESETS["brutalist_monolith"]
+        ando = PRESETS["ando_concrete"]
+        self.assertEqual(dna.validate(), [])
+        self.assertEqual(dna.composition, "grid")
+        self.assertLessEqual(dna.emphasis, -0.5)
+        self.assertGreater(ando.emphasis, dna.emphasis)
+        self.assertEqual(dna.roof, "flat")
+        self.assertGreaterEqual(dna.wall_reveal_depth_m, 0.6)
+        self.assertGreater(dna.wall_reveal_depth_m,
+                           ando.wall_reveal_depth_m)
+        self.assertAlmostEqual(dna.window_ratio_target, 0.22)
+        self.assertAlmostEqual(
+            sum(dna.wwr_map().values()) / 4,
+            dna.window_ratio_target)
+        self.assertGreaterEqual(dna.relief_depth_m, 0.5)
+        self.assertEqual(dna.ornament_density, 0.0)
+        self.assertGreaterEqual(dna.weathering_rain_streak, 0.7)
+        self.assertEqual(dna.materials.wall,
+                         "board_formed_concrete")
+        self.assertNotEqual(dna.materials.wall, ando.materials.wall)
+        # Cantilever stays undeclared: named gap, not faked.
+        self.assertEqual(dna.cantilever_strategy, "none")
+        report = dict((gid, status) for gid, status, _f in
+                      preset_gene_report(
+                          dna, BRUTALIST_MONOLITH_GENES))
+        for gid in ("streets_in_the_sky_service_cores",
+                    "board_formed_texture",
+                    "cantilever_transfer_megastructure"):
+            self.assertEqual(report[gid], "no_fields", gid)
+        self.assertEqual(report["repeated_unit_megastructure"],
+                         "fields_set")
+        self.assertEqual(report["deep_recessed_openings"],
+                         "fields_set")
+        brief, count, name = gene_brief_for_style(
+            "brutalist_monolith")
+        self.assertEqual((count, name), (12, "brutalist_monolith"))
+        for g in BRUTALIST_MONOLITH_GENES:
+            self.assertIn(g.id, brief)
+
+    def test_doc_mirrors_code_and_keywords_hit(self):
+        for g in BRUTALIST_MONOLITH_GENES:
+            self.assertIn(g.id, BRUT_DOC)
+            self.assertIn(g.name_zh, BRUT_DOC)
+            self.assertIn(g.capability, BRUT_DOC)
+        self.assertIn("capability_gap", BRUT_DOC)
+        from parti.architect_agent import (_STYLE_KEYWORDS,
+                                           _match_first_opt)
+        for text in ("粗野主义巨构社会住宅", "brutalist monolith",
+                     "马赛公寓式住宅", "巴比肯式巨构",
+                     "robin hood gardens 空中街道"):
+            self.assertEqual(
+                _match_first_opt(text.lower(), _STYLE_KEYWORDS),
+                "brutalist_monolith", text)
+        # inc.73: 粗野/brutalist moved off ando; ando keeps its
+        # own briefs (清水混凝土/安藤/极简).
+        for text in ("安藤清水混凝土美术馆", "极简混凝土住宅"):
+            self.assertEqual(
+                _match_first_opt(text.lower(), _STYLE_KEYWORDS),
+                "ando_concrete", text)
+
+    def test_compile_names_gaps(self):
+        from parti.form_grammar import FormNode, FormRecipe
+        from parti.hybrid_compiler import \
+            compile_form_recipe_hybrid
+        recipe = FormRecipe(
+            name="brut_probe",
+            style_id="brutalist_monolith",
+            nodes=[FormNode(id="main", op="base_mass",
+                            role="main", x_m=0.0, y_m=0.0,
+                            z_m=0.0, w_m=60.0, d_m=16.0,
+                            h_m=30.0, floors=10)])
+        scene = compile_form_recipe_hybrid(recipe)
+        details = " ".join(d.detail for d in scene.degradations)
+        for phrase in ("external sculptural service cores and "
+                       "streets in the sky",
+                       "board-formed formwork texture and "
+                       "tie holes",
+                       "megastructure cantilever and transfer "
+                       "structure",
+                       "relief_depth_m"):
             self.assertIn(phrase, details)
 
 

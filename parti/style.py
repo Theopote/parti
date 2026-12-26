@@ -939,6 +939,54 @@ PRESETS = {
                             "stepped crown and spire silhouette",
                             "metal grille lobby and relief "
                             "sculpture")),
+    # WP-8 fifth and last new tradition (increment 73): 1950s-70s
+    # social-housing/civic megastructure reusing landed
+    # parameters -- grid composition of repeated units, horizontal
+    # emphasis -0.7, deep 0.6 m recessed openings at low WWR
+    # ~0.22, deep relief, heavy rain-streak weathering, zero
+    # ornament. Distinct from ando_concrete (smooth fair-faced
+    # concrete, minimalist contemplation): rough board-formed
+    # beton brut at collective scale. Cantilever strategy stays
+    # "none" on purpose -- megastructure cantilever/transfer
+    # structure, external service cores/streets in the sky and
+    # board-formed texture stay unsupported_traits, not faked.
+    "brutalist_monolith": StyleDNA(
+        id="brutalist_monolith",
+        name="Brutalist monolith / beton brut megastructure",
+        era_reference="1950s-1970s Brutalism / social housing",
+        climate_affinity=("temperate", "continental"),
+        symmetry="preferred", symmetry_bias=0.4,
+        composition="grid", emphasis=-0.7,
+        corner_treatment="solid_pier",
+        base_plinth_height_m=1.5,
+        structure_exposure="expressed_grid",
+        column_shape="square", column_radius_ratio=0.08,
+        window_ratio_target=0.22,
+        window_widths_m=(0.9, 1.2, 1.5),
+        window_sill_m=0.9, window_height_m=1.5,
+        wwr_by_orientation=(("east", 0.22), ("north", 0.18),
+                            ("south", 0.26), ("west", 0.22)),
+        opening_aspect_ratio=0.8,
+        rhythm_pattern="A-A-B-A-A",
+        wall_reveal_depth_m=0.6,
+        shading_type="deep_reveal", shading_depth_m=0.6,
+        molding_complexity=0.1,
+        panel_joint_module_m=2.4, panel_joint_groove_m=0.02,
+        roof="flat", relief_depth_m=0.6,
+        ornament_density=0.0,
+        material_roughness=(("accent", 0.7), ("wall", 0.95)),
+        weathering_rain_streak=0.8, weathering_moss_height_m=0.4,
+        weathering_edge_wear=0.5,
+        materials=MaterialPalette(
+            wall="board_formed_concrete",
+            roof="board_formed_concrete",
+            floor="raw_concrete_screed",
+            accent="weathered_steel_and_timber"),
+        unsupported_traits=(
+            "external sculptural service cores and streets "
+            "in the sky",
+            "board-formed formwork texture and tie holes",
+            "megastructure cantilever and transfer structure")),
     "kyoto_machiya": StyleDNA(
         id="kyoto_machiya", name="Kyoto Machiya / Japanese timber",
         era_reference="Edo / Contemporary Japanese",

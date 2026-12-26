@@ -1,0 +1,83 @@
+{
+  "arch_rise_ratio": 0.0,
+  "base_plinth_height_m": 1.5,
+  "cantilever_strategy": "none",
+  "climate_affinity": [
+    "temperate",
+    "continental"
+  ],
+  "column_entasis": 0.0,
+  "column_radius_ratio": 0.08,
+  "column_shape": "square",
+  "composition": "grid",
+  "corner_treatment": "solid_pier",
+  "cornice_profile_2d": [],
+  "eave_depth_m": 0.0,
+  "emphasis": -0.7,
+  "era_reference": "1950s-1970s Brutalism / social housing",
+  "id": "brutalist_monolith",
+  "lighting_accent_targets": [],
+  "lighting_wash_temp_k": 0.0,
+  "loggia_depth_m": 0.0,
+  "material_roughness": {
+    "accent": 0.7,
+    "wall": 0.95
+  },
+  "materials": {
+    "accent": "weathered_steel_and_timber",
+    "floor": "raw_concrete_screed",
+    "roof": "board_formed_concrete",
+    "wall": "board_formed_concrete"
+  },
+  "molding_complexity": 0.1,
+  "name": "Brutalist monolith / beton brut megastructure",
+  "note": "",
+  "opening_aspect_ratio": 0.8,
+  "opening_shape": "rectangular",
+  "ornament_density": 0.0,
+  "ornament_nodes": [],
+  "panel_joint_groove_m": 0.02,
+  "panel_joint_module_m": 2.4,
+  "relief_depth_m": 0.6,
+  "rhythm_pattern": "A-A-B-A-A",
+  "ridge_ornament": false,
+  "roof": "flat",
+  "roof_curve_concavity": 0.0,
+  "roof_pitch_deg": 30.0,
+  "schema_version": "1",
+  "shading_apply_to_uses": [],
+  "shading_depth_m": 0.6,
+  "shading_spacing_m": 0.0,
+  "shading_type": "deep_reveal",
+  "structure_exposure": "expressed_grid",
+  "symmetry": "preferred",
+  "symmetry_bias": 0.4,
+  "tripartite_ratio": [
+    0.0,
+    1.0,
+    0.0
+  ],
+  "unsupported_traits": [
+    "external sculptural service cores and streets in the sky",
+    "board-formed formwork texture and tie holes",
+    "megastructure cantilever and transfer structure"
+  ],
+  "wall_reveal_depth_m": 0.6,
+  "weathering_edge_wear": 0.5,
+  "weathering_moss_height_m": 0.4,
+  "weathering_rain_streak": 0.8,
+  "window_height_m": 1.5,
+  "window_ratio_target": 0.22,
+  "window_sill_m": 0.9,
+  "window_widths_m": [
+    0.9,
+    1.2,
+    1.5
+  ],
+  "wwr_by_orientation": {
+    "east": 0.22,
+    "north": 0.18,
+    "south": 0.26,
+    "west": 0.22
+  }
+}

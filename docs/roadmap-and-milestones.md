@@ -8,7 +8,7 @@
 
 | 阶段 | 核心定位 | 当前状态 | 核心交付物 |
 | :--- | :--- | :--- | :--- |
-| **M1** | **架构底座 + 单体与建筑群全链路打通** | 🟡 **Python 侧已落地，UE 真机验收部分通过（2026-12-26：构建/加载通过，Nanite 烘焙未执行，CompiledGeometry 缺口确认），M1 未完成** | 5 层正交架构、6 种体块原型、12 套全球风格 DNA、三通道混合编译器 v2、2D SVG 平面图、本机 HTTP 后端、UE 5.8 双模块插件源码（含 Box UV、风格材质、窗框/百叶/阳台/斗拱构件、地形采样、预览壳 Nanite 烘焙、BYOK LLM 设置面板）；证据等级逐项见下表，未验收项不算完成 |
+| **M1** | **架构底座 + 单体与建筑群全链路打通** | 🟡 **Python 侧已落地，UE 真机验收部分通过（2026-12-26：构建/加载通过，Nanite 烘焙未执行，CompiledGeometry 缺口确认），M1 未完成** | 5 层正交架构、6 种体块原型、13 套全球风格 DNA、三通道混合编译器 v2、2D SVG 平面图、本机 HTTP 后端、UE 5.8 双模块插件源码（含 Box UV、风格材质、窗框/百叶/阳台/斗拱构件、地形采样、预览壳 Nanite 烘焙、BYOK LLM 设置面板）；证据等级逐项见下表，未验收项不算完成 |
 | **M2** | **UE 视口原生协同交互与精细室内深化** | 🟡 **下一阶段** | `UPartiEdMode` 视口画用地多边形与推拉体块、点击房间/立面打 `@语义标签` 与局部锁定、真实楼梯间楼板开洞与扶手、自定义房间任务书编辑器、官方 2–3 套高精度示例 `UPartiTectonicKitDataAsset` |
 | **M3** | **多模态 AI 建筑师与视觉评审闭环** | ⚪ **规划中** | 真实 BYOK LLM 复杂任务书与多轮修改评测基准（30+ 跨风格案例）、UE `SceneCapture2D` + Lumen 四机位自动截图 + Set-of-Mark 视觉第二意见评审、用户确认门与对比时间轴 |
 | **M4** | **开放生态、城市级建筑群与外部 BIM/DCC 互通** | ⚪ **规划中** | Fab/Megascans 一键映射模板、社区 `TectonicKit` 规范、SketchUp / Rhino / IFC 双向语义往返、大规模街区 PCG 植被/街道家具协同层 |
@@ -34,7 +34,7 @@ Linux 侧 e522421 全量 644 测试通过（增量 55 同步时复跑）。
 |---|---|---|
 | 5 层正交架构（L0 大脑→L4 编译） | 已验证（Python 侧） | `parti/architect_agent.py`、`masterplan.py`、`typology.py`、`style.py`、`hybrid_compiler.py` 均有随行测试；UE 侧只消费 L4 输出，未真机验证 |
 | 6 种体块原型 | 已验证 | `parti/typology.py` `TYPOLOGIES` 六项，`tests/test_typology_honesty.py`、`test_hybrid_v2.py` 覆盖；原型数量由 `tests/test_roadmap_evidence.py` 钉住 |
-| 12 套全球风格 DNA | 已验证（参数与编译） | `parti/style.py` `PRESETS` 与 `presets/*.json` 各 12 套，schema/preset 漂移有测试守卫；视觉完成度未经真机渲染验收，不声称 ArchViz 级观感 |
+| 13 套全球风格 DNA（12 套有风格传统 + plain） | 已验证（参数与编译） | `parti/style.py` `PRESETS` 与 `presets/*.json` 各 13 套，schema/preset 漂移有测试守卫；视觉完成度未经真机渲染验收，不声称 ArchViz 级观感 |
 | 三通道混合编译器 v2 | 已验证（Python 发射）/ 部分（UE 消费） | Python 侧 `HybridCompiledScene v2` 有测试；UE 侧插件构建/加载已真机通过（verdict 第 1、2 项），但 Hybrid 场景生成的视口渲染效果未在 verdict 中单列，不声称已验 |
 | 2D SVG 平面图 | 已验证 | `parti/plan_svg.py`，越界楼层/坏比例报错、图签报降级（增量 40，`tests/test_server_honesty.py`） |
 | 本机 HTTP 后端 | 已验证 | `parti/server.py` 严格绑定 127.0.0.1:18765，边界诚实化有测试（增量 40/41）；UE 面板已真机打开（verdict 第 2 项），面板到后端的真实请求往返未在 verdict 中单列 |

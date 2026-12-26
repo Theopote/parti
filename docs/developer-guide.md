@@ -14,7 +14,7 @@ parti/
 │   ├── typology.py             # L2: 6 种建筑原型、带洞占地多边形、多翼楼求解
 │   ├── ir.py / solver.py       # L2: 强类型 BuildingPlan IR 与房间平面求解器
 │   ├── structure.py / site.py  # L2: 结构柱网协调与场地退界/朝向评估
-│   ├── style.py / geometry.py  # L3: 6 维 Style DNA、12 套全球风格预设、拱券/举折公式
+│   ├── style.py / geometry.py  # L3: 6 维 Style DNA、13 套全球风格预设、拱券/举折公式
 │   ├── hybrid_compiler.py      # L4: 三通道混合编译器 (HybridCompiledScene v2)
 │   ├── server.py               # 本机 HTTP/JSON 后端 (127.0.0.1:18765)
 │   ├── providers.py / llm.py   # BYOK 多供应商 LLM 适配 (OpenAI / Gemini / Anthropic)
@@ -102,7 +102,7 @@ python scripts/sync_ue_plugin.py `
 | 路由 | 方法 | 用途 |
 | :--- | :--- | :--- |
 | `/health` | `GET` | 健康检查，返回支持的所有 `presets`、`typologies`、`layouts` |
-| `/v1/presets` | `GET` | 获取全部 12 套全球风格 DNA 的完整 JSON 定义 |
+| `/v1/presets` | `GET` | 获取全部 13 套全球风格 DNA 的完整 JSON 定义 |
 | `/v1/compile` | `POST` | 单栋建筑确定性求解 + 三通道 `HybridCompiledScene v2` 编译 |
 | `/v1/candidates` | `POST` | 同时生成 3 个不同体块原型的方案比选与分项指标 |
 | `/v1/masterplan` | `POST` | 多栋建筑群（含地形高程与公共空间）求解 + 统一三通道编译 |

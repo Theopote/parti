@@ -15,9 +15,11 @@ mediterranean_villa (地中海/托斯卡纳, increment 49),
 nordic_timber (北欧木屋, increment 50), high_tech
 (高技派, increment 51), islamic_courtyard (伊斯兰庭院,
 increment 69), gothic_stone (哥特石构, increment 70) and
-southeast_asian_tropical (东南亚热带, increment 71) and
-art_deco_tower (装饰艺术塔楼, increment 72,
-WP-8 new traditions; plain has no style
+southeast_asian_tropical (东南亚热带, increment 71),
+art_deco_tower (装饰艺术塔楼, increment 72) and
+brutalist_monolith (粗野主义巨构, increment 73,
+WP-8 new traditions, now complete: 12 styled traditions
+plus plain = 13 presets; plain has no style
 and gets no genes). Chinese was distilled from FormaCraft's Chinese
 building work (Theopote/FormaCraft_Mod @ d0b90f0, docs cited per
 gene). FormaCraft speaks in Minecraft blocks; Parti speaks in metres
@@ -48,6 +50,7 @@ from .genes import (
     DIMENSIONS, HIGH_TECH_GENES, KYOTO_MACHIYA_GENES,
     GOTHIC_STONE_GENES, ISLAMIC_COURTYARD_GENES,
     SOUTHEAST_ASIAN_TROPICAL_GENES, ART_DECO_TOWER_GENES,
+    BRUTALIST_MONOLITH_GENES,
     MEDITERRANEAN_VILLA_GENES,
     NORDIC_TIMBER_GENES, StyleGene,
 )
@@ -65,7 +68,8 @@ GENE_SETS = {"chinese": CHINESE_GENES,
              "gothic_stone": GOTHIC_STONE_GENES,
              "southeast_asian_tropical":
                  SOUTHEAST_ASIAN_TROPICAL_GENES,
-             "art_deco_tower": ART_DECO_TOWER_GENES}
+             "art_deco_tower": ART_DECO_TOWER_GENES,
+             "brutalist_monolith": BRUTALIST_MONOLITH_GENES}
 
 # StyleDNA preset id -> gene set name. Presets absent here have no
 # gene set yet; callers must say so rather than borrow another
@@ -82,7 +86,8 @@ STYLE_GENE_SETS = {"neo_chinese": "chinese",
                    "gothic_stone": "gothic_stone",
                    "southeast_asian_tropical":
                        "southeast_asian_tropical",
-                   "art_deco_tower": "art_deco_tower"}
+                   "art_deco_tower": "art_deco_tower",
+                   "brutalist_monolith": "brutalist_monolith"}
 
 
 def genes_for_style(style_id: str):

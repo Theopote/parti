@@ -223,7 +223,12 @@ _STYLE_KEYWORDS = [
     ("southeast_asian_tropical", ("东南亚", "热带", "高脚屋", "架空", "马来屋", "泰式", "巴厘", "stilt", "tropical", "rumah", "serambi")),
     ("art_deco_tower", ("装饰艺术", "退台塔楼", "克莱斯勒", "帝国大厦", "迈阿密", "流线型", "art deco", "deco", "streamline", "chrysler", "empire state")),
     ("mediterranean_villa", ("地中海", "托斯卡纳", "拱券", "南欧", "西班牙", "mediterranean", "tuscan", "villa", "arch")),
-    ("ando_concrete", ("清水混凝土", "安藤", "粗野", "极简", "混凝土", "ando", "concrete", "brutalist", "minimal")),
+    # inc.73: 粗野/brutalist moved from ando_concrete to
+    # brutalist_monolith; this row precedes ando so a brutalist
+    # brief mentioning 混凝土/concrete still routes here, while
+    # 清水混凝土/安藤/极简 stay with ando.
+    ("brutalist_monolith", ("粗野", "巨构", "社会住宅", "马赛公寓", "巴比肯", "空中街道", "brutalist", "brutalism", "robin hood", "barbican", "unité", "béton brut", "beton brut")),
+    ("ando_concrete", ("清水混凝土", "安藤", "极简", "混凝土", "ando", "concrete", "minimal")),
     ("classical", ("古典", "欧式", "新古典", "三段式", "法式", "classical", "neoclassical", "beaux", "european")),
     ("nordic_timber", ("北欧", "山地", "木屋", "雪山", "阿尔卑斯", "nordic", "scandinavian", "alpine", "timber", "cabin")),
     ("high_tech", ("高科技", "钢结构", "玻璃幕墙", "科技", "high tech", "high-tech", "curtain wall", "steel")),
