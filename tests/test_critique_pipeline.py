@@ -31,7 +31,11 @@ class TestCritiqueHonesty(unittest.TestCase):
         r = critique()
         self.assertEqual(r.source, "deterministic_audit")
         self.assertEqual(dim(r, "massing_proportion").status, "strong")
-        self.assertEqual(dim(r, "style_tectonic_fidelity").status, "strong")
+        # Increment 54 flipped this by design: neo_chinese has
+        # 2 gap / 8 partial genes, so the gene-aware audit reports
+        # "acceptable", not the old preset-fields-only "strong".
+        self.assertEqual(dim(r, "style_tectonic_fidelity").status,
+                         "acceptable")
         self.assertNotIn("Unknown", notes(r))
         self.assertNotIn("unreviewed", notes(r).lower()
                          .replace("not reviewed", "unreviewed"))
@@ -116,6 +120,57 @@ class TestCritiqueHonesty(unittest.TestCase):
         r = critique()
         self.assertEqual(len(r.dimensions), 5)
         self.assertNotIn("overall_score", r.to_dict())
+
+
+class TestGeneAwareCritique(unittest.TestCase):
+    """Increment 54: style dimension audits culture genes, not just
+    preset fields; gap genes are named, never 'strong', and get no
+    fake proposal."""
+
+    def test_neo_chinese_gene_audit_counts_and_gaps_named(self):
+        r = critique()
+        ga = r.gene_audit
+        self.assertEqual(ga["style_id"], "neo_chinese")
+        self.assertEqual(ga["gene_set"], "chinese")
+        self.assertEqual(len(ga["expressed"]), 2)
+        self.assertEqual(len(ga["partial"]), 8)
+        self.assertEqual([g["id"] for g in ga["gap"]],
+                         ["corridor_gallery", "painting_caisson"])
+        for g in ga["gap"]:
+            self.assertTrue(g["name_zh"])
+            self.assertTrue(g["gap_note"])
+        d = dim(r, "style_tectonic_fidelity")
+        self.assertIn("2 expressed / 8 partial / 2 gap", d.note)
+        self.assertIn("corridor_gallery", d.note)
+        self.assertIn("corridor_gallery", notes(r))
+
+    def test_gap_genes_get_no_fake_proposal(self):
+        r = critique(style_id="high_tech")
+        self.assertEqual(len(r.gene_audit["gap"]), 5)
+        self.assertEqual(dim(r, "style_tectonic_fidelity").status,
+                         "acceptable")
+        # No proposal claims to fix engine capability gaps.
+        self.assertNotIn("switch_style",
+                         [p.action for p in r.proposals])
+        self.assertIn("no critique proposal is offered", notes(r))
+        self.assertIn("environmental_skin", notes(r))
+
+    def test_plain_gene_audit_says_no_gene_set(self):
+        r = critique(style_id="plain")
+        self.assertIsNone(r.gene_audit["gene_set"])
+        self.assertEqual(r.gene_audit["gap"], [])
+        self.assertIn("no culture-gene set",
+                      dim(r, "style_tectonic_fidelity").note)
+
+    def test_unknown_style_gene_audit_is_none(self):
+        r = critique(style_id="bauhaus_typo")
+        self.assertIsNone(r.gene_audit)
+
+    def test_gene_audit_serializes_without_merged_score(self):
+        d = critique().to_dict()
+        self.assertEqual(d["gene_audit"]["gene_set"], "chinese")
+        self.assertNotIn("overall_score", d)
+        self.assertNotIn("score", d["gene_audit"])
 
 
 if __name__ == "__main__":

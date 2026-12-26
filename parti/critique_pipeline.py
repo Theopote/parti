@@ -16,6 +16,15 @@ Implements Parti's architectural critique discipline:
    unreviewed degradation kinds, and captures the deterministic audit
    did not inspect are all named in ``degradation_notes``; no dimension
    reports ``strong`` for input it never actually reviewed.
+5. **Gene-Aware Style Self-Evaluation** (increment 54): the style
+   dimension audits against the style's culture-gene set
+   (``parti.style_genes``), not just preset fields. Expressed /
+   partial / gap genes are listed separately in ``gene_audit``; a
+   style with gap genes never reports ``strong``, and gap genes get
+   no proposal -- they are engine capability gaps that neither
+   ``switch_style`` nor ``adjust_seed`` can close, so offering one
+   would be a fake fix. Design-choice findings keep their
+   confirmation-gated proposals; capability findings stay named.
 """
 from __future__ import annotations
 
@@ -24,6 +33,7 @@ from typing import Optional
 
 from .ir import DOCUMENT_SCHEMA_VERSION
 from .style import PRESETS
+from .style_genes import STYLE_GENE_SETS, genes_for_style
 from .typology import TYPOLOGIES
 
 CRITIQUE_DIMENSIONS = (
@@ -88,6 +98,12 @@ class CritiqueReport:
     dimensions: list             # list[DimensionAudit] — never merged into one grade
     proposals: list              # list[CritiqueProposal]
     degradation_notes: list = field(default_factory=list)
+    # Structured style-gene audit for the AI architect / panel:
+    # {style_id, gene_set, expressed[], partial[], gap[]} with
+    # {id, name_zh} entries (gap entries also carry gap_note), or
+    # gene_set=None when the style has no gene set. None only when
+    # the style_id itself is unknown (nothing was audited).
+    gene_audit: Optional[dict] = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -119,6 +135,7 @@ def run_architectural_critique(
     dims: list[DimensionAudit] = []
     proposals: list[CritiqueProposal] = []
     notes: list[str] = []
+    gene_audit: Optional[dict] = None
     if not known_style:
         notes.append(
             f"Unknown style_id {style_id!r}; audited against the neutral "
@@ -189,9 +206,13 @@ def run_architectural_critique(
             f"Style {style_id!r} is not a known preset, so no tectonic "
             f"grammar could be audited; figures above use 'plain'."))
     elif dna.id == "plain":
+        # plain has no gene set by design (it must not borrow one);
+        # gene_audit says so instead of implying a clean audit.
+        gene_audit = {"style_id": dna.id, "gene_set": None,
+                      "expressed": [], "partial": [], "gap": []}
         dims.append(DimensionAudit(
             "style_tectonic_fidelity", "needs_attention",
-            "Using neutral 'plain' preset; no regional tectonic grammar (cornice, louvers, columns) is expressed."))
+            "Using neutral 'plain' preset; no regional tectonic grammar (cornice, louvers, columns) is expressed, and 'plain' has no culture-gene set to audit against."))
         proposals.append(CritiqueProposal(
             id="prop_apply_neo_chinese",
             dimension="style_tectonic_fidelity",
@@ -200,9 +221,65 @@ def run_architectural_critique(
             args={"style_id": "neo_chinese"},
         ))
     else:
-        dims.append(DimensionAudit(
-            "style_tectonic_fidelity", "strong",
-            f"Style '{dna.id}' expresses roof={dna.roof}, eave={dna.eave_depth_m:.2f}m, shading={dna.shading_type}."))
+        genes = genes_for_style(dna.id)
+        preset_note = (f"Style '{dna.id}' expresses roof={dna.roof}, "
+                       f"eave={dna.eave_depth_m:.2f}m, "
+                       f"shading={dna.shading_type}.")
+        if genes is None:
+            # A preset without a gene set cannot claim tectonic
+            # fidelity beyond its own fields.
+            gene_audit = {"style_id": dna.id, "gene_set": None,
+                          "expressed": [], "partial": [], "gap": []}
+            dims.append(DimensionAudit(
+                "style_tectonic_fidelity", "needs_attention",
+                preset_note + f" No culture-gene set exists yet for "
+                f"'{dna.id}', so fidelity beyond preset fields was "
+                f"not audited."))
+        else:
+            by_cap = {cap: [g for g in genes if g.capability == cap]
+                      for cap in ("expressed", "partial", "gap")}
+            gene_audit = {
+                "style_id": dna.id,
+                "gene_set": STYLE_GENE_SETS[dna.id],
+                "expressed": [{"id": g.id, "name_zh": g.name_zh}
+                              for g in by_cap["expressed"]],
+                "partial": [{"id": g.id, "name_zh": g.name_zh}
+                            for g in by_cap["partial"]],
+                "gap": [{"id": g.id, "name_zh": g.name_zh,
+                         "gap_note": g.gap_note}
+                        for g in by_cap["gap"]],
+            }
+            counts = (f"gene audit ({gene_audit['gene_set']}, "
+                      f"{len(genes)} genes): "
+                      f"{len(by_cap['expressed'])} expressed / "
+                      f"{len(by_cap['partial'])} partial / "
+                      f"{len(by_cap['gap'])} gap")
+            if by_cap["gap"]:
+                gap_names = ", ".join(
+                    f"{g.id}（{g.name_zh}）" for g in by_cap["gap"])
+                # Gap genes are engine capability gaps: no
+                # switch_style/adjust_seed proposal can close them,
+                # so none is offered -- naming them is the finding.
+                notes.append(
+                    f"Style gene gap(s) for '{dna.id}': {gap_names}. "
+                    f"These are engine capability gaps; no critique "
+                    f"proposal is offered for them because neither "
+                    f"switch_style nor adjust_seed can close them.")
+                status = ("acceptable" if by_cap["expressed"]
+                          else "needs_attention")
+                dims.append(DimensionAudit(
+                    "style_tectonic_fidelity", status,
+                    preset_note + f" {counts}; gap genes: {gap_names}."))
+            elif by_cap["partial"]:
+                dims.append(DimensionAudit(
+                    "style_tectonic_fidelity", "acceptable",
+                    preset_note + f" {counts}; partial genes are "
+                    f"listed in gene_audit, none fully expressed "
+                    f"beyond the expressed set."))
+            else:
+                dims.append(DimensionAudit(
+                    "style_tectonic_fidelity", "strong",
+                    preset_note + f" {counts}."))
         if dna.unsupported_traits:
             notes.append(f"Style traits still uncompiled: {', '.join(dna.unsupported_traits)}")
 
@@ -270,4 +347,5 @@ def run_architectural_critique(
         dimensions=dims,
         proposals=proposals,
         degradation_notes=notes,
+        gene_audit=gene_audit,
     )

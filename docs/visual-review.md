@@ -165,3 +165,30 @@ degradation_notes 逐项计数列为未评审（不是干净）；畸形条目�
 点名；截图明示 NOT inspected、缺 image_path 与未知机位名点名。
 边界不变：仍是确定性审计、未接视觉模型，五维分列不合成总分，
 提案仍须人工确认。测试 tests/test_critique_pipeline.py（12 个）。
+
+## 增量 54：critique 风格维度接入基因自评（2026-12-26）
+
+确定性评审的 `style_tectonic_fidelity` 此前只看预设字段
+（roof/eave/shading）就报 `strong`——neo_chinese 明明有
+2 条 gap、8 条 partial 基因（回廊/灰空间、彩画/藻井做不出），
+自评却说满分，是过声称。现该维度对风格的文化基因集
+（`parti.style_genes`，七站已齐）做自评：expressed / partial /
+gap 分列计数，gap 基因逐条点名（id+中文名），报告新增结构化
+`gene_audit`（style_id/gene_set/三列条目，gap 条目带 gap_note）
+供 AI 建筑师与面板消费；有 gap 的风格最高 `acceptable`，
+expressed 为 0 时 `needs_attention`，全 expressed 才 `strong`。
+关键区分：gap 基因是引擎能力缺口，换风格/换种子提案关不掉，
+所以不发假提案、只点名（notes 明示）；设计选择类发现
+（bar→院落、plain→新中式、流线→换种子）仍走确认门提案。
+`plain` 无基因集（设计如此、不借用）与未知 style_id 分别以
+`gene_set: null` / `gene_audit: null` 明示，不冒充已审。
+同类项目对照：Archistar×Forma 的生成—评估—排名回路
+（https://www.archistar.ai/blog/archistar-3d-generative-design/）
+采纳其「生成后立即评估反馈」形态，拒绝其排名/合成分数
+（Parti 五维分列、基因三列分列，不合成总分）；其评估对象是
+法规/环境指标，Parti 补的是文化基因表达度这一维。
+边界：仍是确定性审计、未接视觉模型；基因 capability 是
+引擎现状标注，不是本方案的实测表达度——同一风格不同方案
+的基因表达差异要等几何层能逐基因检测后才谈得上。
+测试 tests/test_critique_pipeline.py（17 个，旧 strong 断言
+按设计翻转为 acceptable 并注明归因）。
