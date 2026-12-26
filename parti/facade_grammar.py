@@ -484,3 +484,71 @@ def loggia_recess_plan(dna, building_depth_m: float,
         depth_m=round(depth, 4),
         mouth_height_m=round(floor_height_m - LOGGIA_HEAD_BEAM_M, 4),
         notes=tuple(notes)), tuple(notes)
+
+
+# --- Diagonal struts (WP-7 remainder, increment 74) ---
+# Borrowing, critically: the braced bay is adopted from high-tech
+# practice (Pompidou gerberette frames, HSBC hanger trusses, the
+# low-rise braced-frame variant the diagrid gene names) as real
+# members on the structural bay module the compilers already use
+# for exposed columns (3.6 m), alternating direction bay to bay
+# so nodes land on floor lines (Warren-like), never as a diagonal
+# line pattern on glass (gene taboo). Adapted: member size is a
+# stated magnitude, not a structural calculation, and only the
+# south/north facades carry struts in v0 -- east/west, node
+# gussets, tie rods and any cantilever load claim stay named
+# gaps in the compilers. Rejected: clamping an out-of-range
+# angle into a decorative shallow/steep diagonal; a bay whose
+# angle falls outside the efficient band refuses by name.
+STRUT_BAY_MODULE_M = 3.6     # same module as exposed columns
+STRUT_MIN_SPAN_M = 2.4       # narrower facade: no braced bay
+STRUT_MIN_ANGLE_DEG = 25.0
+STRUT_MAX_ANGLE_DEG = 65.0
+STRUT_SECTION_M = 0.18       # magnitude, not sized structure
+STRUT_FACE_OFFSET_M = 0.15   # member centreline off the wall face
+
+
+@dataclass(frozen=True)
+class DiagonalStrutPlan:
+    bay_width_m: float
+    angle_deg: float
+    # (u0_m, u1_m, rises_right) per bay along the facade span
+    bays: tuple = ()
+    notes: tuple = ()
+
+
+def diagonal_strut_plan(span_m: float, floor_height_m: float):
+    """Braced-bay plan for one facade span, or (None, notes).
+
+    Direction alternates per bay and repeats per floor, so the
+    compilers emit one member per bay per floor with nodes on
+    floor lines. An angle outside [25, 65] degrees refuses by
+    name instead of emitting an inefficient diagonal."""
+    if not (math.isfinite(span_m) and span_m > 0):
+        raise ValueError(f"span_m must be positive, got {span_m!r}")
+    if not (math.isfinite(floor_height_m) and floor_height_m > 0):
+        raise ValueError(
+            f"floor_height_m must be positive, "
+            f"got {floor_height_m!r}")
+    if span_m < STRUT_MIN_SPAN_M:
+        return None, (
+            f"diagonal struts not emitted: facade span "
+            f"{span_m:.2f}m is under the {STRUT_MIN_SPAN_M:.1f}m "
+            "braced-bay minimum",)
+    n_bays = max(1, int(round(span_m / STRUT_BAY_MODULE_M)))
+    bay_w = span_m / n_bays
+    angle = math.degrees(math.atan2(floor_height_m, bay_w))
+    if not STRUT_MIN_ANGLE_DEG <= angle <= STRUT_MAX_ANGLE_DEG:
+        return None, (
+            f"diagonal struts not emitted: bay {bay_w:.2f}m x "
+            f"floor {floor_height_m:.2f}m gives a {angle:.0f} "
+            f"degree diagonal, outside the "
+            f"{STRUT_MIN_ANGLE_DEG:.0f}-{STRUT_MAX_ANGLE_DEG:.0f} "
+            "degree efficient band (not clamped into "
+            "decoration)",)
+    bays = tuple(
+        (round(i * bay_w, 4), round((i + 1) * bay_w, 4), i % 2 == 0)
+        for i in range(n_bays))
+    return DiagonalStrutPlan(
+        bay_width_m=round(bay_w, 4), angle_deg=round(angle, 2),
+        bays=bays), ()

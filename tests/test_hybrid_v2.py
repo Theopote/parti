@@ -387,7 +387,12 @@ class TestHybridHonesty(unittest.TestCase):
         self.assertIn("formwork tie-hole grid", details)
         scene = compile_typology_hybrid(self.tp, PRESETS["high_tech"])
         details = " ".join(d.detail for d in scene.degradations)
-        self.assertIn("diagonal_struts", details)
+        # Increment 74: diagonal struts are emitted; the receipt
+        # names their partial boundary instead of "not emitted".
+        self.assertTrue(any(sw.kind == "diagonal_strut"
+                            for sw in scene.sweeps))
+        self.assertIn("diagonal_struts emitted", details)
+        self.assertIn("exposed trusses / tie rods", details)
         dna = replace(PRESETS["plain"],
                       shading_type="perforated_screen")
         scene = compile_typology_hybrid(self.tp, dna)

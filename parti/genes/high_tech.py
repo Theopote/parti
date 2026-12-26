@@ -195,8 +195,10 @@ HIGH_TECH_GENES = (
                   "节点（牛腿、销接、铸钢件）是构造主角，"
                   "转译时保留节点逻辑",
                   "预设 cantilever_strategy "
-                  "diagonal_struts 在 hybrid 编译中被点名"
-                  "未发射，方案里不得宣称已有斜撑"),
+                  "diagonal_struts 增量 74 起在 hybrid 两路径"
+                  "发射南北立面斜撑杆件（入口开间跳过具名），"
+                  "但杆件断面只是量级、非结构计算，不得宣称"
+                  "已承重或已有桁架/拉杆"),
         taboos=("幕墙上贴斜线图案冒充桁架、杆件不受力",
                 "拉杆只作装饰细杆，与真实荷载无关仍称"
                 "张拉结构"),
@@ -204,18 +206,20 @@ HIGH_TECH_GENES = (
                   "桅杆悬吊支（汇丰）",
                   "现代转译：外露钢桁架+防火涂层，防火"
                   "构造明示不假装裸钢"),
-        ai_use=("定结构时先画受力路径；引擎无桁架后端时"
-                "报 gap（预设已声明），不用斜线贴图"
-                "冒充。"),
+        ai_use=("定结构时先画受力路径；引擎只有南北立面"
+                "斜撑杆件、无桁架/拉杆/节点后端，报 partial"
+                "（预设已声明桁架缺口），不用斜线贴图冒充。"),
         sources=(_HT_POMPIDOU_DEZEEN, _HT_HSBC),
         parti_fields=("structure_exposure",
                       "cantilever_strategy"),
-        capability="gap",
+        capability="partial",
         gap_note=("预设 unsupported_traits: exposed trusses "
-                  "/ tie rods；structure_exposure "
-                  "expressed_grid 只是协调网格，"
-                  "diagonal_struts 在 hybrid 回执中被点名"
-                  "未发射，无桁架/拉杆/节点几何。"),
+                  "/ tie rods；增量 74 起 diagonal_struts 在 "
+                  "hybrid 两路径发射南北立面交替斜撑（3.6m "
+                  "结构开间、角度 25-65 度纪律、入口开间跳过"
+                  "具名），但东/西立面、桁架、拉杆、牛腿节点"
+                  "几何仍无，断面 0.18m 只是量级非结构计算、"
+                  "不作悬挑承重声称。"),
     ),
     StyleGene(
         id="diagrid_perimeter_shell",
@@ -246,7 +250,9 @@ HIGH_TECH_GENES = (
         parti_fields=("structure_exposure",
                       "cantilever_strategy", "relief_depth_m"),
         capability="gap",
-        gap_note=("无 diagrid 杆件/节点几何与螺旋光井建模；"
+        gap_note=("无 diagrid 周圈外壳/节点几何与螺旋光井"
+                  "建模；增量 74 的南北立面斜撑是低层斜撑"
+                  "框架转译，不是 diagrid 外壳；"
                   "relief_depth_m 0.45 不是斜交网格，"
                   "预设未曾声明此缺口，本轮新照出。"),
     ),

@@ -622,8 +622,14 @@ class TestHighTechGenes(unittest.TestCase):
 
     def test_capability_honesty(self):
         by_id = {g.id: g for g in HIGH_TECH_GENES}
-        for gid in ("exposed_trusses_tie_rods",
-                    "diagrid_perimeter_shell",
+        # Increment 74: exposed_trusses_tie_rods gap -> partial
+        # (south/north diagonal struts emitted; trusses, tie rods
+        # and nodes still unbuilt, named in its gap_note).
+        self.assertEqual(
+            by_id["exposed_trusses_tie_rods"].capability, "partial")
+        self.assertTrue(
+            by_id["exposed_trusses_tie_rods"].gap_note)
+        for gid in ("diagrid_perimeter_shell",
                     "services_as_facade", "environmental_skin",
                     "movement_signage_ornament"):
             self.assertEqual(by_id[gid].capability, "gap", gid)
@@ -634,7 +640,7 @@ class TestHighTechGenes(unittest.TestCase):
             self.assertTrue(g.sources and g.taboos and g.variants,
                             g.id)
         self.assertEqual(counts,
-                         {"expressed": 1, "partial": 6, "gap": 5})
+                         {"expressed": 1, "partial": 7, "gap": 4})
         traits = PRESETS["high_tech"].unsupported_traits
         self.assertEqual(set(traits),
                          {"exposed trusses / tie rods",
@@ -653,10 +659,11 @@ class TestHighTechGenes(unittest.TestCase):
                     "environmental_skin"):
             self.assertIn("新照出", by_id[gid].gap_note)
         # Costs stated: renovation energy target with its
-        # source口径, diagonal_struts named unemitted.
+        # source口径; increment 74 diagonal struts are emitted
+        # but guidance still forbids claiming trusses/load.
         self.assertIn("40%",
                       by_id["environmental_skin"].principle)
-        self.assertIn("未发射", "".join(
+        self.assertIn("不得宣称", "".join(
             by_id["exposed_trusses_tie_rods"].guidance))
 
     def test_preset_holes_filled_increment52(self):

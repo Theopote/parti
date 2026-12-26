@@ -76,6 +76,27 @@ form 路径饰线 sweep 未发具名、solver 平面路径洞口仍矩形、
 solver 平面路径无 loggia 空间具名、未进 UE 真机。基因
 loggia_threshold gap→partial。
 
+## 斜撑（增量 74）
+
+`cantilever_strategy="diagonal_struts"`（high_tech 预设）驱动
+南北立面交替斜撑：`diagonal_strut_plan` 按与外露柱相同的
+3.6m 结构开间分跨、逐开间换向使节点落楼层线，form 与
+体积/masterplan 两路径同消费，发射 Channel B
+`diagonal_strut` sweep（0.18m 方断面、中心线离墙面 0.15m）。
+角度纪律：开间×层高斜角须在 25–65°，跨度 <2.4m 或角度
+出界具名拒绝、不钳制成装饰斜线。南面底层入口开间斜撑
+跳过具名（门保持净空，门居节点时相邻两根都跳）；体积
+路径声明斜撑时南阳台/外廊抑制并具名（会与杆件相交，
+同 loggia 先例）；form 路径 carve 实体不发斜撑具名
+（杆件会悬跨院落）。借鉴蓬皮杜牛腿框架/汇丰悬吊桁架的
+受力立面逻辑与 diagrid 基因的低层斜撑框架转译采纳，
+改造为参数开间+角度纪律；拒绝幕墙贴斜线图案冒充桁架、
+菱形贴图冒充 diagrid。边界：仅南北立面，东/西立面、
+桁架、拉杆、牛腿节点未建，断面只是量级非结构计算、
+不作悬挑承重声称，`transfer_beam` 仍具名未发射，
+未进 UE 真机。基因 exposed_trusses_tie_rods gap→partial
+（diagrid_perimeter_shell 仍 gap：斜撑≠周圈斜交外壳）。
+
 `plan_facade(...)` 返回 `FacadePlan`（分区、开间、string course
 边界、降级，
 `opening_span_ratio` 是洞宽/跨度，明确不是 WWR——各分区洞高不同，

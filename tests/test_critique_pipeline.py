@@ -146,7 +146,9 @@ class TestGeneAwareCritique(unittest.TestCase):
 
     def test_gap_genes_get_no_fake_proposal(self):
         r = critique(style_id="high_tech")
-        self.assertEqual(len(r.gene_audit["gap"]), 5)
+        # Increment 74: exposed_trusses_tie_rods gap -> partial
+        # (diagonal struts emitted), so 4 gap genes remain.
+        self.assertEqual(len(r.gene_audit["gap"]), 4)
         self.assertEqual(dim(r, "style_tectonic_fidelity").status,
                          "acceptable")
         # No proposal claims to fix engine capability gaps.

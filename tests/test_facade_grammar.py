@@ -3,6 +3,7 @@ import unittest
 from dataclasses import replace
 
 from parti.facade_grammar import (arch_opening_profile,
+                                  diagonal_strut_plan,
                                   layout_facade_bays,
                                   loggia_recess_plan, plan_facade,
                                   split_facade_zones,
@@ -510,6 +511,94 @@ class TestLoggiaRecess(unittest.TestCase):
                              for f in sh.faces))
         details = " ".join(d.detail for d in scene.degradations)
         self.assertIn("stand-in minimum", details)
+
+
+class TestDiagonalStruts(unittest.TestCase):
+    """Increment 74: WP-7 diagonal struts v0, both compilers."""
+
+    def test_plan_bays_alternate_and_angle_discipline(self):
+        plan, notes = diagonal_strut_plan(14.4, 3.0)
+        self.assertEqual(notes, ())
+        self.assertEqual(plan.bay_width_m, 3.6)
+        self.assertEqual([b[2] for b in plan.bays],
+                         [True, False, True, False])
+        self.assertTrue(25.0 <= plan.angle_deg <= 65.0)
+        # Too narrow and too shallow refuse by name, not clamped.
+        plan, notes = diagonal_strut_plan(2.0, 3.0)
+        self.assertIsNone(plan)
+        self.assertIn("braced-bay minimum", notes[0])
+        plan, notes = diagonal_strut_plan(14.4, 1.2)
+        self.assertIsNone(plan)
+        self.assertIn("efficient band", notes[0])
+
+    def test_form_path_emits_struts_door_bays_skipped(self):
+        scene = compile_form_recipe_hybrid(FormRecipe(
+            name="ht_probe", style_id="high_tech",
+            nodes=[FormNode(id="main", op="base_mass", role="main",
+                            x_m=0.0, y_m=0.0, z_m=0.0, w_m=14.4,
+                            d_m=9.0, h_m=9.0, floors=3)]))
+        struts = [sw for sw in scene.sweeps
+                  if sw.kind == "diagonal_strut"]
+        # 4 bays x 3 floors x 2 facades, minus the two south
+        # ground members meeting at the centred door node.
+        self.assertEqual(len(struts), 22)
+        self.assertFalse(any(":south_f0_b1" in sw.semantic_id
+                             or ":south_f0_b2" in sw.semantic_id
+                             for sw in struts))
+        # Members are real diagonals: endpoints differ in x and z,
+        # centreline offset off the south wall face (UE y south).
+        first = struts[0]
+        self.assertNotEqual(first.path_cm[0][0], first.path_cm[1][0])
+        self.assertNotEqual(first.path_cm[0][2], first.path_cm[1][2])
+        self.assertEqual(first.path_cm[0][1], 15.0)
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("south/north facades only", details)
+        self.assertIn("no cantilever load claim", details)
+        self.assertIn("entrance bay", details)
+
+    def test_volume_path_emits_struts_no_balcony(self):
+        tp = solve_typology(house(), typology="bar", seed=0)
+        plan = replace(
+            tp, volumes=[MassingVolume("main", "main", 0.0, 0.0,
+                                       14.4, 9.0, 0, 3, 3.0)],
+            courtyards=[],
+            floor_plan=FloorPlan(rooms=[], site=tp.site))
+        scene = compile_typology_hybrid(plan, PRESETS["high_tech"])
+        struts = [sw for sw in scene.sweeps
+                  if sw.kind == "diagonal_strut"]
+        self.assertEqual(len(struts), 22)
+        ids = [f.semantic_id for sh in scene.shells
+               for f in sh.faces]
+        self.assertFalse(any("balcony_f" in i for i in ids))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("south balconies suppressed", details)
+        # Plain style emits no struts and stays clean of them.
+        scene = compile_typology_hybrid(plan, PRESETS["plain"])
+        self.assertFalse(any(sw.kind == "diagonal_strut"
+                             for sw in scene.sweeps))
+
+    def test_carved_form_named_and_transfer_beam_still_named(self):
+        scene = compile_form_recipe_hybrid(FormRecipe(
+            name="ht_carved", style_id="high_tech",
+            nodes=[
+                FormNode(id="main", op="base_mass", role="main",
+                         x_m=0.0, y_m=0.0, z_m=0.0, w_m=14.4,
+                         d_m=9.0, h_m=9.0, floors=3),
+                FormNode(id="court", op="carve_court", role="void",
+                         x_m=5.2, y_m=3.0, z_m=0.0, w_m=4.0,
+                         d_m=3.0, h_m=9.0, floors=3, is_void=True)]))
+        self.assertFalse(any(sw.kind == "diagonal_strut"
+                             for sw in scene.sweeps))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("float across the court void", details)
+        dna = replace(PRESETS["plain"],
+                      cantilever_strategy="transfer_beam")
+        scene = compile_form_recipe_hybrid(_recipe("plain"), dna)
+        self.assertFalse(any(sw.kind == "diagonal_strut"
+                             for sw in scene.sweeps))
+        self.assertIn("transfer_beam", " ".join(
+            d.detail for d in scene.degradations))
+
 
 
 if __name__ == "__main__":

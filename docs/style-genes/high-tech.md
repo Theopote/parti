@@ -7,8 +7,9 @@
 为预设序最后一站（plain 无风格，不做基因）。本文是
 `parti/style_genes.py` 中 `HIGH_TECH_GENES` 的人类可读
 镜像，条目以代码为事实源，测试钉住两者不漂移。12 条基因：
-expressed 1 / partial 6 / gap 5（外露桁架与拉杆、斜交网格
-外壳、设备即立面、环境表皮、运动与标识无引擎后端，依赖时
+expressed 1 / partial 7 / gap 4（增量 74 斜撑杆件落地后
+外露桁架与拉杆 gap→partial；斜交网格外壳、设备即立面、
+环境表皮、运动与标识无引擎后端，依赖时
 必须报 capability_gap，不许用斜线图案、菱形贴图、假管子或
 假标识框冒充）。high_tech 预设的 unsupported_traits 三项
 （exposed trusses / tie rods、services as facade
@@ -154,22 +155,22 @@ diagrid 合法分化；名称由记者推广、并非所有被归入的建筑师
 
 映射字段：roof, materials
 
-### exposed_trusses_tie_rods · 外露桁架与拉杆（structure，gap）
+### exposed_trusses_tie_rods · 外露桁架与拉杆（structure，partial）
 
 原理：结构即立面是高技派最可辨认的基因：蓬皮杜的格构柱+铸钢牛腿（gerberette，单件约 10 吨）把 48m 桁架楼板挂在外侧柱列上，汇丰的双层高悬吊桁架（衣架桁架）直接写在立面上。杆件的粗细与节点是受力图，不是图案。预设 unsupported_traits 明示 exposed trusses / tie rods 未支持。
 
 - 做法：桁架/拉杆先有受力路径再谈造型，杆件量级与跨度成套报
 - 做法：节点（牛腿、销接、铸钢件）是构造主角，转译时保留节点逻辑
-- 做法：预设 cantilever_strategy diagonal_struts 在 hybrid 编译中被点名未发射，方案里不得宣称已有斜撑
+- 做法：预设 cantilever_strategy diagonal_struts 增量 74 起在 hybrid 两路径发射南北立面斜撑杆件（入口开间跳过具名），但杆件断面只是量级、非结构计算，不得宣称已承重或已有桁架/拉杆
 - 禁忌：幕墙上贴斜线图案冒充桁架、杆件不受力
 - 禁忌：拉杆只作装饰细杆，与真实荷载无关仍称张拉结构
 - 变体：格构+牛腿支（蓬皮杜）
 - 变体：桅杆悬吊支（汇丰）
 - 变体：现代转译：外露钢桁架+防火涂层，防火构造明示不假装裸钢
 
-调用：定结构时先画受力路径；引擎无桁架后端时报 gap（预设已声明），不用斜线贴图冒充。
+调用：定结构时先画受力路径；引擎只有南北立面斜撑杆件、无桁架/拉杆/节点后端，报 partial（预设已声明桁架缺口），不用斜线贴图冒充。
 
-引擎边界（gap）：预设 unsupported_traits: exposed trusses / tie rods；structure_exposure expressed_grid 只是协调网格，diagonal_struts 在 hybrid 回执中被点名未发射，无桁架/拉杆/节点几何。依赖此基因时必须报 capability_gap。
+引擎边界（partial）：预设 unsupported_traits: exposed trusses / tie rods；增量 74 起 diagonal_struts 在 hybrid 两路径发射南北立面交替斜撑（3.6m 结构开间、角度 25-65 度纪律、入口开间跳过具名），但东/西立面、桁架、拉杆、牛腿节点几何仍无，断面 0.18m 只是量级非结构计算、不作悬挑承重声称。依赖此基因时必须报 capability_gap。
 
 来源：Dezeen《Centre Pompidou: high-tech architecture's inside-out landmark》2019 https://www.dezeen.com/2019/11/05/centre-pompidou-piano-rogers-high-tech-architecture/；Dezeen《Foster's Hong Kong HSBC building is a revolutionary high-tech skyscraper》2019 https://www.dezeen.com/2019/11/27/norman-foster-hsbc-building-hong-kong-bank/
 
@@ -189,7 +190,7 @@ diagrid 合法分化；名称由记者推广、并非所有被归入的建筑师
 
 调用：选结构体系时先判体量是否撑得起 diagrid；引擎无此后端时报 gap，不用菱形贴图。
 
-引擎边界（gap）：无 diagrid 杆件/节点几何与螺旋光井建模；relief_depth_m 0.45 不是斜交网格，预设未曾声明此缺口，本轮新照出。依赖此基因时必须报 capability_gap。
+引擎边界（gap）：无 diagrid 周圈外壳/节点几何与螺旋光井建模；增量 74 的南北立面斜撑是低层斜撑框架转译，不是 diagrid 外壳；relief_depth_m 0.45 不是斜交网格，预设未曾声明此缺口，本轮新照出。依赖此基因时必须报 capability_gap。
 
 来源：ArchEyes《The Gherkin by Foster + Partners》https://archeyes.com/the-gherkin-swiss-re-headquarters-by-foster-partners-sustainable-elegance/
 

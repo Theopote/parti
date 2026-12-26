@@ -32,7 +32,9 @@ from typing import Optional
 from .compile import MATERIAL_SLOTS
 from .facade_grammar import (BASE_SILL_CAP_M, LOGGIA_CHEEK_M,
                              ZONE_OPENING_HEIGHT_SCALE,
+                             STRUT_FACE_OFFSET_M, STRUT_SECTION_M,
                              arch_opening_profile,
+                             diagonal_strut_plan,
                              layout_facade_bays, loggia_recess_plan,
                              split_facade_zones,
                              string_course_boundaries,
@@ -94,7 +96,8 @@ def _unconsumed_traits(dna: StyleDNA,
 
     Legal DNA values that produce no geometry/instance here must be
     named in the receipt, not silently dropped (e.g. ando_concrete's
-    panel joints, high_tech's diagonal struts).
+    panel joints). Diagonal struts are emitted since increment 74
+    and name their own partial boundary at the emission site.
     """
     out: list[str] = []
     for trait in dna.unsupported_traits:
@@ -105,9 +108,10 @@ def _unconsumed_traits(dna: StyleDNA,
     elif dna.shading_type == "deep_reveal":
         out.append("shading_type 'deep_reveal' (no distinct shading "
                    "geometry; only wall reveal thickness)")
-    if dna.cantilever_strategy in ("diagonal_struts", "transfer_beam"):
-        out.append(f"cantilever_strategy {dna.cantilever_strategy!r} "
-                   "(only stepped_brackets are emitted)")
+    if dna.cantilever_strategy == "transfer_beam":
+        out.append("cantilever_strategy 'transfer_beam' "
+                   "(stepped_brackets and diagonal_struts are "
+                   "emitted; a transfer beam is not)")
     columns_emitted = (
         dna.structure_exposure != "concealed"
         or dna.column_shape != "none"
@@ -183,6 +187,81 @@ def _trait_degradation(building_id: str, dna: StyleDNA,
         "capability_gap", building_id,
         f"style {dna.id!r} traits not emitted by hybrid compiler: "
         + "; ".join(traits))
+
+
+def _emit_diagonal_struts(sweeps, degradations, building_id,
+                          element_id, x_m, y_m, w_m, d_m, z_base,
+                          floors, floor_height_m,
+                          offset_m=(0.0, 0.0, 0.0),
+                          rotation_deg=0.0, pivot_m=(0.0, 0.0),
+                          door_centre_u=None, suppressed=()):
+    """WP-7 diagonal struts v0, shared by both compilers.
+
+    One square-section member per structural bay per floor on the
+    south/north facades, direction alternating per bay (nodes on
+    floor lines), centreline offset off the wall face so the
+    member reads as expressed structure, not a line on glass.
+    The entrance bay on the south ground floor is skipped by
+    name -- a strut across the door is a defect, not a diagrid.
+    East/west facades, node gussets, tie rods and any cantilever
+    load claim are named unemitted; the section is a magnitude,
+    not sized structure."""
+    plan, notes = diagonal_strut_plan(w_m, floor_height_m)
+    if plan is None:
+        for note in notes:
+            degradations.append(Degradation(
+                "capability_gap", f"{building_id}:{element_id}",
+                note))
+        return 0
+    half_cm = round(STRUT_SECTION_M * 50.0, 1)
+    profile = [[-half_cm, -half_cm], [half_cm, -half_cm],
+               [half_cm, half_cm], [-half_cm, half_cm]]
+    count = 0
+    skipped_door = 0
+    for side, fy in (("south", y_m - STRUT_FACE_OFFSET_M),
+                     ("north", y_m + d_m + STRUT_FACE_OFFSET_M)):
+        for fl in range(floors):
+            zf0 = z_base + fl * floor_height_m
+            zf1 = zf0 + floor_height_m
+            for bi, (u0, u1, rises_right) in enumerate(plan.bays):
+                if side == "south" and fl == 0 \
+                        and door_centre_u is not None \
+                        and u0 <= door_centre_u <= u1:
+                    skipped_door += 1
+                    continue
+                lo, hi = ((u0, u1) if rises_right else (u1, u0))
+                sweeps.append(ProfileSweep(
+                    id=(f"{building_id}:{element_id}:dstrut_"
+                        f"{side}_f{fl}_b{bi}"),
+                    building_id=building_id,
+                    kind="diagonal_strut",
+                    semantic_id=(f"{element_id}:diagonal_strut:"
+                                 f"{side}_f{fl}_b{bi}"),
+                    material_slot=_SLOT["accent"],
+                    path_cm=[
+                        _pt_ue(x_m + lo, fy, zf0, offset_m,
+                               rotation_deg, pivot_m),
+                        _pt_ue(x_m + hi, fy, zf1, offset_m,
+                               rotation_deg, pivot_m)],
+                    profile_2d_cm=profile,
+                    closed_path=False))
+                count += 1
+    detail = (
+        f"diagonal_struts emitted on south/north facades only "
+        f"({count} members, bay {plan.bay_width_m:g}m, "
+        f"{plan.angle_deg:g} degrees, "
+        f"{STRUT_SECTION_M:g}m square section is a magnitude "
+        "not sized structure); east/west facades, node gussets "
+        "and tie rods not emitted, no cantilever load claim")
+    if skipped_door:
+        detail += ("; south ground-floor entrance bay "
+                   "strut(s) omitted so the door stays clear")
+    if suppressed:
+        detail += ("; " + " and ".join(suppressed) +
+                   " suppressed where the struts run")
+    degradations.append(Degradation(
+        "capability_gap", f"{building_id}:{element_id}", detail))
+    return count
 
 
 def _validate_volume(vol: MassingVolume) -> None:
@@ -1389,7 +1468,8 @@ def _emit_volume_tectonics(
                cx0, vol.y_m - 1.15, cz, cx0 + cw, vol.y_m + 0.05, cz + 0.14)
 
     # 6c. Upper-floor south cantilevered balconies + railings
-    if vol.floors >= 2 and vol.w_m >= 4.0 and dna.loggia_depth_m == 0:
+    if vol.floors >= 2 and vol.w_m >= 4.0 and dna.loggia_depth_m == 0 \
+            and dna.cantilever_strategy != "diagonal_struts":
         bal_w = min(4.2, vol.w_m * 0.45)
         bal_d = 1.25
         bx0 = vol.x_m + (vol.w_m - bal_w) * 0.5
@@ -1441,7 +1521,8 @@ def _emit_volume_tectonics(
 
     # 6f. Primitive 1: PerimeterGallery (外廊 / 缘侧 engawa / 凉廊 loggia / 柱廊)
     # Purely parameter-driven: deep overhang or classical tripartite ground hall
-    if vol.base_floor == 0 and vol.w_m >= 4.0 and dna.loggia_depth_m == 0 and (
+    if vol.base_floor == 0 and vol.w_m >= 4.0 and dna.loggia_depth_m == 0 \
+            and dna.cantilever_strategy != "diagonal_struts" and (
         dna.eave_depth_m >= 0.7 or (dna.eave_depth_m >= 0.55 and dna.composition == "tripartite")
     ):
         gal_d = round(min(1.6, max(1.0, dna.eave_depth_m)), 3)
@@ -1496,6 +1577,31 @@ def _emit_volume_tectonics(
                 profile_2d_cm=[[-gw * 0.5, 0.0], [gw * 0.5, 0.0], [gw * 0.5, 2.5], [-gw * 0.5, 2.5]],
                 closed_path=False,
             ))
+
+    # 6h. Diagonal struts (WP-7 remainder, increment 74): the
+    # braced-bay members high_tech declares. South balcony and
+    # perimeter gallery are suppressed above where struts run
+    # (they would cross the members) and named here.
+    if dna.cantilever_strategy == "diagonal_struts":
+        suppressed = []
+        if vol.floors >= 2 and vol.w_m >= 4.0 \
+                and dna.loggia_depth_m == 0:
+            suppressed.append("south balconies")
+        if vol.base_floor == 0 and vol.w_m >= 4.0 \
+                and dna.loggia_depth_m == 0 and (
+                    dna.eave_depth_m >= 0.7
+                    or (dna.eave_depth_m >= 0.55
+                        and dna.composition == "tripartite")):
+            suppressed.append("perimeter gallery")
+        _emit_diagonal_struts(
+            sweeps, degradations, building_id, vol.id,
+            vol.x_m, vol.y_m, vol.w_m, vol.d_m, z_base,
+            vol.floors, vol.floor_height_m, offset_m=offset_m,
+            door_centre_u=(vol.w_m / 2.0
+                           if vol.base_floor == 0
+                           and vol.role in _DOOR_ROLES
+                           and vol.w_m >= 2.2 else None),
+            suppressed=tuple(suppressed))
 
     # 7. Architectural Lighting Accent Anchors (Channel C)
     if dna.lighting_accent_targets:
@@ -2432,6 +2538,28 @@ def compile_form_recipe_hybrid(
                                      for x, y in pts],
                             profile_2d_cm=profile,
                             closed_path=False))
+        # WP-7 diagonal struts (increment 74), same plan as the
+        # volume path. A carved solid gets none: members would
+        # float across the court void, named instead.
+        if dna.cantilever_strategy == "diagonal_struts":
+            if carved:
+                degs.append(Degradation(
+                    "capability_gap", node.id,
+                    "diagonal_struts not emitted on a carved "
+                    "solid: members would float across the "
+                    "court void"))
+            else:
+                _emit_diagonal_struts(
+                    sweeps, degs, building_id, node.id,
+                    node.x_m, node.y_m, node.w_m, node.d_m,
+                    node.z_m, floors, fh,
+                    rotation_deg=node.rotation_deg, pivot_m=pivot,
+                    door_centre_u=(node.w_m / 2.0
+                                   if node.z_m <= 1.0
+                                   and node.role in ("main",
+                                                     "podium")
+                                   and node.op == "base_mass"
+                                   else None))
         # Setback terrace ring on the parent roof.
         if node.op == "setback":
             parent = by_id.get(node.parent_id)
