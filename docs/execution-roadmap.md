@@ -92,6 +92,7 @@
   * 制作 3 套示范 `UPartiTectonicKitDataAsset`（新中式、地中海、现代极简），并编写一键映射 Quixel Megascans / Fab 资产的教程。
 * **涉及文件**：`ue-plugin/Parti/Content/`（届时将 `Parti.uplugin` 的 `CanContainContent` 改为 `true`）、`PartiHybridCompiler.cpp`。
 * **验收标准**：在 UE 5.8 Lumen 默认天光下，零手动调参生成的建筑即具备真实的砖石/木材/混凝土质感、透明反光玻璃与柔和室内外光影。
+* **状态（2026-12-26 增量 78）**：Python 侧契约 v0 已落地 `parti/tectonic_kit.py`——13 预设全部 43 个语义材质名绑定到编译材质槽（0–4）并给出 PBR 起始参数（基础色/粗糙度/金属度/triplanar 平铺米制/法线/做旧易感度），StyleDNA 粗糙度覆盖明示来源，玻璃槽显式透明 IOR 1.52，未知语义/玻璃墙具名降级、参数越界逐名拒绝不钳制；纲领三套示范 kit（新中式/地中海/现代极简=plain）可导出 JSON。边界：参数为材质类别起始值非实测，UE `Content/` 资产与 `CanContainContent` 未动、Megascans/Fab 只有检索关键词无路径，Lumen 验收仍待真机。详见 `docs/tectonic-kit.md`。
 
 ---
 

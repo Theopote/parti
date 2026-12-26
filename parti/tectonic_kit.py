@@ -1,0 +1,385 @@
+"""TectonicKit contract v0 (WP-9, increment 78).
+
+WP-9 wants UE5 film-grade materials instead of the default
+BasicShapeMaterial plastic look: a master material with
+world-aligned triplanar PBR, roughness/normal, vertex-colour
+weathering (``weathering.py``) and real refractive glass, plus
+three demo ``UPartiTectonicKitDataAsset`` kits (neo-Chinese,
+Mediterranean, modern minimal) and a Quixel Megascans / Fab
+mapping tutorial.
+
+What Python pins now — and all it pins: the *binding contract*
+between the semantic material names StyleDNA already declares
+(``MaterialPalette`` wall/roof/floor/accent), the compile
+material slots (``compile.MATERIAL_SLOTS`` 0 slab, 1
+primary_wall, 2 glass, 3 roof_surface, 4 trim) and the PBR
+parameters a UE master-material instance must receive per slot.
+Every preset semantic name resolves to explicit starting
+parameters (base colour, roughness, metallic, triplanar tile
+size in metres, normal strength, weathering susceptibility);
+StyleDNA ``material_roughness`` overrides win over registry
+defaults and say so in the binding's ``source``.
+
+Honest boundaries, named not hidden:
+
+* These are *starting values* chosen by material class, not
+  measured albedo/roughness and not a rendered result. No UE
+  ``Content/`` asset exists yet, ``CanContainContent`` is still
+  false, and nothing here has been seen under Lumen; the WP-9
+  acceptance (zero-tuning brick/timber/concrete + transparent
+  reflective glass in UE 5.8) remains a real-machine verdict.
+* ``external_asset_hint`` carries search keywords for a future
+  Megascans/Fab mapping only. ``external_asset_path`` is always
+  ``None`` in v0 — inventing asset paths that do not exist in
+  the user's library would be a fake success.
+* An unknown semantic name is a named ``capability_gap``
+  degradation with neutral fallback parameters, never a silent
+  substitution; out-of-range parameters are rejected by name,
+  never clamped into plausibility.
+* Glass is slot 2 and is not in ``MaterialPalette``; the kit
+  binds it explicitly (transparent, IOR 1.52) and says where it
+  came from. A palette wall that *is* glass (high_tech
+  ``glass_curtain``) binds transparent on the wall slot and is
+  named as such, not quietly made opaque.
+
+Borrowed, critically: triplanar world-aligned mapping (standard
+UE ArchViz practice for generated geometry without authored
+UVs — adopted as the mapping contract, since Parti geometry
+has no per-building UV authoring step; the Python UV reference
+in ``uv.py`` stays the fallback for export paths) and the
+master-material-instance parameter pattern already adopted in
+``weathering.py``. Rejected: shipping binary ``.uasset``
+materials authored blind from here (unverifiable, would fake
+the WP-9 acceptance), and per-style hand-tuned colour tables
+presented as measured values.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from .compile import MATERIAL_SLOTS
+from .ir import Degradation
+from .style import PRESETS, StyleDNA
+
+# Palette field -> compile material slot (compile.MATERIAL_SLOTS).
+PALETTE_SLOT = {"floor": 0, "wall": 1, "roof": 3, "accent": 4}
+GLASS_SLOT = 2
+
+# Roadmap WP-9 demo kits: neo-Chinese, Mediterranean, modern
+# minimal. "Modern minimal" is the plain preset, named as such —
+# there is no separate modern-minimal style tradition.
+DEMO_KIT_STYLE_IDS = ("neo_chinese", "mediterranean_villa", "plain")
+
+
+@dataclass(frozen=True)
+class MaterialParams:
+    """PBR starting parameters for one semantic material.
+
+    ``base_color_srgb`` is a #RRGGBB starting albedo,
+    ``triplanar_tile_m`` the world-space texture repeat in
+    metres (the scale decision triplanar mapping exists to
+    make explicit), ``weathering_susceptibility`` 0..1 how
+    strongly vertex-colour weathering may bite (polished stone
+    resists, lime plaster drinks). ``ior`` is set only for
+    transparent materials.
+    """
+    base_color_srgb: str
+    roughness: float
+    metallic: float = 0.0
+    triplanar_tile_m: float = 2.0
+    normal_strength: float = 0.5
+    weathering_susceptibility: float = 0.5
+    transparent: bool = False
+    ior: float = None
+    external_asset_hint: str = ""
+
+
+def _p(color, rough, tile=2.0, normal=0.5, weather=0.5,
+       metallic=0.0, hint=""):
+    return MaterialParams(color, rough, metallic, tile, normal,
+                          weather, False, None, hint)
+
+
+# Every semantic name any preset palette declares, plus the
+# slot-2 glass. Values are material-class starting points.
+SEMANTIC_MATERIALS = {
+    # plasters / renders / stucco
+    "render_white": _p("#F2EFE9", 0.85, 3.0, 0.25, 0.6,
+                       hint="white render plaster wall"),
+    "white_lime_plaster": _p("#F5F1E6", 0.9, 3.0, 0.3, 0.8,
+                             hint="lime plaster white wall"),
+    "warm_stucco": _p("#E8D3AC", 0.88, 3.0, 0.35, 0.7,
+                      hint="warm stucco plaster wall"),
+    "lime_plaster_sandstone": _p("#E3D2AE", 0.9, 2.5, 0.4, 0.8,
+                                 hint="lime plaster sandstone wall"),
+    "flat_terrace_lime": _p("#E9E2D2", 0.92, 3.0, 0.2, 0.7,
+                            hint="lime terrace roof surface"),
+    "cedar_slat_plaster": _p("#D8C6A8", 0.85, 1.8, 0.5, 0.6,
+                             hint="cedar slat plaster wall"),
+    # stone
+    "limestone": _p("#D9CFB8", 0.8, 2.0, 0.45, 0.5,
+                    hint="limestone ashlar wall"),
+    "ashlar_limestone": _p("#CFC2A6", 0.85, 1.6, 0.6, 0.6,
+                           hint="ashlar limestone blocks"),
+    "limestone_and_brick": _p("#C9A98C", 0.85, 2.0, 0.55, 0.6,
+                              hint="limestone brick facade"),
+    "travertine": _p("#E2D6BE", 0.55, 2.0, 0.3, 0.35,
+                     hint="travertine stone floor"),
+    "stone_tile": _p("#B9B0A0", 0.7, 1.2, 0.4, 0.4,
+                     hint="stone tile floor"),
+    "terrazzo_marble": _p("#D8D2C8", 0.35, 2.0, 0.15, 0.2,
+                          hint="terrazzo marble floor"),
+    # concrete
+    "exposed_concrete": _p("#B8B4AC", 0.82, 2.4, 0.35, 0.55,
+                           hint="exposed fair faced concrete"),
+    "board_formed_concrete": _p("#A9A49A", 0.9, 2.0, 0.65, 0.7,
+                                hint="board formed concrete"),
+    "polished_concrete": _p("#C4C0B8", 0.4, 3.0, 0.12, 0.25,
+                            hint="polished concrete floor"),
+    "raw_concrete_screed": _p("#ABA69C", 0.95, 3.0, 0.3, 0.6,
+                              hint="raw concrete screed floor"),
+    # timber
+    "oak": _p("#B08954", 0.6, 1.8, 0.4, 0.3,
+              hint="oak wood floor planks"),
+    "pine": _p("#D9B98A", 0.65, 1.8, 0.4, 0.35,
+               hint="pine wood floor planks"),
+    "dark_timber": _p("#5C4230", 0.7, 1.8, 0.45, 0.4,
+                      hint="dark timber floor"),
+    "hinoki_timber": _p("#E0C298", 0.62, 1.8, 0.35, 0.3,
+                        hint="hinoki cypress wood"),
+    "timber_plank": _p("#9A7448", 0.75, 1.8, 0.5, 0.5,
+                       hint="timber plank floor"),
+    "timber_cladding": _p("#A87F52", 0.78, 2.0, 0.55, 0.55,
+                          hint="timber cladding boards"),
+    "timber_board": _p("#8F6B42", 0.8, 2.0, 0.55, 0.6,
+                       hint="timber board wall"),
+    "aged_timber": _p("#7A5C3E", 0.85, 1.8, 0.6, 0.7,
+                      hint="aged weathered timber"),
+    "dark_cedar": _p("#4E3826", 0.78, 1.8, 0.5, 0.5,
+                     hint="dark cedar wood"),
+    "dark_hardwood": _p("#4A3220", 0.65, 1.6, 0.45, 0.4,
+                        hint="dark hardwood"),
+    "charred_cedar_wood": _p("#2E2A26", 0.92, 1.8, 0.7, 0.45,
+                             hint="charred cedar shou sugi ban"),
+    "weathered_steel_and_timber": _p("#6E6258", 0.8, 2.0, 0.55,
+                                     0.75,
+                                     hint="weathered steel timber"),
+    # roof coverings
+    "matte_grey_clay_tile": _p("#6E6E72", 0.88, 1.2, 0.7, 0.6,
+                               hint="grey clay roof tile"),
+    "terracotta_tile": _p("#B4653F", 0.85, 1.2, 0.7, 0.6,
+                          hint="terracotta roof tile"),
+    "ibushi_dark_tile": _p("#3C3F44", 0.55, 1.2, 0.65, 0.4,
+                           hint="dark ceramic roof tile"),
+    "slate_grey": _p("#565B61", 0.7, 1.4, 0.6, 0.5,
+                     hint="slate roof shingles"),
+    "slate_shingle": _p("#4C5157", 0.75, 1.2, 0.65, 0.55,
+                        hint="slate shingle roof"),
+    "standing_seam_grey": _p("#8A8F94", 0.45, 1.5, 0.35, 0.3,
+                             metallic=0.6,
+                             hint="standing seam metal roof"),
+    "flat_terrace_metal": _p("#7E8388", 0.5, 2.0, 0.2, 0.35,
+                             metallic=0.6,
+                             hint="flat metal roof terrace"),
+    "thatch_atap": _p("#A98F5F", 0.98, 1.6, 0.9, 0.85,
+                      hint="thatch atap roof"),
+    # metals / accents
+    "blackened_steel": _p("#33363A", 0.5, 1.5, 0.25, 0.35,
+                          metallic=0.85,
+                          hint="blackened steel metal"),
+    "painted_steel": _p("#5A6068", 0.45, 1.5, 0.2, 0.3,
+                        metallic=0.4,
+                        hint="painted steel metal"),
+    "bronze": _p("#8C6A3F", 0.38, 1.2, 0.25, 0.45,
+                 metallic=0.95, hint="bronze metal"),
+    "bronze_and_nickel": _p("#9A7F52", 0.32, 1.2, 0.2, 0.35,
+                            metallic=0.95,
+                            hint="bronze nickel metal trim"),
+    "turquoise_glazed_tile": _p("#3E8E8A", 0.28, 0.9, 0.5, 0.25,
+                                hint="turquoise glazed tile"),
+    # glass (transparent; IOR of soda-lime glass)
+    "glass_curtain": MaterialParams(
+        "#BFD4D8", 0.08, 0.0, 3.0, 0.05, 0.1, True, 1.52,
+        "glass curtain wall"),
+    "lead_came_glass": MaterialParams(
+        "#AFC4BC", 0.18, 0.0, 0.9, 0.3, 0.2, True, 1.52,
+        "leaded glass window"),
+    "glass": MaterialParams(
+        "#C7D8DC", 0.06, 0.0, 3.0, 0.03, 0.08, True, 1.52,
+        "clear architectural glass"),
+}
+
+# Neutral fallback for an unknown semantic name. Used only with
+# a named capability_gap degradation alongside it.
+_FALLBACK = _p("#B0ACA4", 0.85, 2.0, 0.3, 0.5)
+
+
+@dataclass(frozen=True)
+class SlotBinding:
+    slot: int
+    slot_name: str
+    semantic: str
+    params: MaterialParams
+    # preset_palette | style_roughness_override | kit_glass |
+    # unknown_semantic_fallback
+    source: str
+    external_asset_path: str = None  # v0: hints only, no paths
+
+    def to_dict(self) -> dict:
+        p = self.params
+        return {
+            "slot": self.slot, "slot_name": self.slot_name,
+            "semantic": self.semantic, "source": self.source,
+            "base_color_srgb": p.base_color_srgb,
+            "roughness": p.roughness, "metallic": p.metallic,
+            "triplanar_tile_m": p.triplanar_tile_m,
+            "normal_strength": p.normal_strength,
+            "weathering_susceptibility":
+                p.weathering_susceptibility,
+            "transparent": p.transparent, "ior": p.ior,
+            "external_asset_hint": p.external_asset_hint,
+            "external_asset_path": self.external_asset_path,
+        }
+
+
+@dataclass
+class TectonicKit:
+    """One style's slot bindings, ready to serialise for a UE
+    DataAsset / master-material instance. ``degradations``
+    carries every named gap; an empty list means every slot
+    bound from a known semantic, not that it looks good."""
+    kit_id: str
+    style_id: str
+    bindings: tuple = ()
+    degradations: list = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "kit_id": self.kit_id, "style_id": self.style_id,
+            "bindings": [b.to_dict() for b in self.bindings],
+            "degradations": [
+                {"kind": d.kind, "element_id": d.element_id,
+                 "detail": d.detail}
+                for d in self.degradations],
+        }
+
+
+def validate_params(semantic: str, p: MaterialParams) -> list:
+    """Reject nonsense by name; never clamp. Returns errors."""
+    errs = []
+    for name in ("roughness", "metallic", "normal_strength",
+                 "weathering_susceptibility"):
+        v = getattr(p, name)
+        if not math.isfinite(v) or not 0.0 <= v <= 1.0:
+            errs.append(f"{semantic}: {name} {v!r} must lie "
+                        "in [0, 1]")
+    if not math.isfinite(p.triplanar_tile_m) \
+            or p.triplanar_tile_m <= 0:
+        errs.append(f"{semantic}: triplanar_tile_m "
+                    f"{p.triplanar_tile_m!r} must be > 0")
+    c = p.base_color_srgb
+    if not (isinstance(c, str) and len(c) == 7 and c[0] == "#"
+            and all(ch in "0123456789ABCDEFabcdef"
+                    for ch in c[1:])):
+        errs.append(f"{semantic}: base_color_srgb {c!r} must "
+                    "be #RRGGBB")
+    if p.transparent:
+        if p.ior is None or not 1.3 <= p.ior <= 1.7:
+            errs.append(f"{semantic}: transparent material "
+                        f"needs ior in [1.3, 1.7], got {p.ior!r}")
+    elif p.ior is not None:
+        errs.append(f"{semantic}: opaque material must not "
+                    "claim refraction (ior set)")
+    return errs
+
+
+def build_tectonic_kit(dna: StyleDNA) -> TectonicKit:
+    """Bind a style's palette + glass slot to PBR parameters.
+
+    StyleDNA ``material_roughness`` overrides the registry
+    roughness for that palette field and the binding says so.
+    Unknown semantics degrade by name with neutral fallback
+    parameters; a transparent palette wall is named, not
+    silently opaqued.
+    """
+    degradations = []
+    roughness_override = dict(dna.material_roughness)
+    bindings = []
+    for palette_field, slot in sorted(PALETTE_SLOT.items(),
+                                      key=lambda kv: kv[1]):
+        semantic = getattr(dna.materials, palette_field)
+        params = SEMANTIC_MATERIALS.get(semantic)
+        if params is None:
+            degradations.append(Degradation(
+                "capability_gap", f"tectonic_kit:{semantic}",
+                f"semantic material {semantic!r} (palette "
+                f"{palette_field}) has no registry parameters; "
+                "neutral fallback bound and named, not silent"))
+            bindings.append(SlotBinding(
+                slot, MATERIAL_SLOTS[slot], semantic, _FALLBACK,
+                "unknown_semantic_fallback"))
+            continue
+        source = "preset_palette"
+        if palette_field in roughness_override:
+            from dataclasses import replace
+            params = replace(
+                params,
+                roughness=roughness_override[palette_field])
+            source = "style_roughness_override"
+        if params.transparent and palette_field == "wall":
+            degradations.append(Degradation(
+                "capability_gap", f"tectonic_kit:{semantic}",
+                f"palette wall {semantic!r} is transparent "
+                "glass bound on the primary_wall slot; named "
+                "so the wall slot is not assumed opaque"))
+        bindings.append(SlotBinding(
+            slot, MATERIAL_SLOTS[slot], semantic, params, source))
+    bindings.append(SlotBinding(
+        GLASS_SLOT, MATERIAL_SLOTS[GLASS_SLOT], "glass",
+        SEMANTIC_MATERIALS["glass"], "kit_glass"))
+    bindings.sort(key=lambda b: b.slot)
+    kit = TectonicKit(kit_id=f"tectonic_{dna.id}",
+                      style_id=dna.id,
+                      bindings=tuple(bindings),
+                      degradations=degradations)
+    errors = validate_kit(kit)
+    if errors:
+        raise ValueError("invalid tectonic kit: "
+                         + "; ".join(errors))
+    return kit
+
+
+def validate_kit(kit: TectonicKit) -> list:
+    """Every compile slot bound exactly once, params sane."""
+    errs = []
+    slots = [b.slot for b in kit.bindings]
+    for slot, name in sorted(MATERIAL_SLOTS.items()):
+        if slots.count(slot) != 1:
+            errs.append(f"slot {slot} ({name}) bound "
+                        f"{slots.count(slot)} times, must be 1")
+    for slot in slots:
+        if slot not in MATERIAL_SLOTS:
+            errs.append(f"unknown material slot {slot!r}")
+    for b in kit.bindings:
+        if b.slot_name != MATERIAL_SLOTS.get(b.slot):
+            errs.append(f"slot {b.slot}: name {b.slot_name!r} "
+                        "does not match compile.MATERIAL_SLOTS")
+        errs += validate_params(b.semantic, b.params)
+    return errs
+
+
+def kit_for_style_id(style_id: str) -> TectonicKit:
+    """Unknown style is an error the caller sees — no silent
+    plain fallback (the compile-receipt discipline)."""
+    dna = PRESETS.get(style_id)
+    if dna is None:
+        raise ValueError(
+            f"unknown style_id {style_id!r}; known: "
+            f"{sorted(PRESETS)}")
+    return build_tectonic_kit(dna)
+
+
+def demo_kits() -> list:
+    """The three WP-9 roadmap demo kits, in roadmap order."""
+    return [kit_for_style_id(s) for s in DEMO_KIT_STYLE_IDS]
