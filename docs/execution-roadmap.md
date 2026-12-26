@@ -44,6 +44,7 @@
   * `add_bridge`（高层空中连廊 / 院落游廊）
 * **涉及文件**：`parti/form_grammar.py`、`parti/hybrid_compiler.py`、`parti/server.py`（新增 `POST /v1/form/compile`）。
 * **验收标准**：同一套 `FormRecipe` 操作树可稳定编译出“带空中连廊的双塔裙房”、“旋转 15° 观海悬挑别墅”、“退台叠院文化中心” 3 个非方盒标杆案例，在 UE5 中零破面、法线全部朝外。
+* **状态（2026-12-26 增量 60）**：v0 已落地 `parti/hybrid_compiler.py::compile_form_recipe_hybrid` + `POST /v1/form/compile`（preset/recipe 二选一，严格字段校验）——八种 op 全发几何：base/wing 逐层分解墙窗且支持任意 `rotation_deg`（绕足迹中心，顶点发射时旋转）、setback 露台环、cantilever soffit 具名、carve 真挖空（盒体减法分解，楼板不跨空、切割面成带窗内立面）、bridge 逐端支撑检查、plinth 台基+压顶线；节点屋顶 flat/gable/hip/hip_gable/shed 真生成。边界：pyramid/dome/barrel_vault/folded_plate 属 WP-5 具名平顶盖替代、旋转体 carve 不减法具名、实体穿模只报不并集、悬空/无支撑连廊端具名、窗套/百叶/外露柱等风格特征待 WP-7 具名、室内分隔后置分解缝不发墙、未进 UE 真机（零破面验收待真机）。三标杆案例由 `tests/test_form_compiler.py` 15 测试钉住。详见 `docs/form-compiler.md`。
 
 ### WP-5：全球屋顶造型系统全覆盖
 * **目标**：在 `hybrid_compiler.py` 屋顶模块补齐全部世界主要建筑屋顶形态：

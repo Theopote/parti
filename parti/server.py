@@ -22,7 +22,13 @@ from .architect_agent import (ArchitectSession, DesignBrief,
 from .backend import Backend
 from .critique_pipeline import CameraCaptureRef, run_architectural_critique
 from .examples import cafe, house, office, office_two_floor
+from .form_grammar import (FormNode, FormRecipe,
+                           cantilever_view_villa_recipe,
+                           evaluate_form_recipe,
+                           neo_chinese_courtyard_hall_recipe,
+                           twin_tower_skybridge_recipe)
 from .hybrid_compiler import (HYBRID_SCHEMA_VERSION,
+                              compile_form_recipe_hybrid,
                               compile_masterplan_hybrid,
                               compile_typology_hybrid)
 from .ir import Program, Site
@@ -358,6 +364,127 @@ def handle_masterplan_request(body: dict) -> dict:
     }
 
 
+_FORM_PRESETS = {
+    "cantilever_view_villa": cantilever_view_villa_recipe,
+    "twin_tower_skybridge": twin_tower_skybridge_recipe,
+    "neo_chinese_courtyard_hall": neo_chinese_courtyard_hall_recipe,
+}
+
+_FORM_NODE_FIELDS = {
+    "id", "op", "role", "x_m", "y_m", "z_m", "w_m", "d_m", "h_m",
+    "floors", "rotation_deg", "roof_form", "is_void", "parent_id",
+    "note",
+}
+
+
+def _form_recipe_from_request(raw: Any) -> FormRecipe:
+    if not isinstance(raw, dict):
+        raise ValueError(f"recipe must be an object, got {raw!r}")
+    _reject_unknown(raw, {"name", "style_id", "nodes",
+                          "max_height_limit_m", "max_cantilever_ratio",
+                          "schema_version"}, "recipe")
+    raw_nodes = _required(raw, "nodes", "recipe")
+    if not isinstance(raw_nodes, list) or not raw_nodes:
+        raise ValueError(
+            f"recipe.nodes must be a non-empty list, got {raw_nodes!r}")
+    nodes = []
+    for i, entry in enumerate(raw_nodes):
+        where = f"recipe.nodes[{i}]"
+        if not isinstance(entry, dict):
+            raise ValueError(f"{where} must be an object, got {entry!r}")
+        _reject_unknown(entry, _FORM_NODE_FIELDS, where)
+        is_void = entry.get("is_void", False)
+        if not isinstance(is_void, bool):
+            raise ValueError(
+                f"{where}.is_void must be a boolean, got {is_void!r}")
+        nodes.append(FormNode(
+            id=_str_field(_required(entry, "id", where), f"{where}.id"),
+            op=_str_field(_required(entry, "op", where), f"{where}.op"),
+            role=_str_field(_required(entry, "role", where),
+                            f"{where}.role"),
+            x_m=_num_field(_required(entry, "x_m", where), f"{where}.x_m"),
+            y_m=_num_field(_required(entry, "y_m", where), f"{where}.y_m"),
+            z_m=_num_field(_required(entry, "z_m", where), f"{where}.z_m"),
+            w_m=_num_field(_required(entry, "w_m", where), f"{where}.w_m",
+                           positive=True),
+            d_m=_num_field(_required(entry, "d_m", where), f"{where}.d_m",
+                           positive=True),
+            h_m=_num_field(_required(entry, "h_m", where), f"{where}.h_m",
+                           positive=True),
+            floors=_int_field(entry.get("floors", 1), f"{where}.floors"),
+            rotation_deg=_num_field(entry.get("rotation_deg", 0.0),
+                                    f"{where}.rotation_deg"),
+            roof_form=_str_field(entry.get("roof_form", "flat"),
+                                 f"{where}.roof_form"),
+            is_void=is_void,
+            parent_id=_str_field(entry.get("parent_id", ""),
+                                 f"{where}.parent_id"),
+            note=_str_field(entry.get("note", ""), f"{where}.note"),
+        ))
+    recipe = FormRecipe(
+        name=_str_field(_required(raw, "name", "recipe"), "recipe.name"),
+        style_id=_str_field(_required(raw, "style_id", "recipe"),
+                            "recipe.style_id"),
+        nodes=nodes,
+        max_height_limit_m=_num_field(
+            raw.get("max_height_limit_m", 0.0),
+            "recipe.max_height_limit_m"),
+        max_cantilever_ratio=_num_field(
+            raw.get("max_cantilever_ratio", 0.45),
+            "recipe.max_cantilever_ratio"),
+    )
+    if "schema_version" in raw:
+        given = _str_field(raw["schema_version"], "recipe.schema_version")
+        if given != recipe.schema_version:
+            raise ValueError(
+                f"recipe.schema_version {given!r} is not supported "
+                f"(this server speaks {recipe.schema_version!r})")
+    return recipe
+
+
+def handle_form_compile_request(body: dict) -> dict:
+    """Pure function backing POST /v1/form/compile (WP-4).
+
+    Exactly one of ``preset`` (a canonical benchmark recipe) or
+    ``recipe`` (a full FormRecipe object) must be given; neither
+    silently defaults to the other.
+    """
+    _reject_unknown(body, {"preset", "recipe", "style_id"},
+                    "/v1/form/compile")
+    has_preset = "preset" in body
+    has_recipe = "recipe" in body
+    if has_preset == has_recipe:
+        raise ValueError(
+            "/v1/form/compile: give exactly one of 'preset' or "
+            f"'recipe' (presets: {sorted(_FORM_PRESETS)})")
+    if has_preset:
+        preset = _str_field(body["preset"], "preset")
+        if preset not in _FORM_PRESETS:
+            raise ValueError(
+                f"unknown preset {preset!r}; "
+                f"choose from {sorted(_FORM_PRESETS)}")
+        recipe = _FORM_PRESETS[preset]()
+    else:
+        recipe = _form_recipe_from_request(body["recipe"])
+    dna = None
+    if "style_id" in body:
+        style_id = _str_field(body["style_id"], "style_id")
+        if style_id not in PRESETS:
+            raise ValueError(
+                f"unknown style_id {style_id!r}; "
+                f"choose from {sorted(PRESETS)}")
+        dna = PRESETS[style_id]
+    scene = compile_form_recipe_hybrid(recipe, dna=dna)
+    scene_dict = scene.to_dict()
+    return {
+        "status": "ok",
+        "form_evaluation": evaluate_form_recipe(recipe).to_dict(),
+        "degradation_count": len(scene_dict["degradations"]),
+        "degradations": scene_dict["degradations"],
+        "scene": scene_dict,
+    }
+
+
 def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None):
     sessions = architect_sessions if architect_sessions is not None else {}
 
@@ -478,6 +605,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     self._send_json(200, handle_candidates_request(body))
                 elif route == "/v1/masterplan":
                     self._send_json(200, handle_masterplan_request(body))
+                elif route == "/v1/form/compile":
+                    self._send_json(200, handle_form_compile_request(body))
                 elif route == "/v1/command":
                     self._send_json(200, backend.handle(body))
                 elif route == "/v1/design":
