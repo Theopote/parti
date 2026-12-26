@@ -666,8 +666,9 @@ PRESETS = {
                                   roof="matte_grey_clay_tile",
                                   floor="dark_timber",
                                   accent="charred_cedar_wood"),
-        unsupported_traits=("roof ridge curvature (举折)",
-                            "lattice screens")),
+        # Increment 75: lattice screens are emitted slats now;
+        # only the ridge curvature stays unsupported.
+        unsupported_traits=("roof ridge curvature (举折)",)),
     "high_tech": StyleDNA(
         id="high_tech", name="High-tech exposed structure",
         symmetry="none", composition="free", emphasis=0.6,
@@ -685,8 +686,8 @@ PRESETS = {
         # Horizontal fins: the environmental-skin gene's low-
         # tech branch. Depth/spacing 0.45 m is a magnitude for
         # south-sun cut-off at office scale, not a sized
-        # shading calculation; no shading geometry yet, so
-        # apply_style still reports it as a capability gap.
+        # shading calculation; emitted as flat fin slats since
+        # increment 75, porosity reported not simulated.
         shading_type="horizontal_fins", shading_spacing_m=0.45,
         shading_depth_m=0.45,
         shading_apply_to_uses=("cafe_seating", "living", "office"),
@@ -759,8 +760,8 @@ PRESETS = {
     # WP-8 first new tradition (increment 69): hot-arid
     # courtyard logic reusing landed geometry -- pointed arch
     # (67), recessed loggia as iwan/riwaq approximation (68),
-    # perforated_screen declared for mashrabiya but emitted as
-    # a named degradation (no screen geometry yet). Dome,
+    # perforated_screen declared for mashrabiya and emitted as
+    # a flat slat grid since increment 75. Dome,
     # pishtaq, girih and muqarnas stay unsupported_traits.
     "islamic_courtyard": StyleDNA(
         id="islamic_courtyard",

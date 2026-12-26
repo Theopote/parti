@@ -126,8 +126,9 @@ KYOTO_MACHIYA_GENES = (
         parti_fields=("shading_type", "shading_spacing_m",
                       "shading_depth_m"),
         capability="partial",
-        gap_note=("vertical_timber_louvers 是格栅近似，无格子几何"
-                  "与单向可见性建模。"),
+        gap_note=("增量75 vertical_timber_louvers 已发竖棂杆件"
+                  "（间距/孔隙率具名），但单向可见性与可开启"
+                  "格子段未建模。"),
     ),
     StyleGene(
         id="mushiko_mado",

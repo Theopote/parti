@@ -219,15 +219,15 @@ ISLAMIC_COURTYARD_GENES = (
         variants=("巴格达 shanashil（整面凸窗）",
                   "石/陶 jali 格栅（印度）",
                   "现代转译：穿孔金属屏，须报维护与眩光"),
-        ai_use=("临街上层需要隐私与遮阳时用格栅；引擎无格栅"
-                "几何时报 gap，不用百叶或贴图冒充。"),
+        ai_use=("临街上层需要隐私与遮阳时用格栅；引擎已发"
+                "平面格栅杆件（增量75），不用贴图冒充。"),
         sources=(_ISL_GULF, _ISL_COOLING),
         parti_fields=("shading_type", "shading_spacing_m",
                       "shading_depth_m"),
         capability="partial",
-        gap_note=("预设声明 perforated_screen 遮阳（间距/深度"
-                  "已设），但编译器明示无格栅几何、只报具名"
-                  "降级；凸窗体量与密度梯度未建。"),
+        gap_note=("增量75 perforated_screen 已发平面格栅杆件"
+                  "（间距/孔隙率具名），但凸窗体量、下密上疏"
+                  "密度梯度与车木杆件未建。"),
     ),
     StyleGene(
         id="small_street_openings",

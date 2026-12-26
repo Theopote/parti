@@ -120,5 +120,27 @@ CGA 贴图式立面操作与任何立面合并总分。开间级宽与既有
   入口门只从地面层（base_floor=0）体积发射。
 - `composition='tripartite'` 但比例平凡 (0,1,0) 时无分区边界、
   无腰线，具名不静默（旧固定腰线已全路径移除）。
-- 斗拱/檐廊/格栅/斜撑仍未建，继续逐项具名；loggia 仅南向内凹
+- 斗拱/檐廊仍未建，继续逐项具名；格栅/斜撑已落地（增量 75/74）；loggia 仅南向内凹
   （WP-7 余项）；拱洞为阶梯 spandrel 刻面、门洞矩形；未进 UE 真机。
+
+## 格栅 v0（增量 75）
+
+`lattice_screen_plan(opening_w, opening_h, spacing, depth, kind)`
+（kind=vertical/horizontal/grid）按声明间距排真实杆件，整根
+杆件适配洞口、实际间距与孔隙率（porosity）具名报告；
+`vertical_timber_louvers`/`horizontal_fins`/`perforated_screen`
+三类遮阳在 form 与体积/masterplan 两路径同消费发射
+`lattice_screen` sweep（0.04m 杆宽量级、中心线离墙面
+0.15m），取代旧体积路径「每窗一个 token louver、spacing
+未用」与 form 路径「shading louvers 未发射」具名。间距纪律：
+<0.06m（杆件吃掉洞口）或 >0.45m（稀疏翅片非格栅）或声明
+格栅却无间距/深度，具名拒绝不钳制、不发明密度；门洞与
+loggia 湾不设格栅并具名，拱洞上格栅保持矩形具名。借鉴
+mashrabiya/jali 与町家格子的间距即隐私/遮阳决策采纳，
+改造为平面杆件+孔隙率量级报告；拒绝格栅贴图、token
+louver 冒充声明间距。边界：平面杆件非车木/型材断面，
+格栅后可开启扇、下密上疏密度梯度、凸窗体量、单向可见性
+与通风/采光模拟未建，孔隙率只是量级，未进 UE 真机。
+neo_chinese 的 `lattice screens` 自 unsupported_traits 移除；
+基因 mashrabiya_screen/koshi_lattice/facade_bay_detail 边界
+同步更新（仍 partial，残留具名）。

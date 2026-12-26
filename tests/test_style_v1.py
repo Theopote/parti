@@ -189,7 +189,10 @@ class TestBlending(unittest.TestCase):
         self.assertIn("roof: discrete law", joined)
         self.assertIn("materials: discrete palette", joined)
         # unsupported traits union, nothing dropped
-        self.assertIn("lattice screens", blended.unsupported_traits)
+        # Increment 75: lattice screens emitted, no longer an
+        # unsupported trait of neo_chinese.
+        self.assertNotIn("lattice screens",
+                         blended.unsupported_traits)
         self.assertIn("formwork tie-hole grid",
                       blended.unsupported_traits)
 

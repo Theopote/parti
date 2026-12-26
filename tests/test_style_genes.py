@@ -766,8 +766,9 @@ class TestIslamicCourtyardGenes(unittest.TestCase):
                  "girih_muqarnas_ornament"),
                 ("muqarnas vaulting", "girih_muqarnas_ornament")):
             self.assertIn(trait, by_id[gid].gap_note)
-        # Mashrabiya: declared screen, no geometry -- named.
-        self.assertIn("无格栅几何",
+        # Mashrabiya: flat slat grid since increment 75; the
+        # projecting bay and density gradient stay named gaps.
+        self.assertIn("凸窗体量",
                       by_id["mashrabiya_screen"].gap_note)
         self.assertIn("不制冷只买时间",
                       by_id["thick_masonry_thermal_mass"].principle)
@@ -1037,10 +1038,13 @@ class TestSoutheastAsianTropicalGenes(unittest.TestCase):
                             h_m=6.6, floors=2)])
         scene = compile_form_recipe_hybrid(recipe)
         details = " ".join(d.detail for d in scene.degradations)
+        # Increment 75: shading louvers are emitted slats; the
+        # kerawang carved lattice stays a named gap.
         for phrase in ("multi-tier stacked roof layers",
                        "kerawang ventilation lattice",
                        "carved gable finials",
-                       "shading louvers"):
+                       "lattice screen (vertical_timber_louvers) "
+                       "emitted"):
             self.assertIn(phrase, details)
 
 

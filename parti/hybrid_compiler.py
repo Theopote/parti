@@ -33,8 +33,10 @@ from .compile import MATERIAL_SLOTS
 from .facade_grammar import (BASE_SILL_CAP_M, LOGGIA_CHEEK_M,
                              ZONE_OPENING_HEIGHT_SCALE,
                              STRUT_FACE_OFFSET_M, STRUT_SECTION_M,
+                             LATTICE_FACE_OFFSET_M,
                              arch_opening_profile,
                              diagonal_strut_plan,
+                             lattice_screen_plan,
                              layout_facade_bays, loggia_recess_plan,
                              split_facade_zones,
                              string_course_boundaries,
@@ -102,10 +104,10 @@ def _unconsumed_traits(dna: StyleDNA,
     out: list[str] = []
     for trait in dna.unsupported_traits:
         out.append(f"unsupported trait {trait!r}")
-    if dna.shading_type == "perforated_screen":
-        out.append("shading_type 'perforated_screen' (no screen "
-                   "geometry emitted)")
-    elif dna.shading_type == "deep_reveal":
+    # Lattice screens (vertical louvers / horizontal fins /
+    # perforated grid) are emitted since increment 75 and name
+    # their own boundary/refusal at the emission site.
+    if dna.shading_type == "deep_reveal":
         out.append("shading_type 'deep_reveal' (no distinct shading "
                    "geometry; only wall reveal thickness)")
     if dna.cantilever_strategy == "transfer_beam":
@@ -134,10 +136,6 @@ def _unconsumed_traits(dna: StyleDNA,
         out.append(f"panel joints module {dna.panel_joint_module_m:g}m "
                    f"/ groove {dna.panel_joint_groove_m:g}m "
                    "(no panel-joint geometry)")
-    if dna.shading_spacing_m > 0 and dna.shading_type in (
-            "vertical_timber_louvers", "horizontal_fins"):
-        out.append(f"shading_spacing_m {dna.shading_spacing_m:g} "
-                   "(one louver per window; spacing unused)")
     if tuple(dna.tripartite_ratio) != (0.0, 1.0, 0.0):
         if facade_grammar and string_course:
             pass  # zone proportions + boundary string courses emitted
@@ -262,6 +260,95 @@ def _emit_diagonal_struts(sweeps, degradations, building_id,
     degradations.append(Degradation(
         "capability_gap", f"{building_id}:{element_id}", detail))
     return count
+
+
+_LATTICE_KIND = {"vertical_timber_louvers": "vertical",
+                 "horizontal_fins": "horizontal",
+                 "perforated_screen": "grid"}
+
+
+def _lattice_state():
+    return {"openings": 0, "slats": 0, "notes": set(),
+            "porosities": [], "suppressed_loggia": 0}
+
+
+def _emit_lattice_screen(sweeps, state, building_id, tag, dna,
+                         opening_w_m, opening_h_m, pt):
+    """WP-7 lattice screen v0, shared by both compilers.
+
+    Real slat sweeps at the declared spacing (whole slats fitted,
+    actual spacing/porosity reported), replacing the old one
+    token louver per window. ``pt(u_m, z_m)`` maps opening-local
+    coords to UE cm. Refusals and the flat-slat boundary are
+    named in the state, flushed once per building/volume."""
+    plan, notes = lattice_screen_plan(
+        opening_w_m, opening_h_m, dna.shading_spacing_m,
+        dna.shading_depth_m, _LATTICE_KIND[dna.shading_type])
+    if plan is None:
+        state["notes"].update(
+            f"shading_type {dna.shading_type!r}: {n}"
+            for n in notes)
+        return
+    state["openings"] += 1
+    state["porosities"].append(plan.porosity)
+    half_w = round(plan.slat_width_m * 50.0, 1)
+    half_d = round(plan.depth_m * 50.0, 1)
+    profile = [[-half_w, -half_d], [half_w, -half_d],
+               [half_w, half_d], [-half_w, half_d]]
+    for i, u in enumerate(plan.vertical_centres_m):
+        sweeps.append(ProfileSweep(
+            id=f"{building_id}:{tag}:lattice_v{i}",
+            building_id=building_id, kind="lattice_screen",
+            semantic_id=f"{tag}:lattice_screen",
+            material_slot=_SLOT["accent"],
+            path_cm=[pt(u, 0.0), pt(u, opening_h_m)],
+            profile_2d_cm=profile, closed_path=False))
+        state["slats"] += 1
+    for i, z in enumerate(plan.horizontal_centres_m):
+        sweeps.append(ProfileSweep(
+            id=f"{building_id}:{tag}:lattice_h{i}",
+            building_id=building_id, kind="lattice_screen",
+            semantic_id=f"{tag}:lattice_screen",
+            material_slot=_SLOT["accent"],
+            path_cm=[pt(0.0, z), pt(opening_w_m, z)],
+            profile_2d_cm=profile, closed_path=False))
+        state["slats"] += 1
+
+
+def _flush_lattice_state(degradations, scope, dna, state):
+    """One named receipt per scope; silence is not an option when
+    a screen was declared but nothing could be emitted."""
+    if dna.shading_type not in _LATTICE_KIND:
+        return
+    for note in sorted(state["notes"]):
+        degradations.append(Degradation(
+            "capability_gap", scope, note))
+    if state["openings"]:
+        por = state["porosities"]
+        detail = (
+            f"lattice screen ({dna.shading_type}) emitted as "
+            f"flat slats on {state['openings']} opening(s) "
+            f"({state['slats']} slats, declared spacing "
+            f"{dna.shading_spacing_m:g}m, porosity "
+            f"{min(por):.0%}-{max(por):.0%} is a magnitude, not "
+            "an airflow/daylight simulation); profiled/turned "
+            "members, operable sash behind the screen and "
+            "density gradient not emitted")
+        if dna.opening_shape != "rectangular":
+            detail += ("; screen stays rectangular over the "
+                       "arched opening head")
+        if state["suppressed_loggia"]:
+            detail += ("; loggia bays keep their recess and "
+                       "carry no screen")
+        degradations.append(Degradation(
+            "capability_gap", scope, detail))
+    elif not state["notes"]:
+        degradations.append(Degradation(
+            "capability_gap", scope,
+            f"lattice screen ({dna.shading_type}) declared but "
+            "no window opening could carry it (doors/loggia "
+            "bays are not screened)"))
+
 
 
 def _validate_volume(vol: MassingVolume) -> None:
@@ -1139,6 +1226,7 @@ def _emit_volume_tectonics(
     arch_notes: set = set()
     loggia_notes: set = set()
     loggia_emitted = False
+    lattice_state = _lattice_state()
 
     for fl in range(vol.floors):
         zf0 = z_base + fl * vol.floor_height_m
@@ -1313,27 +1401,32 @@ def _emit_volume_tectonics(
                         closed_path=False,
                     ))
 
-                # Channel C: Vertical/Horizontal Shading Louvers
-                if not is_door and loggia is None and dna.shading_type in ("vertical_timber_louvers", "horizontal_fins"):
-                    out_off = -0.15 if edge_name in ("south", "west") else wall_t + 0.15
-                    lx = (ex + out_off) if is_y else (ex + um)
-                    ly = (ey + um) if is_y else (ey + out_off)
-                    instances.append(KitInstance(
-                        id=f"{building_id}:{vol.id}:{edge_name}:f{fl}:louver_{b}",
-                        building_id=building_id,
-                        semantic_role="shading_louver",
-                        kit_tag=dna.shading_type,
-                        style_id=dna.id,
-                        material_slot=_SLOT["accent"],
-                        location_cm=_pt_ue(lx, ly, zf0 + o_sill, offset_m),
-                        rotation_deg=[0.0, yaw_deg, 0.0],
-                        target_bounds_cm=[
-                            round(actual_win_w * 100, 1),
-                            round(max(0.1, dna.shading_depth_m) * 100, 1),
-                            round(o_h * 100, 1),
-                        ],
-                        semantic_id=f"{vol.id}:{edge_name}:f{fl}:louver_{b}",
-                    ))
+                # Channel B: lattice screen slats (WP-7, inc. 75)
+                if not is_door and dna.shading_type in _LATTICE_KIND:
+                    if loggia is not None:
+                        lattice_state["suppressed_loggia"] += 1
+                    else:
+                        out_off = (-LATTICE_FACE_OFFSET_M
+                                   if edge_name in ("south", "west")
+                                   else wall_t
+                                   + LATTICE_FACE_OFFSET_M)
+
+                        def _lat_pt(u_m, z_m, _ex=ex, _ey=ey,
+                                    _u0=u0, _off=out_off,
+                                    _is_y=is_y,
+                                    _z=zf0 + o_sill):
+                            if _is_y:
+                                return _pt_ue(_ex + _off,
+                                              _ey + _u0 + u_m,
+                                              _z + z_m, offset_m)
+                            return _pt_ue(_ex + _u0 + u_m,
+                                          _ey + _off,
+                                          _z + z_m, offset_m)
+
+                        _emit_lattice_screen(
+                            sweeps, lattice_state, building_id,
+                            f"{vol.id}:{edge_name}:f{fl}:bay{b}",
+                            dna, actual_win_w, o_h, _lat_pt)
 
             # Trailing pier
             if cursor < span - _EPS:
@@ -1347,6 +1440,9 @@ def _emit_volume_tectonics(
     for note in sorted(arch_notes):
         degradations.append(Degradation(
             "capability_gap", f"{building_id}:{vol.id}", note))
+    _flush_lattice_state(degradations,
+                         f"{building_id}:{vol.id}", dna,
+                         lattice_state)
     for note in sorted(loggia_notes):
         degradations.append(Degradation(
             "capability_gap", f"{building_id}:{vol.id}", note))
@@ -1955,7 +2051,8 @@ def _form_face_kind(node: FormNode, voids: list, sub, side: str):
 def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                     fh, building_id, instances, door_allowed,
                     floors_total=1, arch_notes=None,
-                    loggia_state=None):
+                    loggia_state=None, sweeps=None,
+                    lattice_state=None):
     """One facade segment decomposed around window/door openings."""
     wall_t = max(0.22, min(0.55, dna.wall_reveal_depth_m
                            if dna.wall_reveal_depth_m > 0 else 0.24))
@@ -2091,6 +2188,40 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                                      else o_h) * 100, 1)],
             semantic_id=f"{tag}:opening_{b}",
         ))
+        # Channel B: lattice screen slats (WP-7, inc. 75)
+        if not is_door and sweeps is not None \
+                and lattice_state is not None \
+                and dna.shading_type in _LATTICE_KIND:
+            if loggia is not None:
+                lattice_state["suppressed_loggia"] += 1
+            else:
+                # Exterior face plane; court faces look into the
+                # void, so the offset flips with the yaw.
+                outward = -1.0 if side in ("south", "west") else 1.0
+                if kind == "court":
+                    outward = -outward
+                face = (fixed if outward < 0
+                        else fixed + wall_t)
+                plane = face + outward * LATTICE_FACE_OFFSET_M
+                pivot = (node.x_m + node.w_m / 2.0,
+                         node.y_m + node.d_m / 2.0)
+
+                def _lat_pt(u_m, z_m, _plane=plane, _u0=u0,
+                            _is_y=is_y, _z=zf0 + o_sill,
+                            _pivot=pivot):
+                    if _is_y:
+                        return _pt_ue(_plane,
+                                      span0 + _u0 + u_m,
+                                      _z + z_m, (0.0, 0.0, 0.0),
+                                      node.rotation_deg, _pivot)
+                    return _pt_ue(span0 + _u0 + u_m, _plane,
+                                  _z + z_m, (0.0, 0.0, 0.0),
+                                  node.rotation_deg, _pivot)
+
+                _emit_lattice_screen(
+                    sweeps, lattice_state, building_id,
+                    f"{tag}:bay{b}", dna, actual_win_w, o_h,
+                    _lat_pt)
     if cursor < span - _EPS:
         wbox("pier_end", cursor, span, zf0, zf1)
 
@@ -2144,9 +2275,6 @@ def compile_form_recipe_hybrid(
         unemitted.append(
             f"arched entrance door ({dna.opening_shape} windows "
             "emitted, door opening stays rectangular)")
-    if dna.shading_type in ("vertical_timber_louvers",
-                            "horizontal_fins"):
-        unemitted.append(f"shading louvers ({dna.shading_type})")
     if dna.structure_exposure != "concealed" \
             or dna.column_shape != "none":
         unemitted.append("exposed columns")
@@ -2276,6 +2404,7 @@ def compile_form_recipe_hybrid(
     instances: list[KitInstance] = []
     form_arch_notes: set = set()
     form_loggia_state = {"notes": set(), "emitted": False}
+    form_lattice_state = _lattice_state()
 
     for node in solids:
         pivot = (node.x_m + node.w_m / 2.0, node.y_m + node.d_m / 2.0)
@@ -2381,7 +2510,9 @@ def compile_form_recipe_hybrid(
                                     instances, door_allowed,
                                     floors_total=floors,
                                     arch_notes=form_arch_notes,
-                                    loggia_state=form_loggia_state)
+                                    loggia_state=form_loggia_state,
+                                    sweeps=sweeps,
+                                    lattice_state=form_lattice_state)
             # Roof on pieces reaching the node top.
             if abs(sub[5] - (node.z_m + node.h_m)) < 1e-4:
                 if carved:
@@ -2622,6 +2753,8 @@ def compile_form_recipe_hybrid(
                     void.z_m)
         shells.append(vsb.build())
 
+    _flush_lattice_state(degs, recipe.name, dna,
+                         form_lattice_state)
     for note in sorted(form_arch_notes):
         degs.append(Degradation(
             "capability_gap", recipe.name, note))

@@ -150,8 +150,8 @@ riwaq/mashrabiya），变体字段逐条点名分支。宗教功能（朝向、
 - 变体：巴格达 shanashil（整面凸窗）
 - 变体：石/陶 jali 格栅（印度）
 - 变体：现代转译：穿孔金属屏，须报维护与眩光
-- 调用：临街上层需要隐私与遮阳时用格栅；引擎无格栅几何时报 gap，不用百叶或贴图冒充。
-- 引擎边界（partial）：预设声明 perforated_screen 遮阳（间距/深度已设），但编译器明示无格栅几何、只报具名降级；凸窗体量与密度梯度未建。
+- 调用：临街上层需要隐私与遮阳时用格栅；引擎已发平面格栅杆件（增量75），不用贴图冒充。
+- 引擎边界（partial）：增量75 perforated_screen 已发平面格栅杆件（间距/孔隙率具名），但凸窗体量、下密上疏密度梯度与车木杆件未建。
 - 来源：Al-Habaibeh《Traditional architecture offers relief from soaring temperatures in the Gulf》(The Conversation 转载) https://theecologist.org/2015/11/08/traditional-architecture-offers-relief-soaring-temperatures-gulf；《A Systematic Review of Passive Cooling Strategies…in Arid Urban Environments》http://jouleheist.org/raw/articles/2026-08-15-passive-cooling-systematic-review/
 
 ### small_street_openings · 临街小窗·朝院大窗（facade，partial）

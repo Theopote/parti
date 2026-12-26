@@ -208,9 +208,9 @@ CHINESE_GENES = (
         parti_fields=("shading_type", "shading_spacing_m",
                       "molding_complexity", "cornice_profile_2d"),
         capability="partial",
-        gap_note=("遮阳/线脚字段与锚点已有，格扇几何未建；"
-                  "neo_chinese 把 lattice screens 列入 "
-                  "unsupported_traits。"),
+        gap_note=("增量75 竖向格栅杆件已发（间距/孔隙率具名），"
+                  "但格扇纹样（冰裂/步步锦等）与可开启扇"
+                  "未建。"),
     ),
     StyleGene(
         id="corridor_gallery",

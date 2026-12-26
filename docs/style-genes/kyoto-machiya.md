@@ -136,7 +136,7 @@ decision.assumptions 记录本轮咨询了哪套基因（或该风格尚无基�
 
 调用：做临街立面时先定格子的隐私/通风职责再定密度；密度是 AI 按街道亮度与用途的判断。
 
-引擎边界（partial）：vertical_timber_louvers 是格栅近似，无格子几何与单向可见性建模。
+引擎边界（partial）：增量75 vertical_timber_louvers 已发竖棂杆件（间距/孔隙率具名），但单向可见性与可开启格子段未建模。
 
 来源：History Omakase《Kyoto Machiya》https://www.historyomakase.com/en/culture/machiya/；Heritage Homes Japan《Machiya Architecture: Key Features》https://heritagehomesjapan.co.jp/machiya-architecture-key-features-of-kyotos-traditional-townhouses-and-why-they-matter-today/
 

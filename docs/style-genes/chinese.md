@@ -167,7 +167,7 @@ AI 建筑师可调用、可解释、可变通的设计知识，不是写死模�
 - **变体**：现代转译以竖向木格栅（vertical_timber_louvers）代棂格
 - **AI 调用**：做立面时按开间排细部并保入口净空；格栅密度由 AI 按朝向与隐私判断。
 - **Parti 字段**：`shading_type`, `shading_spacing_m`, `molding_complexity`, `cornice_profile_2d`
-- **引擎边界**：遮阳/线脚字段与锚点已有，格扇几何未建；neo_chinese 把 lattice screens 列入 unsupported_traits。
+- **引擎边界**：增量75 竖向格栅杆件已发（间距/孔隙率具名），但格扇纹样（冰裂/步步锦等）与可开启扇未建。
 - **来源**：FormaCraft docs/architecture/CHINESE_ARCHITECTURE_DEVELOPMENT_PLAN.md
 
 ### 回廊与灰空间（`corridor_gallery` · spatial · gap）

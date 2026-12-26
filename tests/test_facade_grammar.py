@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from parti.facade_grammar import (arch_opening_profile,
                                   diagonal_strut_plan,
+                                  lattice_screen_plan,
                                   layout_facade_bays,
                                   loggia_recess_plan, plan_facade,
                                   split_facade_zones,
@@ -599,6 +600,71 @@ class TestDiagonalStruts(unittest.TestCase):
         self.assertIn("transfer_beam", " ".join(
             d.detail for d in scene.degradations))
 
+
+
+
+class TestLatticeScreen(unittest.TestCase):
+    """Increment 75: WP-7 lattice screen v0 -- real slats at the
+    declared spacing in both compilers, refusals named."""
+
+    def test_plan_kinds_porosity_and_refusals(self):
+        plan, notes = lattice_screen_plan(1.8, 1.9, 0.12, 0.10,
+                                          "vertical")
+        self.assertEqual(notes, ())
+        self.assertEqual(len(plan.vertical_centres_m), 15)
+        self.assertEqual(plan.horizontal_centres_m, ())
+        self.assertAlmostEqual(plan.porosity, 1 - 0.04 / 0.12,
+                               places=3)
+        plan, _ = lattice_screen_plan(1.5, 1.5, 0.08, 0.12, "grid")
+        self.assertTrue(plan.vertical_centres_m
+                        and plan.horizontal_centres_m)
+        self.assertLess(plan.porosity, 0.3)
+        for spacing, depth, phrase in (
+                (0.0, 0.0, "not a default to invent"),
+                (0.03, 0.10, "under the 0.06m minimum"),
+                (0.60, 0.10, "sparse fins")):
+            plan, notes = lattice_screen_plan(
+                1.5, 1.5, spacing, depth, "vertical")
+            self.assertIsNone(plan)
+            self.assertIn(phrase, notes[0])
+
+    def test_form_path_emits_slats_and_receipt(self):
+        scene = compile_form_recipe_hybrid(_recipe("kyoto_machiya",
+                                                   floors=2, h=6.6))
+        slats = [sw for sw in scene.sweeps
+                 if sw.kind == "lattice_screen"]
+        self.assertGreater(len(slats), 100)
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("lattice screen (vertical_timber_louvers) "
+                      "emitted as flat slats", details)
+        self.assertIn("porosity", details)
+        self.assertNotIn("shading louvers", details)
+        # Perforated grid: both directions present.
+        scene = compile_form_recipe_hybrid(
+            _recipe("islamic_courtyard", floors=2, h=6.6))
+        ids = [sw.id for sw in scene.sweeps
+               if sw.kind == "lattice_screen"]
+        self.assertTrue(any(":lattice_v" in i for i in ids))
+        self.assertTrue(any(":lattice_h" in i for i in ids))
+
+    def test_volume_path_and_refusal_named(self):
+        tp = solve_typology(house(), typology="bar", seed=0)
+        scene = compile_typology_hybrid(tp, PRESETS["kyoto_machiya"])
+        self.assertTrue(any(sw.kind == "lattice_screen"
+                            for sw in scene.sweeps))
+        self.assertFalse(any(
+            i.semantic_role == "shading_louver"
+            for i in scene.instances))
+        # Declared screen with no spacing: refused by name, no
+        # invented density, no slats.
+        dna = replace(PRESETS["plain"],
+                      shading_type="perforated_screen")
+        scene = compile_typology_hybrid(tp, dna)
+        self.assertFalse(any(sw.kind == "lattice_screen"
+                             for sw in scene.sweeps))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("perforated_screen", details)
+        self.assertIn("not a default to invent", details)
 
 
 if __name__ == "__main__":

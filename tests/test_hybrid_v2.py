@@ -106,7 +106,10 @@ class TestHybridCompilerAndGlobalStyles(unittest.TestCase):
         self.assertGreater(s_cn.metrics.sweep_count, 0)
         self.assertIn("column", s_cn.metrics.instance_counts_by_role)
         self.assertIn("ornament_node", s_cn.metrics.instance_counts_by_role)
-        self.assertIn("shading_louver", s_cn.metrics.instance_counts_by_role)
+        # Increment 75: token louver instance replaced by real
+        # lattice slat sweeps at the declared spacing.
+        self.assertTrue(any(sw.kind == "lattice_screen"
+                            for sw in s_cn.sweeps))
         self.assertIn("eave_bracket", s_cn.metrics.instance_counts_by_role)
         self.assertTrue(any(f.kind == "courtyard_water" for f in s_cn.shells[0].faces))
         self.assertTrue(any("xieshan_gable_" in f.semantic_id for f in s_cn.shells[0].faces))
@@ -136,7 +139,9 @@ class TestHybridCompilerAndGlobalStyles(unittest.TestCase):
         # 4. Kyoto Machiya: square timber columns, vertical louvers, gable roof, engawa gallery
         s_jp = compile_typology_hybrid(tp, PRESETS["kyoto_machiya"])
         self.assertTrue(any(i.kit_tag == "column_square" for i in s_jp.instances))
-        self.assertTrue(any(i.kit_tag == "vertical_timber_louvers" for i in s_jp.instances))
+        # Increment 75: koshi slats are sweeps, not a kit token.
+        self.assertTrue(any(sw.kind == "lattice_screen"
+                            for sw in s_jp.sweeps))
         self.assertTrue(any("gallery_deck" in f.semantic_id for f in s_jp.shells[0].faces))
 
     def test_masterplan_hybrid_compilation(self):

@@ -103,8 +103,7 @@
     0.25
   ],
   "unsupported_traits": [
-    "roof ridge curvature (举折)",
-    "lattice screens"
+    "roof ridge curvature (举折)"
   ],
   "wall_reveal_depth_m": 0.35,
   "weathering_edge_wear": 0.25,

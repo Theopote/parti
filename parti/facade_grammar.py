@@ -552,3 +552,92 @@ def diagonal_strut_plan(span_m: float, floor_height_m: float):
     return DiagonalStrutPlan(
         bay_width_m=round(bay_w, 4), angle_deg=round(angle, 2),
         bays=bays), ()
+
+
+# Lattice screen / 格栅 (WP-7 remainder, increment 75). Adopted:
+# mashrabiya/jali and koshi practice -- a real slat array whose
+# spacing is the privacy/shading decision, reported as porosity.
+# Adapted: one flat rectangular-slat plan serves vertical louvers,
+# horizontal fins and the perforated grid; profiled/turned members
+# and operable sashes stay named gaps in the compilers. Rejected:
+# a screen texture or one token louver per window claiming the
+# declared spacing (the pre-75 volume path did exactly that), and
+# clamping an out-of-band spacing into a decorative density.
+LATTICE_SLAT_WIDTH_M = 0.04   # magnitude, not a sized member
+LATTICE_MIN_SPACING_M = 0.06  # denser: slats eat the opening
+LATTICE_MAX_SPACING_M = 0.45  # sparser: fins, not a screen
+LATTICE_FACE_OFFSET_M = 0.15  # slat centreline off the wall face
+LATTICE_KINDS = ("vertical", "horizontal", "grid")
+
+
+@dataclass(frozen=True)
+class LatticeScreenPlan:
+    kind: str
+    spacing_m: float          # actual, after fitting whole slats
+    slat_width_m: float
+    depth_m: float
+    porosity: float           # open fraction, magnitude only
+    vertical_centres_m: tuple = ()    # u offsets in the opening
+    horizontal_centres_m: tuple = ()  # z offsets in the opening
+    notes: tuple = ()
+
+
+def lattice_screen_plan(opening_w_m: float, opening_h_m: float,
+                        spacing_m: float, depth_m: float,
+                        kind: str):
+    """Slat plan for one opening, or (None, notes) refusing by name.
+
+    Whole slats fit the opening (actual spacing reported, never
+    the declared one when they differ). Spacing outside
+    [0.06, 0.45]m, or a declared screen with no spacing/depth,
+    refuses instead of inventing a density."""
+    if kind not in LATTICE_KINDS:
+        raise ValueError(f"kind must be one of {LATTICE_KINDS}")
+    for name, v in (("opening_w_m", opening_w_m),
+                    ("opening_h_m", opening_h_m)):
+        if not (math.isfinite(v) and v > 0):
+            raise ValueError(f"{name} must be positive, got {v!r}")
+    if not (math.isfinite(spacing_m) and spacing_m > 0) \
+            or not (math.isfinite(depth_m) and depth_m > 0):
+        return None, (
+            "lattice screen not emitted: shading spacing/depth "
+            f"declared as {spacing_m:g}m/{depth_m:g}m -- a screen "
+            "density is a design decision, not a default to "
+            "invent",)
+    if spacing_m < LATTICE_MIN_SPACING_M:
+        return None, (
+            f"lattice screen not emitted: spacing {spacing_m:g}m "
+            f"is under the {LATTICE_MIN_SPACING_M:g}m minimum -- "
+            f"{LATTICE_SLAT_WIDTH_M:g}m slats would eat the "
+            "opening (a wall, not a screen; not clamped)",)
+    if spacing_m > LATTICE_MAX_SPACING_M:
+        return None, (
+            f"lattice screen not emitted: spacing {spacing_m:g}m "
+            f"exceeds the {LATTICE_MAX_SPACING_M:g}m screen "
+            "maximum -- that is sparse fins, not a lattice "
+            "(not clamped)",)
+
+    def centres(span):
+        n = max(1, int(round(span / spacing_m)))
+        actual = span / n
+        return tuple(round((i + 0.5) * actual, 4)
+                     for i in range(n)), actual
+
+    v_centres, v_actual = (centres(opening_w_m)
+                           if kind in ("vertical", "grid")
+                           else ((), spacing_m))
+    h_centres, h_actual = (centres(opening_h_m)
+                           if kind in ("horizontal", "grid")
+                           else ((), spacing_m))
+    porosity = 1.0
+    if v_centres:
+        porosity *= max(0.0, 1.0 - LATTICE_SLAT_WIDTH_M / v_actual)
+    if h_centres:
+        porosity *= max(0.0, 1.0 - LATTICE_SLAT_WIDTH_M / h_actual)
+    actual = v_actual if v_centres else h_actual
+    return LatticeScreenPlan(
+        kind=kind, spacing_m=round(actual, 4),
+        slat_width_m=LATTICE_SLAT_WIDTH_M, depth_m=depth_m,
+        porosity=round(porosity, 4),
+        vertical_centres_m=v_centres,
+        horizontal_centres_m=h_centres), ()
