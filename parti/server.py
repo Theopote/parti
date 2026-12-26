@@ -32,6 +32,7 @@ from .hybrid_compiler import (HYBRID_SCHEMA_VERSION,
                               compile_form_recipe_hybrid,
                               compile_masterplan_hybrid,
                               compile_typology_hybrid)
+from .external_import import import_geojson, import_obj
 from .interior_fitout import fit_out_form_recipe
 from .ir import Program, Site
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
@@ -700,6 +701,58 @@ def handle_camera_plan_request(body: dict) -> dict:
     return result
 
 
+def handle_external_import_request(body: dict) -> dict:
+    """Pure function backing POST /v1/import/external (WP-12 v0).
+
+    GeoJSON red line + neighbour footprints (explicit projection
+    origin required) or OBJ context massing (explicit unit + axis
+    frame required). Declarations are never guessed; glTF/IFC are
+    named unsupported by the importer.
+    """
+    route = "/v1/import/external"
+    _reject_unknown(body, {"format", "geojson", "origin_lon_lat",
+                           "floor_height_m", "obj_text", "unit",
+                           "source_frame"}, route)
+    fmt = _str_field(_required(body, "format", route), "format")
+    if fmt == "geojson":
+        if "obj_text" in body or "unit" in body \
+                or "source_frame" in body:
+            raise ValueError(
+                f"{route}: obj_text/unit/source_frame do not apply "
+                "to geojson; remove them rather than have them "
+                "silently ignored")
+        doc = _required(body, "geojson", route)
+        if not isinstance(doc, dict):
+            raise ValueError(f"geojson must be an object, "
+                             f"got {doc!r}")
+        receipt = import_geojson(
+            doc,
+            origin_lon_lat=body.get("origin_lon_lat"),
+            floor_height_m=(_num_field(body["floor_height_m"],
+                                       "floor_height_m",
+                                       positive=True)
+                            if "floor_height_m" in body else None))
+    elif fmt == "obj":
+        if "geojson" in body or "origin_lon_lat" in body \
+                or "floor_height_m" in body:
+            raise ValueError(
+                f"{route}: geojson/origin_lon_lat/floor_height_m "
+                "do not apply to obj; remove them rather than have "
+                "them silently ignored")
+        receipt = import_obj(
+            _str_field(_required(body, "obj_text", route),
+                       "obj_text"),
+            unit=body.get("unit"),
+            source_frame=body.get("source_frame"))
+    else:
+        raise ValueError(
+            f"format {fmt!r} not supported in WP-12 v0 "
+            "(supported: 'geojson', 'obj'); glTF/IFC import is a "
+            "named capability gap -- export OBJ from SketchUp/"
+            "Rhino or GeoJSON from GIS in the meantime")
+    return {"status": "ok", "import": receipt.to_dict()}
+
+
 def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None):
     sessions = architect_sessions if architect_sessions is not None else {}
 
@@ -829,6 +882,9 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         200, handle_interior_fitout_request(body))
                 elif route == "/v1/cameras/plan":
                     self._send_json(200, handle_camera_plan_request(body))
+                elif route == "/v1/import/external":
+                    self._send_json(
+                        200, handle_external_import_request(body))
                 elif route == "/v1/command":
                     self._send_json(200, backend.handle(body))
                 elif route == "/v1/design":

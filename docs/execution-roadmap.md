@@ -110,3 +110,4 @@
 
 ### WP-12：外部建筑软件互通（SketchUp / Rhino / IFC / glTF）
 * **目标**：支持导入外部红线与周边体块（OBJ / glTF / GeoJSON），支持导出带材质槽与语义分组的 3D 模型及 2D SVG 总图/平面/立面图纸包。
+* **状态（2026-12-27 增量 81）**：Python 侧导入契约 v0 已落地 `parti/external_import.py` + `POST /v1/import/external`——GeoJSON 红线/邻建 footprint（坐标是度、调用方必须给投影原点、等距圆柱局部投影具名近似、>2km 降级 >10km 拒绝、高度不发明 levels 须调用方声明层高才换算、多 plot 拒绝、内环不减具名、平移到红线包围盒西南角原点且平移量入回执、邻建落 WP-3 AABB 且真 footprint 保留）与 OBJ 周边体块（单位/轴系必须声明不猜、按 o/g 分组 AABB、材质名只报告不映射、退化/扁平/无面逐名）双路；glTF/IFC/SketchUp 原生具名 capability gap 不半解析。边界：投影非测绘 CRS、UE 导入 UI 未做、导出一半（语义分组 3D + SVG 图纸包）未做，为下一候选。详见 `docs/external-import.md`。
