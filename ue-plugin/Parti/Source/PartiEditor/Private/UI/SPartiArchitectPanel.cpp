@@ -1,5 +1,7 @@
 #include "UI/SPartiArchitectPanel.h"
 #include "Actors/PartiBuildingActor.h"
+#include "Actors/PartiSiteBoundaryActor.h"
+#include "Capture/PartiViewportCapturer.h"
 #include "Network/PartiBackendClient.h"
 #include "Network/PartiLlmSettingsClient.h"
 
@@ -215,16 +217,43 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 				[
 					SNew(SButton)
 					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("ComparePartis", "Compare 3 Parti Candidates"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnCompareCandidatesClicked)
+					.Text(LOCTEXT("LockStyle", "Lock Style DNA"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnLockCurrentStyleClicked)
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)
 				[
 					SNew(SButton)
 					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("LockStyle", "Lock Current Style DNA"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnLockCurrentStyleClicked)
+					.Text(LOCTEXT("LockTypology", "Lock Typology"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnLockCurrentTypologyClicked)
 				]
+			]
+
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+				[
+					SNew(SButton)
+					.HAlign(HAlign_Center)
+					.Text(LOCTEXT("CaptureCritiqueBtn", "Capture & Critique (5-Dim Audit)"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnCaptureAndCritiqueClicked)
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f)
+				[
+					SNew(SButton)
+					.HAlign(HAlign_Center)
+					.Text(LOCTEXT("SolveSitePolyBtn", "Draw / Solve Site Polygon"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnSpawnOrSolveSitePolygonClicked)
+				]
+			]
+
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
+			[
+				SNew(SButton)
+				.HAlign(HAlign_Center)
+				.Text(LOCTEXT("ComparePartis", "Compare 3 Parti Candidates"))
+				.OnClicked_Raw(this, &SPartiArchitectPanel::OnCompareCandidatesClicked)
 			]
 
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
@@ -478,6 +507,101 @@ FReply SPartiArchitectPanel::OnLockCurrentStyleClicked()
 			{
 				Self->StatusText = Msg;
 			}
+		}));
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnLockCurrentTypologyClicked()
+{
+	const FString Typ = SelectedTypology.IsValid() ? *SelectedTypology : TEXT("u_courtyard");
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	FPartiBackendClient::RequestLockElement(
+		BackendUrl, TEXT("ue_editor"), TEXT("typology"), TEXT("typology"), Typ,
+		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
+		{
+			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
+			{
+				Self->StatusText = Msg;
+			}
+		}));
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnCaptureAndCritiqueClicked()
+{
+	const FString Typ = SelectedTypology.IsValid() ? *SelectedTypology : TEXT("u_courtyard");
+	const FString Style = SelectedStyle.IsValid() ? *SelectedStyle : TEXT("neo_chinese");
+	const FString CapPath = FPartiViewportCapturer::CaptureActiveViewportPng(TEXT("critique"));
+	StatusText = FString::Printf(TEXT("Captured viewport -> %s; running 5-dim architectural critique..."), *CapPath);
+
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	FPartiBackendClient::RequestCritique(
+		BackendUrl, TEXT("ue_editor"), TEXT("ue_viewport_building"), Typ, Style, CapPath,
+		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Report)
+		{
+			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
+			{
+				Self->StatusText = Report;
+			}
+		}));
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnSpawnOrSolveSitePolygonClicked()
+{
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	if (!World)
+	{
+		StatusText = TEXT("No active editor world.");
+		return FReply::Handled();
+	}
+
+	APartiSiteBoundaryActor* Boundary = nullptr;
+	for (TActorIterator<APartiSiteBoundaryActor> It(World); It; ++It)
+	{
+		Boundary = *It;
+		break;
+	}
+
+	if (!Boundary)
+	{
+		const FScopedTransaction Tx(LOCTEXT("SpawnSitePolyTx", "Spawn Parti Site Boundary Polygon"));
+		Boundary = World->SpawnActor<APartiSiteBoundaryActor>(APartiSiteBoundaryActor::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+		if (Boundary)
+		{
+			Boundary->SetActorLabel(TEXT("PartiSiteBoundary"));
+		}
+		StatusText = TEXT("Spawned PartiSiteBoundary spline! Drag/Alt-drag points in viewport, then click again to solve & orient building.");
+		return FReply::Handled();
+	}
+
+	const FString PlotJson = Boundary->BuildPlotPolygonJson();
+	StatusText = TEXT("Solving arbitrary site polygon setbacks & street alignment...");
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	TWeakObjectPtr<APartiBuildingActor> WeakActor(FindOrSpawnPartiActor());
+	FPartiBackendClient::RequestSolveSitePolygon(
+		BackendUrl, PlotJson,
+		FOnPartiEnvelopeReceived::CreateLambda([WeakSelf, WeakActor](bool bOk, const FPartiBuildableEnvelope& Env, const FString& Err)
+		{
+			TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin();
+			if (!Self) return;
+			if (!bOk)
+			{
+				Self->StatusText = FString::Printf(TEXT("Site polygon error: %s"), *Err);
+				return;
+			}
+			if (APartiBuildingActor* Actor = WeakActor.Get())
+			{
+				const FScopedTransaction Tx(LOCTEXT("ApplySiteEnvTx", "Orient Parti Building to Site Envelope"));
+				Actor->Modify();
+				Actor->SetActorLocation(FVector(Env.BuildableOriginM.X * 100.0, -Env.BuildableOriginM.Y * 100.0, Actor->GetActorLocation().Z));
+				Actor->SetActorRotation(FRotator(0.0, -Env.DominantAngleDeg, 0.0));
+				Actor->GenerateFromBackend();
+			}
+			Self->StatusText = FString::Printf(
+				TEXT("Site solved: plot %.0f m² -> setback %.0f m² | buildable %.1fx%.1fm (util %.0f%%, street yaw %.1f°)"),
+				Env.PlotAreaM2, Env.SetbackAreaM2, Env.BuildableWidthM, Env.BuildableDepthM,
+				Env.UtilizationRatio * 100.0f, Env.DominantAngleDeg);
 		}));
 	return FReply::Handled();
 }

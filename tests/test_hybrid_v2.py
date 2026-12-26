@@ -109,6 +109,7 @@ class TestHybridCompilerAndGlobalStyles(unittest.TestCase):
         self.assertIn("shading_louver", s_cn.metrics.instance_counts_by_role)
         self.assertIn("eave_bracket", s_cn.metrics.instance_counts_by_role)
         self.assertTrue(any(f.kind == "courtyard_water" for f in s_cn.shells[0].faces))
+        self.assertTrue(any("xieshan_gable_" in f.semantic_id for f in s_cn.shells[0].faces))
 
         # Multi-storey building emits upper-floor balconies & railings
         tp2 = solve_typology(office_two_floor(), typology="u_courtyard", seed=0)

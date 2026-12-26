@@ -2,9 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "Data/PartiHybridTypes.h"
+#include "Data/PartiSitePolygonTypes.h"
 
 DECLARE_DELEGATE_ThreeParams(FOnPartiSceneReceived, bool /*bSuccess*/, const FPartiHybridScene& /*Scene*/, const FString& /*ErrorMessage*/);
 DECLARE_DELEGATE_TwoParams(FOnPartiTextReceived, bool /*bSuccess*/, const FString& /*SummaryText*/);
+DECLARE_DELEGATE_ThreeParams(FOnPartiEnvelopeReceived, bool /*bSuccess*/, const FPartiBuildableEnvelope& /*Envelope*/, const FString& /*ErrorMessage*/);
 
 /** Localhost HTTP client talking to parti.server (127.0.0.1:18765). */
 class PARTICORE_API FPartiBackendClient
@@ -58,6 +60,20 @@ public:
 		const FString& Kind,
 		const FString& PinnedValue,
 		FOnPartiTextReceived OnComplete);
+
+	static void RequestCritique(
+		const FString& BackendUrl,
+		const FString& SessionId,
+		const FString& SceneName,
+		const FString& Typology,
+		const FString& StyleId,
+		const FString& CapturePath,
+		FOnPartiTextReceived OnComplete);
+
+	static void RequestSolveSitePolygon(
+		const FString& BackendUrl,
+		const FString& PlotPolygonJson,
+		FOnPartiEnvelopeReceived OnComplete);
 
 private:
 	static void PostJsonAndParseScene(

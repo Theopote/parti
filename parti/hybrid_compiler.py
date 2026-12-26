@@ -338,6 +338,27 @@ def _compile_curved_or_pitched_roof(
         sb.box("parapet", f"{vol.id}:parapet_e", "wall", vol.x_m + vol.w_m - pt, vol.y_m + pt, z_eave, vol.x_m + vol.w_m, vol.y_m + vol.d_m - pt, z_eave + ph)
         return
 
+    if roof_kind == "shed":
+        # Monopitch (单坡) roof rising from south eave to north clerestory
+        pitch_rad = math.radians(max(5.0, min(45.0, dna.roof_pitch_deg)))
+        shed_rise = round(d_eff * math.tan(pitch_rad), 4)
+        z_hi = z_eave + shed_rise
+        sb.box("slab", f"{vol.id}:roof_base", "roof", x0, y0, z_eave - 0.12, x1, y1, z_eave)
+        sb.face("roof", f"{vol.id}:roof_shed", "roof", [
+            (x0, y0, z_eave), (x1, y0, z_eave), (x1, y1, z_hi), (x0, y1, z_hi),
+        ])
+        # High north clerestory & side gable walls
+        sb.face("gable", f"{vol.id}:shed_north", "wall", [
+            (x1, y1, z_eave), (x0, y1, z_eave), (x0, y1, z_hi), (x1, y1, z_hi),
+        ])
+        sb.face("gable", f"{vol.id}:shed_west", "wall", [
+            (x0, y1, z_eave), (x0, y0, z_eave), (x0, y1, z_hi),
+        ])
+        sb.face("gable", f"{vol.id}:shed_east", "wall", [
+            (x1, y0, z_eave), (x1, y1, z_eave), (x1, y1, z_hi),
+        ])
+        return
+
     # Pitched roof (gable or hip), ridge along longer axis
     pitch_rad = math.radians(max(5.0, min(60.0, dna.roof_pitch_deg)))
     ridge_x_axis = w_eff >= d_eff
@@ -379,12 +400,30 @@ def _compile_curved_or_pitched_roof(
                 (xs_l0, yn0, z0_s), (xs_r0, yn0, z0_s),
             ])
         if roof_kind == "hip":
-            sb.face("roof", f"{vol.id}:roof_w", "roof", [
-                (x0, y1, z_eave), (x0, y0, z_eave), (rx0, yc, z_eave + rise),
-            ])
-            sb.face("roof", f"{vol.id}:roof_e", "roof", [
-                (x1, y0, z_eave), (x1, y1, z_eave), (rx1, yc, z_eave + rise),
-            ])
+            if concavity >= 0.1 and inset > 0.4:
+                # East Asian Hip-and-Gable (歇山): lower hip skirts + recessed upper gable triangles
+                z_mid = z_eave + rise * 0.45
+                ym_s = yc - half_span * 0.55
+                ym_n = yc + half_span * 0.55
+                sb.face("roof", f"{vol.id}:roof_w_skirt", "roof", [
+                    (x0, y1, z_eave), (x0, y0, z_eave), (rx0, ym_s, z_mid), (rx0, ym_n, z_mid),
+                ])
+                sb.face("roof", f"{vol.id}:roof_e_skirt", "roof", [
+                    (x1, y0, z_eave), (x1, y1, z_eave), (rx1, ym_n, z_mid), (rx1, ym_s, z_mid),
+                ])
+                sb.face("gable", f"{vol.id}:xieshan_gable_w", "accent", [
+                    (rx0, ym_n, z_mid), (rx0, ym_s, z_mid), (rx0, yc, z_eave + rise),
+                ])
+                sb.face("gable", f"{vol.id}:xieshan_gable_e", "accent", [
+                    (rx1, ym_s, z_mid), (rx1, ym_n, z_mid), (rx1, yc, z_eave + rise),
+                ])
+            else:
+                sb.face("roof", f"{vol.id}:roof_w", "roof", [
+                    (x0, y1, z_eave), (x0, y0, z_eave), (rx0, yc, z_eave + rise),
+                ])
+                sb.face("roof", f"{vol.id}:roof_e", "roof", [
+                    (x1, y0, z_eave), (x1, y1, z_eave), (rx1, yc, z_eave + rise),
+                ])
         else:
             # Gable triangles on west & east
             sb.face("gable", f"{vol.id}:gable_w", "wall", [

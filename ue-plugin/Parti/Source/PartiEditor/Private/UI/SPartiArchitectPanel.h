@@ -20,6 +20,9 @@ private:
 	FReply OnDesignFromPromptClicked();
 	FReply OnCompareCandidatesClicked();
 	FReply OnLockCurrentStyleClicked();
+	FReply OnLockCurrentTypologyClicked();
+	FReply OnCaptureAndCritiqueClicked();
+	FReply OnSpawnOrSolveSitePolygonClicked();
 	FReply OnCheckBackendClicked();
 	FReply OnStartBackendClicked();
 	FReply OnNextVariantClicked();

@@ -194,6 +194,124 @@ void FPartiBackendClient::RequestLockElement(
 	Req->ProcessRequest();
 }
 
+void FPartiBackendClient::RequestCritique(
+	const FString& BackendUrl,
+	const FString& SessionId,
+	const FString& SceneName,
+	const FString& Typology,
+	const FString& StyleId,
+	const FString& CapturePath,
+	FOnPartiTextReceived OnComplete)
+{
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("session_id"), SessionId);
+	Body->SetStringField(TEXT("scene_name"), SceneName);
+	Body->SetStringField(TEXT("typology"), Typology);
+	Body->SetStringField(TEXT("style_id"), StyleId);
+	if (!CapturePath.IsEmpty())
+	{
+		TSharedRef<FJsonObject> Cap = MakeShared<FJsonObject>();
+		Cap->SetStringField(TEXT("view_name"), TEXT("hero_south"));
+		Cap->SetStringField(TEXT("image_path"), CapturePath);
+		TArray<TSharedPtr<FJsonValue>> Caps;
+		Caps.Add(MakeShared<FJsonValueObject>(Cap));
+		Body->SetArrayField(TEXT("captures"), Caps);
+	}
+
+	FString Payload;
+	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
+	Req->SetURL(BackendUrl + TEXT("/v1/critique"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(Payload);
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		{
+			if (!bOk || !Resp.IsValid() || Resp->GetResponseCode() >= 300)
+			{
+				Callback.ExecuteIfBound(false, TEXT("Critique request failed (ensure local backend is running)."));
+				return;
+			}
+			TSharedPtr<FJsonObject> Root;
+			if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Resp->GetContentAsString()), Root) || !Root.IsValid())
+			{
+				Callback.ExecuteIfBound(false, TEXT("Invalid critique JSON."));
+				return;
+			}
+			const TSharedPtr<FJsonObject>* Crit = nullptr;
+			if (!Root->TryGetObjectField(TEXT("critique"), Crit) || !Crit || !Crit->IsValid())
+			{
+				Callback.ExecuteIfBound(false, TEXT("Missing critique object."));
+				return;
+			}
+			FString Out = FString::Printf(TEXT("Architectural Critique (%s):\n"), *(*Crit)->GetStringField(TEXT("source")));
+			const TArray<TSharedPtr<FJsonValue>>* Dims = nullptr;
+			if ((*Crit)->TryGetArrayField(TEXT("dimensions"), Dims) && Dims)
+			{
+				for (const TSharedPtr<FJsonValue>& DVal : *Dims)
+				{
+					const TSharedPtr<FJsonObject> DObj = DVal->AsObject();
+					if (!DObj.IsValid()) continue;
+					Out += FString::Printf(TEXT("• [%s] %s: %s\n"),
+						*DObj->GetStringField(TEXT("status")),
+						*DObj->GetStringField(TEXT("dimension")),
+						*DObj->GetStringField(TEXT("note")));
+				}
+			}
+			Callback.ExecuteIfBound(true, Out);
+		});
+	Req->ProcessRequest();
+}
+
+void FPartiBackendClient::RequestSolveSitePolygon(
+	const FString& BackendUrl,
+	const FString& PlotPolygonJson,
+	FOnPartiEnvelopeReceived OnComplete)
+{
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
+	Req->SetURL(BackendUrl + TEXT("/v1/site/polygon"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(PlotPolygonJson);
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		{
+			FPartiBuildableEnvelope Env;
+			if (!bOk || !Resp.IsValid() || Resp->GetResponseCode() >= 300)
+			{
+				Callback.ExecuteIfBound(false, Env, TEXT("Site polygon solve failed."));
+				return;
+			}
+			TSharedPtr<FJsonObject> Root;
+			if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Resp->GetContentAsString()), Root) || !Root.IsValid())
+			{
+				Callback.ExecuteIfBound(false, Env, TEXT("Invalid envelope JSON."));
+				return;
+			}
+			const TSharedPtr<FJsonObject>* EnvObj = nullptr;
+			if (!Root->TryGetObjectField(TEXT("envelope"), EnvObj) || !EnvObj || !EnvObj->IsValid())
+			{
+				Callback.ExecuteIfBound(false, Env, TEXT("Missing envelope object."));
+				return;
+			}
+			Env.PlotAreaM2 = static_cast<float>((*EnvObj)->GetNumberField(TEXT("plot_area_m2")));
+			Env.SetbackAreaM2 = static_cast<float>((*EnvObj)->GetNumberField(TEXT("setback_area_m2")));
+			Env.DominantAngleDeg = static_cast<float>((*EnvObj)->GetNumberField(TEXT("dominant_angle_deg")));
+			Env.BuildableWidthM = static_cast<float>((*EnvObj)->GetNumberField(TEXT("buildable_width_m")));
+			Env.BuildableDepthM = static_cast<float>((*EnvObj)->GetNumberField(TEXT("buildable_depth_m")));
+			Env.UtilizationRatio = static_cast<float>((*EnvObj)->GetNumberField(TEXT("utilization_ratio")));
+			const TArray<TSharedPtr<FJsonValue>>* OrigArr = nullptr;
+			if ((*EnvObj)->TryGetArrayField(TEXT("buildable_origin_m"), OrigArr) && OrigArr && OrigArr->Num() == 2)
+			{
+				Env.BuildableOriginM = FVector2D((*OrigArr)[0]->AsNumber(), (*OrigArr)[1]->AsNumber());
+			}
+			Callback.ExecuteIfBound(true, Env, FString());
+		});
+	Req->ProcessRequest();
+}
+
 void FPartiBackendClient::PostJsonAndParseScene(
 	const FString& Url,
 	const FString& PayloadJson,
