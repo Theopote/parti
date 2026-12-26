@@ -14,6 +14,9 @@
         "building_count": {
           "type": "integer"
         },
+        "corridor_obstruction_count": {
+          "type": "integer"
+        },
         "coverage_ratio": {
           "type": "number"
         },
@@ -23,10 +26,16 @@
         "layout": {
           "type": "string"
         },
+        "max_eave_height_m": {
+          "type": "number"
+        },
         "max_plinth_height_m": {
           "type": "number"
         },
         "min_actual_spacing_m": {
+          "type": "number"
+        },
+        "principal_eave_height_m": {
           "type": "number"
         },
         "public_space_area_m2": {

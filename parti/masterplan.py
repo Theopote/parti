@@ -153,6 +153,13 @@ class BuildingSlot:
     style_id: str = "modern_minimal"
     max_floors: int = 1
     typology_plan: Optional[TypologyPlan] = None
+    # WP-2 skyline role: principal | secondary | tertiary. Assigned by
+    # layout position (courtyard north hall, hillside top row, ...);
+    # descriptive until spec.skyline_gradient caps floors by role.
+    role: str = "secondary"
+    # Absolute eave elevation: base + plinth + floors * floor height.
+    # 0.0 only for hand-built slots that never went through _place_slot.
+    eave_height_m: float = 0.0
 
 
 @dataclass
@@ -167,6 +174,14 @@ class MasterplanSpec:
     min_building_spacing_m: float = 4.0
     max_coverage_ratio: float = 0.55
     terrain: TerrainGrid = field(default_factory=TerrainGrid)
+    # WP-2 opt-ins. Gradient off by default: capping a program's floors
+    # is a design decision, never a silent default. The setback factor
+    # has no default either — Parti does not invent a code ratio;
+    # None means only min_building_spacing_m is coordinated.
+    skyline_gradient: bool = False
+    principal_lead_m: float = 1.5
+    corridor_half_width_m: float = 3.0
+    setback_height_factor: Optional[float] = None
     building_programs: list = field(default_factory=list)  # list[tuple[name, Program, typology, style_id]]
 
 
@@ -182,6 +197,9 @@ class MasterplanMetrics:
     public_space_area_m2: float
     min_actual_spacing_m: float
     max_plinth_height_m: float
+    max_eave_height_m: float = 0.0
+    principal_eave_height_m: float = 0.0
+    corridor_obstruction_count: int = 0
 
 
 @dataclass
@@ -217,6 +235,8 @@ def _place_slot(
     style_id: str,
     seed: int,
     degs: list[Degradation],
+    role: str = "secondary",
+    floor_cap: Optional[int] = None,
 ) -> BuildingSlot:
     if not spec.terrain.is_flat:
         gx0, gy0, gx1, gy1 = spec.terrain.extent_m
@@ -236,11 +256,19 @@ def _place_slot(
             f"terrain drop {slope_delta:.2f}m across {name} exceeds 2.5m; "
             f"auto-generated {plinth_h:.2f}m stepped plinth"))
 
+    floors = prog.site.max_floors
+    if floor_cap is not None and floors > floor_cap:
+        degs.append(Degradation(
+            "capability_gap", slot_id,
+            f"skyline gradient caps {name} ({role}) floors "
+            f"{floors} -> {floor_cap} so the principal building "
+            f"leads the skyline; program GFA shrinks accordingly"))
+        floors = floor_cap
     fitted_site = Site(
         width_m=round(w, 3),
         depth_m=round(d, 3),
         entrance_edge=prog.site.entrance_edge,
-        max_floors=prog.site.max_floors,
+        max_floors=floors,
         floor_height_m=prog.site.floor_height_m,
     )
     fitted_prog = Program(
@@ -265,6 +293,9 @@ def _place_slot(
         style_id=style_id or spec.style_family,
         max_floors=fitted_site.max_floors,
         typology_plan=tp,
+        role=role,
+        eave_height_m=round(z_min + plinth_h
+                            + floors * prog.site.floor_height_m, 3),
     )
 
 
@@ -300,6 +331,139 @@ def _public_space(spec: MasterplanSpec, degs: list, space_id: str,
     return PublicSpace(space_id, kind, x, y, w, d, elevation)
 
 
+def _point_segment_distance(px, py, ax, ay, bx, by) -> float:
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy
+    if length2 <= 1e-12:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length2))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def _segments_cross(ax, ay, bx, by, cx, cy, dx, dy) -> bool:
+    def orient(px, py, qx, qy, rx, ry):
+        return (qx - px) * (ry - py) - (qy - py) * (rx - px)
+    o1, o2 = orient(ax, ay, bx, by, cx, cy), orient(ax, ay, bx, by, dx, dy)
+    o3, o4 = orient(cx, cy, dx, dy, ax, ay), orient(cx, cy, dx, dy, bx, by)
+    return ((o1 > 0) != (o2 > 0)) and ((o3 > 0) != (o4 > 0))
+
+
+def _segment_rect_distance(ax, ay, bx, by, slot: BuildingSlot) -> float:
+    """Distance from an axis segment to a slot footprint (0 = crosses)."""
+    x0, y0, x1, y1 = slot.x_m, slot.y_m, slot.x_m + slot.w_m, slot.y_m + slot.d_m
+    if x0 <= ax <= x1 and y0 <= ay <= y1:
+        return 0.0
+    if x0 <= bx <= x1 and y0 <= by <= y1:
+        return 0.0
+    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    best = float("inf")
+    for i in range(4):
+        cx, cy = corners[i]
+        dx, dy = corners[(i + 1) % 4]
+        if _segments_cross(ax, ay, bx, by, cx, cy, dx, dy):
+            return 0.0
+        best = min(best,
+                   _point_segment_distance(cx, cy, ax, ay, bx, by),
+                   _point_segment_distance(ax, ay, cx, cy, dx, dy),
+                   _point_segment_distance(bx, by, cx, cy, dx, dy))
+    return best
+
+
+def check_view_corridors(slots: list, axes: list,
+                         half_width_m: float = 3.0,
+                         exempt_ids: tuple = ()) -> list:
+    """Named degradations for buildings intruding on a view corridor.
+
+    Only ``view_corridor`` axes are checked: a ceremonial axis is
+    *meant* to terminate at (and pass the gate of) the principal
+    building, so flagging it would be a false alarm by construction.
+    Callers who want a ceremonial axis kept clear can pass it with
+    role ``view_corridor`` and exempt the terminus via ``exempt_ids``.
+    Intrusion depth is half_width minus centreline distance, so a
+    building merely clipping the corridor edge is distinguished from
+    one standing on the centreline."""
+    if not math.isfinite(half_width_m) or half_width_m <= 0:
+        raise ValueError(
+            f"corridor half_width_m must be finite and > 0, got {half_width_m!r}")
+    degs: list[Degradation] = []
+    for axis in axes:
+        if axis.role != "view_corridor":
+            continue
+        (ax, ay), (bx, by) = axis.start_m, axis.end_m
+        for s in slots:
+            if s.id in exempt_ids:
+                continue
+            dist = _segment_rect_distance(ax, ay, bx, by, s)
+            if dist < half_width_m - 1e-3:
+                degs.append(Degradation(
+                    "site_overflow", f"{axis.id}:{s.id}",
+                    f"{s.name} intrudes {half_width_m - dist:.2f}m into "
+                    f"view corridor {axis.id} (centreline distance "
+                    f"{dist:.2f}m < half width {half_width_m:.2f}m); "
+                    f"the protected sightline is obstructed"))
+    return degs
+
+
+def check_setback_coordination(slots: list, min_spacing_m: float,
+                               height_factor: Optional[float]) -> list:
+    """Height-aware spacing: required gap grows with the taller eave.
+
+    ``height_factor=None`` returns no findings — Parti ships no
+    invented code ratio; the caller states the rule (e.g. 0.5 for
+    gap >= half the taller building height above its base). Pairs
+    already failing plain ``min_spacing_m`` are reported by
+    solve_masterplan itself and are not duplicated here."""
+    if height_factor is None:
+        return []
+    if not math.isfinite(height_factor) or height_factor < 0:
+        raise ValueError(
+            f"setback height_factor must be finite and >= 0, got {height_factor!r}")
+    degs: list[Degradation] = []
+    for i in range(len(slots)):
+        for j in range(i + 1, len(slots)):
+            a, b = slots[i], slots[j]
+            taller = max(a.eave_height_m - a.base_elevation_m,
+                         b.eave_height_m - b.base_elevation_m)
+            required = max(min_spacing_m, height_factor * taller)
+            dist = _rect_distance(a, b)
+            if dist < required - 1e-3 and dist >= min_spacing_m - 1e-3:
+                degs.append(Degradation(
+                    "site_overflow", f"{a.id}:{b.id}",
+                    f"setback coordination: gap {dist:.2f}m < required "
+                    f"{required:.2f}m (factor {height_factor} x taller "
+                    f"height {taller:.2f}m); daylight/privacy spacing "
+                    f"for the taller building is not met"))
+    return degs
+
+
+def check_skyline_gradient(slots: list, lead_m: float = 1.5) -> list:
+    """Principal eave must lead every other eave by ``lead_m``.
+
+    Terrain can invert a floor-count gradient (a secondary on high
+    ground out-tops the principal), so this checks absolute eave
+    elevations, not floors. No principal slot -> named, not passed."""
+    if not math.isfinite(lead_m) or lead_m < 0:
+        raise ValueError(f"principal lead_m must be finite and >= 0, got {lead_m!r}")
+    principals = [s for s in slots if s.role == "principal"]
+    if not principals:
+        return [Degradation(
+            "capability_gap", "masterplan:skyline",
+            "skyline gradient requested but no principal building "
+            "exists in this layout; hierarchy is undefined")]
+    floor_eave = min(s.eave_height_m for s in principals)
+    degs: list[Degradation] = []
+    for s in slots:
+        if s.role == "principal":
+            continue
+        if s.eave_height_m > floor_eave - lead_m + 1e-3:
+            degs.append(Degradation(
+                "capability_gap", s.id,
+                f"skyline hierarchy inverted: {s.name} ({s.role}) eave "
+                f"{s.eave_height_m:.2f}m does not stay {lead_m:.2f}m "
+                f"below the principal eave {floor_eave:.2f}m"))
+    return degs
+
+
 def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
     """Deterministically lay out axes, public spaces, and buildings on a site."""
     if spec.layout not in MASTERPLAN_LAYOUTS:
@@ -321,6 +485,19 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         raise ValueError(f"unknown street_edge {spec.street_edge!r}")
     if not math.isfinite(spec.north_offset_deg):
         raise ValueError(f"north_offset_deg must be finite, got {spec.north_offset_deg!r}")
+    if not math.isfinite(spec.principal_lead_m) or spec.principal_lead_m < 0:
+        raise ValueError(
+            f"principal_lead_m must be finite and >= 0, got {spec.principal_lead_m!r}")
+    if not math.isfinite(spec.corridor_half_width_m) or spec.corridor_half_width_m <= 0:
+        raise ValueError(
+            f"corridor_half_width_m must be finite and > 0, "
+            f"got {spec.corridor_half_width_m!r}")
+    if spec.setback_height_factor is not None and (
+            not math.isfinite(spec.setback_height_factor)
+            or spec.setback_height_factor < 0):
+        raise ValueError(
+            f"setback_height_factor must be finite and >= 0 or None, "
+            f"got {spec.setback_height_factor!r}")
 
     W, D = spec.site_width_m, spec.site_depth_m
     gap = spec.min_building_spacing_m
@@ -336,6 +513,13 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
             "capability_gap", "masterplan:north_offset_deg",
             f"north_offset_deg={spec.north_offset_deg} is not applied; "
             f"buildings are placed unrotated (rotation_deg=0)"))
+    def floor_cap(role: str, principal_floors: int):
+        """Role floor cap under an opt-in skyline gradient (None=off)."""
+        if not spec.skyline_gradient or role == "principal":
+            return None
+        drop = 1 if role == "secondary" else 2
+        return max(1, principal_floors - drop)
+
     axes: list[UrbanAxis] = []
     public_spaces: list[PublicSpace] = []
     slots: list[BuildingSlot] = []
@@ -350,7 +534,7 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         public_spaces.append(_public_space(
             spec, degs, "front_garden", "garden",
             2.0, 0.0, max(2.0, W - 4.0), max(2.0, by)))
-        slots.append(_place_slot(spec, "bldg_0", name, bx, by, bw, bd, prog, typ, sid, seed, degs))
+        slots.append(_place_slot(spec, "bldg_0", name, bx, by, bw, bd, prog, typ, sid, seed, degs, role="principal"))
         if len(spec.building_programs) > 1:
             skipped = ", ".join(e[0] for e in spec.building_programs[1:])
             degs.append(Degradation(
@@ -381,10 +565,15 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
             (round(W * 0.26, 3), 2.0,
              round(W * 0.48, 3), round(max(4.5, py - gap - 2.0), 3)),
         ]
+        roles = ["principal", "secondary", "secondary", "tertiary"]
+        principal_floors = spec.building_programs[0][1].site.max_floors
         for i, entry in enumerate(spec.building_programs[:len(anchors)]):
             name, prog, typ, sid = entry
             ax, ay, aw, ad = anchors[i]
-            slots.append(_place_slot(spec, f"bldg_{i}", name, ax, ay, aw, ad, prog, typ, sid, seed + i, degs))
+            slots.append(_place_slot(
+                spec, f"bldg_{i}", name, ax, ay, aw, ad, prog, typ, sid,
+                seed + i, degs, role=roles[i],
+                floor_cap=floor_cap(roles[i], principal_floors)))
         if len(spec.building_programs) > len(anchors):
             degs.append(Degradation(
                 "capability_gap", "masterplan:courtyard_complex",
@@ -405,6 +594,12 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
             public_spaces.append(_public_space(
                 spec, degs, "rear_garden", "garden",
                 2.0, rear_y, W - 4.0, D - rear_y - 1.0))
+        if spec.skyline_gradient:
+            degs.append(Degradation(
+                "capability_gap", "masterplan:skyline",
+                "skyline gradient not applied to street_block: a street "
+                "wall reads as equal-height frontage; vary floors in "
+                "the programs if a stepped skyline is wanted"))
         for i, (name, prog, typ, sid) in enumerate(spec.building_programs):
             bx = round(2.0 + i * (slot_w + gap), 3)
             slots.append(_place_slot(spec, f"bldg_{i}", name, bx, street_d + 1.0, slot_w, slot_d, prog, typ, sid, seed + i, degs))
@@ -418,14 +613,22 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         public_spaces.append(_public_space(
             spec, degs, "view_spine", "plaza",
             round(W * 0.44, 3), 2.0, round(W * 0.12, 3), D - 4.0))
+        top_row_start = (rows - 1) * 2
+        principal_floors = max(
+            (e[1].site.max_floors
+             for e in spec.building_programs[top_row_start:]), default=1)
         for i, (name, prog, typ, sid) in enumerate(spec.building_programs):
             row = i // 2
             col = i % 2
+            role = "principal" if row == rows - 1 else "secondary"
             bw = round(W * 0.36, 3)
             bd = round(max(5.5, row_step - gap), 3)
             bx = round(2.0 if col == 0 else W - bw - 2.0, 3)
             by = round(2.0 + row * row_step + (1.5 if col == 1 else 0.0), 3)
-            slots.append(_place_slot(spec, f"bldg_{i}", name, bx, by, bw, bd, prog, typ, sid, seed + i, degs))
+            slots.append(_place_slot(
+                spec, f"bldg_{i}", name, bx, by, bw, bd, prog, typ, sid,
+                seed + i, degs, role=role,
+                floor_cap=floor_cap(role, principal_floors)))
 
     # Slots that spill past the site boundary are named per building;
     # layout formulas use minimum slot sizes that can overflow small sites.
@@ -476,6 +679,17 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
             "site_overflow", "masterplan:coverage",
             f"coverage {coverage:.2%} exceeds max_coverage_ratio {spec.max_coverage_ratio:.2%}"))
 
+    # WP-2 group rules. Corridor/setback checks always run (they only
+    # report); the skyline hierarchy is judged only when the gradient
+    # was requested, since equal eaves may be the design intent.
+    corridor_degs = check_view_corridors(
+        slots, axes, spec.corridor_half_width_m)
+    degs.extend(corridor_degs)
+    degs.extend(check_setback_coordination(
+        slots, spec.min_building_spacing_m, spec.setback_height_factor))
+    if spec.skyline_gradient and spec.layout != "street_block":
+        degs.extend(check_skyline_gradient(slots, spec.principal_lead_m))
+
     metrics = MasterplanMetrics(
         layout=spec.layout,
         site_area_m2=site_area,
@@ -487,6 +701,11 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         public_space_area_m2=round(sum(p.area_m2 for p in public_spaces), 2),
         min_actual_spacing_m=round(min_spacing, 3),
         max_plinth_height_m=round(max((s.plinth_height_m for s in slots), default=0.0), 3),
+        max_eave_height_m=round(max((s.eave_height_m for s in slots), default=0.0), 3),
+        principal_eave_height_m=round(min(
+            (s.eave_height_m for s in slots if s.role == "principal"),
+            default=0.0), 3),
+        corridor_obstruction_count=len(corridor_degs),
     )
     return MasterplanResult(
         schema_version=DOCUMENT_SCHEMA_VERSION,

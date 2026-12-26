@@ -78,7 +78,9 @@ from .typology import (TYPOLOGIES, CourtyardVoid, FootprintPolygon,
 from .masterplan import (MASTERPLAN_LAYOUTS, BuildingSlot,
                          MasterplanMetrics, MasterplanResult,
                          MasterplanSpec, PublicSpace, TerrainGrid,
-                         UrbanAxis, solve_masterplan)
+                         UrbanAxis, check_setback_coordination,
+                         check_skyline_gradient, check_view_corridors,
+                         solve_masterplan)
 from .hybrid_compiler import (HYBRID_FRAME, HYBRID_SCHEMA_VERSION,
                               HybridCompiledScene, HybridCompileMetrics,
                               KitInstance, ProfileSweep, ShellFace,
