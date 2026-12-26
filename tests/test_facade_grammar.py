@@ -6,6 +6,7 @@ from parti.facade_grammar import (arch_opening_profile,
                                   diagonal_strut_plan,
                                   eave_bracket_plan,
                                   lattice_screen_plan,
+                                  perimeter_gallery_plan,
                                   layout_facade_bays,
                                   loggia_recess_plan, plan_facade,
                                   split_facade_zones,
@@ -734,3 +735,74 @@ class TestEaveBrackets(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPerimeterGallery(unittest.TestCase):
+    """Increment 77: WP-7 perimeter gallery / 檐廊 v0, both
+    compilers, declaration-driven."""
+
+    def test_plan_positions_cap_and_refusals(self):
+        plan, notes = perimeter_gallery_plan(14.4, 1.8, 3.0)
+        self.assertEqual(plan.positions_m,
+                         (0.0, 3.6, 7.2, 10.8, 14.4))
+        self.assertEqual(plan.depth_m, 1.8)
+        self.assertEqual(plan.clear_height_m, 2.75)
+        # Over-deep caps by name; sub-stand-in refuses, not clamped.
+        plan, notes = perimeter_gallery_plan(14.4, 3.0, 3.0)
+        self.assertEqual(plan.depth_m, 2.4)
+        self.assertIn("capped at 2.4m", notes[0])
+        plan, notes = perimeter_gallery_plan(14.4, 0.6, 3.0)
+        self.assertIsNone(plan)
+        self.assertIn("stand-in minimum", notes[0])
+        plan, notes = perimeter_gallery_plan(2.0, 1.8, 3.0)
+        self.assertIsNone(plan)
+        self.assertIn("column-bay minimum", notes[0])
+        # Undeclared is silent absence, not a refusal.
+        self.assertEqual(perimeter_gallery_plan(14.4, 0.0, 3.0),
+                         (None, ()))
+
+    def test_form_path_emits_deck_beam_columns(self):
+        scene = compile_form_recipe_hybrid(FormRecipe(
+            name="cn_probe", style_id="neo_chinese",
+            nodes=[FormNode(id="main", op="base_mass", role="main",
+                            x_m=0.0, y_m=0.0, z_m=0.0, w_m=14.4,
+                            d_m=9.0, h_m=9.0, floors=3)]))
+        cols = [sw for sw in scene.sweeps
+                if sw.kind == "perimeter_gallery"]
+        # South 5 positions minus the entrance-centre column,
+        # plus 2 per side (corner shared with the south strip).
+        self.assertEqual(len(cols), 8)
+        ids = [f.semantic_id for sh in scene.shells
+               for f in sh.faces]
+        self.assertTrue(any("gallery_deck" in i for i in ids))
+        self.assertTrue(any("gallery_beam" in i for i in ids))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("south/east/west", details)
+        self.assertIn("entrance opening kept clear", details)
+        self.assertNotIn("not emitted by the form compiler yet "
+                         "(WP-7 facade grammar): perimeter",
+                         details)
+
+    def test_volume_path_and_deep_eave_not_inferred(self):
+        tp = solve_typology(house(), typology="bar", seed=0)
+        scene = compile_typology_hybrid(
+            tp, PRESETS["southeast_asian_tropical"])
+        self.assertTrue(any(sw.kind == "perimeter_gallery"
+                            for sw in scene.sweeps))
+        self.assertFalse(any(
+            i.semantic_role == "column"
+            and "gallery" in i.semantic_id
+            for i in scene.instances))
+        # A deep eave alone is not a gallery: classical
+        # (tripartite, no declaration) emits none now.
+        scene = compile_typology_hybrid(tp, PRESETS["classical"])
+        self.assertFalse(any(sw.kind == "perimeter_gallery"
+                             for sw in scene.sweeps))
+        # Declared but sub-stand-in refuses by name.
+        dna = replace(PRESETS["kyoto_machiya"],
+                      gallery_depth_m=0.6)
+        scene = compile_typology_hybrid(tp, dna)
+        self.assertFalse(any(sw.kind == "perimeter_gallery"
+                             for sw in scene.sweeps))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("stand-in minimum", details)

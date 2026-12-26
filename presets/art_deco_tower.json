@@ -48,6 +48,7 @@
   "eave_depth_m": 0.0,
   "emphasis": 0.9,
   "era_reference": "1920s-1930s Art Deco skyscraper",
+  "gallery_depth_m": 0.0,
   "id": "art_deco_tower",
   "lighting_accent_targets": [
     "entrance",

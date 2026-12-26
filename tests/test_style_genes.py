@@ -56,11 +56,14 @@ class TestChineseGenes(unittest.TestCase):
             genes_for_dimension(CHINESE_GENES, "vibes")
 
     def test_capability_honesty(self):
-        # Gaps stay gaps: corridor and painting/caisson have no
-        # engine backend and must say so, with a note.
+        # Increment 77: corridor gallery is partial now (declared
+        # gallery_depth_m emits a ground gallery); painting/
+        # caisson stays a gap with no backend.
         by_id = {g.id: g for g in CHINESE_GENES}
-        self.assertEqual(by_id["corridor_gallery"].capability, "gap")
-        self.assertEqual(by_id["corridor_gallery"].parti_fields, ())
+        self.assertEqual(by_id["corridor_gallery"].capability,
+                         "partial")
+        self.assertEqual(by_id["corridor_gallery"].parti_fields,
+                         ("gallery_depth_m",))
         self.assertEqual(by_id["painting_caisson"].capability, "gap")
         for g in CHINESE_GENES:
             if g.capability != "expressed":
@@ -124,7 +127,7 @@ class TestChineseGenes(unittest.TestCase):
         report = dict((gid, (status, fields)) for gid, status, fields
                       in preset_gene_report(PRESETS["neo_chinese"],
                                             CHINESE_GENES))
-        self.assertEqual(report["corridor_gallery"][0], "no_fields")
+        self.assertEqual(report["corridor_gallery"][0], "fields_set")
         self.assertEqual(report["roof_hierarchy"][0], "fields_set")
         self.assertIn("roof", report["roof_hierarchy"][1])
         # A plain preset sets (almost) nothing: coverage must show

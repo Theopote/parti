@@ -233,9 +233,11 @@ CHINESE_GENES = (
         ai_use=("院落/群落方案决定连接方式时调用；放不下就明说"
                 "放弃或改布局，不硬塞。"),
         sources=(_FC_PLAN, _FC_COURTYARD),
-        parti_fields=(),
-        capability="gap",
-        gap_note="Parti 无回廊/灰空间几何与布局层。",
+        parti_fields=("gallery_depth_m",),
+        capability="partial",
+        gap_note=("增量77 声明 gallery_depth_m 已发地面南/东/西"
+                  "檐廊（甲板+梁+柱杆件、入口避让），但环院"
+                  "连接各房的回廊布局、北向环绕与上层廊未建。"),
     ),
     StyleGene(
         id="material_palette",

@@ -40,6 +40,7 @@
   "eave_depth_m": 0.0,
   "emphasis": 0.2,
   "era_reference": "Vernacular Islamic (Arab/Persian)",
+  "gallery_depth_m": 0.0,
   "id": "islamic_courtyard",
   "lighting_accent_targets": [
     "entrance",

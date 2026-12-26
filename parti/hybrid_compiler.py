@@ -34,11 +34,13 @@ from .facade_grammar import (BASE_SILL_CAP_M, LOGGIA_CHEEK_M,
                              ZONE_OPENING_HEIGHT_SCALE,
                              STRUT_FACE_OFFSET_M, STRUT_SECTION_M,
                              BRACKET_SECTION_M, BRACKET_STACK_M,
+                             GALLERY_COLUMN_SECTION_M,
                              LATTICE_FACE_OFFSET_M,
                              arch_opening_profile,
                              diagonal_strut_plan, eave_bracket_plan,
                              lattice_screen_plan,
                              layout_facade_bays, loggia_recess_plan,
+                             perimeter_gallery_plan,
                              split_facade_zones,
                              string_course_boundaries,
                              string_course_profile_cm)
@@ -341,6 +343,126 @@ def _emit_eave_brackets(sweeps, degradations, building_id,
     degradations.append(Degradation(
         "capability_gap", f"{building_id}:{element_id}", detail))
     return members
+
+
+def _emit_perimeter_gallery(sb, sweeps, degradations, building_id,
+                            element_id, x_m, y_m, w_m, d_m,
+                            z_base, floor_height_m, dna,
+                            offset_m=(0.0, 0.0, 0.0),
+                            rotation_deg=0.0, pivot_m=(0.0, 0.0),
+                            door_centre_u=None, suppressed=()):
+    """WP-7 perimeter gallery / 檐廊 v0, shared by both compilers.
+
+    Declared gallery_depth_m only -- a deep eave alone no longer
+    infers a gallery (that conflated every deep-eave style with
+    an engawa/veranda, and classical tripartite with a portico).
+    Ground south/east/west wrap: deck strips, outer beam and
+    real column sweeps on the 3.6m module, entrance opening kept
+    clear. North wrap, upper galleries, courtyard connection,
+    furniture/activity semantics and any load claim are named
+    unemitted; sections are magnitudes."""
+    if dna.gallery_depth_m == 0:
+        return 0
+    if dna.loggia_depth_m > 0:
+        degradations.append(Degradation(
+            "capability_gap", f"{building_id}:{element_id}",
+            f"perimeter gallery ({dna.gallery_depth_m:.2f}m) "
+            "not emitted: a recessed loggia is also declared "
+            "and the two thresholds conflict; the loggia wins"))
+        return 0
+    if dna.cantilever_strategy == "diagonal_struts":
+        degradations.append(Degradation(
+            "capability_gap", f"{building_id}:{element_id}",
+            f"perimeter gallery ({dna.gallery_depth_m:.2f}m) "
+            "not emitted: diagonal struts run on the same "
+            "facades and would cross the gallery columns"))
+        return 0
+    plan, notes = perimeter_gallery_plan(
+        w_m, dna.gallery_depth_m, floor_height_m)
+    if plan is None:
+        for note in notes:
+            degradations.append(Degradation(
+                "capability_gap", f"{building_id}:{element_id}",
+                note))
+        return 0
+    depth = plan.depth_m
+    clear = plan.clear_height_m
+    beam_z0 = z_base + clear
+    beam_z1 = beam_z0 + 0.25
+    half_cm = round(GALLERY_COLUMN_SECTION_M * 50.0, 1)
+    profile = [[-half_cm, -half_cm], [half_cm, -half_cm],
+               [half_cm, half_cm], [-half_cm, half_cm]]
+    columns = 0
+    skipped_door = 0
+    side_notes = []
+
+    def column(tag, cx, cy):
+        nonlocal columns
+        sweeps.append(ProfileSweep(
+            id=f"{building_id}:{element_id}:gallery_col_{tag}",
+            building_id=building_id, kind="perimeter_gallery",
+            semantic_id=f"{element_id}:gallery_column:{tag}",
+            material_slot=_SLOT["accent"],
+            path_cm=[_pt_ue(cx, cy, z_base, offset_m,
+                            rotation_deg, pivot_m),
+                     _pt_ue(cx, cy, beam_z0, offset_m,
+                            rotation_deg, pivot_m)],
+            profile_2d_cm=profile, closed_path=False))
+        columns += 1
+
+    # South strip carries the corners; west/east strips run
+    # between the south deck edge and the north wall.
+    sb.box("slab", f"{element_id}:gallery_deck", "floor",
+           x_m - depth, y_m - depth, z_base - 0.18,
+           x_m + w_m + depth, y_m, z_base)
+    sb.box("slab", f"{element_id}:gallery_beam", "accent",
+           x_m - depth, y_m - depth, beam_z0,
+           x_m + w_m + depth, y_m - depth + 0.22, beam_z1)
+    for ci, u in enumerate(plan.positions_m):
+        if door_centre_u is not None \
+                and abs(u - door_centre_u) < 0.75:
+            skipped_door += 1
+            continue
+        column(f"south_{ci}", x_m + u, y_m - depth + 0.11)
+    for side, sx in (("west", x_m - depth), ("east", x_m + w_m)):
+        side_plan, side_refusals = perimeter_gallery_plan(
+            d_m, dna.gallery_depth_m, floor_height_m)
+        if side_plan is None:
+            side_notes.extend(
+                f"{side} gallery side skipped: {n}"
+                for n in side_refusals)
+            continue
+        sb.box("slab", f"{element_id}:gallery_deck_{side}",
+               "floor", sx, y_m, z_base - 0.18,
+               sx + depth, y_m + d_m, z_base)
+        beam_x0 = sx if side == "west" else sx + depth - 0.22
+        sb.box("slab", f"{element_id}:gallery_beam_{side}",
+               "accent", beam_x0, y_m, beam_z0,
+               beam_x0 + 0.22, y_m + d_m, beam_z1)
+        col_x = sx + 0.11 if side == "west" else sx + depth - 0.11
+        for ci, u in enumerate(side_plan.positions_m):
+            if u <= 0.01:
+                continue  # corner column already on south strip
+            column(f"{side}_{ci}", col_x, y_m + u)
+    detail = (
+        f"perimeter gallery emitted on ground south/east/west "
+        f"facades only ({depth:g}m deep, {clear:g}m clear, "
+        f"{columns} columns on a {plan.spacing_m:g}m module, "
+        f"{GALLERY_COLUMN_SECTION_M:g}m section is a magnitude "
+        "not sized timber); north wrap, upper galleries, "
+        "courtyard connection and furniture/activity semantics "
+        "not emitted, no load claim")
+    if skipped_door:
+        detail += ("; entrance opening kept clear of gallery "
+                   "columns")
+    if suppressed:
+        detail += ("; " + " and ".join(suppressed) +
+                   " suppressed where the gallery runs")
+    for note in list(plan.notes) + side_notes:
+        detail += "; " + note
+    degradations.append(Degradation(
+        "capability_gap", f"{building_id}:{element_id}", detail))
+    return columns
 
 
 _LATTICE_KIND = {"vertical_timber_louvers": "vertical",
@@ -1646,6 +1768,7 @@ def _emit_volume_tectonics(
 
     # 6c. Upper-floor south cantilevered balconies + railings
     if vol.floors >= 2 and vol.w_m >= 4.0 and dna.loggia_depth_m == 0 \
+            and dna.gallery_depth_m == 0 \
             and dna.cantilever_strategy != "diagonal_struts":
         bal_w = min(4.2, vol.w_m * 0.45)
         bal_d = 1.25
@@ -1688,40 +1811,21 @@ def _emit_volume_tectonics(
         sb.box("parapet", f"{vol.id}:chimney_cap", "accent",
                ch_x - 0.08, ch_y - 0.08, ch_top, ch_x + 0.83, ch_y + 0.83, ch_top + 0.14)
 
-    # 6f. Primitive 1: PerimeterGallery (外廊 / 缘侧 engawa / 凉廊 loggia / 柱廊)
-    # Purely parameter-driven: deep overhang or classical tripartite ground hall
-    if vol.base_floor == 0 and vol.w_m >= 4.0 and dna.loggia_depth_m == 0 \
-            and dna.cantilever_strategy != "diagonal_struts" and (
-        dna.eave_depth_m >= 0.7 or (dna.eave_depth_m >= 0.55 and dna.composition == "tripartite")
-    ):
-        gal_d = round(min(1.6, max(1.0, dna.eave_depth_m)), 3)
-        gy0 = vol.y_m - gal_d
-        # Raised walkable gallery deck & overhead fascia beam
-        sb.box("slab", f"{vol.id}:gallery_deck", "floor",
-               vol.x_m, gy0, max(0.0, z_base - 0.18),
-               vol.x_m + vol.w_m, vol.y_m, z_base)
-        beam_z = z_base + min(2.75, vol.floor_height_m - 0.25)
-        sb.box("slab", f"{vol.id}:gallery_beam", "accent",
-               vol.x_m, gy0, beam_z,
-               vol.x_m + vol.w_m, gy0 + 0.22, beam_z + 0.22)
-        # Gallery colonnade along outer edge
-        g_cols = max(3, int(round(vol.w_m / 3.0)) + 1)
-        g_col_tag = f"column_{dna.column_shape}" if dna.column_shape != "none" else "column_square"
-        g_col_h = round((beam_z - z_base) * 100.0, 1)
-        for gi in range(g_cols):
-            gx = vol.x_m + 0.15 + gi * ((vol.w_m - 0.30) / max(1, g_cols - 1))
-            instances.append(KitInstance(
-                id=f"{building_id}:{vol.id}:gcol_{gi}",
-                building_id=building_id,
-                semantic_role="column",
-                kit_tag=g_col_tag,
-                style_id=dna.id,
-                material_slot=_SLOT["accent"],
-                location_cm=_pt_ue(gx, gy0 + 0.11, z_base, offset_m),
-                rotation_deg=[0.0, 0.0, 0.0],
-                target_bounds_cm=[22.0, 22.0, g_col_h],
-                semantic_id=f"{vol.id}:gallery_col_{gi}",
-            ))
+    # 6f. Perimeter gallery / 檐廊 (WP-7, increment 77):
+    # declared gallery_depth_m only -- a deep eave alone no
+    # longer infers a gallery, and columns are real sweeps,
+    # not the old token instances.
+    if vol.base_floor == 0 and dna.gallery_depth_m > 0:
+        _emit_perimeter_gallery(
+            sb, sweeps, degradations, building_id, vol.id,
+            vol.x_m, vol.y_m, vol.w_m, vol.d_m, z_base,
+            vol.floor_height_m, dna, offset_m=offset_m,
+            door_centre_u=(vol.w_m / 2.0
+                           if vol.role in _DOOR_ROLES
+                           and vol.w_m >= 2.2 else None),
+            suppressed=(("south balconies",)
+                        if vol.floors >= 2 and vol.w_m >= 4.0
+                        and dna.loggia_depth_m == 0 else ()))
 
     # 6g. Primitive 2: Facade Panel Joint / Modular Grid Rhythm (Channel B sweeps)
     # Driven purely by StyleDNA.panel_joint_module_m (Ando concrete, High-Tech grid, Neo-Chinese)
@@ -1756,11 +1860,7 @@ def _emit_volume_tectonics(
         if vol.floors >= 2 and vol.w_m >= 4.0 \
                 and dna.loggia_depth_m == 0:
             suppressed.append("south balconies")
-        if vol.base_floor == 0 and vol.w_m >= 4.0 \
-                and dna.loggia_depth_m == 0 and (
-                    dna.eave_depth_m >= 0.7
-                    or (dna.eave_depth_m >= 0.55
-                        and dna.composition == "tripartite")):
+        if vol.base_floor == 0 and dna.gallery_depth_m > 0:
             suppressed.append("perimeter gallery")
         _emit_diagonal_struts(
             sweeps, degradations, building_id, vol.id,
@@ -2351,10 +2451,6 @@ def compile_form_recipe_hybrid(
     if dna.structure_exposure != "concealed" \
             or dna.column_shape != "none":
         unemitted.append("exposed columns")
-    if dna.eave_depth_m >= 0.7:
-        # Eave brackets emit below (increment 76); the ground
-        # perimeter gallery / 檐廊 is the remaining WP-7 item.
-        unemitted.append("perimeter gallery")
     if dna.panel_joint_module_m > 0.3:
         unemitted.append("facade panel joints")
     if dna.lighting_accent_targets:
@@ -2782,6 +2878,26 @@ def compile_form_recipe_hybrid(
                     node.x_m, node.y_m, node.w_m, node.d_m,
                     node.z_m + node.h_m, dna,
                     rotation_deg=node.rotation_deg, pivot_m=pivot)
+        # WP-7 perimeter gallery (increment 77), same plan as
+        # the volume path. Ground solids only; a carved solid
+        # gets none (deck would cross the court), named instead.
+        if dna.gallery_depth_m > 0 and node.z_m <= 1.0:
+            if carved:
+                degs.append(Degradation(
+                    "capability_gap", node.id,
+                    "perimeter gallery not emitted on a carved "
+                    "solid: the deck would cross the court void"))
+            else:
+                _emit_perimeter_gallery(
+                    sb, sweeps, degs, building_id, node.id,
+                    node.x_m, node.y_m, node.w_m, node.d_m,
+                    node.z_m, fh, dna,
+                    rotation_deg=node.rotation_deg, pivot_m=pivot,
+                    door_centre_u=(node.w_m / 2.0
+                                   if node.role in ("main",
+                                                    "podium")
+                                   and node.op == "base_mass"
+                                   else None))
         # Setback terrace ring on the parent roof.
         if node.op == "setback":
             parent = by_id.get(node.parent_id)

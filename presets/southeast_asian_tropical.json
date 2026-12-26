@@ -32,6 +32,7 @@
   "eave_depth_m": 1.8,
   "emphasis": -0.4,
   "era_reference": "Vernacular Malay/Thai/Indonesian stilt house",
+  "gallery_depth_m": 1.8,
   "id": "southeast_asian_tropical",
   "lighting_accent_targets": [
     "under_eave",

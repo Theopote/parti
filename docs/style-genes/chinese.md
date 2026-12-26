@@ -170,7 +170,7 @@ AI 建筑师可调用、可解释、可变通的设计知识，不是写死模�
 - **引擎边界**：增量75 竖向格栅杆件已发（间距/孔隙率具名），但格扇纹样（冰裂/步步锦等）与可开启扇未建。
 - **来源**：FormaCraft docs/architecture/CHINESE_ARCHITECTURE_DEVELOPMENT_PLAN.md
 
-### 回廊与灰空间（`corridor_gallery` · spatial · gap）
+### 回廊与灰空间（`corridor_gallery` · spatial · partial）
 
 - **原理**：廊是中式建筑的过渡器官：檐下回廊连接各房、遮阳避雨、形成室内外之间的灰空间，院心保持露天。FormaCraft 实体回廊：柱列避让连接口与轴线，连接段廊顶低于房屋檐口，空间不足明确拒绝而不穿房。
 - **做法**：廊宽以柱间净宽计（通行净高优先），环路连续、转角闭合
@@ -180,8 +180,8 @@ AI 建筑师可调用、可解释、可变通的设计知识，不是写死模�
 - **变体**：园林曲廊（随地形转折、框景）
 - **变体**：现代转译为深挑檐下的半室外带
 - **AI 调用**：院落/群落方案决定连接方式时调用；放不下就明说放弃或改布局，不硬塞。
-- **Parti 字段**：（无）
-- **引擎边界**：Parti 无回廊/灰空间几何与布局层。
+- **Parti 字段**：`gallery_depth_m`
+- **引擎边界**：增量77 声明 gallery_depth_m 已发地面南/东/西檐廊（甲板+梁+柱杆件、入口避让），但环院连接各房的回廊布局、北向环绕与上层廊未建。
 - **来源**：FormaCraft docs/architecture/CHINESE_ARCHITECTURE_DEVELOPMENT_PLAN.md；FormaCraft docs/architecture/CHINESE_COURTYARD_ACCEPTANCE.md
 
 ### 材料与色彩惯例（`material_palette` · material · expressed）
@@ -231,7 +231,7 @@ AI 建筑师可调用、可解释、可变通的设计知识，不是写死模�
 （唐风意象、出檐 1.8m、南向 WWR 0.48、抽象斗拱/鸱吻锚点），
 不是基因本身：换项目时 AI 应回到基因重新判断取值，而不是
 复制预设。`preset_gene_report` 可逐基因读出预设实际设置了
-哪些字段；回廊（corridor_gallery）无字段、彩画藻井
+哪些字段；回廊（corridor_gallery）已由 gallery_depth_m 声明（增量77）、彩画藻井
 （painting_caisson）为 gap，预设的 unsupported_traits 已把
 举折与格扇出声，与基因边界一致。
 

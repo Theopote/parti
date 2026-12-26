@@ -68,9 +68,9 @@ capability_gap，不许用退台、木百叶或屋脊饰件冒充。复用
 
 变体：马来 serambi（前廊接待）；泰式ระเบียง/露台（家庭活动平台）；现代转译：深檐下外廊，须报深度与朝向。
 
-调用：排平面先给门廊留真实深度与朝向再分室内；引擎外廊只在体积路径发射时如实标注。
+调用：排平面先给门廊留真实深度与朝向再分室内；引擎外廊由 gallery_depth_m 声明两路径同发（增量77）。
 
-缺口：预设深檐 1.8m 在体积路径触发外廊甲板+柱廊发射，form 路径具名未发射；门廊的家具/活动语义与平面连通未建。
+缺口：增量77 预设声明 gallery_depth_m=1.8 两路径同发地面外廊；门廊的家具/活动语义、平面连通与北向环绕未建。
 
 来源：Wikipedia《Stilt house》https://en.wikipedia.org/wiki/Stilt_house；Wikipedia《Thai architecture》https://en.wikipedia.org/wiki/Thai_architecture。
 

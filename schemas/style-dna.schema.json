@@ -37,6 +37,9 @@
     "era_reference": {
       "type": "string"
     },
+    "gallery_depth_m": {
+      "type": "number"
+    },
     "id": {
       "type": "string"
     },

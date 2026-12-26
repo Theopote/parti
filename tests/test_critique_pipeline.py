@@ -133,16 +133,17 @@ class TestGeneAwareCritique(unittest.TestCase):
         self.assertEqual(ga["style_id"], "neo_chinese")
         self.assertEqual(ga["gene_set"], "chinese")
         self.assertEqual(len(ga["expressed"]), 2)
-        self.assertEqual(len(ga["partial"]), 8)
+        # Increment 77: corridor_gallery gap -> partial.
+        self.assertEqual(len(ga["partial"]), 9)
         self.assertEqual([g["id"] for g in ga["gap"]],
-                         ["corridor_gallery", "painting_caisson"])
+                         ["painting_caisson"])
         for g in ga["gap"]:
             self.assertTrue(g["name_zh"])
             self.assertTrue(g["gap_note"])
         d = dim(r, "style_tectonic_fidelity")
-        self.assertIn("2 expressed / 8 partial / 2 gap", d.note)
-        self.assertIn("corridor_gallery", d.note)
-        self.assertIn("corridor_gallery", notes(r))
+        self.assertIn("2 expressed / 9 partial / 1 gap", d.note)
+        self.assertIn("painting_caisson", d.note)
+        self.assertIn("painting_caisson", notes(r))
 
     def test_gap_genes_get_no_fake_proposal(self):
         r = critique(style_id="high_tech")

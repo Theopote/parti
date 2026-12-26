@@ -40,6 +40,7 @@
   "eave_depth_m": 0.75,
   "emphasis": -0.3,
   "era_reference": "Vernacular Mediterranean",
+  "gallery_depth_m": 0.0,
   "id": "mediterranean_villa",
   "lighting_accent_targets": [
     "entrance",

@@ -721,3 +721,99 @@ def eave_bracket_plan(span_m: float, eave_depth_m: float):
         spacing_m=round(span_m / (nx - 1), 4),
         projection_m=round(projection, 4),
         tiers=tiers, notes=tuple(notes)), tuple(notes)
+
+
+# --- Perimeter gallery / 檐廊 (WP-7 remainder, increment 77) ---
+# Borrowing, critically: the engawa / serambi / 回廊 threshold in
+# the gene stations -- a stand-in-depth covered walk under the
+# eave, columns on the structural module, the deck a real place
+# to stand, sit and pass, not a fascia strip -- is adopted as a
+# declared depth (StyleDNA.gallery_depth_m) driving deck, beam
+# and column members in both compilers. Adapted: v0 wraps the
+# south/east/west facades of a ground volume (north wrap, upper
+# galleries and courtyard connection stay named gaps), column
+# positions follow the same 3.6m module as exposed columns and
+# brackets, and the entrance bay keeps a clear opening. Rejected:
+# inferring a gallery from a deep eave alone (the pre-77 volume
+# path did; a classical tripartite eave is not a portico and a
+# deep eave is not an engawa), token column instances with no
+# members, and clamping a sub-stand-in depth into decoration --
+# under 0.9m refuses by name (gene guidance: 浅于站人深度只是
+# 檐廊装饰).
+GALLERY_BAY_MODULE_M = 3.6    # same module as exposed columns
+GALLERY_MIN_DEPTH_M = 0.9     # stand-in minimum (engawa half-ken)
+GALLERY_MAX_DEPTH_M = 2.4     # deeper is a room, capped by name
+GALLERY_MIN_SPAN_M = 3.0
+GALLERY_MIN_CLEAR_M = 2.1     # deck -> beam underside
+GALLERY_BEAM_M = 0.25         # beam depth below clear height cap
+GALLERY_CLEAR_CAP_M = 2.75
+GALLERY_COLUMN_SECTION_M = 0.18  # magnitude, not sized timber
+
+
+@dataclass(frozen=True)
+class PerimeterGalleryPlan:
+    depth_m: float            # wall face -> column line outer edge
+    clear_height_m: float     # deck -> beam underside
+    positions_m: tuple        # column u along the facade span
+    spacing_m: float          # actual, after fitting the module
+    notes: tuple = ()
+
+
+def perimeter_gallery_plan(span_m: float, depth_m: float,
+                           floor_height_m: float):
+    """Gallery plan for one facade span, or (None, notes).
+
+    Depth 0 is "no gallery" (no plan, no notes). A declared
+    depth under the stand-in minimum, a span too narrow for a
+    column bay, or a floor too low for clear passage refuses
+    by name; a depth over the gallery maximum is capped and
+    the cap is named, never silently shrunk."""
+    if not (math.isfinite(span_m) and span_m > 0):
+        raise ValueError(f"span_m must be positive, got {span_m!r}")
+    if not math.isfinite(depth_m) or depth_m < 0:
+        raise ValueError(
+            f"gallery_depth_m must be >= 0, got {depth_m!r}")
+    if not (math.isfinite(floor_height_m)
+            and floor_height_m > 0):
+        raise ValueError(
+            f"floor_height_m must be positive, "
+            f"got {floor_height_m!r}")
+    if depth_m == 0:
+        return None, ()
+    if depth_m < GALLERY_MIN_DEPTH_M:
+        return None, (
+            f"perimeter gallery not emitted: declared depth "
+            f"{depth_m:.2f}m is under the "
+            f"{GALLERY_MIN_DEPTH_M:.1f}m stand-in minimum -- "
+            "a shallower strip is eave decoration, not a "
+            "gallery (not clamped)",)
+    if span_m < GALLERY_MIN_SPAN_M:
+        return None, (
+            f"perimeter gallery not emitted: facade span "
+            f"{span_m:.2f}m is under the "
+            f"{GALLERY_MIN_SPAN_M:.1f}m column-bay minimum",)
+    clear = min(GALLERY_CLEAR_CAP_M,
+                floor_height_m - GALLERY_BEAM_M)
+    if clear < GALLERY_MIN_CLEAR_M:
+        return None, (
+            f"perimeter gallery not emitted: floor height "
+            f"{floor_height_m:.2f}m leaves {clear:.2f}m clear "
+            f"under the beam, under the "
+            f"{GALLERY_MIN_CLEAR_M:.1f}m passage minimum",)
+    notes = []
+    depth = depth_m
+    if depth > GALLERY_MAX_DEPTH_M:
+        notes.append(
+            f"gallery depth {depth_m:.2f}m capped at "
+            f"{GALLERY_MAX_DEPTH_M:.1f}m; deeper than that is "
+            "a room, not a gallery")
+        depth = GALLERY_MAX_DEPTH_M
+    nx = max(2, int(round(span_m / GALLERY_BAY_MODULE_M)) + 1)
+    positions = tuple(
+        round(i * span_m / (nx - 1), 4) for i in range(nx))
+    return PerimeterGalleryPlan(
+        depth_m=round(depth, 4),
+        clear_height_m=round(clear, 4),
+        positions_m=positions,
+        spacing_m=round(span_m / (nx - 1), 4),
+        notes=tuple(notes)), tuple(notes)

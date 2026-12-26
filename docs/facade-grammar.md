@@ -120,7 +120,7 @@ CGA 贴图式立面操作与任何立面合并总分。开间级宽与既有
   入口门只从地面层（base_floor=0）体积发射。
 - `composition='tripartite'` 但比例平凡 (0,1,0) 时无分区边界、
   无腰线，具名不静默（旧固定腰线已全路径移除）。
-- 檐廊仍未建，继续具名；斗拱（增量 76）/格栅/斜撑已落地（75/74）；loggia 仅南向内凹
+- 檐廊（增量 77）/斗拱（76）/格栅/斜撑已落地（75/74）；loggia 仅南向内凹
   （WP-7 余项）；拱洞为阶梯 spandrel 刻面、门洞矩形；未进 UE 真机。
 
 ## 格栅 v0（增量 75）
@@ -165,4 +165,27 @@ neo_chinese 的 `lattice screens` 自 unsupported_traits 移除；
 仅南北柱头线，东西/转角铺作、昂/耍头、彩画未建，断面量级
 非木作尺寸、不作承重声称，carve 实体不发具名，未进 UE
 真机。基因 dougong_bracket 仍 partial（边界更新）。WP-7
-余项剩檐廊（perimeter gallery）。
+WP-7 余项剩檐廊，增量 77 落地（下节），WP-7 收口。
+
+## 檐廊 v0（增量 77）
+
+`StyleDNA.gallery_depth_m`（0=无）声明驱动：
+`perimeter_gallery_plan(span, depth, floor_height)` 按与外露柱
+相同的 3.6m 开间模数排柱位，form 与体积/masterplan 两路径同
+消费发射地面南/东/西三面檐廊——甲板条、檐梁与真实柱
+`perimeter_gallery` sweep（0.18m 断面量级），入口开间柱位
+避让具名。预设声明：neo_chinese 1.8m、southeast_asian 1.8m、
+kyoto_machiya 0.9m（缘侧半间量级）。深度纪律：<0.9m 站人
+下限具名拒绝（浅于站人深度只是檐廊装饰，基因禁忌）、>2.4m
+封顶具名（再深是房间）、跨度 <3.0m 或梁下净高 <2.1m 具名
+拒绝；与 loggia/斜撑同声明冲突具名、檐廊让行。深檐本身
+不再推断檐廊——classical 三段式深檐无声明即不发（深檐≠
+柱廊，取代旧体积路径推断+token 柱与 form 路径未发射具名）。
+借鉴 engawa/serambi/回廊的阈限逻辑（站人深度、柱列、檐下
+灰空间）采纳，改造为声明深度+模数柱位；拒绝深檐推断、
+token 柱冒充、浅条带冒充檐廊。边界：北向环绕、上层廊、
+环院连接各房的回廊布局、家具/活动语义未建，断面量级非
+木作尺寸、不作承重声称，carve 实体不发具名，未进 UE
+真机。基因 corridor_gallery gap→partial、veranda_threshold
+边界更新（仍 partial）。WP-7 收口，下一 WP-9 材质/
+TectonicKit（WP-6 UE EdMode 待真机轮次）。

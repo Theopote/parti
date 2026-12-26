@@ -73,11 +73,11 @@ SOUTHEAST_ASIAN_TROPICAL_GENES = (
         ai_use=("排平面先给门廊留真实深度与朝向再分室内；"
                 "引擎外廊只在体积路径发射时如实标注。"),
         sources=(_SEA_STILT, _SEA_THAI),
-        parti_fields=("eave_depth_m", "loggia_depth_m"),
+        parti_fields=("eave_depth_m", "gallery_depth_m"),
         capability="partial",
-        gap_note=("预设深檐 1.8m 在体积路径触发外廊甲板+柱廊"
-                  "发射，form 路径具名未发射；门廊的家具/活动"
-                  "语义与平面连通未建。"),
+        gap_note=("增量77 预设声明 gallery_depth_m=1.8 两路径"
+                  "同发地面外廊；门廊的家具/活动语义、平面"
+                  "连通与北向环绕未建。"),
     ),
     StyleGene(
         id="cross_ventilation_plan",
