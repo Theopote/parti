@@ -12,9 +12,11 @@ expressed 1 / partial 6 / gap 5（tun 农庄组团、门斗气闸与
 绿色贴图、半圆木皮或竖线贴图冒充）。nordic_timber 预设的
 unsupported_traits 一项（vertical board rhythm）与 gap
 基因对应；其余四个 gap 是本轮新照出的引擎缺口，预设未曾
-声明，基因中明示。另照出两处预设缺口：wwr_by_orientation
-未设（四面同窗墙比，与低太阳角逻辑相悖）、
-base_plinth_height_m 为 0（木墙脚落地）。
+声明，基因中明示。站内照出的两处预设缺口已于增量 52 补值：
+wwr_by_orientation 南 0.42/东 0.28/西 0.30/北 0.15（均值
+0.2875 近目标 0.30，低太阳角量级、非模拟结论）、
+base_plinth_height_m 0.45（积雪/溅水线量级；无基座几何后端，
+仍报 capability_gap）。
 
 范围说明：「北欧」不是一种风格——挪威 laft 原木谷地、
 瑞典 Falu 红板墙农庄、芬兰 hirsi+桑拿、冰岛草皮、丹麦
@@ -93,9 +95,9 @@ base_plinth_height_m 为 0（木墙脚落地）。
 - 变体：极昼/极夜地区朝向逻辑弱化，景观与避风优先，须明示
 - 变体：现代转译：三玻低辐射+高得热系数南窗，朝向逻辑保留、构造已变
 
-调用：排平面先定朝向与房间面宽；预设未设wwr_by_orientation，方案里应主动补朝向分化或说明为何不补。
+调用：排平面先定朝向与房间面宽；预设已设朝向分化（南 0.42/北 0.15，增量 52），纬度或气候不同时主动调整并说明。
 
-引擎边界（partial）：朝向窗墙比字段存在但 nordic_timber 预设未设（四面同为 0.30），无日照/采光模拟验收；太阳角数字为瑞典中部量级示意。依赖此基因时必须报 capability_gap。
+引擎边界（partial）：预设已设 wwr_by_orientation（南 0.42/东 0.28/西 0.30/北 0.15，均值 0.2875 近目标 0.30，增量 52 补 station 6 照出的缺口）；仍无日照/采光模拟验收，数值 为瑞典中部量级示意、非模拟结论。依赖此基因时必须报 capability_gap。
 
 来源：LivingLifeOne《Designing with Cold in Mind — Sweden Guide》https://livinglifeone.com/sweden-guide/
 
@@ -215,7 +217,7 @@ base_plinth_height_m 为 0（木墙脚落地）。
 ### raised_stone_plinth · 石基座抬升·木不触土（structure，partial）
 
 
-原理：木建筑寿命的第一条是干：石基座/石墩把木墙脚抬离地面与积雪，防潮、防腐、通风。stabbur 的柱上抬升是同一逻辑的极端版。预设未设 base_plinth_height_m，是本轮照出的预设缺口。
+原理：木建筑寿命的第一条是干：石基座/石墩把木墙脚抬离地面与积雪，防潮、防腐、通风。stabbur 的柱上抬升是同一逻辑的极端版。预设基座 0.45m（增量 52 补 station 6 照出的缺口）。
 
 - 做法：墙脚抬升量级按积雪与地形判断，基座材料与木墙分明
 - 做法：坡地用石墩/矮墙顺地形，不大挖大填硬做平台
@@ -225,9 +227,9 @@ base_plinth_height_m 为 0（木墙脚落地）。
 - 变体：沿海石基座更高防浪溅与风雨
 - 变体：现代转译：混凝土条基+防潮层，抬升逻辑保留、材料明示
 
-调用：定剖面时先定墙脚标高与基座，再排平面；预设基座为 0 时主动补或说明。
+调用：定剖面时先定墙脚标高与基座，再排平面；预设 0.45m 是积雪/溅水线量级，坡地与沿海主动调整并说明。
 
-引擎边界（partial）：有基座高度字段但 nordic_timber 预设未设（0），无石墩/通风间隙几何与防潮评估。依赖此基因时必须报 capability_gap。
+引擎边界（partial）：预设 base_plinth_height_m 0.45（增量 52）；仍无石墩/通风间隙几何与防潮评估，massing 无基座几何、apply_style 照报 capability_gap。依赖此基因时必须报 capability_gap。
 
 来源：Nordge《Stabbur, the Norwegian breadbasket》https://www.nordge.fr/en/inspirations-scandinavie/traditions/stabbur-le-grenier-norvegien/；Tyngdekraft《Log building in Norway / history of log building》https://tyngdekraft.com/en/log-building/blog/history-of-log-building
 

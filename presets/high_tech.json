@@ -28,8 +28,8 @@
   "opening_aspect_ratio": 0.0,
   "ornament_density": 0.2,
   "ornament_nodes": [],
-  "panel_joint_groove_m": 0.0,
-  "panel_joint_module_m": 0.0,
+  "panel_joint_groove_m": 0.02,
+  "panel_joint_module_m": 1.5,
   "relief_depth_m": 0.45,
   "rhythm_pattern": "",
   "ridge_ornament": false,
@@ -37,10 +37,14 @@
   "roof_curve_concavity": 0.0,
   "roof_pitch_deg": 30.0,
   "schema_version": "1",
-  "shading_apply_to_uses": [],
-  "shading_depth_m": 0.0,
-  "shading_spacing_m": 0.0,
-  "shading_type": "none",
+  "shading_apply_to_uses": [
+    "cafe_seating",
+    "living",
+    "office"
+  ],
+  "shading_depth_m": 0.45,
+  "shading_spacing_m": 0.45,
+  "shading_type": "horizontal_fins",
   "structure_exposure": "expressed_grid",
   "symmetry": "none",
   "symmetry_bias": 0.0,
@@ -65,5 +69,10 @@
     1.5,
     1.8
   ],
-  "wwr_by_orientation": {}
+  "wwr_by_orientation": {
+    "east": 0.55,
+    "north": 0.65,
+    "south": 0.6,
+    "west": 0.4
+  }
 }

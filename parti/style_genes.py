@@ -1691,16 +1691,18 @@ NORDIC_TIMBER_GENES = (
                   "优先，须明示",
                   "现代转译：三玻低辐射+高得热系数南窗，"
                   "朝向逻辑保留、构造已变"),
-        ai_use=("排平面先定朝向与房间面宽；预设未设"
-                "wwr_by_orientation，方案里应主动补朝向"
-                "分化或说明为何不补。"),
+        ai_use=("排平面先定朝向与房间面宽；预设已设朝向"
+                "分化（南 0.42/北 0.15，增量 52），纬度或"
+                "气候不同时主动调整并说明。"),
         sources=(_NORDIC_LIGHT,),
         parti_fields=("wwr_by_orientation",
                       "window_ratio_target", "eave_depth_m"),
         capability="partial",
-        gap_note=("朝向窗墙比字段存在但 nordic_timber 预设"
-                  "未设（四面同为 0.30），无日照/采光模拟"
-                  "验收；太阳角数字为瑞典中部量级示意。"),
+        gap_note=("预设已设 wwr_by_orientation（南 0.42/"
+                  "东 0.28/西 0.30/北 0.15，均值 0.2875 "
+                  "近目标 0.30，增量 52 补 station 6 照出"
+                  "的缺口）；仍无日照/采光模拟验收，数值"
+                  "为瑞典中部量级示意、非模拟结论。"),
     ),
     StyleGene(
         id="tun_farmstead_cluster",
@@ -1857,8 +1859,8 @@ NORDIC_TIMBER_GENES = (
         principle=("木建筑寿命的第一条是干：石基座/石墩把"
                    "木墙脚抬离地面与积雪，防潮、防腐、通风。"
                    "stabbur 的柱上抬升是同一逻辑的极端版。"
-                   "预设未设 base_plinth_height_m，是本轮"
-                   "照出的预设缺口。"),
+                   "预设基座 0.45m（增量 52 补 station 6 "
+                   "照出的缺口）。"),
         guidance=("墙脚抬升量级按积雪与地形判断，基座材料"
                   "与木墙分明",
                   "坡地用石墩/矮墙顺地形，不大挖大填硬做"
@@ -1870,12 +1872,15 @@ NORDIC_TIMBER_GENES = (
                   "现代转译：混凝土条基+防潮层，抬升逻辑"
                   "保留、材料明示"),
         ai_use=("定剖面时先定墙脚标高与基座，再排平面；"
-                "预设基座为 0 时主动补或说明。"),
+                "预设 0.45m 是积雪/溅水线量级，坡地与"
+                "沿海主动调整并说明。"),
         sources=(_NORDIC_STABBUR, _NORDIC_LAFT),
         parti_fields=("base_plinth_height_m", "materials"),
         capability="partial",
-        gap_note=("有基座高度字段但 nordic_timber 预设未设"
-                  "（0），无石墩/通风间隙几何与防潮评估。"),
+        gap_note=("预设 base_plinth_height_m 0.45（增量 "
+                  "52）；仍无石墩/通风间隙几何与防潮评估，"
+                  "massing 无基座几何、apply_style 照报 "
+                  "capability_gap。"),
     ),
     StyleGene(
         id="vertical_board_rhythm",
@@ -2326,9 +2331,9 @@ HIGH_TECH_GENES = (
                    "考虑气候变化的年代，2025 年起关闭"
                    "大修，目标之一是靠更换玻璃围护与"
                    "冷热系统把能耗降约 40%（Architectural "
-                   "Record 口径）。预设窗墙比 0.55 却未设"
-                   "朝向分化、遮阳类型为 none，是本轮"
-                   "照出的预设缺口。"),
+                   "Record 口径）。预设已设朝向分化与水平"
+                   "遮阳翼（增量 52 补 station 7 照出的"
+                   "缺口），但无环境模拟验收。"),
         guidance=("大玻璃必须配遮阳/朝向分化/通风路径"
                   "至少一项，逐面判",
                   "双层表皮报空腔维护与防火分隔代价，"
@@ -2342,19 +2347,21 @@ HIGH_TECH_GENES = (
                   "光井）",
                   "低技转译：外遮阳构件+可开启扇，"
                   "环境逻辑保留、系统简化明示"),
-        ai_use=("定表皮时逐面算太阳与风；预设无遮阳时"
-                "主动补或说明为何不补，引擎无双层"
-                "表皮时报 gap。"),
+        ai_use=("定表皮时逐面算太阳与风；预设朝向分化与"
+                "水平翼是起始量级、非模拟结论，气候不"
+                "同时主动调整，引擎无双层表皮时报 gap。"),
         sources=(_HT_GHERKIN, _HT_RENOVATION),
         parti_fields=("wwr_by_orientation", "shading_type",
                       "shading_depth_m",
                       "window_ratio_target"),
         capability="gap",
         gap_note=("无双层幕墙/光井通风/日照模拟后端；"
-                  "wwr_by_orientation 与 shading_type "
-                  "字段存在但 high_tech 预设未设"
-                  "（四面同为 0.55、无遮阳），预设未曾"
-                  "声明此缺口，本轮新照出。"),
+                  "预设已设 wwr_by_orientation（南 0.60/"
+                  "东 0.55/西 0.40/北 0.65，均值 0.55）"
+                  "与 horizontal_fins 遮阳（间距/深度 "
+                  "0.45m 量级，增量 52 补 station 7 新"
+                  "照出的缺口）；遮阳无几何后端、"
+                  "apply_style 照报 capability_gap。"),
     ),
     StyleGene(
         id="industrial_kit_of_parts",
@@ -2372,8 +2379,8 @@ HIGH_TECH_GENES = (
                   "报理由与造价",
                   "连接方式（栓接/挂接）可拆可换，"
                   "不全焊死",
-                  "预设 panel_joint_module_m 未设，"
-                  "方案里应补幕墙/板材分格模数或说明"),
+                  "预设分格模数 1.5m 与窗宽对位（增量 "
+                  "52），方案里核对目录规格与开间"),
         taboos=("每块板都异形定制，宣称工业化装配",
                 "部件不可单独更换，坏一块拆一面墙"
                 "仍称 kit of parts"),
@@ -2389,9 +2396,10 @@ HIGH_TECH_GENES = (
                       "panel_joint_groove_m"),
         capability="partial",
         gap_note=("材料调色板只有 glass_curtain/"
-                  "painted_steel 通用名，panel_joint "
-                  "模数字段存在但预设未设；无部件清单/"
-                  "连接节点/更换路径建模。"),
+                  "painted_steel 通用名；预设 panel_joint "
+                  "模数 1.5m/缝 0.02m（增量 52，与窗宽"
+                  "1.5/1.8m 对位）；无部件清单/连接节点/"
+                  "更换路径建模，立面分格无几何后端。"),
     ),
     StyleGene(
         id="honest_materials_maintenance",

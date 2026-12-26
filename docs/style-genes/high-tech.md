@@ -15,9 +15,11 @@ expressed 1 / partial 6 / gap 5（外露桁架与拉杆、斜交网格
 composition、signage mount points）与三个 gap 基因一一
 对应；其余两个 gap（diagrid 外壳、环境表皮）是本轮新照出
 的引擎缺口，预设未曾声明，基因中明示。另照出三处预设
-缺口：wwr_by_orientation 未设（窗墙比 0.55 四面同值）、
-shading_type 为 none（大玻璃无遮阳）、
-panel_joint_module_m 未设（幕墙无分格模数）。
+缺口已于增量 52 补值：wwr_by_orientation 南 0.60/东 0.55/
+西 0.40/北 0.65（均值 0.55，西低避低阳、北高取漫射）、
+shading_type horizontal_fins（间距/深度 0.45m 量级）、
+panel_joint_module_m 1.5（与窗宽对位）；遮阳与分格无几何
+后端，仍报 capability_gap，数值非环境模拟结论。
 
 范围说明：「高技派」不是一种风格——罗杰斯/皮亚诺的里外
 翻转与颜色编码、福斯特的悬吊结构与全球预制、后期环境
@@ -235,7 +237,7 @@ diagrid 合法分化；名称由记者推广、并非所有被归入的建筑师
 
 ### environmental_skin · 环境表皮·遮阳与通风（facade，gap）
 
-原理：成熟期高技派把表皮当环境机器：双层幕墙空腔遮阳、螺旋光井驱动自然通风、汇丰的太阳镜面把日光反射进中庭。反面证据同样明确：蓬皮杜建成于不考虑气候变化的年代，2025 年起关闭大修，目标之一是靠更换玻璃围护与冷热系统把能耗降约 40%（Architectural Record 口径）。预设窗墙比 0.55 却未设朝向分化、遮阳类型为 none，是本轮照出的预设缺口。
+原理：成熟期高技派把表皮当环境机器：双层幕墙空腔遮阳、螺旋光井驱动自然通风、汇丰的太阳镜面把日光反射进中庭。反面证据同样明确：蓬皮杜建成于不考虑气候变化的年代，2025 年起关闭大修，目标之一是靠更换玻璃围护与冷热系统把能耗降约 40%（Architectural Record 口径）。预设已设朝向分化与水平遮阳翼（增量 52 补 station 7 照出的缺口），但无环境模拟验收。
 
 - 做法：大玻璃必须配遮阳/朝向分化/通风路径至少一项，逐面判
 - 做法：双层表皮报空腔维护与防火分隔代价，不只报节能
@@ -246,9 +248,9 @@ diagrid 合法分化；名称由记者推广、并非所有被归入的建筑师
 - 变体：光井通风支（30 St Mary Axe 螺旋光井）
 - 变体：低技转译：外遮阳构件+可开启扇，环境逻辑保留、系统简化明示
 
-调用：定表皮时逐面算太阳与风；预设无遮阳时主动补或说明为何不补，引擎无双层表皮时报 gap。
+调用：定表皮时逐面算太阳与风；预设朝向分化与水平翼是起始量级、非模拟结论，气候不同时主动调整，引擎无双层表皮时报 gap。
 
-引擎边界（gap）：无双层幕墙/光井通风/日照模拟后端；wwr_by_orientation 与 shading_type 字段存在但 high_tech 预设未设（四面同为 0.55、无遮阳），预设未曾声明此缺口，本轮新照出。依赖此基因时必须报 capability_gap。
+引擎边界（gap）：无双层幕墙/光井通风/日照模拟后端；预设已设 wwr_by_orientation（南 0.60/东 0.55/西 0.40/北 0.65，均值 0.55）与 horizontal_fins 遮阳（间距/深度 0.45m 量级，增量 52 补 station 7 新照出的缺口）；遮阳无几何后端、apply_style 照报 capability_gap。依赖此基因时必须报 capability_gap。
 
 来源：ArchEyes《The Gherkin by Foster + Partners》https://archeyes.com/the-gherkin-swiss-re-headquarters-by-foster-partners-sustainable-elegance/；Architectural Record《Paris's Centre Pompidou to Close in September 2025 for a Major Revamp》https://www.architecturalrecord.com/articles/16980-pariss-centre-pompidou-to-close-in-september-2025-for-a-major-revamp
 
@@ -260,7 +262,7 @@ diagrid 合法分化；名称由记者推广、并非所有被归入的建筑师
 
 - 做法：构件按模数与目录规格选，定制件逐件报理由与造价
 - 做法：连接方式（栓接/挂接）可拆可换，不全焊死
-- 做法：预设 panel_joint_module_m 未设，方案里应补幕墙/板材分格模数或说明
+- 做法：预设分格模数 1.5m 与窗宽对位（增量 52），方案里核对目录规格与开间
 - 禁忌：每块板都异形定制，宣称工业化装配
 - 禁忌：部件不可单独更换，坏一块拆一面墙仍称 kit of parts
 - 变体：目录部件支（伊姆斯住宅：标准件拼装）
@@ -269,7 +271,7 @@ diagrid 合法分化；名称由记者推广、并非所有被归入的建筑师
 
 调用：定材料时先问哪些是目录件、哪些定制、坏了怎么换；引擎无部件清单时报 partial。
 
-引擎边界（partial）：材料调色板只有 glass_curtain/painted_steel 通用名，panel_joint 模数字段存在但预设未设；无部件清单/连接节点/更换路径建模。依赖此基因时必须报 capability_gap。
+引擎边界（partial）：材料调色板只有 glass_curtain/painted_steel 通用名；预设 panel_joint 模数 1.5m/缝 0.02m（增量 52，与窗宽1.5/1.8m 对位）；无部件清单/连接节点/更换路径建模，立面分格无几何后端。依赖此基因时必须报 capability_gap。
 
 来源：SAH Archipedia《Eames House》https://sah-archipedia.org/buildings/CA-01-037-0071；Dezeen《Foster's Hong Kong HSBC building is a revolutionary high-tech skyscraper》2019 https://www.dezeen.com/2019/11/27/norman-foster-hsbc-building-hong-kong-bank/
 

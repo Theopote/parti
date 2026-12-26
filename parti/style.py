@@ -641,6 +641,25 @@ PRESETS = {
         cantilever_strategy="diagonal_struts",
         window_ratio_target=0.55, window_widths_m=(1.5, 1.8),
         window_sill_m=0.3, window_height_m=2.1,
+        # Increment 52 fills the holes gene station 7 named.
+        # Orientation split keeps the 0.55 mean: west lowest
+        # (low sun glare/heat), north highest (diffuse light
+        # only), south/east between. Starting law, not a
+        # climate simulation result.
+        wwr_by_orientation=(("east", 0.55), ("north", 0.65),
+                            ("south", 0.60), ("west", 0.40)),
+        # Horizontal fins: the environmental-skin gene's low-
+        # tech branch. Depth/spacing 0.45 m is a magnitude for
+        # south-sun cut-off at office scale, not a sized
+        # shading calculation; no shading geometry yet, so
+        # apply_style still reports it as a capability gap.
+        shading_type="horizontal_fins", shading_spacing_m=0.45,
+        shading_depth_m=0.45,
+        shading_apply_to_uses=("cafe_seating", "living", "office"),
+        # Curtain-wall module 1.5 m matches the preset's own
+        # window widths (1.5/1.8 m) and common unitised-panel
+        # magnitude; groove 0.02 m is a shadow-gap magnitude.
+        panel_joint_module_m=1.5, panel_joint_groove_m=0.02,
         roof="flat", relief_depth_m=0.45, ornament_density=0.2,
         materials=MaterialPalette(wall="glass_curtain",
                                   roof="standing_seam_grey",
@@ -655,6 +674,18 @@ PRESETS = {
         emphasis=-0.2,
         window_ratio_target=0.30, window_widths_m=(0.9, 1.5, 1.8),
         window_sill_m=0.6, window_height_m=1.8,
+        # Increment 52 fills the holes gene station 6 named.
+        # Low-sun split, mean 0.2875 near the 0.30 target:
+        # south harvests winter sun, north stays small for
+        # diffuse light and heat loss. Starting law for
+        # Swedish-mid-latitude magnitude, not a simulation.
+        wwr_by_orientation=(("east", 0.28), ("north", 0.15),
+                            ("south", 0.42), ("west", 0.30)),
+        # Raised stone plinth 0.45 m: above splash/snow line
+        # magnitude (between kyoto_machiya 0.35 and classical
+        # 0.6 in this preset set); massing has no plinth
+        # geometry yet, so it still reports as a gap.
+        base_plinth_height_m=0.45,
         roof="gable", roof_pitch_deg=38.0, eave_depth_m=0.45,
         relief_depth_m=0.05, ornament_density=0.05,
         materials=MaterialPalette(wall="timber_cladding",

@@ -1,6 +1,6 @@
 {
   "arch_rise_ratio": 0.0,
-  "base_plinth_height_m": 0.0,
+  "base_plinth_height_m": 0.45,
   "cantilever_strategy": "none",
   "climate_affinity": [],
   "column_entasis": 0.0,
@@ -64,5 +64,10 @@
     1.5,
     1.8
   ],
-  "wwr_by_orientation": {}
+  "wwr_by_orientation": {
+    "east": 0.28,
+    "north": 0.15,
+    "south": 0.42,
+    "west": 0.3
+  }
 }

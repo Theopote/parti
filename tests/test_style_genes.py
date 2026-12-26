@@ -529,14 +529,22 @@ class TestNordicTimberGenes(unittest.TestCase):
         self.assertIn("chalet", "".join(
             by_id["steep_snow_gable"].taboos))
 
-    def test_preset_holes_named(self):
+    def test_preset_holes_filled_increment52(self):
+        # Station 6 named two holes; increment 52 fills them
+        # with magnitude values. Capability stays partial:
+        # no daylight simulation, no plinth geometry.
         dna = PRESETS["nordic_timber"]
-        self.assertEqual(dna.wwr_by_orientation, ())
-        self.assertEqual(dna.base_plinth_height_m, 0.0)
+        self.assertEqual(dna.wwr_map(),
+                         {"east": 0.28, "north": 0.15,
+                          "south": 0.42, "west": 0.30})
+        self.assertAlmostEqual(
+            sum(dna.wwr_map().values()) / 4, 0.2875)
+        self.assertEqual(dna.base_plinth_height_m, 0.45)
         by_id = {g.id: g for g in NORDIC_TIMBER_GENES}
-        self.assertIn("未设", by_id["low_sun_south_light"].gap_note)
-        self.assertIn("未设",
-                      by_id["raised_stone_plinth"].gap_note)
+        for gid in ("low_sun_south_light",
+                    "raised_stone_plinth"):
+            self.assertIn("增量 52", by_id[gid].gap_note)
+            self.assertEqual(by_id[gid].capability, "partial")
 
     def test_doc_mirrors_code(self):
         for g in NORDIC_TIMBER_GENES:
@@ -635,15 +643,28 @@ class TestHighTechGenes(unittest.TestCase):
         self.assertIn("未发射", "".join(
             by_id["exposed_trusses_tie_rods"].guidance))
 
-    def test_preset_holes_named(self):
+    def test_preset_holes_filled_increment52(self):
+        # Station 7 named three holes; increment 52 fills
+        # them. Mean WWR stays 0.55; environmental skin
+        # stays gap (no double skin / simulation).
         dna = PRESETS["high_tech"]
         self.assertEqual(dna.window_ratio_target, 0.55)
-        self.assertEqual(dna.wwr_by_orientation, ())
-        self.assertEqual(dna.shading_type, "none")
-        self.assertEqual(dna.panel_joint_module_m, 0.0)
+        self.assertEqual(dna.wwr_map(),
+                         {"east": 0.55, "north": 0.65,
+                          "south": 0.60, "west": 0.40})
+        self.assertAlmostEqual(
+            sum(dna.wwr_map().values()) / 4, 0.55)
+        self.assertEqual(dna.shading_type, "horizontal_fins")
+        self.assertEqual(dna.shading_depth_m, 0.45)
+        self.assertEqual(dna.panel_joint_module_m, 1.5)
+        self.assertIn(dna.panel_joint_module_m,
+                      dna.window_widths_m)
         by_id = {g.id: g for g in HIGH_TECH_GENES}
-        self.assertIn("未设", by_id["environmental_skin"].gap_note)
-        self.assertIn("未设",
+        self.assertIn("增量 52",
+                      by_id["environmental_skin"].gap_note)
+        self.assertEqual(by_id["environmental_skin"].capability,
+                         "gap")
+        self.assertIn("增量 52",
                       by_id["industrial_kit_of_parts"].gap_note)
 
     def test_doc_mirrors_code(self):
