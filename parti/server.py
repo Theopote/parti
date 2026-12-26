@@ -37,6 +37,7 @@ from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
 from .plan_svg import render_typology_svg
 from .site import NeighborBuilding, assess_neighbor_context
 from .plot_polygon import PlotPolygon, solve_plot_polygon
+from .sculpt import SculptOp, sculpt_and_compile
 from .style import PRESETS
 from .tools import _dna_to_dict
 from .typology import TYPOLOGIES, solve_typology, typology_candidates
@@ -485,6 +486,46 @@ def handle_form_compile_request(body: dict) -> dict:
     }
 
 
+def handle_form_sculpt_request(body: dict) -> dict:
+    """Pure function backing POST /v1/form/sculpt (WP-6 v0).
+
+    Stateless viewport round trip: recipe + drag ops + locked node ids
+    in, new recipe + inverse ops (Ctrl+Z) + recompiled scene out.
+    Locked/collapsing drags come back as a named rejected receipt with
+    the recipe untouched, not an HTTP error and not a silent clamp.
+    """
+    _reject_unknown(body, {"recipe", "ops", "locked_node_ids",
+                           "snap_m"}, "/v1/form/sculpt")
+    recipe = _form_recipe_from_request(_required(body, "recipe",
+                                                 "/v1/form/sculpt"))
+    raw_ops = _required(body, "ops", "/v1/form/sculpt")
+    if not isinstance(raw_ops, list):
+        raise ValueError(f"ops must be a list, got {raw_ops!r}")
+    ops = []
+    for i, entry in enumerate(raw_ops):
+        where = f"ops[{i}]"
+        if not isinstance(entry, dict):
+            raise ValueError(f"{where} must be an object, got {entry!r}")
+        _reject_unknown(entry, {"node_id", "handle", "delta"}, where)
+        ops.append(SculptOp(
+            node_id=_str_field(_required(entry, "node_id", where),
+                               f"{where}.node_id"),
+            handle=_str_field(_required(entry, "handle", where),
+                              f"{where}.handle"),
+            delta=_num_field(_required(entry, "delta", where),
+                             f"{where}.delta"),
+        ))
+    locked_raw = body.get("locked_node_ids", [])
+    if not isinstance(locked_raw, list) or not all(
+            isinstance(x, str) for x in locked_raw):
+        raise ValueError("locked_node_ids must be a list of strings, "
+                         f"got {locked_raw!r}")
+    snap_m = _num_field(body.get("snap_m", 0.0), "snap_m")
+    # Receipt status (applied/rejected/noop) is the status; an outer
+    # "ok" would dress a refused drag up as success.
+    return sculpt_and_compile(recipe, ops, locked_raw, snap_m)
+
+
 def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None):
     sessions = architect_sessions if architect_sessions is not None else {}
 
@@ -607,6 +648,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     self._send_json(200, handle_masterplan_request(body))
                 elif route == "/v1/form/compile":
                     self._send_json(200, handle_form_compile_request(body))
+                elif route == "/v1/form/sculpt":
+                    self._send_json(200, handle_form_sculpt_request(body))
                 elif route == "/v1/command":
                     self._send_json(200, backend.handle(body))
                 elif route == "/v1/design":

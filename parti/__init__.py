@@ -105,6 +105,8 @@ from .form_grammar import (FORM_OPS, NODE_ROLES, ROOF_FORMS,
                            cantilever_view_villa_recipe, evaluate_form_recipe,
                            neo_chinese_courtyard_hall_recipe,
                            twin_tower_skybridge_recipe)
+from .sculpt import (SCULPT_HANDLES, SculptOp, SculptReceipt,
+                     SculptSession, apply_sculpt_ops, sculpt_and_compile)
 
 __all__ = [
     "BuildingPlan", "Degradation", "Facade", "FloorPlan", "Massing",

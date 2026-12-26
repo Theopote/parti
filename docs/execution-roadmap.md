@@ -60,6 +60,7 @@
 * **目标**：在 `PartiEditor` 中围绕 [PartiSiteBoundaryActor.h](file:///d:/development/parti/ue-plugin/Parti/Source/PartiCore/Public/Actors/PartiSiteBoundaryActor.h) 扩展体块控制手柄（拖拉单栋体块高度、退台深度、悬挑方向），实时驱动 `FormRecipe` 重编译，且每一步操作都支持 `Ctrl+Z` 撤销。
 * **涉及文件**：`PartiEditor/Private/EdMode/`、`SPartiArchitectPanel.cpp`。
 * **验收标准**：用户在 UE 视口拖拽体块高度或红线拐点后，1 秒内完成局部重编译，原有已锁定元素不被覆盖。
+  * **状态（2026-12-26 增量 63）**：Python 侧契约 v0 落地——`parti/sculpt.py` 面手柄推拉（top/east/west/north/south 对面固定、move_*/rotate，退台深度/悬挑方向即 setback/cantilever 节点面拖，旋转节点面为本地坐标系并具名）+ 原子批次（锁定节点/未知节点/尺寸塌缩 <0.3m 整批具名拒绝、配方不动、不静默钳制；超限高/悬挑比照常应用并由评估降级具名）+ snap 具名 + 逆操作回执（Ctrl+Z 无需服务端会话）+ `SculptSession` undo/redo 栈语义（版本单调、redo 清除具名、空栈具名 noop）+ `POST /v1/form/sculpt` 无状态往返（新配方+逆操作+重编译场景+实测毫秒，超 1s 预算具名）。借鉴 SketchUp Push/Pull 面语义（采纳）/UE gizmo 事务（改造为逆操作）/静默钳制（拒绝）。边界：UE EdMode 手柄与视口拖拽未做、未编译验证，验收标准真机部分未达成；红线拐点拖拽（地块多边形）不在本契约内。
 
 ---
 
