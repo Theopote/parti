@@ -338,6 +338,232 @@ def _pt_ue(x_m: float, y_m: float, z_m: float,
                          z_m + offset_m[2]))
 
 
+_WP5_ROOFS = ("pyramid", "dome", "barrel_vault", "folded_plate")
+
+
+def _compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
+                      sweeps, instances, rotation_deg, pivot_m):
+    """WP-5 roofs: pyramid / dome+drum / barrel vault / folded plate.
+
+    Borrowing, critically: segmented revolution/loft surfaces are the
+    generic parametric-surface idea behind Rhino/Grasshopper roof
+    definitions, adopted as typed architectural forms with named
+    parts (drum, springing end walls, fold ridges) rather than a
+    general NURBS kernel. Rejected for v0, and not faked: smooth
+    shading claims (facets are flat, counts are in semantic ids),
+    pendentive/squinch transition geometry (the dome drum sits on a
+    flat roof slab whose corners stay visible), and structural
+    shell thickness (single surface over an eave slab, like the
+    pitched roofs). Every facet ring is CCW seen from outside in
+    Parti coordinates, matching the pitched-roof convention.
+    """
+    eave = max(0.0, dna.eave_depth_m)
+    x0, y0 = vol.x_m - eave, vol.y_m - eave
+    x1, y1 = vol.x_m + vol.w_m + eave, vol.y_m + vol.d_m + eave
+    w_eff, d_eff = x1 - x0, y1 - y0
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    kind = dna.roof
+    pitch = math.radians(max(5.0, min(60.0, dna.roof_pitch_deg)))
+    sb.box("slab", f"{vol.id}:roof_base", "roof",
+           x0, y0, z_eave - 0.12, x1, y1, z_eave)
+
+    def finial(z_top):
+        if not dna.ridge_ornament:
+            return
+        orn_kind = next(
+            (n.kind for n in dna.ornament_nodes
+             if n.anchor == "roof_ridge_end"), "ridge_finial")
+        orn_scale = next(
+            (n.scale_m for n in dna.ornament_nodes
+             if n.anchor == "roof_ridge_end"), 0.6)
+        instances.append(KitInstance(
+            id=f"{building_id}:{vol.id}:roof_finial",
+            building_id=building_id, semantic_role="ornament_node",
+            kit_tag=orn_kind, style_id=dna.id,
+            material_slot=_SLOT["accent"],
+            location_cm=_pt_ue(cx, cy, z_top, offset_m,
+                               rotation_deg, pivot_m),
+            rotation_deg=[0.0, -rotation_deg, 0.0],
+            target_bounds_cm=[round(orn_scale * 100, 1),
+                              round(orn_scale * 60, 1),
+                              round(orn_scale * 100, 1)],
+            semantic_id=f"{vol.id}:roof_apex"))
+
+    if kind == "pyramid":
+        # 攒尖: rectangular rings lofted to a single apex; roof
+        # concavity (举折) subdivides the slope like the hip roof.
+        rise = round(min(w_eff, d_eff) / 2.0 * math.tan(pitch), 4)
+        concavity = dna.roof_curve_concavity
+        steps = 4 if concavity > 0.01 else 1
+        rings = []
+        for s in range(steps + 1):
+            t = s / steps  # 0 eave -> 1 apex
+            hx = (w_eff / 2.0) * (1.0 - t)
+            hy = (d_eff / 2.0) * (1.0 - t)
+            z = (z_eave + rise * t
+                 + roof_curve_deflection(t, concavity, rise))
+            rings.append([(cx - hx, cy - hy, z), (cx + hx, cy - hy, z),
+                          (cx + hx, cy + hy, z), (cx - hx, cy + hy, z)])
+        side_names = ("s", "e", "n", "w")
+        for s in range(steps):
+            lo, hi = rings[s], rings[s + 1]
+            for e in range(4):
+                a, b = lo[e], lo[(e + 1) % 4]
+                c, d = hi[(e + 1) % 4], hi[e]
+                pts = [a, b, c] if c == d else [a, b, c, d]
+                sb.face("roof",
+                        f"{vol.id}:roof_pyramid_{side_names[e]}_{s}",
+                        "roof", pts)
+        finial(z_eave + rise)
+        return
+
+    if kind == "dome":
+        # 穹顶 + 鼓座: polygonal drum with window instances, then a
+        # segmented hemisphere. The drum is inscribed in the short
+        # span; slab corners outside it stay as flat roof.
+        r = min(w_eff, d_eff) / 2.0
+        drum_h = round(max(1.0, min(2.4, 0.22 * r)), 4)
+        segs = 24
+        bands = 6
+
+        def ring(radius, z):
+            return [(cx + radius * math.cos(2 * math.pi * i / segs),
+                     cy + radius * math.sin(2 * math.pi * i / segs), z)
+                    for i in range(segs)]
+
+        drum_lo = ring(r, z_eave)
+        drum_hi = ring(r, z_eave + drum_h)
+        for i in range(segs):
+            j = (i + 1) % segs
+            sb.face("gable", f"{vol.id}:dome_drum_{i}", "wall",
+                    [drum_lo[i], drum_lo[j], drum_hi[j], drum_hi[i]])
+        sweeps.append(ProfileSweep(
+            id=f"{building_id}:{vol.id}:dome_drum_cornice",
+            building_id=building_id, kind="cornice",
+            semantic_id=f"{vol.id}:dome_drum",
+            material_slot=_SLOT["accent"],
+            path_cm=[_pt_ue(px, py, z_eave + drum_h, offset_m,
+                            rotation_deg, pivot_m)
+                     for px, py, _ in drum_hi],
+            profile_2d_cm=[[0.0, 0.0], [16.0, 0.0], [20.0, 14.0],
+                           [0.0, 14.0]],
+            closed_path=True))
+        if dna.window_ratio_target > 0:
+            win_tag = ("window_arched" if dna.arch_rise_ratio >= 0.2
+                       else "window_standard")
+            win_w = min(1.2, 2 * math.pi * r / segs * 0.55)
+            win_h = min(dna.window_height_m, drum_h - 0.25)
+            for i in range(0, segs, 2):
+                phi = 2 * math.pi * (i + 0.5) / segs
+                instances.append(KitInstance(
+                    id=f"{building_id}:{vol.id}:drum_win_{i}",
+                    building_id=building_id,
+                    semantic_role="window_assembly",
+                    kit_tag=win_tag, style_id=dna.id,
+                    material_slot=_SLOT["glass"],
+                    location_cm=_pt_ue(
+                        cx + r * math.cos(phi),
+                        cy + r * math.sin(phi),
+                        z_eave + (drum_h - win_h) / 2.0,
+                        offset_m, rotation_deg, pivot_m),
+                    # UE yaw: south normal 0, east 270 (y mirrored).
+                    rotation_deg=[0.0,
+                                  (270.0 - math.degrees(phi))
+                                  % 360.0 - rotation_deg, 0.0],
+                    target_bounds_cm=[round(win_w * 100, 1), 24.0,
+                                      round(win_h * 100, 1)],
+                    semantic_id=f"{vol.id}:dome_drum:opening_{i}"))
+        prev = drum_hi
+        for b in range(1, bands + 1):
+            phi = (math.pi / 2.0) * b / bands
+            if b == bands:
+                apex = (cx, cy, z_eave + drum_h + r)
+                for i in range(segs):
+                    j = (i + 1) % segs
+                    sb.face("roof", f"{vol.id}:roof_dome_{b}_{i}",
+                            "roof", [prev[i], prev[j], apex])
+            else:
+                cur = ring(r * math.cos(phi),
+                           z_eave + drum_h + r * math.sin(phi))
+                for i in range(segs):
+                    j = (i + 1) % segs
+                    sb.face("roof", f"{vol.id}:roof_dome_{b}_{i}",
+                            "roof",
+                            [prev[i], prev[j], cur[j], cur[i]])
+                prev = cur
+        finial(z_eave + drum_h + r)
+        return
+
+    # barrel_vault / folded_plate share a profile across the short
+    # span, extruded along the long axis, with profile end walls.
+    ridge_x_axis = w_eff >= d_eff
+    span = d_eff if ridge_x_axis else w_eff
+    half = span / 2.0
+    if kind == "barrel_vault":
+        # True circular segment: pitch is the springing tangent
+        # angle, rise = half * tan(pitch / 2).
+        alpha = max(math.radians(10.0), pitch)
+        rise = half * math.tan(alpha / 2.0)
+        radius = (half * half + rise * rise) / (2.0 * rise)
+        n = 12
+        profile = []
+        for i in range(n + 1):
+            u = -half + span * i / n
+            z = (z_eave + math.sqrt(max(0.0, radius ** 2 - u ** 2))
+                 - (radius - rise))
+            profile.append((u, z_eave if i in (0, n) else z))
+    else:  # folded_plate
+        # Zigzag folds: valleys at both eaves, module ~1.8m a slope.
+        n = max(4, int(round(span / 1.8)))
+        if n % 2:
+            n += 1
+        fold_pitch = math.radians(
+            max(10.0, min(45.0, dna.roof_pitch_deg)))
+        rise = (span / n) * math.tan(fold_pitch)
+        profile = [(-half + span * i / n,
+                    z_eave + (rise if i % 2 else 0.0))
+                   for i in range(n + 1)]
+
+    def pt(u, z, along):
+        # u across span (centred), along = 0/1 at the two ends.
+        if ridge_x_axis:
+            return (x0 if along == 0 else x1, cy + u, z)
+        return (cx + u, y0 if along == 0 else y1, z)
+
+    for i in range(len(profile) - 1):
+        (ua, za), (ub, zb) = profile[i], profile[i + 1]
+        if ridge_x_axis:
+            pts = [pt(ua, za, 0), pt(ua, za, 1),
+                   pt(ub, zb, 1), pt(ub, zb, 0)]
+        else:
+            pts = [pt(ua, za, 1), pt(ua, za, 0),
+                   pt(ub, zb, 0), pt(ub, zb, 1)]
+        sb.face("roof", f"{vol.id}:roof_{kind}_{i}", "roof", pts)
+    # End walls: profile strip down to the eave line. Winding
+    # follows the gable-triangle convention per end.
+    for end in (0, 1):
+        for i in range(len(profile) - 1):
+            (ua, za), (ub, zb) = profile[i], profile[i + 1]
+            if za <= z_eave + _EPS and zb <= z_eave + _EPS:
+                continue
+            a_base = pt(ua, z_eave, end)
+            b_base = pt(ub, z_eave, end)
+            a_top = pt(ua, za, end)
+            b_top = pt(ub, zb, end)
+            # Outward normal is -axis at end 0, +axis at end 1;
+            # the axis direction flips with ridge orientation.
+            flip = (end == 0) == ridge_x_axis
+            pts = ([b_base, a_base, a_top, b_top] if flip
+                   else [a_base, b_base, b_top, a_top])
+            pts = [p for k, p in enumerate(pts)
+                   if k == 0 or any(
+                       abs(p[m] - pts[k - 1][m]) > 1e-9
+                       for m in range(3))]
+            if len(pts) >= 3:
+                sb.face("gable",
+                        f"{vol.id}:{kind}_end{end}_{i}", "wall", pts)
+
+
 def _compile_curved_or_pitched_roof(
     sb: _ShellBuilder,
     vol: MassingVolume,
@@ -350,7 +576,7 @@ def _compile_curved_or_pitched_roof(
     rotation_deg: float = 0.0,
     pivot_m: tuple[float, float] = (0.0, 0.0),
 ) -> None:
-    """Compile flat parapet, gable, hip, or curved East Asian (举折) roof."""
+    """Compile flat, shed, gable, hip (举折 curve), or WP-5 roofs."""
     eave = max(0.0, dna.eave_depth_m)
     x0, y0 = vol.x_m - eave, vol.y_m - eave
     x1, y1 = vol.x_m + vol.w_m + eave, vol.y_m + vol.d_m + eave
@@ -389,6 +615,12 @@ def _compile_curved_or_pitched_roof(
         sb.face("gable", f"{vol.id}:shed_east", "wall", [
             (x1, y0, z_eave), (x1, y1, z_eave), (x1, y1, z_hi),
         ])
+        return
+
+    if roof_kind in _WP5_ROOFS:
+        _compile_wp5_roof(sb, vol, dna, z_eave, building_id,
+                          offset_m, sweeps, instances,
+                          rotation_deg, pivot_m)
         return
 
     # Pitched roof (gable or hip), ridge along longer axis
@@ -1181,14 +1413,16 @@ def compile_typology_hybrid(
 # never span a court and the cut faces become inner facades with
 # openings). Rejected for v0, and named in the receipt instead of
 # faked: boolean union of interpenetrating solids, subtraction
-# involving rotated volumes, and the WP-5 roof forms
-# (pyramid/dome/barrel_vault/folded_plate), which compile as a
-# named flat cap until WP-5 lands. Interior fit-out is deferred by
+# involving rotated volumes. WP-5 roof forms
+# (pyramid/dome/barrel_vault/folded_plate) compile as real
+# geometry since increment 61. Interior fit-out is deferred by
 # the blueprint, so decomposition seams carry no walls.
 
 _FORM_ROOF_MAP = {"flat": "flat", "gable": "gable", "hip": "hip",
-                  "hip_gable": "hip", "shed": "shed"}
-_FORM_ROOF_WP5 = ("pyramid", "dome", "barrel_vault", "folded_plate")
+                  "hip_gable": "hip", "shed": "shed",
+                  "pyramid": "pyramid", "dome": "dome",
+                  "barrel_vault": "barrel_vault",
+                  "folded_plate": "folded_plate"}
 
 
 def _box_subtract(box, cut):
@@ -1371,7 +1605,7 @@ def compile_form_recipe_hybrid(
 
     Node x_m/y_m is the unrotated min corner; rotation_deg rotates
     the node CCW in plan about its footprint centre. Every op in
-    FORM_OPS emits geometry; every shortfall (WP-5 roof, rotated
+    FORM_OPS emits geometry; every shortfall (rotated
     carve, interpenetration, floating mass, unsupported bridge end,
     style features this compiler does not emit) is a named
     Degradation, never a silent substitution.
@@ -1578,16 +1812,10 @@ def compile_form_recipe_hybrid(
                 "carve removes the whole solid; nothing emitted"))
             continue
         roof_form = node.roof_form
-        if roof_form in _FORM_ROOF_WP5:
-            degs.append(Degradation(
-                "capability_gap", node.id,
-                f"roof_form {roof_form!r} is WP-5 and not built "
-                "yet; a flat cap is emitted instead"))
-            roof_form = "flat"
         if carved and roof_form != "flat":
             degs.append(Degradation(
                 "capability_gap", node.id,
-                f"pitched roof {roof_form!r} over a carved solid "
+                f"roof_form {roof_form!r} over a carved solid "
                 "is not built; flat cap pieces are emitted instead"))
             roof_form = "flat"
         node_dna = replace(
@@ -1595,9 +1823,9 @@ def compile_form_recipe_hybrid(
             roof_curve_concavity=max(dna.roof_curve_concavity, 0.18)
             if node.roof_form == "hip_gable"
             else dna.roof_curve_concavity)
-        # node_dna is deliberately not re-validated: 'shed' is a
-        # legal form roof the roof compiler emits, but StyleDNA
-        # ROOF_PREFS does not list it yet.
+        # node_dna is deliberately not re-validated: 'shed' and the
+        # WP-5 forms are legal form roofs the roof compiler emits,
+        # but StyleDNA ROOF_PREFS does not list them yet.
 
         for idx, sub in enumerate(sub_boxes):
             # Floor slabs (never spanning a carved void).

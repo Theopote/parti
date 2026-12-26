@@ -44,7 +44,7 @@
   * `add_bridge`（高层空中连廊 / 院落游廊）
 * **涉及文件**：`parti/form_grammar.py`、`parti/hybrid_compiler.py`、`parti/server.py`（新增 `POST /v1/form/compile`）。
 * **验收标准**：同一套 `FormRecipe` 操作树可稳定编译出“带空中连廊的双塔裙房”、“旋转 15° 观海悬挑别墅”、“退台叠院文化中心” 3 个非方盒标杆案例，在 UE5 中零破面、法线全部朝外。
-* **状态（2026-12-26 增量 60）**：v0 已落地 `parti/hybrid_compiler.py::compile_form_recipe_hybrid` + `POST /v1/form/compile`（preset/recipe 二选一，严格字段校验）——八种 op 全发几何：base/wing 逐层分解墙窗且支持任意 `rotation_deg`（绕足迹中心，顶点发射时旋转）、setback 露台环、cantilever soffit 具名、carve 真挖空（盒体减法分解，楼板不跨空、切割面成带窗内立面）、bridge 逐端支撑检查、plinth 台基+压顶线；节点屋顶 flat/gable/hip/hip_gable/shed 真生成。边界：pyramid/dome/barrel_vault/folded_plate 属 WP-5 具名平顶盖替代、旋转体 carve 不减法具名、实体穿模只报不并集、悬空/无支撑连廊端具名、窗套/百叶/外露柱等风格特征待 WP-7 具名、室内分隔后置分解缝不发墙、未进 UE 真机（零破面验收待真机）。三标杆案例由 `tests/test_form_compiler.py` 15 测试钉住。详见 `docs/form-compiler.md`。
+* **状态（2026-12-26 增量 60）**：v0 已落地 `parti/hybrid_compiler.py::compile_form_recipe_hybrid` + `POST /v1/form/compile`（preset/recipe 二选一，严格字段校验）——八种 op 全发几何：base/wing 逐层分解墙窗且支持任意 `rotation_deg`（绕足迹中心，顶点发射时旋转）、setback 露台环、cantilever soffit 具名、carve 真挖空（盒体减法分解，楼板不跨空、切割面成带窗内立面）、bridge 逐端支撑检查、plinth 台基+压顶线；节点屋顶 flat/gable/hip/hip_gable/shed 真生成（WP-5 四种增量 61 已补）。边界：旋转体 carve 不减法具名、实体穿模只报不并集、悬空/无支撑连廊端具名、窗套/百叶/外露柱等风格特征待 WP-7 具名、室内分隔后置分解缝不发墙、未进 UE 真机（零破面验收待真机）。三标杆案例由 `tests/test_form_compiler.py` 15 测试钉住。详见 `docs/form-compiler.md`。
 
 ### WP-5：全球屋顶造型系统全覆盖
 * **目标**：在 `hybrid_compiler.py` 屋顶模块补齐全部世界主要建筑屋顶形态：
@@ -53,6 +53,7 @@
   * 升级东亚屋顶：**真实翼角起翘（Corner Eave Upturn）** 与正脊/垂脊/戗脊扫掠。
 * **涉及文件**：`parti/hybrid_compiler.py`、`parti/geometry.py`、`tests/test_roof_grammar.py`。
 * **验收标准**：8 种屋顶均通过单测与 UE5 真机渲染验证，无自交面、UV 无拉伸。
+* **状态（2026-12-26 增量 61）**：四种新增屋顶 v0 已落地 `hybrid_compiler._compile_wp5_roof` 并接通 form 节点 `roof_form`（去掉平顶盖降级）——pyramid 攒尖环 loft（举折分段）、dome 鼓座（24 段+窗实例+压顶 sweep）+6 带分段半球、barrel_vault 真圆弧段（pitch=起拱切线角）+端墙、folded_plate 锯齿折板+端墙；`tests/test_roof_grammar.py` 钉尖高/冠高/刻面数/法线朝外/旋转/被 carve 具名。边界：东亚翼角起翘与脊扫掠未做（下一轮）、穹顶帆拱过渡未建、刻面非平滑、StyleDNA ROOF_PREFS 未扩（仅 form 节点可达）、UE5 真机渲染与 UV 验证待真机。
 
 ### WP-6：UE5 视口形体推拉交互（Live Massing Sculpting）
 * **目标**：在 `PartiEditor` 中围绕 [PartiSiteBoundaryActor.h](file:///d:/development/parti/ue-plugin/Parti/Source/PartiCore/Public/Actors/PartiSiteBoundaryActor.h) 扩展体块控制手柄（拖拉单栋体块高度、退台深度、悬挑方向），实时驱动 `FormRecipe` 重编译，且每一步操作都支持 `Ctrl+Z` 撤销。

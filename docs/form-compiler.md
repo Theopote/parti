@@ -27,9 +27,16 @@ preset/style、preset 与 recipe 同给或都不给，一律拒绝不猜测。
 | `add_bridge` | 封闭连廊本体（楼板+墙窗+顶）；两端逐端检查是否触及实体，无支撑具名 |
 | `plinth_base` | 台基盒 + 压顶线 sweep |
 
-屋顶按节点 `roof_form`：`flat/gable/hip/hip_gable/shed` 真生成
-（`hip_gable` 走歇山路径）；`pyramid/dome/barrel_vault/
-folded_plate` 是 WP-5，未建——具名降级并以平顶盖替代，不假装。
+屋顶按节点 `roof_form` 全部真生成：`flat/gable/hip/hip_gable/
+shed`（`hip_gable` 走歇山路径），WP-5 四种（增量 61）——
+`pyramid` 攒尖（矩形环 loft 到单尖，举折凹度分段）、`dome`
+穹顶+鼓座（24 段鼓座带窗实例与压顶 sweep、6 带分段半球，
+鼓座内切于短边、板角留平顶）、`barrel_vault` 筒拱（真圆弧段，
+pitch 为起拱切线角，端墙剖面条带）、`folded_plate` 折板
+（锯齿剖面沿长轴挤出，谷在两檐、端墙剖面条带）。借鉴参数化
+曲面 loft/旋转体的通用思想，改造为带建筑语义的类型化屋顶；
+拒绝通用 NURBS 内核与平滑着色声称（刻面数写进 semantic id），
+穹顶帆拱/抹角过渡未建、不假装。
 
 ## 诚实边界（全部具名进 degradations）
 
@@ -39,7 +46,7 @@ folded_plate` 是 WP-5，未建——具名降级并以平顶盖替代，不假�
 - carve 不与任何实体相交（如两翼之间的开敞院落）只发铺装并具名。
 - 中庭未贯通屋顶时上方楼板封盖，无天窗，具名。
 - 被 carve 的实体只做平顶盖片（女儿墙只在外边与院落护边，
-  不沿分解缝），坡顶具名降级。
+  不沿分解缝），非平屋顶（含 WP-5 四种）具名降级。
 - 悬空体块（底面无实体相触）具名后按原样发出。
 - 风格特征中窗套 sweep、遮阳百叶、外露柱、檐廊/斗拱、立面
   分缝、灯光锚点本编译器尚未发射（WP-7 立面文法），逐项具名。

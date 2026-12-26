@@ -121,13 +121,17 @@ class TestHonestShortfalls(unittest.TestCase):
     def _recipe(self, nodes, style="plain"):
         return FormRecipe(name="t", style_id=style, nodes=nodes)
 
-    def test_wp5_roof_named_flat_cap(self):
+    def test_wp5_roof_built_not_flat_cap(self):
+        # Increment 61 (WP-5): dome compiles as real geometry; the
+        # old named-flat-cap expectation is retired with the gap.
         scene = compile_form_recipe_hybrid(self._recipe([
             FormNode("hall", "base_mass", "main", 0, 0, 0, 12, 10, 4,
                      roof_form="dome")]))
-        self.assertTrue(_degs(scene, "WP-5"))
-        self.assertTrue(any("parapet" in f.semantic_id
+        self.assertEqual(_degs(scene, "WP-5"), [])
+        self.assertTrue(any("roof_dome" in f.semantic_id
                             for sh in scene.shells for f in sh.faces))
+        self.assertFalse(any("parapet" in f.semantic_id
+                             for sh in scene.shells for f in sh.faces))
 
     def test_rotated_carve_not_subtracted_named(self):
         scene = compile_form_recipe_hybrid(self._recipe([
