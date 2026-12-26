@@ -80,7 +80,7 @@ from .masterplan import (MASTERPLAN_LAYOUTS, BuildingSlot,
                          MasterplanSpec, PublicSpace, TerrainGrid,
                          UrbanAxis, check_setback_coordination,
                          check_skyline_gradient, check_view_corridors,
-                         solve_masterplan)
+                         masterplan_from_subdivision, solve_masterplan)
 from .hybrid_compiler import (HYBRID_FRAME, HYBRID_SCHEMA_VERSION,
                               HybridCompiledScene, HybridCompileMetrics,
                               KitInstance, ProfileSweep, ShellFace,

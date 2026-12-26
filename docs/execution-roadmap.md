@@ -13,7 +13,7 @@
 * **涉及文件**：`parti/plot_polygon.py`、`parti/masterplan.py`、`tests/test_plot_subdivision.py`。
 * **验收标准**：输入一个 120m × 80m 不规则多边形，可确定性生成 1 条主街 + 1 个中心广场 + 4–8 个带退界与临街朝向的子地块，且所有子地块不重叠、总面积守恒。
 * **禁止事项**：不要在此阶段引入室内房间切分逻辑。
-* **状态（2026-12-26 增量 55）**：v0 已落地 `parti/plot_polygon.py::solve_plot_subdivision`——街向坐标系内固定拓扑 guillotine 分区（主街带 + 中央广场 + 6 子地块），每块带退界可建包络、临街/临广场面宽与朝向；分区为地块多边形的精确半平面裁剪，互不重叠、面积守恒由构造保证且残差实测报告。验收形状（120×80 不规则多边形）由 `tests/test_plot_subdivision.py` 钉住。边界：拓扑固定（宽地块子地块过宽只具名降级、不自动再分）、街/广场中心固定在地块中心（凹地块吃掉街/广场只具名、不自动移位）、地块级退界不预先应用（具名）、未接 `masterplan.py` 的 BuildingSlot、未进 UE。
+* **状态（2026-12-26 增量 55）**：v0 已落地 `parti/plot_polygon.py::solve_plot_subdivision`——街向坐标系内固定拓扑 guillotine 分区（主街带 + 中央广场 + 6 子地块），每块带退界可建包络、临街/临广场面宽与朝向；分区为地块多边形的精确半平面裁剪，互不重叠、面积守恒由构造保证且残差实测报告。验收形状（120×80 不规则多边形）由 `tests/test_plot_subdivision.py` 钉住。边界：拓扑固定（宽地块子地块过宽只具名降级、不自动再分）、街/广场中心固定在地块中心（凹地块吃掉街/广场只具名、不自动移位）、地块级退界不预先应用（具名）、未进 UE。**增量 57 补衔接**：`parti/masterplan.py::masterplan_from_subdivision` 把子地块接成 BuildingSlot（每块一栋、临广场 principal/临街 secondary、槽位贴临街边且不超退界可建包络内接矩形、超尺寸/未建/不可放逐块具名、公共空间多边形以包围盒表示时高估具名、skyline_gradient 可选封顶），结果可进 hybrid 编译器（`tests/test_subdivision_slots.py` 11 测试）；边界：槽位仍轴对齐不旋转（hybrid 未应用 slot rotation，旋转地块的包络利用率损失具名）、公共空间仍是矩形表示。
 
 ### WP-2：建筑群天际线、视线通廊与退距协调
 * **目标**：在 [parti/masterplan.py](file:///d:/development/parti/parti/masterplan.py) 中引入群体规则——主建筑高、配楼低（礼制/天际线梯度）、保护主轴线/观景视线通廊不被遮挡、山地坡度超过阈值自动做跌落退台。

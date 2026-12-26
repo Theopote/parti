@@ -719,3 +719,333 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         metrics=metrics,
         degradations=degs,
     )
+
+
+# ---------------------------------------------------------------------------
+# WP-1 -> WP-2 bridge: subdivision parcels become BuildingSlots.
+#
+# solve_plot_subdivision (plot_polygon.py) partitions a large plot into
+# street + plaza + parcels; until now nothing consumed the parcels, so
+# the WP-1 output could not reach the hybrid compiler. This bridge
+# places one BuildingSlot per parcel (programs assigned in parcel
+# order) inside the parcel's setback buildable polygon.
+#
+# Borrowed idea, critically: CityEngine/CGA block subdivision hands
+# each parcel to a building rule (adopted ordering: parcel first, then
+# building). Rejected: CGA's implicit "building fills the parcel" —
+# the slot keeps the program's own footprint, capped by the largest
+# axis-aligned rectangle inscribed in the buildable polygon, and every
+# cap, skip, or unbuilt parcel is a named Degradation. Slots stay
+# axis-aligned (rotation_deg=0) because the hybrid compiler does not
+# apply slot rotation yet; a rotated street therefore costs envelope
+# area, which is measured and reported, never hidden.
+# ---------------------------------------------------------------------------
+
+def _inscribed_axis_rect(poly):
+    """Largest axis-aligned rectangle inside a simple polygon.
+
+    Candidate edges come from vertex coordinates (exact for the
+    trapezoid/rectangle parcels subdivision emits; a rotated parcel
+    gets a smaller, still-valid rectangle and the caller reports the
+    utilisation loss). A candidate counts only if all corners lie in
+    the polygon and no polygon edge crosses its interior, so the
+    rectangle never overhangs a slanted or notched boundary.
+    Returns (x, y, w, d) or None.
+    """
+    from .plot_polygon import _point_in_poly_inclusive, \
+        _segment_crosses_open_rect
+    pts = [(float(p[0]), float(p[1])) for p in poly]
+    if len(pts) < 3:
+        return None
+    xs = sorted({p[0] for p in pts})
+    ys = sorted({p[1] for p in pts})
+    best = None
+    best_area = 0.0
+    m = len(pts)
+    for i, x0 in enumerate(xs):
+        for x1 in xs[i + 1:]:
+            for j, y0 in enumerate(ys):
+                for y1 in ys[j + 1:]:
+                    area = (x1 - x0) * (y1 - y0)
+                    if area <= best_area:
+                        continue
+                    if not all(_point_in_poly_inclusive(cx, cy, pts)
+                               for cx, cy in ((x0, y0), (x1, y0),
+                                              (x1, y1), (x0, y1))):
+                        continue
+                    if any(_segment_crosses_open_rect(
+                            pts[k], pts[(k + 1) % m], x0, y0, x1, y1)
+                           for k in range(m)):
+                        continue
+                    best = (x0, y0, x1 - x0, y1 - y0)
+                    best_area = area
+    return best
+
+
+def masterplan_from_subdivision(
+        subdivision, building_programs, *, name="subdivision",
+        terrain=None, style_family="neo_chinese",
+        min_building_spacing_m=4.0, max_coverage_ratio=0.55,
+        skyline_gradient=False, principal_lead_m=1.5,
+        setback_height_factor=None, seed=0) -> MasterplanResult:
+    """Place one building per subdivision parcel (WP-1 -> masterplan).
+
+    ``building_programs`` is the same list of
+    ``(name, Program, typology, style_id)`` tuples MasterplanSpec
+    takes, assigned to parcels in subdivision order. Plaza-fronting
+    (centre) parcels are principal, street-fronting ones secondary;
+    ``skyline_gradient`` caps secondary floors one below the tallest
+    principal program, exactly as solve_masterplan does. The result
+    layout is ``"subdivision"`` and site_width/depth are the plot
+    bounding box (the plot itself may be irregular — site_area_m2 is
+    the true plot area, not width x depth). Subdivision degradations
+    are carried into the receipt, prefixed ``subdivision:``, so a
+    parcel the partition already flagged never reads as clean here.
+    """
+    if not building_programs:
+        raise ValueError("building_programs requires at least one program")
+    if not math.isfinite(min_building_spacing_m) \
+            or min_building_spacing_m < 0:
+        raise ValueError(
+            f"min_building_spacing_m must be finite and >= 0, "
+            f"got {min_building_spacing_m!r}")
+    if not math.isfinite(max_coverage_ratio) \
+            or not 0 < max_coverage_ratio <= 1:
+        raise ValueError(
+            f"max_coverage_ratio must be in (0, 1], "
+            f"got {max_coverage_ratio!r}")
+    if not math.isfinite(principal_lead_m) or principal_lead_m < 0:
+        raise ValueError(
+            f"principal_lead_m must be finite and >= 0, "
+            f"got {principal_lead_m!r}")
+    if setback_height_factor is not None and (
+            not math.isfinite(setback_height_factor)
+            or setback_height_factor < 0):
+        raise ValueError(
+            f"setback_height_factor must be finite and >= 0 or None, "
+            f"got {setback_height_factor!r}")
+
+    parcels = list(subdivision.parcels)
+    all_pts = [pt for p in parcels for pt in p.polygon_m] \
+        + [pt for poly in subdivision.street.polygons_m for pt in poly] \
+        + [pt for poly in subdivision.plaza.polygons_m for pt in poly]
+    if not all_pts:
+        raise ValueError("subdivision carries no geometry to place on")
+    xs = [pt[0] for pt in all_pts]
+    ys = [pt[1] for pt in all_pts]
+    width = round(max(xs) - min(xs), 3)
+    depth = round(max(ys) - min(ys), 3)
+
+    spec = MasterplanSpec(
+        name=name, layout="subdivision", site_width_m=width,
+        site_depth_m=depth, style_family=style_family,
+        min_building_spacing_m=min_building_spacing_m,
+        max_coverage_ratio=max_coverage_ratio,
+        terrain=terrain if terrain is not None else TerrainGrid(),
+        skyline_gradient=skyline_gradient,
+        principal_lead_m=principal_lead_m,
+        setback_height_factor=setback_height_factor,
+        building_programs=list(building_programs))
+
+    degs: list[Degradation] = [
+        Degradation(d.kind, f"subdivision:{d.element_id}", d.detail)
+        for d in subdivision.degradations]
+
+    # Public spaces: PublicSpace is a rectangle, subdivision pieces
+    # are polygons. Emit the bounding box and name the overstatement
+    # whenever the polygon is not already that rectangle.
+    public_spaces: list[PublicSpace] = []
+    for space in (subdivision.street, subdivision.plaza):
+        for idx, poly in enumerate(space.polygons_m):
+            pxs = [pt[0] for pt in poly]
+            pys = [pt[1] for pt in poly]
+            bx, by = min(pxs), min(pys)
+            bw, bd = max(pxs) - bx, max(pys) - by
+            space_id = space.id if len(space.polygons_m) == 1 \
+                else f"{space.id}_{idx}"
+            public_spaces.append(_public_space(
+                spec, degs, space_id, space.kind,
+                round(bx, 3), round(by, 3), round(bw, 3), round(bd, 3)))
+            # Shoelace area of this piece vs its bbox.
+            piece_area = abs(sum(
+                poly[k][0] * poly[(k + 1) % len(poly)][1]
+                - poly[(k + 1) % len(poly)][0] * poly[k][1]
+                for k in range(len(poly)))) / 2.0
+            if bw * bd - piece_area > 0.01:
+                degs.append(Degradation(
+                    "capability_gap", space_id,
+                    f"{space.kind} polygon area {piece_area:.1f}m2 is "
+                    f"represented by its {bw * bd:.1f}m2 bounding box "
+                    f"in PublicSpace; the rectangle overstates the "
+                    f"paved area and may cover parcel corners — "
+                    f"polygon public space is not modelled yet"))
+
+    # Main-street axis through the plaza, along the dominant angle.
+    axes: list[UrbanAxis] = []
+    if subdivision.plaza.polygons_m:
+        plaza_pts = subdivision.plaza.polygons_m[0]
+        cx = sum(pt[0] for pt in plaza_pts) / len(plaza_pts)
+        cy = sum(pt[1] for pt in plaza_pts) / len(plaza_pts)
+        rad = math.radians(subdivision.dominant_angle_deg)
+        ux, uy = math.cos(rad), math.sin(rad)
+        proj = [(pt[0] - cx) * ux + (pt[1] - cy) * uy for pt in all_pts]
+        lo, hi = min(proj), max(proj)
+        axes.append(UrbanAxis(
+            "axis_main_street", "street",
+            (round(cx + lo * ux, 3), round(cy + lo * uy, 3)),
+            (round(cx + hi * ux, 3), round(cy + hi * uy, 3))))
+
+    principal_floors = max(
+        (entry[1].site.max_floors
+         for entry, parcel in zip(building_programs, parcels)
+         if parcel.frontage_kind == "plaza"),
+        default=0)
+
+    slots: list[BuildingSlot] = []
+    for i, parcel in enumerate(parcels):
+        if i >= len(building_programs):
+            degs.append(Degradation(
+                "capability_gap", parcel.id,
+                f"parcel {parcel.id} ({parcel.area_m2:.0f}m2, "
+                f"{parcel.frontage_kind} frontage) left unbuilt: "
+                f"only {len(building_programs)} building programs "
+                f"for {len(parcels)} parcels"))
+            continue
+        bname, prog, typ, sid = building_programs[i]
+        role = "principal" if parcel.frontage_kind == "plaza" \
+            else "secondary"
+        rect = _inscribed_axis_rect(parcel.buildable_polygon_m)
+        if rect is None:
+            degs.append(Degradation(
+                "site_overflow", parcel.id,
+                f"{bname} not placed: parcel {parcel.id} buildable "
+                f"envelope ({parcel.buildable_area_m2:.1f}m2) holds "
+                f"no axis-aligned rectangle — setback collapse or a "
+                f"sliver parcel; the program is skipped, not shrunk "
+                f"to zero"))
+            continue
+        rx, ry, rw, rd = rect
+        util = (rw * rd) / parcel.buildable_area_m2 \
+            if parcel.buildable_area_m2 > 0 else 0.0
+        if util < 0.98:
+            degs.append(Degradation(
+                "capability_gap", parcel.id,
+                f"axis-aligned slot envelope uses {util:.1%} of "
+                f"parcel {parcel.id} buildable polygon "
+                f"({rw * rd:.0f}m2 of {parcel.buildable_area_m2:.0f}m2); "
+                f"the remainder is yard/landscape — slots are not "
+                f"rotated to the street because the hybrid compiler "
+                f"does not apply slot rotation yet"))
+        bw = min(prog.site.width_m, rw)
+        bd = min(prog.site.depth_m, rd)
+        if bw < prog.site.width_m - 1e-9 \
+                or bd < prog.site.depth_m - 1e-9:
+            degs.append(Degradation(
+                "site_overflow", parcel.id,
+                f"{bname} footprint {prog.site.width_m:.1f}x"
+                f"{prog.site.depth_m:.1f}m exceeds parcel {parcel.id} "
+                f"inscribed envelope {rw:.1f}x{rd:.1f}m; slot shrunk "
+                f"to {bw:.1f}x{bd:.1f}m and the program re-solved "
+                f"at that size"))
+        # Hug the frontage edge of the envelope, centred along it:
+        # buildings address the street/plaza, rear yard stays behind.
+        frad = math.radians(parcel.facing_deg)
+        fx, fy = math.cos(frad), math.sin(frad)
+        if abs(fy) >= abs(fx):
+            bx = rx + (rw - bw) / 2.0
+            by = ry if fy < 0 else ry + rd - bd
+        else:
+            bx = rx if fx < 0 else rx + rw - bw
+            by = ry + (rd - bd) / 2.0
+        if min(abs(fx), abs(fy)) > 0.02:
+            degs.append(Degradation(
+                "capability_gap", parcel.id,
+                f"parcel {parcel.id} faces {parcel.facing_deg:.1f}deg, "
+                f"not axis-aligned; {bname} is placed unrotated "
+                f"(rotation_deg=0) against the dominant frontage "
+                f"edge — true street alignment awaits slot rotation "
+                f"in the hybrid compiler"))
+        floor_cap = None
+        if skyline_gradient and role != "principal" \
+                and principal_floors > 0:
+            floor_cap = max(1, principal_floors - 1)
+        slots.append(_place_slot(
+            spec, f"bldg_{i}", bname, bx, by, bw, bd, prog, typ, sid,
+            seed + i, degs, role=role, floor_cap=floor_cap))
+
+    if len(building_programs) > len(parcels):
+        skipped = ", ".join(e[0] for e in building_programs[len(parcels):])
+        degs.append(Degradation(
+            "capability_gap", "masterplan:subdivision",
+            f"{len(building_programs) - len(parcels)} extra buildings "
+            f"skipped ({len(parcels)} parcels): {skipped}"))
+
+    for s in slots:
+        if s.typology_plan is not None:
+            for d in s.typology_plan.degradations:
+                degs.append(Degradation(
+                    d.kind, f"{s.id}:{d.element_id}", d.detail))
+
+    min_spacing = float("inf")
+    for i in range(len(slots)):
+        for j in range(i + 1, len(slots)):
+            dist = _rect_distance(slots[i], slots[j])
+            min_spacing = min(min_spacing, dist)
+            if dist < min_building_spacing_m - 1e-3:
+                degs.append(Degradation(
+                    "site_overflow", f"{slots[i].id}:{slots[j].id}",
+                    f"spacing {dist:.2f}m < min_building_spacing_m "
+                    f"{min_building_spacing_m:.2f}m"))
+    if min_spacing == float("inf"):
+        min_spacing = 0.0
+
+    site_area = round(subdivision.plot_area_m2, 2)
+    total_fp = round(sum(
+        s.typology_plan.metrics.footprint_area_m2
+        for s in slots if s.typology_plan), 2)
+    total_gfa = round(sum(
+        s.typology_plan.metrics.total_gfa_m2
+        for s in slots if s.typology_plan), 2)
+    coverage = round(total_fp / max(1.0, site_area), 4)
+    if coverage > max_coverage_ratio:
+        degs.append(Degradation(
+            "site_overflow", "masterplan:coverage",
+            f"coverage {coverage:.2%} exceeds max_coverage_ratio "
+            f"{max_coverage_ratio:.2%}"))
+
+    degs.extend(check_setback_coordination(
+        slots, min_building_spacing_m, setback_height_factor))
+    if skyline_gradient:
+        degs.extend(check_skyline_gradient(slots, principal_lead_m))
+
+    metrics = MasterplanMetrics(
+        layout="subdivision",
+        site_area_m2=site_area,
+        building_count=len(slots),
+        total_footprint_m2=total_fp,
+        total_gfa_m2=total_gfa,
+        coverage_ratio=coverage,
+        far=round(total_gfa / max(1.0, site_area), 4),
+        public_space_area_m2=round(subdivision.public_area_m2, 2),
+        min_actual_spacing_m=round(min_spacing, 3),
+        max_plinth_height_m=round(max(
+            (s.plinth_height_m for s in slots), default=0.0), 3),
+        max_eave_height_m=round(max(
+            (s.eave_height_m for s in slots), default=0.0), 3),
+        principal_eave_height_m=round(min(
+            (s.eave_height_m for s in slots if s.role == "principal"),
+            default=0.0), 3),
+        corridor_obstruction_count=0,
+    )
+    return MasterplanResult(
+        schema_version=DOCUMENT_SCHEMA_VERSION,
+        name=name,
+        layout="subdivision",
+        site_width_m=width,
+        site_depth_m=depth,
+        axes=axes,
+        public_spaces=public_spaces,
+        buildings=slots,
+        metrics=metrics,
+        degradations=degs,
+    )
