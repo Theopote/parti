@@ -24,7 +24,7 @@ flowchart LR
 * **降级必须出声（No Silent Degradation）**：面积不足、邻接未满足、坡地落差过大、风格特征未支持，全部作为具名 `Degradation` 写入回执。
 * **非破坏性协同设计（Element Locking）**：用户锁定的风格、体块或房间在后续 AI 迭代中强制保留，绝不悄悄覆盖。
 * **原生资产交付（目标，未全达成）**：烘焙为纯 UE 原生 `Nanite StaticMesh + ISM`、卸载插件后关卡完好——当前仅预览壳可烘焙，扫掠/ISM/灯光/玻璃未进烘焙资产，卸载验证待 2026-12-26 真机验收。
-* **密钥隔离（部分达成）**：UE 编辑器面板内 BYOK 配置 OpenAI 兼容 / Gemini / Anthropic API Key（掩码输入、不写入项目）；但转发经 `PartiCore`（Runtime）`PartiBackendClient` 到本机后端，与「不进 Runtime」铁律字面不一致，待移入 Editor 模块（见路线图证据表）。
+* **密钥隔离（源码层达成，待真机编译）**：UE 编辑器面板内 BYOK 配置 OpenAI 兼容 / Gemini / Anthropic API Key（掩码输入、不写入项目）；转发由 `PartiEditor` 的 `FPartiLlmSettingsClient` 直达本机后端，`PartiCore`（Runtime）源码零密钥引用（`tests/test_byok_boundary.py` 钉住）；UE 未真机编译前不声称已验证（见路线图证据表）。
 
 ---
 

@@ -2,8 +2,9 @@
 
 M1 was marked complete while UE-side claims had no in-repo evidence:
 compile log not in repo, bake covers the preview shell only,
-CompiledGeometry has no UE import entry, and the BYOK key transits
-PartiCore (Runtime) despite the anti-pattern. Until the 2026-12-26
+CompiledGeometry has no UE import entry. (The BYOK key transiting
+PartiCore was fixed in increment 53 by moving the forwarder into
+PartiEditor; see tests/test_byok_boundary.py.) Until the 2026-12-26
 real-machine acceptance fills verdicts back in, docs must keep the
 downgraded wording; counts must match the code they describe.
 """
@@ -42,21 +43,22 @@ class TestRoadmapEvidence(unittest.TestCase):
             "只烘预览壳",
             "尚无导入入口",
             "构建日志未入仓",
-            "与下方禁止事项 4",
+            "转发已移入 PartiEditor",
             "M1 验收标准（Exit Criteria",
         ):
             self.assertIn(phrase, ROADMAP)
 
-    def test_byok_transit_fact_still_true(self):
-        # The downgrade rests on this source fact; if the client moves
-        # out of PartiCore, this fails and the docs get upgraded in the
-        # same commit instead of drifting.
+    def test_byok_transit_fact_now_fixed(self):
+        # Increment 53 moved the key forwarder out of PartiCore; the
+        # docs were upgraded in the same commit. If ApiKey ever returns
+        # to the Runtime client header, this fails (full scan in
+        # tests/test_byok_boundary.py).
         client = (
             ROOT
             / "ue-plugin/Parti/Source/PartiCore/Public/Network/PartiBackendClient.h"
         ).read_text(encoding="utf-8")
-        self.assertIn("ApiKey", client)
-        self.assertIn("PartiBackendClient", README)
+        self.assertNotIn("ApiKey", client)
+        self.assertIn("FPartiLlmSettingsClient", README)
 
     def test_bake_scope_not_overclaimed_in_readme(self):
         self.assertIn("当前烘焙仅覆盖预览壳", README)

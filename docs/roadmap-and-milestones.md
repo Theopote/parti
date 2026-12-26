@@ -36,7 +36,7 @@
 | Box UV、风格材质、窗框/百叶/阳台/斗拱 | 源码存在 | Python 侧构件发射有测试（`test_hybrid_v2.py`）；UE 侧材质槽绑定与渲染效果待真机，不声称已达展示级 |
 | 地形采样 | 源码存在 | `PartiTerrainSampler.cpp` 在仓；真实 `ALandscape` 采样回传待真机（M2 标准 1 亦依赖此项） |
 | Nanite 一键烘焙、卸载后完好 | 部分 | 当前只烘预览壳（`Bake Preview Shell to Native Nanite StaticMesh`），扫掠/ISM/灯光/玻璃不在烘焙范围；整栋烘焙与卸载验证待验收清单第 3 项，通过也只证明预览壳链 |
-| BYOK LLM 设置面板 | 部分 | 面板与掩码输入在 `PartiEditor`；但密钥经 `PartiCore`（Runtime）的 `PartiBackendClient` 转发到本机后端，与下方禁止事项 4「密钥不进 PartiCore」字面不一致——待把转发移入 Editor 模块或由 Navi 修订铁律口径，在此之前不声称密钥严格隔离已达成 |
+| BYOK LLM 设置面板 | 源码存在（边界已对齐，待真机编译） | 面板、掩码输入与密钥转发已移入 PartiEditor（`FPartiLlmSettingsClient`，增量 53），`PartiCore` 源码零 `ApiKey`/`api_key` 引用，由 `tests/test_byok_boundary.py` 扫描钉住，与禁止事项 4 字面一致；但 UE 侧未真机编译验证，隔离声称以源码放置为据、真机验收后才算已验证 |
 | CompiledGeometry UE 消费 | 缺口 | 金标准四例在 `examples/compiled/`，UE 侧尚无导入入口（验收清单第 4 项）；不得用 Hybrid 生成成功替代 |
 
 ### M1 验收标准（Exit Criteria，2026-12-25 补齐，此前缺失）
@@ -44,7 +44,7 @@
 2. **UE 构建与加载**：验收清单第 1、2 项通过，构建日志与加载截图/日志留存，UE 版本与插件版本原文记录。
 3. **烘焙与卸载**：验收清单第 3 项结论明确标注范围（仅预览壳或整栋）；仅预览壳通过时 M1 记「部分完成」，整栋烘焙另立项。
 4. **CompiledGeometry**：验收清单第 4 项有结论；无导入入口即记缺口，M1 不因此项假装全链路打通，入口补齐后复验。
-5. **密钥边界**：BYOK 转发移出 `PartiCore` 或铁律口径经 Navi 修订，二者居其一并记录。
+5. **密钥边界**：BYOK 转发已移出 `PartiCore`（增量 53，源码扫描测试钉住）；真机编译通过后此项关闭，编译失败则如实回退本表。
 
 ### M2 验收标准（视口交互与室内深化）
 1. **视口直接编辑**：用户可在 UE 5.8 视口中直接绘制任意凸/凹多边形用地，Parti 实时将多边形传给 Python 端完成退界与原型求解（不再局限于矩形用地）。

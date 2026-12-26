@@ -1,6 +1,7 @@
 #include "UI/SPartiArchitectPanel.h"
 #include "Actors/PartiBuildingActor.h"
 #include "Network/PartiBackendClient.h"
+#include "Network/PartiLlmSettingsClient.h"
 
 #include "Components/DynamicMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -559,7 +560,7 @@ FReply SPartiArchitectPanel::OnApplyLlmSettingsClicked(bool bClear)
 	}
 	StatusText = bClear ? TEXT("Clearing LLM API Key...") : TEXT("Applying BYOK LLM settings to local backend...");
 	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
-	FPartiBackendClient::RequestConfigureLlm(
+	FPartiLlmSettingsClient::RequestConfigureLlm(
 		BackendUrl, Prov, LlmBaseUrl, LlmModel, LlmApiKey, bClear,
 		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
 		{

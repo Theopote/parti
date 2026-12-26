@@ -24,7 +24,9 @@ public class PartiEditor : ModuleRules
 			"WorkspaceMenuStructure",
 			"GeometryFramework",
 			"GeometryScriptingCore",
-			"GeometryScriptingEditor"
+			"GeometryScriptingEditor",
+			"HTTP",
+			"Json"
 		});
 	}
 }
