@@ -20,6 +20,7 @@ from .architect_agent import (ArchitectSession, DesignBrief,
                               configure_llm_settings, get_llm_settings_status,
                               llm_configured)
 from .backend import Backend
+from .camera_plan import plan_form_cameras
 from .critique_pipeline import CameraCaptureRef, run_architectural_critique
 from .examples import cafe, house, office, office_two_floor
 from .form_grammar import (FormNode, FormRecipe,
@@ -40,7 +41,8 @@ from .plot_polygon import PlotPolygon, solve_plot_polygon
 from .sculpt import SculptOp, sculpt_and_compile
 from .style import PRESETS
 from .tools import _dna_to_dict
-from .typology import TYPOLOGIES, solve_typology, typology_candidates
+from .typology import (TYPOLOGIES, CourtyardVoid, MassingVolume,
+                       solve_typology, typology_candidates)
 
 _EXAMPLES = {
     "house": house,
@@ -526,6 +528,128 @@ def handle_form_sculpt_request(body: dict) -> dict:
     return sculpt_and_compile(recipe, ops, locked_raw, snap_m)
 
 
+def handle_camera_plan_request(body: dict) -> dict:
+    """Pure function backing POST /v1/cameras/plan (WP-10 v0).
+
+    Volumes (+ optional WP-3 neighbour boxes, courtyard, street edge)
+    in, the four named viewpoints out with occlusion adjustments and
+    degradations named. Absent ``neighbors`` means not scanned: the
+    plan then claims no occlusion clearance against neighbours and
+    says so, distinct from an explicit empty scan.
+    """
+    route = "/v1/cameras/plan"
+    _reject_unknown(body, {"volumes", "neighbors", "street_edge",
+                           "courtyard", "entrance_xy"}, route)
+    raw_volumes = _required(body, "volumes", route)
+    if not isinstance(raw_volumes, list) or not raw_volumes:
+        raise ValueError(f"volumes must be a non-empty list, "
+                         f"got {raw_volumes!r}")
+    volumes = []
+    for i, entry in enumerate(raw_volumes):
+        where = f"volumes[{i}]"
+        if not isinstance(entry, dict):
+            raise ValueError(f"{where} must be an object, "
+                             f"got {entry!r}")
+        _reject_unknown(entry, {"id", "role", "x_m", "y_m", "w_m",
+                                "d_m", "base_floor", "floors",
+                                "floor_height_m"}, where)
+        volumes.append(MassingVolume(
+            id=_str_field(entry.get("id", f"volume_{i}"),
+                          f"{where}.id"),
+            role=_str_field(entry.get("role", "main"), f"{where}.role"),
+            x_m=_num_field(_required(entry, "x_m", where),
+                           f"{where}.x_m"),
+            y_m=_num_field(_required(entry, "y_m", where),
+                           f"{where}.y_m"),
+            w_m=_num_field(_required(entry, "w_m", where),
+                           f"{where}.w_m", positive=True),
+            d_m=_num_field(_required(entry, "d_m", where),
+                           f"{where}.d_m", positive=True),
+            base_floor=_int_field(entry.get("base_floor", 0),
+                                  f"{where}.base_floor"),
+            floors=_int_field(entry.get("floors", 1),
+                              f"{where}.floors"),
+            floor_height_m=_num_field(
+                entry.get("floor_height_m", 3.0),
+                f"{where}.floor_height_m", positive=True),
+        ))
+    neighbors = []
+    scanned = "neighbors" in body
+    if scanned:
+        raw_neighbors = body["neighbors"]
+        if not isinstance(raw_neighbors, list):
+            raise ValueError(f"neighbors must be a list, "
+                             f"got {raw_neighbors!r}")
+        for i, entry in enumerate(raw_neighbors):
+            where = f"neighbors[{i}]"
+            if not isinstance(entry, dict):
+                raise ValueError(f"{where} must be an object, "
+                                 f"got {entry!r}")
+            _reject_unknown(entry, {"name", "min_x_m", "min_y_m",
+                                    "max_x_m", "max_y_m", "height_m",
+                                    "base_z_m"}, where)
+            neighbors.append(NeighborBuilding(
+                name=_str_field(_required(entry, "name", where),
+                                f"{where}.name"),
+                min_x_m=_num_field(_required(entry, "min_x_m", where),
+                                   f"{where}.min_x_m"),
+                min_y_m=_num_field(_required(entry, "min_y_m", where),
+                                   f"{where}.min_y_m"),
+                max_x_m=_num_field(_required(entry, "max_x_m", where),
+                                   f"{where}.max_x_m"),
+                max_y_m=_num_field(_required(entry, "max_y_m", where),
+                                   f"{where}.max_y_m"),
+                height_m=_num_field(_required(entry, "height_m", where),
+                                    f"{where}.height_m", positive=True),
+                base_z_m=_num_field(entry.get("base_z_m", 0.0),
+                                    f"{where}.base_z_m"),
+            ))
+    courtyard = None
+    if body.get("courtyard") is not None:
+        entry = body["courtyard"]
+        if not isinstance(entry, dict):
+            raise ValueError(f"courtyard must be an object, "
+                             f"got {entry!r}")
+        _reject_unknown(entry, {"id", "kind", "x_m", "y_m", "w_m",
+                                "d_m", "elevation_m"}, "courtyard")
+        courtyard = CourtyardVoid(
+            id=_str_field(entry.get("id", "courtyard"), "courtyard.id"),
+            kind=_str_field(entry.get("kind", "interior_courtyard"),
+                            "courtyard.kind"),
+            x_m=_num_field(_required(entry, "x_m", "courtyard"),
+                           "courtyard.x_m"),
+            y_m=_num_field(_required(entry, "y_m", "courtyard"),
+                           "courtyard.y_m"),
+            w_m=_num_field(_required(entry, "w_m", "courtyard"),
+                           "courtyard.w_m", positive=True),
+            d_m=_num_field(_required(entry, "d_m", "courtyard"),
+                           "courtyard.d_m", positive=True),
+            elevation_m=_num_field(entry.get("elevation_m", 0.0),
+                                   "courtyard.elevation_m"),
+        )
+    entrance_xy = None
+    if body.get("entrance_xy") is not None:
+        raw = body["entrance_xy"]
+        if not isinstance(raw, list) or len(raw) != 2:
+            raise ValueError(f"entrance_xy must be [x, y], got {raw!r}")
+        entrance_xy = (_num_field(raw[0], "entrance_xy[0]"),
+                       _num_field(raw[1], "entrance_xy[1]"))
+    plan = plan_form_cameras(
+        volumes, neighbors,
+        street_edge=_str_field(body.get("street_edge", "south"),
+                               "street_edge"),
+        courtyard=courtyard, entrance_xy=entrance_xy)
+    result = plan.to_dict()
+    if not scanned:
+        result["degradations"].append({
+            "kind": "capability_gap", "element_id": "camera_neighbors",
+            "detail": "neighbors not supplied (not scanned); "
+                      "occlusion was checked only against own "
+                      "volumes, no neighbour clearance is claimed"})
+    result["neighbors_scanned"] = scanned
+    return result
+
+
 def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None):
     sessions = architect_sessions if architect_sessions is not None else {}
 
@@ -650,6 +774,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     self._send_json(200, handle_form_compile_request(body))
                 elif route == "/v1/form/sculpt":
                     self._send_json(200, handle_form_sculpt_request(body))
+                elif route == "/v1/cameras/plan":
+                    self._send_json(200, handle_camera_plan_request(body))
                 elif route == "/v1/command":
                     self._send_json(200, backend.handle(body))
                 elif route == "/v1/design":

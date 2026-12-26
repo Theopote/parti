@@ -101,6 +101,7 @@
 
 ### WP-10：多模态视觉评审闭环（4 机位自动布机 + 确认门）
 * **目标**：将 [PartiViewportCapturer.cpp](file:///d:/development/parti/ue-plugin/Parti/Source/PartiEditor/Private/Capture/PartiViewportCapturer.cpp) 升级为 4 机位自动防遮挡摄影（南向人视、庭院仰视、西北鸟瞰、沿街视角），把 Base64 截图传给 `/v1/critique` 调用真实 BYOK 视觉模型，在 UE 面板以勾选卡片展示提案，用户确认后执行 `/v1/critique/apply`。
+* **状态（2026-12-26 增量 79）**：Python 侧布机契约 v0 已落地 `parti/camera_plan.py`——形体/总图体块（平面求解前）四机位确定性布机（南向人视 1.65m/庭院仰视/西北鸟瞰 32.5°/沿街眼高），无庭院时回退前场低角度具名不冒充；防遮挡为射线段 vs 邻建/自身体块 AABB，被挡按 ±15/30/45° 旋转试位且移动具名、全挡保留标准位并 `camera_occluded` 点名，`neighbors` 缺席=未扫描不宣称通畅；截图清单校验（缺/重/未知/空引用具名）与提案引用已拍机位校验，确认门仍走 `/v1/critique/apply`；`POST /v1/cameras/plan` 已接。边界：AABB 判定非渲染（植被/玻璃/地形未建模），UE 四机位实拍/Base64 传图/真实 BYOK 视觉模型/面板勾选卡未做，待真机/密钥。详见 `docs/camera-plan.md`。
 
 ### WP-11：包络内室内平面深化（Opt-In Interior Fit-Out）
 * **目标**：将现有 `solver.py`、`interior_doors.py`、`stair.py` 接入 `FormRecipe` 的每个体块包络内，作为可选的“深化室内平面”开关——用户先定好总图、形体与立面造型，满意后再一键生成可走入的精细室内隔墙、楼梯间楼板开洞与家具功能锚点。
