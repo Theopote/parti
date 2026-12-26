@@ -218,6 +218,7 @@ class DesignResult:
 _STYLE_KEYWORDS = [
     ("neo_chinese", ("新中式", "中式", "唐风", "宋风", "徽派", "chinese", "tang")),
     ("kyoto_machiya", ("京都", "町屋", "日式", "和风", "茶室", "japanese", "kyoto", "machiya", "zen")),
+    ("islamic_courtyard", ("伊斯兰", "清真", "马什拉比亚", "伊万", "islamic", "mashrabiya", "iwan", "riad")),
     ("mediterranean_villa", ("地中海", "托斯卡纳", "拱券", "南欧", "西班牙", "mediterranean", "tuscan", "villa", "arch")),
     ("ando_concrete", ("清水混凝土", "安藤", "粗野", "极简", "混凝土", "ando", "concrete", "brutalist", "minimal")),
     ("classical", ("古典", "欧式", "新古典", "三段式", "法式", "classical", "neoclassical", "beaux", "european")),

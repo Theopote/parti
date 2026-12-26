@@ -12,9 +12,10 @@ Stations: Chinese (中式, increment 43), Kyoto machiya
 (京都町家, increment 46), classical (古典, increment 47),
 ando_concrete (清水混凝土, increment 48) and
 mediterranean_villa (地中海/托斯卡纳, increment 49),
-nordic_timber (北欧木屋, increment 50) and high_tech
-(高技派, increment 51 — the last preset station; plain has
-no style and gets no genes). Chinese was distilled from FormaCraft's Chinese
+nordic_timber (北欧木屋, increment 50), high_tech
+(高技派, increment 51) and islamic_courtyard (伊斯兰庭院,
+increment 69, WP-8 first new tradition; plain has no style
+and gets no genes). Chinese was distilled from FormaCraft's Chinese
 building work (Theopote/FormaCraft_Mod @ d0b90f0, docs cited per
 gene). FormaCraft speaks in Minecraft blocks; Parti speaks in metres
 and UE geometry. What transfers is the *logic* — its three-layer
@@ -42,7 +43,8 @@ from dataclasses import fields
 from .genes import (
     ANDO_CONCRETE_GENES, CAPABILITIES, CHINESE_GENES, CLASSICAL_GENES,
     DIMENSIONS, HIGH_TECH_GENES, KYOTO_MACHIYA_GENES,
-    MEDITERRANEAN_VILLA_GENES, NORDIC_TIMBER_GENES, StyleGene,
+    ISLAMIC_COURTYARD_GENES, MEDITERRANEAN_VILLA_GENES,
+    NORDIC_TIMBER_GENES, StyleGene,
 )
 from .style import StyleDNA
 
@@ -53,7 +55,8 @@ GENE_SETS = {"chinese": CHINESE_GENES,
              "ando_concrete": ANDO_CONCRETE_GENES,
              "mediterranean_villa": MEDITERRANEAN_VILLA_GENES,
              "nordic_timber": NORDIC_TIMBER_GENES,
-             "high_tech": HIGH_TECH_GENES}
+             "high_tech": HIGH_TECH_GENES,
+             "islamic_courtyard": ISLAMIC_COURTYARD_GENES}
 
 # StyleDNA preset id -> gene set name. Presets absent here have no
 # gene set yet; callers must say so rather than borrow another
@@ -65,7 +68,8 @@ STYLE_GENE_SETS = {"neo_chinese": "chinese",
                    "ando_concrete": "ando_concrete",
                    "mediterranean_villa": "mediterranean_villa",
                    "nordic_timber": "nordic_timber",
-                   "high_tech": "high_tech"}
+                   "high_tech": "high_tech",
+                   "islamic_courtyard": "islamic_courtyard"}
 
 
 def genes_for_style(style_id: str):

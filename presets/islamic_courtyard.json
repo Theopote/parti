@@ -1,0 +1,109 @@
+{
+  "arch_rise_ratio": 1.25,
+  "base_plinth_height_m": 0.3,
+  "cantilever_strategy": "none",
+  "climate_affinity": [
+    "arid",
+    "mediterranean"
+  ],
+  "column_entasis": 0.0,
+  "column_radius_ratio": 0.0,
+  "column_shape": "none",
+  "composition": "plain",
+  "corner_treatment": "solid_pier",
+  "cornice_profile_2d": [
+    [
+      0,
+      0
+    ],
+    [
+      0.18,
+      0
+    ],
+    [
+      0.18,
+      0.12
+    ],
+    [
+      0.3,
+      0.12
+    ],
+    [
+      0.3,
+      0.3
+    ],
+    [
+      0,
+      0.3
+    ]
+  ],
+  "eave_depth_m": 0.0,
+  "emphasis": 0.2,
+  "era_reference": "Vernacular Islamic (Arab/Persian)",
+  "id": "islamic_courtyard",
+  "lighting_accent_targets": [
+    "entrance",
+    "facade_wash"
+  ],
+  "lighting_wash_temp_k": 2700,
+  "loggia_depth_m": 2.4,
+  "material_roughness": {},
+  "materials": {
+    "accent": "turquoise_glazed_tile",
+    "floor": "stone_tile",
+    "roof": "flat_terrace_lime",
+    "wall": "lime_plaster_sandstone"
+  },
+  "molding_complexity": 0.55,
+  "name": "Islamic courtyard / sahn, iwan, mashrabiya",
+  "note": "",
+  "opening_aspect_ratio": 0.6,
+  "opening_shape": "pointed_arch",
+  "ornament_density": 0.6,
+  "ornament_nodes": [],
+  "panel_joint_groove_m": 0.0,
+  "panel_joint_module_m": 0.0,
+  "relief_depth_m": 0.3,
+  "rhythm_pattern": "",
+  "ridge_ornament": false,
+  "roof": "flat",
+  "roof_curve_concavity": 0.0,
+  "roof_pitch_deg": 30.0,
+  "schema_version": "1",
+  "shading_apply_to_uses": [],
+  "shading_depth_m": 0.12,
+  "shading_spacing_m": 0.08,
+  "shading_type": "perforated_screen",
+  "structure_exposure": "concealed",
+  "symmetry": "preferred",
+  "symmetry_bias": 0.7,
+  "tripartite_ratio": [
+    0.0,
+    1.0,
+    0.0
+  ],
+  "unsupported_traits": [
+    "dome on squinches",
+    "pishtaq portal frame",
+    "girih geometric tilework",
+    "muqarnas vaulting"
+  ],
+  "wall_reveal_depth_m": 0.45,
+  "weathering_edge_wear": 0.3,
+  "weathering_moss_height_m": 0.0,
+  "weathering_rain_streak": 0.1,
+  "window_height_m": 1.5,
+  "window_ratio_target": 0.16,
+  "window_sill_m": 1.0,
+  "window_widths_m": [
+    0.6,
+    0.9,
+    1.2
+  ],
+  "wwr_by_orientation": {
+    "east": 0.14,
+    "north": 0.18,
+    "south": 0.22,
+    "west": 0.1
+  }
+}

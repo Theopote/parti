@@ -2,7 +2,8 @@
 classical (47), ando_concrete (48),
 mediterranean_villa (49),
 nordic_timber (50),
-high_tech (51).
+high_tech (51),
+islamic_courtyard (69, WP-8).
 
 Genes are design knowledge for the AI architect, distilled from
 FormaCraft's Chinese building work. These tests pin: every gene is
@@ -19,6 +20,7 @@ from parti.style_genes import (ANDO_CONCRETE_GENES,
                                MEDITERRANEAN_VILLA_GENES,
                                NORDIC_TIMBER_GENES,
                                HIGH_TECH_GENES,
+                               ISLAMIC_COURTYARD_GENES,
                                CHINESE_GENES, CLASSICAL_GENES,
                                GENE_SETS,
                                KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
@@ -195,7 +197,8 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
                          {"neo_chinese", "kyoto_machiya",
                           "classical", "ando_concrete",
                           "mediterranean_villa",
-                          "nordic_timber", "high_tech"})
+                          "nordic_timber", "high_tech",
+                          "islamic_courtyard"})
 
     def test_brief_injected_into_llm_messages(self):
         from parti.llm import build_messages
@@ -693,6 +696,114 @@ class TestHighTechGenes(unittest.TestCase):
         self.assertEqual((count, name), (12, "high_tech"))
         for g in HIGH_TECH_GENES:
             self.assertIn(g.id, brief)
+
+ISL_DOC = (ROOT / "docs" / "style-genes" /
+           "islamic-courtyard.md").read_text(encoding="utf-8")
+
+
+class TestIslamicCourtyardGenes(unittest.TestCase):
+    """Eighth station (increment 69, WP-8 first new tradition):
+    preset + 12 genes reusing landed pointed-arch/loggia
+    geometry; dome/pishtaq/girih/muqarnas stay named gaps and
+    mashrabiya is declared, not faked."""
+
+    def test_genes_validate_and_cover_dimensions(self):
+        self.assertEqual(validate_genes(ISLAMIC_COURTYARD_GENES),
+                         [])
+        self.assertEqual(GENE_SETS["islamic_courtyard"],
+                         ISLAMIC_COURTYARD_GENES)
+        self.assertEqual(len(ISLAMIC_COURTYARD_GENES), 12)
+        for dim in ("spatial", "roof", "structure", "facade",
+                    "material", "ornament"):
+            self.assertTrue(genes_for_dimension(
+                ISLAMIC_COURTYARD_GENES, dim), dim)
+        self.assertEqual(set(STYLE_GENE_SETS),
+                         set(PRESETS) - {"plain"})
+
+    def test_capability_honesty_wp8_bar(self):
+        by_id = {g.id: g for g in ISLAMIC_COURTYARD_GENES}
+        counts = {}
+        for g in ISLAMIC_COURTYARD_GENES:
+            counts[g.capability] = counts.get(g.capability, 0) + 1
+            self.assertTrue(g.sources and g.taboos and g.variants,
+                            g.id)
+            if g.capability != "expressed":
+                self.assertTrue(g.gap_note, g.id)
+        self.assertEqual(counts,
+                         {"expressed": 1, "partial": 8, "gap": 3})
+        # WP-8 acceptance: expressed+partial >= 75%.
+        self.assertGreaterEqual(
+            (counts["expressed"] + counts["partial"]) / 12, 0.75)
+        traits = PRESETS["islamic_courtyard"].unsupported_traits
+        self.assertEqual(set(traits),
+                         {"dome on squinches",
+                          "pishtaq portal frame",
+                          "girih geometric tilework",
+                          "muqarnas vaulting"})
+        for trait, gid in (
+                ("dome on squinches", "dome_on_squinches"),
+                ("pishtaq portal frame", "pishtaq_portal"),
+                ("girih geometric tilework",
+                 "girih_muqarnas_ornament"),
+                ("muqarnas vaulting", "girih_muqarnas_ornament")):
+            self.assertIn(trait, by_id[gid].gap_note)
+        # Mashrabiya: declared screen, no geometry -- named.
+        self.assertIn("无格栅几何",
+                      by_id["mashrabiya_screen"].gap_note)
+        self.assertIn("不制冷只买时间",
+                      by_id["thick_masonry_thermal_mass"].principle)
+
+    def test_preset_reuses_landed_geometry(self):
+        dna = PRESETS["islamic_courtyard"]
+        self.assertEqual(dna.validate(), [])
+        self.assertEqual(dna.opening_shape, "pointed_arch")
+        self.assertGreater(dna.arch_rise_ratio, 1.0)
+        self.assertEqual(dna.loggia_depth_m, 2.4)
+        self.assertEqual(dna.roof, "flat")
+        self.assertAlmostEqual(
+            sum(dna.wwr_map().values()) / 4,
+            dna.window_ratio_target)
+        report = dict((gid, status) for gid, status, _f in
+                      preset_gene_report(
+                          dna, ISLAMIC_COURTYARD_GENES))
+        for gid in ("dome_on_squinches", "pishtaq_portal",
+                    "girih_muqarnas_ornament"):
+            self.assertEqual(report[gid], "no_fields", gid)
+        self.assertEqual(report["iwan_threshold"], "fields_set")
+        brief, count, name = gene_brief_for_style(
+            "islamic_courtyard")
+        self.assertEqual((count, name), (12, "islamic_courtyard"))
+        for g in ISLAMIC_COURTYARD_GENES:
+            self.assertIn(g.id, brief)
+
+    def test_doc_mirrors_code(self):
+        for g in ISLAMIC_COURTYARD_GENES:
+            self.assertIn(g.id, ISL_DOC)
+            self.assertIn(g.name_zh, ISL_DOC)
+            self.assertIn(g.capability, ISL_DOC)
+        self.assertIn("capability_gap", ISL_DOC)
+
+    def test_compile_emits_arch_loggia_names_gaps(self):
+        from parti.form_grammar import FormNode, FormRecipe
+        from parti.hybrid_compiler import \
+            compile_form_recipe_hybrid
+        recipe = FormRecipe(
+            name="islamic_probe", style_id="islamic_courtyard",
+            nodes=[FormNode(id="main", op="base_mass", role="main",
+                            x_m=0.0, y_m=0.0, z_m=0.0, w_m=15.0,
+                            d_m=10.0, h_m=9.9, floors=3)])
+        scene = compile_form_recipe_hybrid(recipe)
+        ids = [f.semantic_id for sh in scene.shells
+               for f in sh.faces]
+        self.assertTrue(any("loggia_floor" in i for i in ids))
+        self.assertTrue(any(
+            i.kit_tag == "window_pointed_arch"
+            for i in scene.instances))
+        details = " ".join(d.detail for d in scene.degradations)
+        for phrase in ("dome on squinches", "pishtaq portal",
+                       "girih geometric", "muqarnas",
+                       "perforated_screen"):
+            self.assertIn(phrase, details)
 
 
 if __name__ == "__main__":
