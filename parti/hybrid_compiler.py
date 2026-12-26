@@ -30,6 +30,9 @@ from dataclasses import asdict, dataclass, field, replace
 from typing import Optional
 
 from .compile import MATERIAL_SLOTS
+from .facade_grammar import (BASE_SILL_CAP_M,
+                             ZONE_OPENING_HEIGHT_SCALE,
+                             layout_facade_bays, split_facade_zones)
 from .form_grammar import FormNode, FormRecipe, evaluate_form_recipe
 from .geometry import arch_points, roof_curve_deflection, to_ue_cm
 from .ir import BuildingPlan, Degradation, FloorPlan, Program, Site
@@ -70,7 +73,8 @@ def _validate_dna(dna: StyleDNA) -> None:
             f"invalid StyleDNA {dna.id!r}: " + "; ".join(errs))
 
 
-def _unconsumed_traits(dna: StyleDNA) -> list[str]:
+def _unconsumed_traits(dna: StyleDNA,
+                       facade_grammar: bool = False) -> list[str]:
     """Style traits this compiler does not actually emit.
 
     Legal DNA values that produce no geometry/instance here must be
@@ -101,7 +105,7 @@ def _unconsumed_traits(dna: StyleDNA) -> list[str]:
             continue
         out.append(f"ornament node {node.kind!r} at anchor "
                    f"{node.anchor!r} (anchor not emitted)")
-    if dna.rhythm_pattern:
+    if dna.rhythm_pattern and not facade_grammar:
         out.append(f"rhythm_pattern {dna.rhythm_pattern!r} "
                    "(bay rhythm is uniform)")
     if dna.relief_depth_m > 0:
@@ -116,8 +120,16 @@ def _unconsumed_traits(dna: StyleDNA) -> list[str]:
         out.append(f"shading_spacing_m {dna.shading_spacing_m:g} "
                    "(one louver per window; spacing unused)")
     if tuple(dna.tripartite_ratio) != (0.0, 1.0, 0.0):
-        out.append(f"tripartite_ratio {tuple(dna.tripartite_ratio)} "
-                   "(string course position is fixed, ratio unused)")
+        if facade_grammar:
+            out.append(
+                f"tripartite_ratio {tuple(dna.tripartite_ratio)} "
+                "(zone opening proportions applied by facade "
+                "grammar; string-course sweep not emitted in the "
+                "form compiler)")
+        else:
+            out.append(
+                f"tripartite_ratio {tuple(dna.tripartite_ratio)} "
+                "(string course position is fixed, ratio unused)")
     for target in dna.lighting_accent_targets:
         if target != "under_eave":
             out.append(f"lighting accent {target!r} placed at the "
@@ -137,8 +149,9 @@ def _unconsumed_traits(dna: StyleDNA) -> list[str]:
     return out
 
 
-def _trait_degradation(building_id: str, dna: StyleDNA):
-    traits = _unconsumed_traits(dna)
+def _trait_degradation(building_id: str, dna: StyleDNA,
+                       facade_grammar: bool = False):
+    traits = _unconsumed_traits(dna, facade_grammar)
     if not traits:
         return None
     return Degradation(
@@ -1667,7 +1680,8 @@ def _form_face_kind(node: FormNode, voids: list, sub, side: str):
 
 
 def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
-                    fh, building_id, instances, door_allowed):
+                    fh, building_id, instances, door_allowed,
+                    floors_total=1):
     """One facade segment decomposed around window/door openings."""
     wall_t = max(0.22, min(0.55, dna.wall_reveal_depth_m
                            if dna.wall_reveal_depth_m > 0 else 0.24))
@@ -1693,10 +1707,22 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                else "window_ribbon"
                if 0 < dna.opening_aspect_ratio <= 0.35
                else "window_standard")
-    bay_target = max(win_w + 0.8, 3.0)
-    n_bays = max(1, int(round(span / bay_target))) if span >= 2.2 else 0
-    bay_len = span / n_bays if n_bays else span
-    actual_win_w = min(win_w, max(0.8, bay_len * min(0.75, wwr * 2.1)))
+    # WP-7 split grammar: rhythm bays + tripartite zone proportions,
+    # parameter-driven only. Zone shortfall degradations are emitted
+    # once per node by the caller, not per wall segment.
+    bays = layout_facade_bays(span, dna, wwr)
+    zones, _zone_degs = split_facade_zones(floors_total, dna, node.id)
+    zone = next((name for name, fls in zones.items() if fl in fls),
+                "shaft")
+    win_h = min(fh - 0.6,
+                win_h * ZONE_OPENING_HEIGHT_SCALE[zone])
+    if zone == "base":
+        sill_h = min(sill_h, BASE_SILL_CAP_M)
+    win_h = min(win_h, max(0.3, fh - sill_h - 0.35))
+    door_bay = (min(range(len(bays)),
+                    key=lambda i: abs((bays[i].u0_m + bays[i].u1_m) / 2.0
+                                      - span / 2.0))
+                if bays else -1)
     tag = f"{node.id}:{kind}_{side}:f{fl}"
 
     def wbox(name, a0, a1, za, zb):
@@ -1708,10 +1734,10 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                    span0 + a0, fixed, za, span0 + a1, fixed + wall_t, zb)
 
     cursor = 0.0
-    for b in range(n_bays):
-        u0 = b * bay_len + (bay_len - actual_win_w) / 2.0
-        u1 = u0 + actual_win_w
-        is_door = door_allowed and b == n_bays // 2
+    for b, bay in enumerate(bays):
+        u0, u1 = bay.opening_u0_m, bay.opening_u1_m
+        actual_win_w = u1 - u0
+        is_door = door_allowed and b == door_bay
         if wwr <= 0 and not is_door:
             continue
         o_sill = 0.0 if is_door else sill_h
@@ -1784,7 +1810,8 @@ def compile_form_recipe_hybrid(
             "capability_gap", recipe.name,
             f"style override {dna.id!r} used instead of recipe "
             f"style_id {recipe.style_id!r}"))
-    trait_deg = _trait_degradation(building_id, dna)
+    trait_deg = _trait_degradation(building_id, dna,
+                                   facade_grammar=True)
     if trait_deg is not None:
         degs.append(trait_deg)
     unemitted = []
@@ -1952,6 +1979,8 @@ def compile_form_recipe_hybrid(
 
         floors = max(1, node.floors)
         fh = node.h_m / floors
+        _zones, zone_degs = split_facade_zones(floors, dna, node.id)
+        degs.extend(zone_degs)
         node_voids = applied[node.id]
         sub_boxes = [_node_box(node)]
         for void in node_voids:
@@ -2020,7 +2049,8 @@ def compile_form_recipe_hybrid(
                         <= sub[3] + _EPS)
                     _emit_form_wall(sb, node, dna, sub, side, kind,
                                     fl, zf0, zf1, fh, building_id,
-                                    instances, door_allowed)
+                                    instances, door_allowed,
+                                    floors_total=floors)
             # Roof on pieces reaching the node top.
             if abs(sub[5] - (node.z_m + node.h_m)) < 1e-4:
                 if carved:
