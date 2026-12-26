@@ -128,13 +128,20 @@ def _unconsumed_traits(dna: StyleDNA,
         elif facade_grammar:
             out.append(
                 f"tripartite_ratio {tuple(dna.tripartite_ratio)} "
-                "(string-course sweep not emitted in the form "
-                "compiler: no solid reaches 3 floors, so no zone "
-                "boundary exists to mark)")
+                "(string-course sweep not emitted: no solid/volume "
+                "reaches 3 floors, so no zone boundary exists "
+                "to mark)")
         else:
             out.append(
                 f"tripartite_ratio {tuple(dna.tripartite_ratio)} "
                 "(string course position is fixed, ratio unused)")
+    elif dna.composition == "tripartite":
+        # Declared tripartite composition with a plain ratio has no
+        # zone boundary to mark; the old fixed floor-1 band is gone
+        # from every path, so name it instead of silently dropping.
+        out.append("composition 'tripartite' with plain "
+                   "tripartite_ratio (0, 1, 0) (no zone boundary, "
+                   "no string course emitted)")
     for target in dna.lighting_accent_targets:
         if target != "under_eave":
             out.append(f"lighting accent {target!r} placed at the "
@@ -980,9 +987,22 @@ def _emit_volume_tectonics(
 
     # 2. Floor slabs + Exterior Walls with rhythmic openings per storey
     wwr_map = dna.wwr_map()
-    win_w = dna.window_widths_m[-1] if dna.window_widths_m else 1.5
-    win_h = min(dna.window_height_m, vol.floor_height_m - 0.6)
-    sill_h = min(dna.window_sill_m, max(0.0, vol.floor_height_m - win_h - 0.35))
+    base_win_h = min(dna.window_height_m, vol.floor_height_m - 0.6)
+    base_sill_h = min(dna.window_sill_m,
+                      max(0.0, vol.floor_height_m - base_win_h - 0.35))
+    # WP-7 split grammar, same consumption as the form compiler:
+    # tripartite zones apportioned over this volume's floors (a
+    # stacked podium/tower pair therefore carries per-volume zones,
+    # named below, not one building-wide composition), rhythm bays
+    # per facade span, string courses at the zone boundaries.
+    zones, zone_degs = split_facade_zones(vol.floors, dna, vol.id)
+    degradations.extend(zone_degs)
+    if vol.base_floor > 0 and tuple(dna.tripartite_ratio) != (0.0, 1.0, 0.0):
+        degradations.append(Degradation(
+            "capability_gap", f"{building_id}:{vol.id}",
+            "tripartite zones apportioned per volume, not over the "
+            f"whole building: volume starts at floor {vol.base_floor} "
+            "yet carries its own base/shaft/crown split"))
     win_tag = ("window_arched" if dna.arch_rise_ratio >= 0.2
                else "window_ribbon" if (0 < dna.opening_aspect_ratio <= 0.35)
                else "window_standard")
@@ -993,6 +1013,14 @@ def _emit_volume_tectonics(
         # Floor slab
         sb.box("slab", f"{vol.id}:slab_f{fl}", "floor",
                vol.x_m, vol.y_m, zf0 - 0.18, vol.x_m + vol.w_m, vol.y_m + vol.d_m, zf0)
+        zone = next((name for name, fls in zones.items()
+                     if fl in fls), "shaft")
+        win_h = min(vol.floor_height_m - 0.6,
+                    base_win_h * ZONE_OPENING_HEIGHT_SCALE[zone])
+        sill_h = (min(base_sill_h, BASE_SILL_CAP_M)
+                  if zone == "base" else base_sill_h)
+        win_h = min(win_h,
+                    max(0.3, vol.floor_height_m - sill_h - 0.35))
 
         # Build 4 exterior walls with decomposed window openings
         edges = [
@@ -1003,20 +1031,22 @@ def _emit_volume_tectonics(
         ]
         for edge_name, ex, ey, span, yaw_deg, is_y in edges:
             target_wwr = wwr_map.get(edge_name, dna.window_ratio_target)
-            # Determine bay count & window slots
-            bay_target = max(win_w + 0.8, 3.0)
-            n_bays = max(1, int(round(span / bay_target)))
-            bay_len = span / n_bays
-            actual_win_w = min(win_w, max(0.8, bay_len * min(0.75, target_wwr * 2.1)))
-            if span < 2.2:
-                n_bays = 0
+            # WP-7: rhythm bays + corner treatment from the grammar;
+            # no pattern keeps the previous uniform bays/formula.
+            # Spans under 2.2m return no bays (solid wall).
+            bays = layout_facade_bays(span, dna, target_wwr)
+            door_bay = (min(range(len(bays)),
+                            key=lambda i: abs(
+                                (bays[i].u0_m + bays[i].u1_m) / 2.0
+                                - span / 2.0))
+                        if bays else -1)
 
             # Emit wall segments decomposed around openings
             cursor = 0.0
-            for b in range(n_bays):
-                u0 = b * bay_len + (bay_len - actual_win_w) / 2.0
-                u1 = u0 + actual_win_w
-                is_door = (fl == 0 and edge_name == "south" and b == n_bays // 2 and vol.role in _DOOR_ROLES)
+            for b, bay in enumerate(bays):
+                u0, u1 = bay.opening_u0_m, bay.opening_u1_m
+                actual_win_w = u1 - u0
+                is_door = (fl == 0 and vol.base_floor == 0 and edge_name == "south" and b == door_bay and vol.role in _DOOR_ROLES)
                 if target_wwr <= 0 and not is_door:
                     # WWR 0 is a legal "no windows on this edge"
                     # instruction; the 0.8m width floor must not
@@ -1200,14 +1230,20 @@ def _emit_volume_tectonics(
         closed_path=True,
     ))
 
-    # 5. Tripartite string course between floors
-    if dna.composition == "tripartite" and vol.floors >= 2:
-        z_band = z_base + vol.floor_height_m
+    # 5. String courses at the tripartite zone boundaries (WP-7,
+    # increment 66: replaces the fixed floor-1 band; a plain ratio
+    # emits none, <3 floors has no boundary and is named above).
+    bounds, _bound_degs = string_course_boundaries(
+        vol.floors, dna, vol.id)
+    for bound in bounds:
+        z_band = z_base + bound.level_floor * vol.floor_height_m
         sweeps.append(ProfileSweep(
-            id=f"{building_id}:{vol.id}:string_course",
+            id=(f"{building_id}:{vol.id}:string_course_"
+                f"{bound.below_zone}_{bound.above_zone}"),
             building_id=building_id,
             kind="string_course",
-            semantic_id=f"{vol.id}:tripartite_band",
+            semantic_id=(f"{vol.id}:string_course:"
+                         f"{bound.below_zone}->{bound.above_zone}"),
             material_slot=_SLOT["accent"],
             path_cm=[
                 _pt_ue(vol.x_m, vol.y_m, z_band, offset_m),
@@ -1215,7 +1251,7 @@ def _emit_volume_tectonics(
                 _pt_ue(vol.x_m + vol.w_m, vol.y_m + vol.d_m, z_band, offset_m),
                 _pt_ue(vol.x_m, vol.y_m + vol.d_m, z_band, offset_m),
             ],
-            profile_2d_cm=[[0.0, 0.0], [12.0, 0.0], [12.0, 18.0], [0.0, 18.0]],
+            profile_2d_cm=string_course_profile_cm(dna),
             closed_path=True,
         ))
 
@@ -1381,7 +1417,10 @@ def _compile_building_into(
             f"finite, got {extra_plinth_m!r}")
     for vol in typology_plan.volumes:
         _validate_volume(vol)
-    trait_deg = _trait_degradation(building_id, dna)
+    trait_deg = _trait_degradation(
+        building_id, dna, facade_grammar=True,
+        string_course=any(v.floors >= 3
+                          for v in typology_plan.volumes))
     if trait_deg is not None:
         degradations.append(trait_deg)
     sb = _ShellBuilder(f"{building_id}:shell", building_id, dna.id, offset_m)

@@ -27,14 +27,16 @@ sits on, and ``string_course_profile_cm`` sizes the band from
 -- a projecting horizontal band at each compositional division;
 adapted: profile depth/height are parameter-scaled, not a copied
 order profile; rejected: a fixed band at floor 1 regardless of the
-declared ratio, which is what the masterplan path still does and
-names).
+declared ratio -- removed from the volume/masterplan path in
+increment 66, which now consumes this grammar per volume).
 
 Honest boundary: this grammar decides bay/zone subdivision, opening
 proportions and string-course placement. It does not emit geometry
-itself -- the form compiler consumes it per wall segment, so a carved
-solid's rhythm restarts per decomposition segment and its string
-courses run per facade segment (named in docs). True arch/pointed
+itself -- the form compiler consumes it per wall segment (a carved
+solid's rhythm restarts per decomposition segment, its string
+courses run per facade segment) and the volume/masterplan compiler
+per MassingVolume (zones apportioned per volume, not building-wide;
+both named in docs). True arch/pointed
 opening *shapes* and loggia depth are not here yet and stay named
 degradations there.
 """
@@ -58,7 +60,7 @@ MIN_FACADE_SPAN_M = 2.2       # below this the wall stays solid
 # String-course band: a plain ratio gets no band at all; where zones
 # exist the band projects 6-18cm and stands 12-24cm tall, scaled by
 # molding_complexity (classical 0.7 -> 14.4cm x 20.4cm, close to the
-# masterplan path's fixed 12x18cm).
+# old fixed 12x18cm band).
 STRING_COURSE_MIN_PROTRUSION_M = 0.06
 STRING_COURSE_PROTRUSION_SPAN_M = 0.12
 STRING_COURSE_MIN_HEIGHT_M = 0.12

@@ -6,9 +6,16 @@ from parti.facade_grammar import (layout_facade_bays, plan_facade,
                                   split_facade_zones,
                                   string_course_boundaries,
                                   string_course_profile_cm)
+from parti.examples import house
 from parti.form_grammar import FormNode, FormRecipe
-from parti.hybrid_compiler import compile_form_recipe_hybrid
+from parti.hybrid_compiler import (compile_masterplan_hybrid,
+                                   compile_form_recipe_hybrid,
+                                   compile_typology_hybrid)
+from parti.ir import FloorPlan
+from parti.masterplan import (BuildingSlot, MasterplanMetrics,
+                              MasterplanResult)
 from parti.style import PRESETS
+from parti.typology import MassingVolume, solve_typology
 
 
 def _recipe(style_id="classical", floors=6, h=19.8):
@@ -224,6 +231,118 @@ class TestStringCourses(unittest.TestCase):
                 self.assertTrue(-800.0 <= y <= -400.0)
         ids = [sw.id for sw in scene.sweeps]
         self.assertEqual(len(ids), len(set(ids)))
+
+class TestVolumeCompilerConsumption(unittest.TestCase):
+    """Increment 66: typology/masterplan volumes consume the same
+    grammar as the form compiler (was uniform bays + fixed floor-1
+    band, named in the receipt)."""
+
+    def _plan(self, volumes):
+        tp = solve_typology(house(), typology="bar", seed=0)
+        return replace(tp, volumes=volumes, courtyards=[],
+                       floor_plan=FloorPlan(rooms=[], site=tp.site))
+
+    def _main(self, floors=6, base_floor=0):
+        return MassingVolume("main", "main", 0.0, 0.0, 15.0, 10.0,
+                             base_floor, floors, 3.3)
+
+    def test_classical_volume_bands_at_zone_boundaries(self):
+        scene = compile_typology_hybrid(
+            self._plan([self._main()]), PRESETS["classical"])
+        bands = [sw for sw in scene.sweeps
+                 if sw.kind == "string_course"]
+        self.assertEqual(
+            {b.semantic_id for b in bands},
+            {"main:string_course:base->shaft",
+             "main:string_course:shaft->crown"})
+        self.assertTrue(all(b.closed_path for b in bands))
+        # Plinth 0.6m + boundary levels 1 and 5 at fh 3.3m; the old
+        # fixed band sat only at level 1 with a 12x18cm profile.
+        self.assertEqual(
+            sorted(round(b.path_cm[0][2]) for b in bands),
+            [390, 1710])
+        self.assertEqual(bands[0].profile_2d_cm[1][0], 14.4)
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertNotIn("bay rhythm is uniform", details)
+        self.assertNotIn("tripartite_ratio", details)
+
+    def test_volume_rhythm_and_zone_proportions(self):
+        scene = compile_typology_hybrid(
+            self._plan([self._main()]), PRESETS["classical"])
+        def south(floor):
+            return [i for i in scene.instances
+                    if f":south:f{floor}:" in i.semantic_id
+                    and i.kit_tag != "door_entrance"]
+        widths = {round(i.target_bounds_cm[0]) for i in south(3)}
+        self.assertGreater(len(widths), 1)  # A and B openings
+        heights = {f: max(i.target_bounds_cm[2] for i in south(f))
+                   for f in (0, 3, 5)}
+        self.assertGreater(heights[0], heights[3])   # base x1.15
+        self.assertLess(heights[5], heights[3])      # crown x0.80
+
+    def test_low_rise_volume_named_no_band(self):
+        scene = compile_typology_hybrid(
+            self._plan([self._main(floors=2)]), PRESETS["classical"])
+        self.assertFalse(any(sw.kind == "string_course"
+                             for sw in scene.sweeps))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("cannot form base/shaft/crown", details)
+        self.assertIn("string-course sweep not emitted", details)
+
+    def test_plain_ratio_no_band_and_tripartite_label_named(self):
+        scene = compile_typology_hybrid(
+            self._plan([self._main()]), PRESETS["plain"])
+        self.assertFalse(any(sw.kind == "string_course"
+                             for sw in scene.sweeps))
+        dna = replace(PRESETS["plain"], composition="tripartite")
+        scene = compile_typology_hybrid(
+            self._plan([self._main()]), dna)
+        self.assertFalse(any(sw.kind == "string_course"
+                             for sw in scene.sweeps))
+        self.assertIn("composition 'tripartite' with plain",
+                      " ".join(d.detail
+                               for d in scene.degradations))
+
+    def test_stacked_volumes_per_volume_zones_named(self):
+        podium = MassingVolume("podium", "podium", 0.0, 0.0, 15.0,
+                               10.0, 0, 1, 3.3)
+        tower = MassingVolume("tower", "tower", 2.0, 2.0, 11.0,
+                              6.0, 1, 5, 3.3)
+        scene = compile_typology_hybrid(
+            self._plan([podium, tower]), PRESETS["classical"])
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("apportioned per volume", details)
+        # Door comes from the ground podium, never the tower's
+        # first (elevated) floor.
+        doors = [i for i in scene.instances
+                 if i.kit_tag == "door_entrance"]
+        self.assertTrue(doors)
+        self.assertTrue(all(i.semantic_id.startswith("podium:")
+                            for i in doors))
+
+    def test_masterplan_path_consumes_grammar(self):
+        slot = BuildingSlot(
+            id="a", name="A", x_m=0.0, y_m=0.0, w_m=15.0, d_m=10.0,
+            style_id="classical",
+            typology_plan=self._plan([self._main()]))
+        mp = MasterplanResult(
+            schema_version="1", name="t", layout="single_plot",
+            site_width_m=40.0, site_depth_m=40.0, axes=[],
+            public_spaces=[], buildings=[slot],
+            metrics=MasterplanMetrics(
+                layout="single_plot", site_area_m2=1600.0,
+                building_count=1, total_footprint_m2=0.0,
+                total_gfa_m2=0.0, coverage_ratio=0.0, far=0.0,
+                public_space_area_m2=0.0, min_actual_spacing_m=0.0,
+                max_plinth_height_m=0.0),
+            degradations=[])
+        scene = compile_masterplan_hybrid(mp)
+        self.assertEqual(
+            len([sw for sw in scene.sweeps
+                 if sw.kind == "string_course"]), 2)
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertNotIn("bay rhythm is uniform", details)
+        self.assertNotIn("string course position is fixed", details)
 
 
 if __name__ == "__main__":

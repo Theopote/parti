@@ -1,13 +1,14 @@
 # WP-7 Split-Grammar 立面分划引擎 v0
 
 `parti/facade_grammar.py`：仅靠 StyleDNA 参数（不靠 `if style == X`）
-决定立面分划，form 编译器（`compile_form_recipe_hybrid`）逐墙段消费。
+决定立面分划，form 编译器（`compile_form_recipe_hybrid`）逐墙段消费，
+typology/masterplan 体积编译器（增量 66）逐 `MassingVolume` 消费。
 
 ## 两次 split
 
 - **垂直**：`tripartite_ratio`（base/shaft/crown）按最大余数法分摊到
   整楼层；正比例分区至少占一层（从最大分区借），声明的顶冠不会
-  被四舍五入吞掉。非平凡比例在 <3 层时无法成三段，逐节点具名
+  被四舍五入吞掉。非平凡比例在 <3 层时无法成三段，逐节点/体积具名
   降级、全层用 shaft 比例，不假装一层小屋有顶冠。分区改变洞口
   比例：base 洞高 ×1.15 且窗台 ≤0.45m（拱廊感），crown ×0.80，
   shaft ×1.0。
@@ -26,7 +27,7 @@
 base→shaft / shaft→crown 交界所在的楼层标高（classical 6 层：
 1 层与 5 层标高两道），`string_course_profile_cm` 按
 `molding_complexity` 定断面（突出 6–18cm、高 12–24cm，classical
-0.7 → 14.4×20.4cm，与 masterplan 路径固定 12×18cm 同量级；点序
+0.7 → 14.4×20.4cm，与旧固定 12×18cm 同量级；点序
 与既有 string-course profile 一致）。form 编译器发射 Channel B
 sweep：未 carve 为闭合周圈（随节点旋转），carve 后逐立面段——
 外立面整段、内院面裁剪到实际临空的 void 范围（不沿分解缝在
@@ -34,8 +35,8 @@ sweep：未 carve 为闭合周圈（随节点旋转），carve 后逐立面段�
 约定，UE 侧未真机验证）。平凡比例 (0,1,0) 无分区即无腰线；
 <3 层无交界、回执继续具名未发射。借鉴古典腰线对齐构图分界的
 做法（风格基因 classical「腰线对齐楼层与窗台，不任意划线」），
-改造为参数缩放断面；拒绝 masterplan 现行「固定第 1 层一道、
-比例不用」的做法进 form 路径（该路径仍如此并具名）。
+改造为参数缩放断面；拒绝「固定第 1 层一道、比例不用」的做法
+（增量 66 已从 masterplan/体积路径移除，与 form 路径同规则）。
 
 `plan_facade(...)` 返回 `FacadePlan`（分区、开间、string course
 边界、降级，
@@ -53,10 +54,12 @@ CGA 贴图式立面操作与任何立面合并总分。开间级宽与既有
 
 - 本模块只定分划与洞口比例，不发几何；form 编译器逐分解墙段消费，
   被 carve 实体的韵律在每个分解段重新起算（非整立面连续韵律）。
-- masterplan 路径仍均匀开间、腰线固定第 1 层：其回执继续具名
-  `rhythm_pattern ... (bay rhythm is uniform)` 与
-  `tripartite_ratio ... (string course position is fixed, ratio
-  unused)`；form 路径三段式已全消费（分区洞口比例+边界腰线），
-  不再报该项（无 ≥3 层实体时仍具名未发射）。
+- masterplan/体积路径（增量 66）与 form 同消费：韵律开间、分区
+  洞口比例、边界腰线，不再报均匀/固定腰线具名；但分区按单个
+  体积楼层分摊——裙房+塔楼叠置时各带自己的 base/shaft/crown，
+  非整栋统一构图，叠置体积逐个具名；<3 层体积具名无法成三段。
+  入口门只从地面层（base_floor=0）体积发射。
+- `composition='tripartite'` 但比例平凡 (0,1,0) 时无分区边界、
+  无腰线，具名不静默（旧固定腰线已全路径移除）。
 - 真弧拱/尖券洞口形状、loggia 内凹深度、斗拱/檐廊/格栅/斜撑
   仍未建，继续逐项具名（WP-7 余项）；未进 UE 真机。
