@@ -4,6 +4,7 @@
 #include "Network/PartiLlmSettingsClient.h"
 
 #include "Components/DynamicMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Editor.h"
 #include "Engine/StaticMeshActor.h"
@@ -604,18 +605,61 @@ FReply SPartiArchitectPanel::OnBakeNaniteClicked()
 		return FReply::Handled();
 	}
 
+	int32 BakedISMCount = 0;
 	if (UWorld* World = Actor->GetWorld())
 	{
 		AStaticMeshActor* BakedActor = World->SpawnActor<AStaticMeshActor>(
 			AStaticMeshActor::StaticClass(), Actor->GetActorLocation(), Actor->GetActorRotation());
 		if (BakedActor && BakedActor->GetStaticMeshComponent())
 		{
-			BakedActor->GetStaticMeshComponent()->SetStaticMesh(BakedMesh);
+			UStaticMeshComponent* BakedSMC = BakedActor->GetStaticMeshComponent();
+			BakedSMC->SetStaticMesh(BakedMesh);
+			// Preserve all 5 material slots from preview shell
+			const int32 NumMats = Actor->ShellMeshComponent->GetNumMaterials();
+			for (int32 SlotIdx = 0; SlotIdx < NumMats; ++SlotIdx)
+			{
+				if (UMaterialInterface* Mat = Actor->ShellMeshComponent->GetMaterial(SlotIdx))
+				{
+					BakedSMC->SetMaterial(SlotIdx, Mat);
+				}
+			}
+
+			// Clone all Channel C Kit ISM components as pure native UE5 components (zero Parti dependency)
+			for (UInstancedStaticMeshComponent* SrcISM : Actor->KitISMComponents)
+			{
+				if (!SrcISM || !SrcISM->GetStaticMesh() || SrcISM->GetInstanceCount() == 0)
+				{
+					continue;
+				}
+				UInstancedStaticMeshComponent* NativeISM = NewObject<UInstancedStaticMeshComponent>(
+					BakedActor, *FString::Printf(TEXT("BakedISM_%d"), BakedISMCount));
+				NativeISM->SetupAttachment(BakedActor->GetRootComponent());
+				NativeISM->SetStaticMesh(SrcISM->GetStaticMesh());
+				NativeISM->SetMobility(EComponentMobility::Static);
+				if (UMaterialInterface* Mat0 = SrcISM->GetMaterial(0))
+				{
+					NativeISM->SetMaterial(0, Mat0);
+				}
+				for (int32 InstIdx = 0; InstIdx < SrcISM->GetInstanceCount(); ++InstIdx)
+				{
+					FTransform InstXf;
+					if (SrcISM->GetInstanceTransform(InstIdx, InstXf, false))
+					{
+						NativeISM->AddInstance(InstXf, false);
+					}
+				}
+				BakedActor->AddInstanceComponent(NativeISM);
+				NativeISM->RegisterComponent();
+				++BakedISMCount;
+			}
+
 			BakedActor->SetActorLabel(FString::Printf(TEXT("PartiBaked_%s"), *Timestamp));
 		}
 	}
 
-	StatusText = FString::Printf(TEXT("Baked native Nanite StaticMesh -> %s"), *AssetPath);
+	StatusText = FString::Printf(
+		TEXT("Baked native Nanite StaticMesh (%s) + %d native ISM groups (zero plugin dependency)."),
+		*AssetPath, BakedISMCount);
 	return FReply::Handled();
 }
 

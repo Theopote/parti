@@ -115,20 +115,24 @@ class TestHybridCompilerAndGlobalStyles(unittest.TestCase):
         s_2f = compile_typology_hybrid(tp2, PRESETS["mediterranean_villa"])
         self.assertIn("balcony_railing", s_2f.metrics.instance_counts_by_role)
 
-        # 2. Mediterranean: arched window trims, hip roof, cornice, plinth
+        # 2. Mediterranean: arched window trims + masonry arch spandrels, hip roof, gallery, plinth
         s_med = compile_typology_hybrid(tp, PRESETS["mediterranean_villa"])
         self.assertTrue(any(i.kit_tag == "window_arched" for i in s_med.instances))
         self.assertTrue(any(sw.kind == "window_trim" for sw in s_med.sweeps))
+        self.assertTrue(any("arch_sp_" in f.semantic_id for f in s_med.shells[0].faces))
+        self.assertTrue(any("gallery_deck" in f.semantic_id for f in s_med.shells[0].faces))
 
-        # 3. Ando Concrete: flat roof parapets, ribbon windows, no louvers
+        # 3. Ando Concrete: flat roof parapets, ribbon windows, modular panel joint sweeps
         s_ando = compile_typology_hybrid(tp, PRESETS["ando_concrete"])
         self.assertTrue(any(f.kind == "parapet" for f in s_ando.shells[0].faces))
         self.assertTrue(any(i.kit_tag == "window_ribbon" for i in s_ando.instances))
+        self.assertTrue(any(sw.kind == "panel_joint" for sw in s_ando.sweeps))
 
-        # 4. Kyoto Machiya: square timber columns, vertical louvers, gable roof
+        # 4. Kyoto Machiya: square timber columns, vertical louvers, gable roof, engawa gallery
         s_jp = compile_typology_hybrid(tp, PRESETS["kyoto_machiya"])
         self.assertTrue(any(i.kit_tag == "column_square" for i in s_jp.instances))
         self.assertTrue(any(i.kit_tag == "vertical_timber_louvers" for i in s_jp.instances))
+        self.assertTrue(any("gallery_deck" in f.semantic_id for f in s_jp.shells[0].faces))
 
     def test_masterplan_hybrid_compilation(self):
         spec = MasterplanSpec(

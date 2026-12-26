@@ -597,6 +597,12 @@ def _emit_volume_tectonics(
                             px = (ex + out_off) if is_y else (ex + u_pt)
                             py = (ey + u_pt) if is_y else (ey + out_off)
                             arch_pts.append(_pt_ue(px, py, z_pt, offset_m))
+                        # Primitive 3: Masonry arch spandrel cheeks carving the upper corners
+                        if dna.arch_rise_ratio >= 0.25 and rise_m >= 0.12:
+                            sp_w = actual_win_w * 0.18
+                            sp_h = rise_m * 0.55
+                            _wbox(f"arch_sp_l_{b}", u0, u0 + sp_w, zf0 + o_top - sp_h, zf0 + o_top)
+                            _wbox(f"arch_sp_r_{b}", u1 - sp_w, u1, zf0 + o_top - sp_h, zf0 + o_top)
                     else:
                         # Rectangular frame head + jambs
                         for u_pt, z_pt in ((u0, zf0 + o_sill), (u0, zf0 + o_top), (u1, zf0 + o_top), (u1, zf0 + o_sill)):
@@ -793,6 +799,64 @@ def _emit_volume_tectonics(
                ch_x, ch_y, z_top - 0.5, ch_x + 0.75, ch_y + 0.75, ch_top)
         sb.box("parapet", f"{vol.id}:chimney_cap", "accent",
                ch_x - 0.08, ch_y - 0.08, ch_top, ch_x + 0.83, ch_y + 0.83, ch_top + 0.14)
+
+    # 6f. Primitive 1: PerimeterGallery (外廊 / 缘侧 engawa / 凉廊 loggia / 柱廊)
+    # Purely parameter-driven: deep overhang or classical tripartite ground hall
+    if vol.base_floor == 0 and vol.w_m >= 4.0 and (
+        dna.eave_depth_m >= 0.7 or (dna.eave_depth_m >= 0.55 and dna.composition == "tripartite")
+    ):
+        gal_d = round(min(1.6, max(1.0, dna.eave_depth_m)), 3)
+        gy0 = vol.y_m - gal_d
+        # Raised walkable gallery deck & overhead fascia beam
+        sb.box("slab", f"{vol.id}:gallery_deck", "floor",
+               vol.x_m, gy0, max(0.0, z_base - 0.18),
+               vol.x_m + vol.w_m, vol.y_m, z_base)
+        beam_z = z_base + min(2.75, vol.floor_height_m - 0.25)
+        sb.box("slab", f"{vol.id}:gallery_beam", "accent",
+               vol.x_m, gy0, beam_z,
+               vol.x_m + vol.w_m, gy0 + 0.22, beam_z + 0.22)
+        # Gallery colonnade along outer edge
+        g_cols = max(3, int(round(vol.w_m / 3.0)) + 1)
+        g_col_tag = f"column_{dna.column_shape}" if dna.column_shape != "none" else "column_square"
+        g_col_h = round((beam_z - z_base) * 100.0, 1)
+        for gi in range(g_cols):
+            gx = vol.x_m + 0.15 + gi * ((vol.w_m - 0.30) / max(1, g_cols - 1))
+            instances.append(KitInstance(
+                id=f"{building_id}:{vol.id}:gcol_{gi}",
+                building_id=building_id,
+                semantic_role="column",
+                kit_tag=g_col_tag,
+                style_id=dna.id,
+                material_slot=_SLOT["accent"],
+                location_cm=_pt_ue(gx, gy0 + 0.11, z_base, offset_m),
+                rotation_deg=[0.0, 0.0, 0.0],
+                target_bounds_cm=[22.0, 22.0, g_col_h],
+                semantic_id=f"{vol.id}:gallery_col_{gi}",
+            ))
+
+    # 6g. Primitive 2: Facade Panel Joint / Modular Grid Rhythm (Channel B sweeps)
+    # Driven purely by StyleDNA.panel_joint_module_m (Ando concrete, High-Tech grid, Neo-Chinese)
+    if dna.panel_joint_module_m > 0.3 and vol.w_m >= dna.panel_joint_module_m:
+        mod = dna.panel_joint_module_m
+        gw = round(max(2.0, dna.panel_joint_groove_m * 100.0), 2)
+        n_joints = min(24, int(vol.w_m / mod))
+        for ji in range(1, n_joints):
+            jx = vol.x_m + ji * mod
+            if jx >= vol.x_m + vol.w_m - 0.2:
+                break
+            sweeps.append(ProfileSweep(
+                id=f"{building_id}:{vol.id}:pjoint_s_{ji}",
+                building_id=building_id,
+                kind="panel_joint",
+                semantic_id=f"{vol.id}:panel_joint_s_{ji}",
+                material_slot=_SLOT["accent"],
+                path_cm=[
+                    _pt_ue(jx, vol.y_m - 0.02, z_base, offset_m),
+                    _pt_ue(jx, vol.y_m - 0.02, z_top, offset_m),
+                ],
+                profile_2d_cm=[[-gw * 0.5, 0.0], [gw * 0.5, 0.0], [gw * 0.5, 2.5], [-gw * 0.5, 2.5]],
+                closed_path=False,
+            ))
 
     # 7. Architectural Lighting Accent Anchors (Channel C)
     if dna.lighting_accent_targets:
