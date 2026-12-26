@@ -40,6 +40,7 @@ from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
 from .plan_svg import render_typology_svg
 from .site import NeighborBuilding, assess_neighbor_context
 from .plot_polygon import PlotPolygon, solve_plot_polygon
+from .scene_export import export_hybrid_scene_obj
 from .sculpt import SculptOp, sculpt_and_compile
 from .style import PRESETS
 from .tools import _dna_to_dict
@@ -753,6 +754,29 @@ def handle_external_import_request(body: dict) -> dict:
     return {"status": "ok", "import": receipt.to_dict()}
 
 
+def handle_scene_export_request(body: dict) -> dict:
+    """Pure function backing POST /v1/export/obj (WP-12 export v0).
+
+    Same preset/recipe/style_id selection as /v1/form/compile,
+    compiled through that exact path, then written as grouped
+    OBJ + MTL. The receipt names everything not exported as
+    geometry (sweep profiles, kit instances); nothing is faked.
+    """
+    route = "/v1/export/obj"
+    _reject_unknown(body, {"preset", "recipe", "style_id",
+                           "mtl_filename"}, route)
+    compile_body = {k: body[k] for k in
+                    ("preset", "recipe", "style_id") if k in body}
+    compiled = handle_form_compile_request(compile_body)
+    export = export_hybrid_scene_obj(
+        compiled["scene"],
+        mtl_filename=(_str_field(body["mtl_filename"],
+                                 "mtl_filename")
+                      if "mtl_filename" in body
+                      else "parti_scene.mtl"))
+    return {"status": "ok", "export": export.to_dict()}
+
+
 def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None):
     sessions = architect_sessions if architect_sessions is not None else {}
 
@@ -885,6 +909,9 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                 elif route == "/v1/import/external":
                     self._send_json(
                         200, handle_external_import_request(body))
+                elif route == "/v1/export/obj":
+                    self._send_json(
+                        200, handle_scene_export_request(body))
                 elif route == "/v1/command":
                     self._send_json(200, backend.handle(body))
                 elif route == "/v1/design":
