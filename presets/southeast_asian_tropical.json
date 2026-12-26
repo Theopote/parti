@@ -1,0 +1,104 @@
+{
+  "arch_rise_ratio": 0.0,
+  "base_plinth_height_m": 1.8,
+  "cantilever_strategy": "none",
+  "climate_affinity": [
+    "tropical",
+    "humid"
+  ],
+  "column_entasis": 0.0,
+  "column_radius_ratio": 0.045,
+  "column_shape": "square",
+  "composition": "plain",
+  "corner_treatment": "plain",
+  "cornice_profile_2d": [
+    [
+      0,
+      0
+    ],
+    [
+      0.3,
+      0
+    ],
+    [
+      0.3,
+      0.1
+    ],
+    [
+      0,
+      0.1
+    ]
+  ],
+  "eave_depth_m": 1.8,
+  "emphasis": -0.4,
+  "era_reference": "Vernacular Malay/Thai/Indonesian stilt house",
+  "id": "southeast_asian_tropical",
+  "lighting_accent_targets": [
+    "under_eave",
+    "entrance"
+  ],
+  "lighting_wash_temp_k": 2700,
+  "loggia_depth_m": 0.0,
+  "material_roughness": {},
+  "materials": {
+    "accent": "dark_hardwood",
+    "floor": "timber_plank",
+    "roof": "thatch_atap",
+    "wall": "timber_board"
+  },
+  "molding_complexity": 0.35,
+  "name": "Southeast Asian tropical / stilt house, deep eave",
+  "note": "",
+  "opening_aspect_ratio": 0.7,
+  "opening_shape": "rectangular",
+  "ornament_density": 0.35,
+  "ornament_nodes": [],
+  "panel_joint_groove_m": 0.0,
+  "panel_joint_module_m": 0.0,
+  "relief_depth_m": 0.15,
+  "rhythm_pattern": "A-B-A-B",
+  "ridge_ornament": false,
+  "roof": "hip",
+  "roof_curve_concavity": 0.0,
+  "roof_pitch_deg": 42.0,
+  "schema_version": "1",
+  "shading_apply_to_uses": [
+    "living",
+    "corridor",
+    "entry"
+  ],
+  "shading_depth_m": 0.08,
+  "shading_spacing_m": 0.15,
+  "shading_type": "vertical_timber_louvers",
+  "structure_exposure": "expressed_frame",
+  "symmetry": "preferred",
+  "symmetry_bias": 0.4,
+  "tripartite_ratio": [
+    0.0,
+    1.0,
+    0.0
+  ],
+  "unsupported_traits": [
+    "multi-tier stacked roof layers",
+    "kerawang ventilation lattice",
+    "carved gable finials"
+  ],
+  "wall_reveal_depth_m": 0.12,
+  "weathering_edge_wear": 0.3,
+  "weathering_moss_height_m": 0.6,
+  "weathering_rain_streak": 0.45,
+  "window_height_m": 1.9,
+  "window_ratio_target": 0.36,
+  "window_sill_m": 0.45,
+  "window_widths_m": [
+    0.9,
+    1.2,
+    1.8
+  ],
+  "wwr_by_orientation": {
+    "east": 0.38,
+    "north": 0.34,
+    "south": 0.42,
+    "west": 0.3
+  }
+}

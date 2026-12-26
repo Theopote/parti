@@ -28,7 +28,7 @@ flowchart TD
     L0["L0: AI 建筑师大脑 (parti/architect_agent.py + providers.py)<br/>自然语言任务书解析 · Parti 决策 · 元素锁定 · 版本快照与回滚 · 多模态评审"]
     L1["L1: 总图与建筑群 IR (parti/masterplan.py + site.py)<br/>2.5D 地形高程与自动台基 · 轴线与公共负空间 · 建筑群落位 · 退距/容积率核对"]
     L2["L2: 体块原型与多翼楼求解层 (parti/typology.py + solver.py + structure.py)<br/>6 大原型(bar/l_wing/u_courtyard/o_courtyard/podium_tower/stepped_terrace)<br/>带洞 2D 占地多边形 · 公私分区求解 · 结构模数对齐 · 多方案比选"]
-    L3["L3: 全球建构风格语法层 (parti/style.py + skeleton.py + geometry.py)<br/>6 维 Style DNA · 10 套全球风格预设 · 举折曲率/拱券/檐口轮廓/柱网/百叶/装饰锚点"]
+    L3["L3: 全球建构风格语法层 (parti/style.py + skeleton.py + geometry.py)<br/>6 维 Style DNA · 11 套全球风格预设 · 举折曲率/拱券/檐口轮廓/柱网/百叶/装饰锚点"]
     L4["L4: 三通道混合几何编译层 (parti/hybrid_compiler.py)<br/>通道A: Shells 连续壳体 | 通道B: Sweeps 参数化扫掠 | 通道C: Instances 建构构件实例"]
     SRV["本地 HTTP/JSON 通信层 (parti/server.py, 127.0.0.1:18765)"]
     UE["UE 5.8 插件 (ue-plugin/Parti)<br/>PartiCore: 3通道薄编译器 + UPartiTectonicKitDataAsset<br/>PartiEditor: Parti Architect Studio Slate 面板 + Nanite 一键烘焙"]
@@ -76,13 +76,13 @@ Parti 拒绝在代码里写死 `if style == "chinese"`，而是将全世界建�
 3. **立面与开窗语法（StyleDNA 维度 3–4）**：分朝向窗墙比（`wwr_by_orientation`）、拱券矢高比（`arch_rise_ratio`）、窗洞退深（`wall_reveal_depth_m`）、遮阳百叶系统（`shading_type`）、2D 檐口轮廓线（`cornice_profile_2d`）与装饰锚点（`ornament_nodes`）。
 4. **资产与材质绑定（UE DataAsset）**：用户在 UE 中将 `kit_tag` 与 5 个材质槽映射到真实 PBR 材质与 Nanite 构件资产。
 
-目前已内置 **10 套跨地域验证预设**：`neo_chinese`（新中式/唐风）、`kyoto_machiya`（京都町屋）、`mediterranean_villa`（地中海/托斯卡纳拱券别墅）、`classical`（欧式古典三段式）、`ando_concrete`（安藤清水混凝土）、`nordic_timber`（北欧山地木构）、`high_tech`（高科技外露结构）、`islamic_courtyard`（伊斯兰庭院，WP-8 增量69）、`gothic_stone`（哥特石构，WP-8 增量70）、`plain`（基准默认）。
+目前已内置 **11 套跨地域验证预设**：`neo_chinese`（新中式/唐风）、`kyoto_machiya`（京都町屋）、`mediterranean_villa`（地中海/托斯卡纳拱券别墅）、`classical`（欧式古典三段式）、`ando_concrete`（安藤清水混凝土）、`nordic_timber`（北欧山地木构）、`high_tech`（高科技外露结构）、`islamic_courtyard`（伊斯兰庭院，WP-8 增量69）、`gothic_stone`（哥特石构，WP-8 增量70）、`southeast_asian_tropical`（东南亚热带高脚屋，WP-8 增量71）、`plain`（基准默认）。
 
 ---
 
 ## 6. 长期演进路线图（M1 → M4）
 
-* **M1（Python 侧已落地，UE 构建/加载已于 2026-12-26 真机通过，烘焙未执行、CompiledGeometry 缺口）**：多原型单体 + 三通道混合编译 + 10 套全球风格 + 本机 HTTP 后端 + UE 5.8 双模块插件（含 Box UV、自然语言面板、ISM 纳入的 Nanite 烘焙源码）。逐项证据等级见 [roadmap](roadmap-and-milestones.md) 的 M1 对齐表，未全过不称已完成。
+* **M1（Python 侧已落地，UE 构建/加载已于 2026-12-26 真机通过，烘焙未执行、CompiledGeometry 缺口）**：多原型单体 + 三通道混合编译 + 11 套全球风格 + 本机 HTTP 后端 + UE 5.8 双模块插件（含 Box UV、自然语言面板、ISM 纳入的 Nanite 烘焙源码）。逐项证据等级见 [roadmap](roadmap-and-milestones.md) 的 M1 对齐表，未全过不称已完成。
 * **M2（建筑群与视口交互深化）**：
   * UE `EdMode` 视口直接绘制用地多边形、采样真实 UE `ALandscape` 地形高程回传 `TerrainGrid`。
   * 视口点击房间/立面打 `@语义标签` 并一键锁定（对接 `/v1/session/lock`）。

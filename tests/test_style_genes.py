@@ -4,7 +4,8 @@ mediterranean_villa (49),
 nordic_timber (50),
 high_tech (51),
 islamic_courtyard (69, WP-8),
-gothic_stone (70, WP-8).
+gothic_stone (70, WP-8),
+southeast_asian_tropical (71, WP-8).
 
 Genes are design knowledge for the AI architect, distilled from
 FormaCraft's Chinese building work. These tests pin: every gene is
@@ -23,6 +24,7 @@ from parti.style_genes import (ANDO_CONCRETE_GENES,
                                HIGH_TECH_GENES,
                                ISLAMIC_COURTYARD_GENES,
                                GOTHIC_STONE_GENES,
+                               SOUTHEAST_ASIAN_TROPICAL_GENES,
                                CHINESE_GENES, CLASSICAL_GENES,
                                GENE_SETS,
                                KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
@@ -200,7 +202,8 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
                           "classical", "ando_concrete",
                           "mediterranean_villa",
                           "nordic_timber", "high_tech",
-                          "islamic_courtyard", "gothic_stone"})
+                          "islamic_courtyard", "gothic_stone",
+                          "southeast_asian_tropical"})
 
     def test_brief_injected_into_llm_messages(self):
         from parti.llm import build_messages
@@ -905,6 +908,125 @@ class TestGothicStoneGenes(unittest.TestCase):
         details = " ".join(d.detail for d in scene.degradations)
         for phrase in ("flying buttresses", "ribbed stone vault",
                        "spire and pinnacles"):
+            self.assertIn(phrase, details)
+
+
+SEA_DOC = (ROOT / "docs" / "style-genes" /
+           "southeast-asian-tropical.md").read_text(
+               encoding="utf-8")
+
+
+class TestSoutheastAsianTropicalGenes(unittest.TestCase):
+    """Tenth station (increment 71, WP-8 third tradition):
+    preset + 12 genes reusing deep-eave/steep-hip/louver/raised-
+    floor parameters; solid plinth never sold as open stilts,
+    kerawang lattice, tiered roof and finials stay named gaps."""
+
+    def test_genes_validate_and_cover_dimensions(self):
+        self.assertEqual(
+            validate_genes(SOUTHEAST_ASIAN_TROPICAL_GENES), [])
+        self.assertEqual(
+            GENE_SETS["southeast_asian_tropical"],
+            SOUTHEAST_ASIAN_TROPICAL_GENES)
+        self.assertEqual(len(SOUTHEAST_ASIAN_TROPICAL_GENES), 12)
+        for dim in ("spatial", "roof", "structure", "facade",
+                    "material", "ornament"):
+            self.assertTrue(genes_for_dimension(
+                SOUTHEAST_ASIAN_TROPICAL_GENES, dim), dim)
+        self.assertEqual(set(STYLE_GENE_SETS),
+                         set(PRESETS) - {"plain"})
+
+    def test_capability_honesty_wp8_bar(self):
+        by_id = {g.id: g
+                 for g in SOUTHEAST_ASIAN_TROPICAL_GENES}
+        counts = {}
+        for g in SOUTHEAST_ASIAN_TROPICAL_GENES:
+            counts[g.capability] = counts.get(g.capability, 0) + 1
+            self.assertTrue(g.sources and g.taboos and g.variants,
+                            g.id)
+            if g.capability != "expressed":
+                self.assertTrue(g.gap_note, g.id)
+        self.assertEqual(counts,
+                         {"expressed": 2, "partial": 7, "gap": 3})
+        self.assertGreaterEqual(
+            (counts["expressed"] + counts["partial"]) / 12, 0.75)
+        traits = PRESETS["southeast_asian_tropical"] \
+            .unsupported_traits
+        self.assertEqual(set(traits),
+                         {"multi-tier stacked roof layers",
+                          "kerawang ventilation lattice",
+                          "carved gable finials"})
+        for trait, gid in (
+                ("multi-tier stacked roof layers",
+                 "tiered_roof_layers"),
+                ("kerawang ventilation lattice",
+                 "kerawang_ventilation_lattice"),
+                ("carved gable finials",
+                 "carved_gable_finials")):
+            self.assertIn(trait, by_id[gid].gap_note)
+            self.assertEqual(by_id[gid].parti_fields, ())
+        # Solid plinth is not open stilts; named, not faked.
+        self.assertIn("实心盒体",
+                      by_id["stilt_raised_living"].gap_note)
+        self.assertIn("通风格栅具名 gap",
+                      by_id["kerawang_ventilation_lattice"]
+                      .gap_note)
+        self.assertIn("不被度假村叙事吞掉", SEA_DOC)
+
+    def test_preset_reuses_landed_parameters(self):
+        dna = PRESETS["southeast_asian_tropical"]
+        self.assertEqual(dna.validate(), [])
+        self.assertEqual(dna.roof, "hip")
+        self.assertGreaterEqual(dna.roof_pitch_deg, 40.0)
+        self.assertGreaterEqual(dna.eave_depth_m, 1.5)
+        self.assertGreaterEqual(dna.base_plinth_height_m, 1.5)
+        self.assertEqual(dna.shading_type,
+                         "vertical_timber_louvers")
+        self.assertLess(dna.wwr_map()["west"],
+                        dna.wwr_map()["south"])
+        self.assertAlmostEqual(
+            sum(dna.wwr_map().values()) / 4,
+            dna.window_ratio_target)
+        report = dict((gid, status) for gid, status, _f in
+                      preset_gene_report(
+                          dna, SOUTHEAST_ASIAN_TROPICAL_GENES))
+        for gid in ("tiered_roof_layers",
+                    "kerawang_ventilation_lattice",
+                    "carved_gable_finials"):
+            self.assertEqual(report[gid], "no_fields", gid)
+        self.assertEqual(report["deep_eave_rain_shade"],
+                         "fields_set")
+        brief, count, name = gene_brief_for_style(
+            "southeast_asian_tropical")
+        self.assertEqual((count, name),
+                         (12, "southeast_asian_tropical"))
+        for g in SOUTHEAST_ASIAN_TROPICAL_GENES:
+            self.assertIn(g.id, brief)
+
+    def test_doc_mirrors_code(self):
+        for g in SOUTHEAST_ASIAN_TROPICAL_GENES:
+            self.assertIn(g.id, SEA_DOC)
+            self.assertIn(g.name_zh, SEA_DOC)
+            self.assertIn(g.capability, SEA_DOC)
+        self.assertIn("capability_gap", SEA_DOC)
+
+    def test_compile_names_gaps(self):
+        from parti.form_grammar import FormNode, FormRecipe
+        from parti.hybrid_compiler import \
+            compile_form_recipe_hybrid
+        recipe = FormRecipe(
+            name="sea_probe",
+            style_id="southeast_asian_tropical",
+            nodes=[FormNode(id="main", op="base_mass",
+                            role="main", x_m=0.0, y_m=0.0,
+                            z_m=0.0, w_m=14.0, d_m=9.0,
+                            h_m=6.6, floors=2)])
+        scene = compile_form_recipe_hybrid(recipe)
+        details = " ".join(d.detail for d in scene.degradations)
+        for phrase in ("multi-tier stacked roof layers",
+                       "kerawang ventilation lattice",
+                       "carved gable finials",
+                       "shading louvers"):
             self.assertIn(phrase, details)
 
 

@@ -840,6 +840,53 @@ PRESETS = {
         unsupported_traits=("flying buttresses",
                             "ribbed stone vault",
                             "spire and pinnacles")),
+    # WP-8 third new tradition (increment 71): hot-humid
+    # stilt-house section reusing landed parameters -- raised
+    # floor height via base_plinth (solid plinth, open post
+    # undercroft NOT emitted and named in the genes), deep eave
+    # 1.8 m (volume path emits gallery/brackets), timber
+    # louvers per window. Kerawang lattice, tiered roof layers
+    # and carved finials stay unsupported_traits.
+    "southeast_asian_tropical": StyleDNA(
+        id="southeast_asian_tropical",
+        name="Southeast Asian tropical / stilt house, deep eave",
+        era_reference="Vernacular Malay/Thai/Indonesian stilt house",
+        climate_affinity=("tropical", "humid"),
+        symmetry="preferred", symmetry_bias=0.4,
+        composition="plain", emphasis=-0.4,
+        corner_treatment="plain",
+        base_plinth_height_m=1.8,
+        structure_exposure="expressed_frame",
+        column_shape="square", column_radius_ratio=0.045,
+        window_ratio_target=0.36,
+        window_widths_m=(0.9, 1.2, 1.8),
+        window_sill_m=0.45, window_height_m=1.9,
+        wwr_by_orientation=(("east", 0.38), ("north", 0.34),
+                            ("south", 0.42), ("west", 0.30)),
+        opening_aspect_ratio=0.7,
+        rhythm_pattern="A-B-A-B",
+        wall_reveal_depth_m=0.12,
+        shading_type="vertical_timber_louvers",
+        shading_spacing_m=0.15, shading_depth_m=0.08,
+        shading_apply_to_uses=("living", "corridor", "entry"),
+        molding_complexity=0.35,
+        cornice_profile_2d=((0, 0), (0.3, 0), (0.3, 0.1),
+                            (0, 0.1)),
+        roof="hip", roof_pitch_deg=42.0, eave_depth_m=1.8,
+        relief_depth_m=0.15, ornament_density=0.35,
+        weathering_rain_streak=0.45,
+        weathering_moss_height_m=0.6,
+        weathering_edge_wear=0.3,
+        lighting_wash_temp_k=2700,
+        lighting_accent_targets=("under_eave", "entrance"),
+        materials=MaterialPalette(
+            wall="timber_board",
+            roof="thatch_atap",
+            floor="timber_plank",
+            accent="dark_hardwood"),
+        unsupported_traits=("multi-tier stacked roof layers",
+                            "kerawang ventilation lattice",
+                            "carved gable finials")),
     "kyoto_machiya": StyleDNA(
         id="kyoto_machiya", name="Kyoto Machiya / Japanese timber",
         era_reference="Edo / Contemporary Japanese",
