@@ -1,7 +1,8 @@
 """Style culture genes: Chinese (43), Kyoto machiya (46),
 classical (47), ando_concrete (48),
 mediterranean_villa (49),
-nordic_timber (50).
+nordic_timber (50),
+high_tech (51).
 
 Genes are design knowledge for the AI architect, distilled from
 FormaCraft's Chinese building work. These tests pin: every gene is
@@ -17,6 +18,7 @@ from parti.style import PRESETS
 from parti.style_genes import (ANDO_CONCRETE_GENES,
                                MEDITERRANEAN_VILLA_GENES,
                                NORDIC_TIMBER_GENES,
+                               HIGH_TECH_GENES,
                                CHINESE_GENES, CLASSICAL_GENES,
                                GENE_SETS,
                                KYOTO_MACHIYA_GENES, STYLE_GENE_SETS,
@@ -193,7 +195,7 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
                          {"neo_chinese", "kyoto_machiya",
                           "classical", "ando_concrete",
                           "mediterranean_villa",
-                          "nordic_timber"})
+                          "nordic_timber", "high_tech"})
 
     def test_brief_injected_into_llm_messages(self):
         from parti.llm import build_messages
@@ -564,6 +566,110 @@ class TestNordicTimberGenes(unittest.TestCase):
         brief, count, name = gene_brief_for_style("nordic_timber")
         self.assertEqual((count, name), (12, "nordic_timber"))
         for g in NORDIC_TIMBER_GENES:
+            self.assertIn(g.id, brief)
+
+
+HIGH_TECH_DOC = (ROOT / "docs" / "style-genes" /
+                 "high-tech.md").read_text(encoding="utf-8")
+
+
+class TestHighTechGenes(unittest.TestCase):
+    """Seventh station (increment 51): high-tech genes, the
+    last preset station. The preset's three unsupported traits
+    are mirrored as named gaps beside two newly named ones
+    (diagrid shell, environmental skin), and three preset
+    holes (no orientation WWR, no shading, no panel module)
+    are named, not hidden. Maintenance/energy costs are
+    stated, not romanticised."""
+
+    def test_genes_validate_and_cover_dimensions(self):
+        self.assertEqual(validate_genes(HIGH_TECH_GENES), [])
+        self.assertEqual(GENE_SETS["high_tech"], HIGH_TECH_GENES)
+        self.assertEqual(len(HIGH_TECH_GENES), 12)
+        for dim in ("spatial", "roof", "structure", "facade",
+                    "material", "ornament"):
+            self.assertTrue(genes_for_dimension(
+                HIGH_TECH_GENES, dim), dim)
+        # Every non-plain preset now has a gene set; plain
+        # still borrows nothing.
+        self.assertEqual(set(STYLE_GENE_SETS),
+                         set(PRESETS) - {"plain"})
+        self.assertIsNone(genes_for_style("plain"))
+
+    def test_capability_honesty(self):
+        by_id = {g.id: g for g in HIGH_TECH_GENES}
+        for gid in ("exposed_trusses_tie_rods",
+                    "diagrid_perimeter_shell",
+                    "services_as_facade", "environmental_skin",
+                    "movement_signage_ornament"):
+            self.assertEqual(by_id[gid].capability, "gap", gid)
+            self.assertTrue(by_id[gid].gap_note, gid)
+        counts = {}
+        for g in HIGH_TECH_GENES:
+            counts[g.capability] = counts.get(g.capability, 0) + 1
+            self.assertTrue(g.sources and g.taboos and g.variants,
+                            g.id)
+        self.assertEqual(counts,
+                         {"expressed": 1, "partial": 6, "gap": 5})
+        traits = PRESETS["high_tech"].unsupported_traits
+        self.assertEqual(set(traits),
+                         {"exposed trusses / tie rods",
+                          "services as facade composition",
+                          "signage mount points"})
+        for trait, gid in (
+                ("exposed trusses / tie rods",
+                 "exposed_trusses_tie_rods"),
+                ("services as facade composition",
+                 "services_as_facade"),
+                ("signage mount points",
+                 "movement_signage_ornament")):
+            self.assertIn(trait, by_id[gid].gap_note)
+        # Newly named gaps say the preset never declared them.
+        for gid in ("diagrid_perimeter_shell",
+                    "environmental_skin"):
+            self.assertIn("新照出", by_id[gid].gap_note)
+        # Costs stated: renovation energy target with its
+        # source口径, diagonal_struts named unemitted.
+        self.assertIn("40%",
+                      by_id["environmental_skin"].principle)
+        self.assertIn("未发射", "".join(
+            by_id["exposed_trusses_tie_rods"].guidance))
+
+    def test_preset_holes_named(self):
+        dna = PRESETS["high_tech"]
+        self.assertEqual(dna.window_ratio_target, 0.55)
+        self.assertEqual(dna.wwr_by_orientation, ())
+        self.assertEqual(dna.shading_type, "none")
+        self.assertEqual(dna.panel_joint_module_m, 0.0)
+        by_id = {g.id: g for g in HIGH_TECH_GENES}
+        self.assertIn("未设", by_id["environmental_skin"].gap_note)
+        self.assertIn("未设",
+                      by_id["industrial_kit_of_parts"].gap_note)
+
+    def test_doc_mirrors_code(self):
+        for g in HIGH_TECH_GENES:
+            self.assertIn(g.id, HIGH_TECH_DOC)
+            self.assertIn(g.name_zh, HIGH_TECH_DOC)
+            self.assertIn(g.capability, HIGH_TECH_DOC)
+        self.assertIn("capability_gap", HIGH_TECH_DOC)
+        self.assertIn("「高技派」不是一种风格", HIGH_TECH_DOC)
+
+    def test_preset_coverage_and_brief(self):
+        report = dict((gid, status) for gid, status, _f in
+                      preset_gene_report(PRESETS["high_tech"],
+                                         HIGH_TECH_GENES))
+        self.assertEqual(report["large_glazed_openings"],
+                         "fields_set")
+        plain = dict((gid, status) for gid, status, _f in
+                     preset_gene_report(PRESETS["plain"],
+                                        HIGH_TECH_GENES))
+        self.assertEqual(plain["large_glazed_openings"],
+                         "fields_default")
+        self.assertEqual(genes_for_style("high_tech"),
+                         HIGH_TECH_GENES)
+        brief, count, name = gene_brief_for_style("high_tech")
+        self.assertEqual((count, name), (12, "high_tech"))
+        for g in HIGH_TECH_GENES:
             self.assertIn(g.id, brief)
 
 
