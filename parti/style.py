@@ -72,7 +72,7 @@ _FIELDS = {
     "column_radius_ratio", "column_entasis", "roof_curve_concavity",
     "ridge_ornament", "cantilever_strategy", "wwr_by_orientation",
     "opening_aspect_ratio", "opening_shape", "arch_rise_ratio",
-    "rhythm_pattern",
+    "rhythm_pattern", "loggia_depth_m",
     "wall_reveal_depth_m", "shading_type", "shading_spacing_m",
     "shading_depth_m", "shading_apply_to_uses", "molding_complexity",
     "cornice_profile_2d", "panel_joint_module_m",
@@ -137,6 +137,7 @@ class StyleDNA:
     opening_shape: str = "rectangular"  # OPENING_SHAPES
     arch_rise_ratio: float = 0.0      # rise = ratio x width/2; pointed needs > 1
     rhythm_pattern: str = ""          # e.g. "A-B-A-B-A", "" = unset
+    loggia_depth_m: float = 0.0       # recessed loggia depth, 0 = none
     wall_reveal_depth_m: float = 0.0
     shading_type: str = "none"
     shading_spacing_m: float = 0.0
@@ -171,7 +172,7 @@ class StyleDNA:
             "base_plinth_height_m", "column_radius_ratio",
             "column_entasis", "roof_curve_concavity",
             "opening_aspect_ratio", "arch_rise_ratio",
-            "wall_reveal_depth_m", "shading_spacing_m",
+            "wall_reveal_depth_m", "loggia_depth_m", "shading_spacing_m",
             "shading_depth_m", "molding_complexity",
             "panel_joint_module_m", "panel_joint_groove_m",
             "weathering_rain_streak", "weathering_moss_height_m",
@@ -292,6 +293,8 @@ class StyleDNA:
                             "joined by '-', e.g. 'A-B-A'")
         if not 0.0 <= self.wall_reveal_depth_m <= 1.0:
             errs.append("wall_reveal_depth_m must lie in [0, 1]")
+        if not 0.0 <= self.loggia_depth_m <= 3.0:
+            errs.append("loggia_depth_m must lie in [0, 3]")
         if self.shading_type not in SHADING_TYPES:
             errs.append(f"shading_type must be one of {SHADING_TYPES}")
         if self.shading_spacing_m < 0 or self.shading_depth_m < 0:
@@ -737,6 +740,7 @@ PRESETS = {
         wwr_by_orientation=(("east", 0.20), ("north", 0.18),
                             ("south", 0.30), ("west", 0.16)),
         opening_shape="round_arch", arch_rise_ratio=0.45,
+        loggia_depth_m=1.8,
         wall_reveal_depth_m=0.35,
         shading_type="deep_reveal", shading_depth_m=0.35,
         molding_complexity=0.45,
@@ -847,6 +851,11 @@ def _capability_gaps(plan: BuildingPlan, dna: StyleDNA) -> list:
     if dna.wall_reveal_depth_m > 0:
         gap(f"wall reveal depth {dna.wall_reveal_depth_m:.2f} m "
             "desired; wall thickness/reveal not modelled yet")
+    if dna.loggia_depth_m > 0:
+        gap(f"loggia depth {dna.loggia_depth_m:.2f} m desired; "
+            "solver plan path has no loggia space (the hybrid "
+            "compiler emits a south recessed loggia, this plan "
+            "path does not)")
     if dna.shading_type != "none":
         applicable = []
         if plan.plan is not None:
@@ -1074,8 +1083,8 @@ _NUMERIC_BLEND = (
     "window_ratio_target", "window_sill_m", "window_height_m",
     "roof_pitch_deg", "eave_depth_m", "relief_depth_m",
     "ornament_density", "opening_aspect_ratio", "arch_rise_ratio",
-    "wall_reveal_depth_m", "shading_spacing_m", "shading_depth_m",
-    "molding_complexity", "panel_joint_module_m",
+    "wall_reveal_depth_m", "loggia_depth_m", "shading_spacing_m",
+    "shading_depth_m", "molding_complexity", "panel_joint_module_m",
     "panel_joint_groove_m", "weathering_rain_streak",
     "weathering_moss_height_m", "weathering_edge_wear",
 )

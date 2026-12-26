@@ -44,6 +44,9 @@
     "lighting_wash_temp_k": {
       "type": "number"
     },
+    "loggia_depth_m": {
+      "type": "number"
+    },
     "material_roughness": {},
     "materials": {
       "additionalProperties": false,

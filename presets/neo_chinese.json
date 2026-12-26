@@ -47,6 +47,7 @@
     "louver_backlit"
   ],
   "lighting_wash_temp_k": 2700,
+  "loggia_depth_m": 0.0,
   "material_roughness": {
     "accent": 0.65,
     "roof": 0.7,

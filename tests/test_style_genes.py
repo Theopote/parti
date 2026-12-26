@@ -424,8 +424,12 @@ class TestMediterraneanVillaGenes(unittest.TestCase):
 
     def test_capability_honesty(self):
         by_id = {g.id: g for g in MEDITERRANEAN_VILLA_GENES}
-        for gid in ("loggia_threshold",
-                    "juliet_balconies_iron",
+        # Increment 68: loggia_threshold gap -> partial (recessed
+        # loggia geometry landed); the rest stay gaps.
+        self.assertEqual(by_id["loggia_threshold"].capability,
+                         "partial")
+        self.assertTrue(by_id["loggia_threshold"].gap_note)
+        for gid in ("juliet_balconies_iron",
                     "external_stair_dovecote", "pergola_vine_shade"):
             self.assertEqual(by_id[gid].capability, "gap", gid)
             self.assertTrue(by_id[gid].gap_note, gid)
@@ -435,7 +439,7 @@ class TestMediterraneanVillaGenes(unittest.TestCase):
             self.assertTrue(g.sources and g.taboos and g.variants,
                             g.id)
         self.assertEqual(counts,
-                         {"expressed": 1, "partial": 7, "gap": 4})
+                         {"expressed": 1, "partial": 8, "gap": 3})
         traits = PRESETS["mediterranean_villa"].unsupported_traits
         self.assertEqual(set(traits),
                          {"wrought iron juliet balconies"})

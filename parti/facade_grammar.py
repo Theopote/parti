@@ -38,8 +38,9 @@ courses run per facade segment) and the volume/masterplan compiler
 per MassingVolume (zones apportioned per volume, not building-wide;
 both named in docs). True arch/pointed opening shapes live here
 too (``arch_opening_profile``: outline + stepped spandrel
-decomposition both compilers consume); loggia depth is not here
-yet and stays a named degradation there.
+decomposition both compilers consume); the recessed loggia
+plan (``loggia_recess_plan``, increment 68) also lives here --
+south bays only in both compilers, named there.
 """
 from __future__ import annotations
 
@@ -412,3 +413,74 @@ def arch_opening_profile(dna, width_m: float, height_m: float,
     return ArchOpeningProfile(shape, width_m, height_m, rise,
                               spring, tuple(pts), tuple(boxes),
                               tuple(notes))
+
+
+# --- Recessed loggia (WP-7 remainder, increment 68) ---
+# Borrowing, critically: the loggia as a roofed, side-open
+# threshold room (Mediterranean gene loggia_threshold: depth
+# enough for a table, same-level connection, rhythm aligned to
+# bays) is adopted as a recess *inside* the facade line --
+# mouth in the outer wall, back wall carrying the window,
+# cheeks/slab/ceiling between. Adapted: depth is the StyleDNA
+# parameter loggia_depth_m and the mouth reuses the bay opening
+# so pier decomposition stays continuous. Rejected: the
+# protruding cantilever balcony relabelled "loggia" (that is a
+# balcony, already emitted as one) and a shallow decorative
+# recess a person cannot stand in (gene taboo) -- below
+# LOGGIA_MIN_DEPTH_M the plan refuses by name instead.
+LOGGIA_MIN_DEPTH_M = 0.9
+LOGGIA_MIN_INTERIOR_M = 1.8   # room depth left behind the back wall
+LOGGIA_HEAD_BEAM_M = 0.35
+LOGGIA_CHEEK_M = 0.12
+
+
+@dataclass(frozen=True)
+class LoggiaRecessPlan:
+    depth_m: float        # outer wall inner face -> back wall face
+    mouth_height_m: float  # floor -> underside of head beam
+    notes: tuple = ()
+
+
+def loggia_recess_plan(dna, building_depth_m: float,
+                       floor_height_m: float):
+    """Recess plan for one south bay, or (None, notes).
+
+    Depth 0 is "no loggia" (no plan, no notes). A declared depth
+    that cannot fit -- capped by the interior remainder, or
+    under the stand-in minimum -- is named, never silently
+    shrunk into a fake shallow recess."""
+    declared = getattr(dna, "loggia_depth_m", 0.0)
+    if not math.isfinite(declared) or declared < 0:
+        raise ValueError(
+            f"loggia_depth_m must be >= 0, got {declared!r}")
+    if declared == 0:
+        return None, ()
+    if not (math.isfinite(building_depth_m)
+            and building_depth_m > 0):
+        raise ValueError("building_depth_m must be positive, "
+                         f"got {building_depth_m!r}")
+    if floor_height_m - LOGGIA_HEAD_BEAM_M < 1.9:
+        return None, (
+            f"loggia depth {declared:.2f}m not emitted: floor "
+            f"height {floor_height_m:.2f}m leaves a mouth under "
+            "1.9m clear",)
+    notes = []
+    depth = declared
+    cap = building_depth_m - LOGGIA_MIN_INTERIOR_M
+    if depth > cap:
+        notes.append(
+            f"loggia depth {declared:.2f}m capped at {cap:.2f}m "
+            f"so {LOGGIA_MIN_INTERIOR_M:.1f}m of interior remains "
+            "behind the back wall")
+        depth = cap
+    if depth < LOGGIA_MIN_DEPTH_M:
+        notes.append(
+            f"loggia not emitted: usable depth {depth:.2f}m is "
+            f"under the {LOGGIA_MIN_DEPTH_M:.1f}m stand-in "
+            "minimum (a shallower recess would be facade "
+            "decoration, not a loggia)")
+        return None, tuple(notes)
+    return LoggiaRecessPlan(
+        depth_m=round(depth, 4),
+        mouth_height_m=round(floor_height_m - LOGGIA_HEAD_BEAM_M, 4),
+        notes=tuple(notes)), tuple(notes)

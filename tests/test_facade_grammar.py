@@ -3,7 +3,8 @@ import unittest
 from dataclasses import replace
 
 from parti.facade_grammar import (arch_opening_profile,
-                                  layout_facade_bays, plan_facade,
+                                  layout_facade_bays,
+                                  loggia_recess_plan, plan_facade,
                                   split_facade_zones,
                                   string_course_boundaries,
                                   string_course_profile_cm)
@@ -429,6 +430,86 @@ class TestArchOpenings(unittest.TestCase):
         details = " ".join(d.detail for d in scene.degradations)
         self.assertIn("entrance door opening stays rectangular",
                       details)
+
+class TestLoggiaRecess(unittest.TestCase):
+    """WP-7 remainder inc.68: recessed loggia, both compilers."""
+
+    def test_plan_depth_and_refusals_named(self):
+        dna = PRESETS["mediterranean_villa"]
+        plan, notes = loggia_recess_plan(dna, 10.0, 3.3)
+        self.assertEqual(plan.depth_m, 1.8)
+        self.assertEqual(notes, ())
+        self.assertEqual(loggia_recess_plan(
+            PRESETS["plain"], 10.0, 3.3), (None, ()))
+        shallow = replace(PRESETS["plain"], loggia_depth_m=0.5)
+        plan, notes = loggia_recess_plan(shallow, 10.0, 3.3)
+        self.assertIsNone(plan)
+        self.assertIn("stand-in minimum", notes[0])
+        deep = replace(PRESETS["plain"], loggia_depth_m=3.0)
+        plan, notes = loggia_recess_plan(deep, 4.0, 3.3)
+        self.assertAlmostEqual(plan.depth_m, 2.2)
+        self.assertIn("capped", notes[0])
+
+    def test_invalid_depth_rejected(self):
+        dna = replace(PRESETS["plain"], loggia_depth_m=3.5)
+        self.assertTrue(any("loggia_depth_m" in e
+                            for e in dna.validate()))
+
+    def test_form_path_emits_recess_and_railing(self):
+        scene = compile_form_recipe_hybrid(
+            _recipe("mediterranean_villa", floors=3, h=9.9))
+        ids = [f.semantic_id for sh in scene.shells
+               for f in sh.faces]
+        for part in ("loggia_floor", "loggia_ceiling",
+                     "loggia_cheek_l", "loggia_back_sill"):
+            self.assertTrue(any(part in i for i in ids), part)
+        self.assertTrue(any(i.semantic_role == "loggia_railing"
+                            for i in scene.instances))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("south exterior bays only", details)
+        # Window instance sits in the back wall: UE y is south,
+        # so a recessed (northward) window has negative y_cm
+        # relative to the south facade plane at y=0.
+        south_wins = [i for i in scene.instances
+                      if ":exterior_south:" in i.semantic_id
+                      and i.semantic_role == "window_assembly"]
+        self.assertTrue(south_wins)
+        self.assertTrue(all(i.location_cm[1] < -150
+                            for i in south_wins))
+
+    def test_form_plain_has_no_loggia(self):
+        scene = compile_form_recipe_hybrid(_recipe("plain"))
+        self.assertFalse(any("loggia" in f.semantic_id
+                             for sh in scene.shells
+                             for f in sh.faces))
+
+    def test_volume_path_emits_recess_no_balcony(self):
+        tp = solve_typology(house(), typology="bar", seed=0)
+        plan = replace(
+            tp, volumes=[MassingVolume("main", "main", 0.0, 0.0,
+                                       15.0, 10.0, 0, 3, 3.3)],
+            courtyards=[],
+            floor_plan=FloorPlan(rooms=[], site=tp.site))
+        scene = compile_typology_hybrid(
+            plan, PRESETS["mediterranean_villa"])
+        ids = [f.semantic_id for sh in scene.shells
+               for f in sh.faces]
+        self.assertTrue(any("loggia_back_head" in i for i in ids))
+        self.assertFalse(any("balcony_f" in i for i in ids))
+        self.assertFalse(any("gallery_deck" in i for i in ids))
+        self.assertTrue(any(i.semantic_role == "loggia_railing"
+                            for i in scene.instances))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("south bays only", details)
+
+    def test_shallow_loggia_named_not_emitted_form(self):
+        dna = replace(PRESETS["plain"], loggia_depth_m=0.5)
+        scene = compile_form_recipe_hybrid(_recipe("plain"), dna)
+        self.assertFalse(any("loggia_floor" in f.semantic_id
+                             for sh in scene.shells
+                             for f in sh.faces))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("stand-in minimum", details)
 
 
 if __name__ == "__main__":

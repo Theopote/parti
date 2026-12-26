@@ -78,10 +78,13 @@ MEDITERRANEAN_VILLA_GENES = (
         ai_use=("排平面时把凉廊当一间房排（功能、朝向、深度），"
                 "引擎无此几何时报 gap，不用阳台冒充。"),
         sources=(_MED_TUSCAN, _MED_ANATOMY),
-        parti_fields=("shading_type", "shading_depth_m"),
-        capability="gap",
-        gap_note=("只有遮阳深度字段，无凉廊/柱廊半户外空间几何；"
-                  "预设 shading deep_reveal 0.35m 不是凉廊。"),
+        parti_fields=("loggia_depth_m", "shading_type",
+                      "shading_depth_m"),
+        capability="partial",
+        gap_note=("增量68：loggia_depth_m=1.8 内凹凉廊已落地"
+                  "（南向开间外口/后墙窗/侧颊/楼板顶棚/上层栏杆，"
+                  "form+体积两路径）；面院/西向凉廊、家具植物与"
+                  "平面同层连通语义未建。"),
     ),
     StyleGene(
         id="grown_asymmetry",

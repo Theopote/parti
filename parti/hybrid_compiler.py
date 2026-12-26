@@ -30,10 +30,11 @@ from dataclasses import asdict, dataclass, field, replace
 from typing import Optional
 
 from .compile import MATERIAL_SLOTS
-from .facade_grammar import (BASE_SILL_CAP_M,
+from .facade_grammar import (BASE_SILL_CAP_M, LOGGIA_CHEEK_M,
                              ZONE_OPENING_HEIGHT_SCALE,
                              arch_opening_profile,
-                             layout_facade_bays, split_facade_zones,
+                             layout_facade_bays, loggia_recess_plan,
+                             split_facade_zones,
                              string_course_boundaries,
                              string_course_profile_cm)
 from .form_grammar import FormNode, FormRecipe, evaluate_form_recipe
@@ -958,6 +959,47 @@ def _compile_curved_or_pitched_roof(
                     concavity, upturn)],
                 offset_m, rotation_deg, pivot_m)
 
+def _emit_loggia_recess(sb, tag, x0, x1, y0, wall_t, loggia,
+                        zf0, zf1, sill_h, win_h, dna, arch_notes):
+    """South loggia recess behind one bay mouth (WP-7, inc. 68).
+
+    Local plan coords, south facade at y0, interior toward +y:
+    floor/ceiling slabs and side cheeks span the declared depth,
+    the back wall carries the bay window (sill/head/arch
+    spandrel decomposed exactly like a flat-facade window).
+    The mouth itself (piers/head/arch) is the caller's outer
+    wall decomposition."""
+    depth = loggia.depth_m
+    y_back = y0 + wall_t + depth
+    z_mouth_top = zf0 + loggia.mouth_height_m
+    sb.box("slab", f"{tag}:loggia_floor", "floor",
+           x0, y0, zf0 - 0.16, x1, y_back, zf0)
+    sb.box("slab", f"{tag}:loggia_ceiling", "floor",
+           x0, y0 + wall_t, z_mouth_top, x1, y_back, zf1)
+    for side_name, cx0, cx1 in (
+            ("cheek_l", x0, x0 + LOGGIA_CHEEK_M),
+            ("cheek_r", x1 - LOGGIA_CHEEK_M, x1)):
+        sb.box("exterior_wall", f"{tag}:loggia_{side_name}", "wall",
+               cx0, y0 + wall_t, zf0, cx1, y_back, z_mouth_top)
+    if sill_h > _EPS:
+        sb.box("exterior_wall", f"{tag}:loggia_back_sill", "wall",
+               x0, y_back, zf0, x1, y_back + wall_t, zf0 + sill_h)
+    if zf0 + sill_h + win_h < zf1 - _EPS:
+        sb.box("exterior_wall", f"{tag}:loggia_back_head", "wall",
+               x0, y_back, zf0 + sill_h + win_h,
+               x1, y_back + wall_t, zf1)
+    if dna.opening_shape != "rectangular":
+        profile = arch_opening_profile(dna, x1 - x0, win_h)
+        if arch_notes is not None:
+            arch_notes.update(profile.notes)
+        for i, (a0, a1, za, zb) in enumerate(
+                profile.spandrel_boxes):
+            sb.box("exterior_wall",
+                   f"{tag}:loggia_back_arch_sp_{i}", "wall",
+                   x0 + a0, y_back, zf0 + sill_h + za,
+                   x0 + a1, y_back + wall_t, zf0 + sill_h + zb)
+
+
 def _emit_volume_tectonics(
     sb: _ShellBuilder,
     vol: MassingVolume,
@@ -1016,6 +1058,8 @@ def _emit_volume_tectonics(
             "yet carries its own base/shaft/crown split"))
     win_tag = _window_kit_tag(dna)
     arch_notes: set = set()
+    loggia_notes: set = set()
+    loggia_emitted = False
 
     for fl in range(vol.floors):
         zf0 = z_base + fl * vol.floor_height_m
@@ -1064,6 +1108,17 @@ def _emit_volume_tectonics(
                     continue
                 o_sill = 0.0 if is_door else sill_h
                 o_h = min(2.2, vol.floor_height_m - 0.35) if is_door else win_h
+                # WP-7 loggia: south non-door bays recess behind
+                # the facade line; mouth is floor-to-head-beam,
+                # the window moves to the back wall (below).
+                loggia = None
+                if edge_name == "south" and not is_door:
+                    loggia, _ln = loggia_recess_plan(
+                        dna, vol.d_m, vol.floor_height_m)
+                    loggia_notes.update(_ln)
+                if loggia is not None:
+                    loggia_emitted = True
+                    o_sill, o_h = 0.0, loggia.mouth_height_m
                 o_top = o_sill + o_h
 
                 def _wbox(tag: str, a0: float, a1: float, za: float, zb: float):
@@ -1095,12 +1150,40 @@ def _emit_volume_tectonics(
                             profile.spandrel_boxes):
                         _wbox(f"arch_sp_{b}_{i}", u0 + a0, u0 + a1,
                               zf0 + o_sill + za, zf0 + o_sill + zb)
+                if loggia is not None:
+                    _emit_loggia_recess(
+                        sb, f"{vol.id}:south:f{fl}:{b}",
+                        ex + u0, ex + u1, ey,
+                        wall_t, loggia, zf0, zf1, sill_h, win_h,
+                        dna, arch_notes)
+                    if fl > 0 or vol.base_floor > 0:
+                        instances.append(KitInstance(
+                            id=f"{building_id}:{vol.id}:south:f{fl}:loggia_railing_{b}",
+                            building_id=building_id,
+                            semantic_role="loggia_railing",
+                            kit_tag="railing_glass_trim",
+                            style_id=dna.id,
+                            material_slot=_SLOT["accent"],
+                            location_cm=_pt_ue(
+                                ex + (u0 + u1) / 2.0, ey + 0.06,
+                                zf0, offset_m),
+                            rotation_deg=[0.0, 0.0, 0.0],
+                            target_bounds_cm=[
+                                round(actual_win_w * 100, 1),
+                                8.0, 105.0],
+                            semantic_id=f"{vol.id}:south:f{fl}:loggia_{b}",
+                        ))
                 cursor = u1
 
                 # Channel C: KitInstance for window or door assembly
                 um = (u0 + u1) / 2.0
                 cx = (ex + wall_t / 2.0) if is_y else (ex + um)
                 cy = (ey + um) if is_y else (ey + wall_t / 2.0)
+                if loggia is not None:
+                    # Window sits in the loggia back wall; its
+                    # sill/height stay the bay window's, not the
+                    # mouth's.
+                    cy = ey + wall_t + loggia.depth_m + wall_t / 2.0
                 instances.append(KitInstance(
                     id=f"{building_id}:{vol.id}:{edge_name}:f{fl}:{'door' if is_door else 'win'}_{b}",
                     building_id=building_id,
@@ -1108,12 +1191,16 @@ def _emit_volume_tectonics(
                     kit_tag="door_entrance" if is_door else win_tag,
                     style_id=dna.id,
                     material_slot=_SLOT["trim"] if is_door else _SLOT["glass"],
-                    location_cm=_pt_ue(cx, cy, zf0 + o_sill, offset_m),
+                    location_cm=_pt_ue(
+                        cx, cy,
+                        zf0 + (sill_h if loggia is not None
+                               else o_sill), offset_m),
                     rotation_deg=[0.0, yaw_deg, 0.0],
                     target_bounds_cm=[
                         round(actual_win_w * 100, 1),
                         round(wall_t * 100, 1),
-                        round(o_h * 100, 1),
+                        round((win_h if loggia is not None
+                               else o_h) * 100, 1),
                     ],
                     semantic_id=f"{vol.id}:{edge_name}:f{fl}:opening_{b}",
                 ))
@@ -1148,7 +1235,7 @@ def _emit_volume_tectonics(
                     ))
 
                 # Channel C: Vertical/Horizontal Shading Louvers
-                if not is_door and dna.shading_type in ("vertical_timber_louvers", "horizontal_fins"):
+                if not is_door and loggia is None and dna.shading_type in ("vertical_timber_louvers", "horizontal_fins"):
                     out_off = -0.15 if edge_name in ("south", "west") else wall_t + 0.15
                     lx = (ex + out_off) if is_y else (ex + um)
                     ly = (ey + um) if is_y else (ey + out_off)
@@ -1181,6 +1268,16 @@ def _emit_volume_tectonics(
     for note in sorted(arch_notes):
         degradations.append(Degradation(
             "capability_gap", f"{building_id}:{vol.id}", note))
+    for note in sorted(loggia_notes):
+        degradations.append(Degradation(
+            "capability_gap", f"{building_id}:{vol.id}", note))
+    if loggia_emitted:
+        degradations.append(Degradation(
+            "capability_gap", f"{building_id}:{vol.id}",
+            f"recessed loggia ({dna.loggia_depth_m:.2f}m) emitted "
+            "on south bays only; other facades keep flat windows "
+            "and the entrance bay stays a door, no loggia "
+            "furniture/planting is modelled"))
     if dna.opening_shape != "rectangular" \
             and vol.base_floor == 0 and vol.role in _DOOR_ROLES:
         degradations.append(Degradation(
@@ -1292,7 +1389,7 @@ def _emit_volume_tectonics(
                cx0, vol.y_m - 1.15, cz, cx0 + cw, vol.y_m + 0.05, cz + 0.14)
 
     # 6c. Upper-floor south cantilevered balconies + railings
-    if vol.floors >= 2 and vol.w_m >= 4.0:
+    if vol.floors >= 2 and vol.w_m >= 4.0 and dna.loggia_depth_m == 0:
         bal_w = min(4.2, vol.w_m * 0.45)
         bal_d = 1.25
         bx0 = vol.x_m + (vol.w_m - bal_w) * 0.5
@@ -1344,7 +1441,7 @@ def _emit_volume_tectonics(
 
     # 6f. Primitive 1: PerimeterGallery (外廊 / 缘侧 engawa / 凉廊 loggia / 柱廊)
     # Purely parameter-driven: deep overhang or classical tripartite ground hall
-    if vol.base_floor == 0 and vol.w_m >= 4.0 and (
+    if vol.base_floor == 0 and vol.w_m >= 4.0 and dna.loggia_depth_m == 0 and (
         dna.eave_depth_m >= 0.7 or (dna.eave_depth_m >= 0.55 and dna.composition == "tripartite")
     ):
         gal_d = round(min(1.6, max(1.0, dna.eave_depth_m)), 3)
@@ -1751,7 +1848,8 @@ def _form_face_kind(node: FormNode, voids: list, sub, side: str):
 
 def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                     fh, building_id, instances, door_allowed,
-                    floors_total=1, arch_notes=None):
+                    floors_total=1, arch_notes=None,
+                    loggia_state=None):
     """One facade segment decomposed around window/door openings."""
     wall_t = max(0.22, min(0.55, dna.wall_reveal_depth_m
                            if dna.wall_reveal_depth_m > 0 else 0.24))
@@ -1809,6 +1907,16 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
             continue
         o_sill = 0.0 if is_door else sill_h
         o_h = min(2.2, fh - 0.35) if is_door else win_h
+        loggia = None
+        if side == "south" and kind == "exterior" and not is_door:
+            loggia, _ln = loggia_recess_plan(
+                dna, sub[4] - sub[1], fh)
+            if loggia_state is not None:
+                loggia_state["notes"].update(_ln)
+                if loggia is not None:
+                    loggia_state["emitted"] = True
+        if loggia is not None:
+            o_sill, o_h = 0.0, loggia.mouth_height_m
         o_top = o_sill + o_h
         if u0 > cursor + _EPS:
             wbox(f"pier_{b}", cursor, u0, zf0, zf1)
@@ -1824,10 +1932,35 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                     profile.spandrel_boxes):
                 wbox(f"arch_sp_{b}_{i}", u0 + a0, u0 + a1,
                      zf0 + o_sill + za, zf0 + o_sill + zb)
+        if loggia is not None:
+            _emit_loggia_recess(
+                sb, f"{tag}:{b}", span0 + u0, span0 + u1, fixed,
+                wall_t, loggia, zf0, zf1, sill_h, win_h, dna,
+                arch_notes)
+            if fl > 0:
+                instances.append(KitInstance(
+                    id=f"{building_id}:{tag}:loggia_railing_{b}",
+                    building_id=building_id,
+                    semantic_role="loggia_railing",
+                    kit_tag="railing_glass_trim",
+                    style_id=dna.id,
+                    material_slot=_SLOT["accent"],
+                    location_cm=_pt_ue(
+                        span0 + (u0 + u1) / 2.0, fixed + 0.06, zf0,
+                        (0.0, 0.0, 0.0), node.rotation_deg,
+                        (node.x_m + node.w_m / 2.0,
+                         node.y_m + node.d_m / 2.0)),
+                    rotation_deg=[0.0, yaw - node.rotation_deg, 0.0],
+                    target_bounds_cm=[
+                        round(actual_win_w * 100, 1), 8.0, 105.0],
+                    semantic_id=f"{tag}:loggia_{b}",
+                ))
         cursor = u1
         um = (u0 + u1) / 2.0
         cx = fixed + wall_t / 2.0 if is_y else span0 + um
         cy = span0 + um if is_y else fixed + wall_t / 2.0
+        if loggia is not None:
+            cy = fixed + wall_t + loggia.depth_m + wall_t / 2.0
         instances.append(KitInstance(
             id=f"{building_id}:{tag}:{'door' if is_door else 'win'}_{b}",
             building_id=building_id,
@@ -1836,7 +1969,10 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
             kit_tag="door_entrance" if is_door else win_tag,
             style_id=dna.id,
             material_slot=_SLOT["trim"] if is_door else _SLOT["glass"],
-            location_cm=_pt_ue(cx, cy, zf0 + o_sill, (0.0, 0.0, 0.0),
+            location_cm=_pt_ue(
+                cx, cy,
+                zf0 + (sill_h if loggia is not None else o_sill),
+                (0.0, 0.0, 0.0),
                                node.rotation_deg,
                                (node.x_m + node.w_m / 2.0,
                                 node.y_m + node.d_m / 2.0)),
@@ -1845,7 +1981,8 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
             rotation_deg=[0.0, yaw - node.rotation_deg, 0.0],
             target_bounds_cm=[round(actual_win_w * 100, 1),
                               round(wall_t * 100, 1),
-                              round(o_h * 100, 1)],
+                              round((win_h if loggia is not None
+                                     else o_h) * 100, 1)],
             semantic_id=f"{tag}:opening_{b}",
         ))
     if cursor < span - _EPS:
@@ -2032,6 +2169,7 @@ def compile_form_recipe_hybrid(
     sweeps: list[ProfileSweep] = []
     instances: list[KitInstance] = []
     form_arch_notes: set = set()
+    form_loggia_state = {"notes": set(), "emitted": False}
 
     for node in solids:
         pivot = (node.x_m + node.w_m / 2.0, node.y_m + node.d_m / 2.0)
@@ -2136,7 +2274,8 @@ def compile_form_recipe_hybrid(
                                     fl, zf0, zf1, fh, building_id,
                                     instances, door_allowed,
                                     floors_total=floors,
-                                    arch_notes=form_arch_notes)
+                                    arch_notes=form_arch_notes,
+                                    loggia_state=form_loggia_state)
             # Roof on pieces reaching the node top.
             if abs(sub[5] - (node.z_m + node.h_m)) < 1e-4:
                 if carved:
@@ -2358,6 +2497,16 @@ def compile_form_recipe_hybrid(
     for note in sorted(form_arch_notes):
         degs.append(Degradation(
             "capability_gap", recipe.name, note))
+    for note in sorted(form_loggia_state["notes"]):
+        degs.append(Degradation(
+            "capability_gap", recipe.name, note))
+    if form_loggia_state["emitted"]:
+        degs.append(Degradation(
+            "capability_gap", recipe.name,
+            f"recessed loggia ({dna.loggia_depth_m:.2f}m) emitted "
+            "on south exterior bays only; court/other facades "
+            "keep flat windows and the entrance bay stays a "
+            "door, no loggia furniture/planting is modelled"))
     if not any(i.kit_tag == "door_entrance" for i in instances):
         degs.append(Degradation(
             "capability_gap", recipe.name,

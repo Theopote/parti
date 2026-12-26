@@ -39,6 +39,7 @@
     "entrance"
   ],
   "lighting_wash_temp_k": 2400,
+  "loggia_depth_m": 0.0,
   "material_roughness": {},
   "materials": {
     "accent": "dark_cedar",

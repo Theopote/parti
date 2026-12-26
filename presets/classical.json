@@ -40,6 +40,7 @@
   "id": "classical",
   "lighting_accent_targets": [],
   "lighting_wash_temp_k": 0.0,
+  "loggia_depth_m": 0.0,
   "material_roughness": {},
   "materials": {
     "accent": "bronze",

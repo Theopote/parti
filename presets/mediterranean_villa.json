@@ -46,6 +46,7 @@
     "under_eave"
   ],
   "lighting_wash_temp_k": 2700,
+  "loggia_depth_m": 1.8,
   "material_roughness": {},
   "materials": {
     "accent": "aged_timber",

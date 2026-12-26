@@ -55,7 +55,26 @@ sweep 沿同一轮廓；kit_tag 分 window_arched/window_pointed_arch。
 classical/mediterranean 预设声明 round_arch，基因
 arched_openings 两站 gap→partial。边界：入口门仍矩形具名、
 form 路径饰线 sweep 未发具名、solver 平面路径洞口仍矩形、
-帕拉第奥窗/拱廊/loggia 未建、未进 UE 真机。
+帕拉第奥窗/拱廊未建、未进 UE 真机。
+
+## 内凹 loggia（增量 68）
+
+`StyleDNA.loggia_depth_m`（0=无，[0,3]m；mediterranean 预设
+1.8m）驱动南向开间的内凹凉廊：外墙开间洞口即 loggia 口
+（落地至头梁下 0.35m，拱形风格口部同走阶梯 spandrel），
+进深内发楼板/顶棚/两侧颊墙，后墙承载原开间窗（窗台/洞高/
+拱形不变，窗实例移到后墙），上层口部加栏杆实例、底层为
+门槛无栏杆；入口开间仍是门。form 与体积/masterplan 两路径
+同消费（`loggia_recess_plan`）；体积路径声明 loggia 时不再
+叠加外挑阳台与底层外廊。深度纪律：<0.9m 站不下人具名拒绝
+不发（基因禁忌「浅到站不下人的假凉廊」），进深须留后墙后
+1.8m 室内、超限封顶具名，层高使口部净高 <1.9m 具名不发。
+借鉴地中海基因 loggia_threshold（有顶半户外门槛、深度够摆
+桌椅、节奏对位开间）采纳，改造为参数进深+开间复用；拒绝
+把外挑阳台改名 loggia、拒绝浅凹槽装饰冒充。边界：仅南向
+（面院/其他朝向具名）、家具植物与平面同层连通语义未建、
+solver 平面路径无 loggia 空间具名、未进 UE 真机。基因
+loggia_threshold gap→partial。
 
 `plan_facade(...)` 返回 `FacadePlan`（分区、开间、string course
 边界、降级，
@@ -80,5 +99,5 @@ CGA 贴图式立面操作与任何立面合并总分。开间级宽与既有
   入口门只从地面层（base_floor=0）体积发射。
 - `composition='tripartite'` 但比例平凡 (0,1,0) 时无分区边界、
   无腰线，具名不静默（旧固定腰线已全路径移除）。
-- loggia 内凹深度、斗拱/檐廊/格栅/斜撑仍未建，继续逐项具名
+- 斗拱/檐廊/格栅/斜撑仍未建，继续逐项具名；loggia 仅南向内凹
   （WP-7 余项）；拱洞为阶梯 spandrel 刻面、门洞矩形；未进 UE 真机。

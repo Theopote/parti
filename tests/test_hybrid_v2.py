@@ -111,17 +111,21 @@ class TestHybridCompilerAndGlobalStyles(unittest.TestCase):
         self.assertTrue(any(f.kind == "courtyard_water" for f in s_cn.shells[0].faces))
         self.assertTrue(any("xieshan_gable_" in f.semantic_id for f in s_cn.shells[0].faces))
 
-        # Multi-storey building emits upper-floor balconies & railings
+        # Multi-storey Mediterranean emits recessed loggia
+        # railings (increment 68: loggia_depth_m replaces the
+        # protruding balcony for this preset, not stacked).
         tp2 = solve_typology(office_two_floor(), typology="u_courtyard", seed=0)
         s_2f = compile_typology_hybrid(tp2, PRESETS["mediterranean_villa"])
-        self.assertIn("balcony_railing", s_2f.metrics.instance_counts_by_role)
+        self.assertIn("loggia_railing", s_2f.metrics.instance_counts_by_role)
+        self.assertNotIn("balcony_railing", s_2f.metrics.instance_counts_by_role)
 
-        # 2. Mediterranean: arched window trims + masonry arch spandrels, hip roof, gallery, plinth
+        # 2. Mediterranean: arched window trims + masonry arch spandrels, hip roof, loggia recess (inc.68, replaces gallery), plinth
         s_med = compile_typology_hybrid(tp, PRESETS["mediterranean_villa"])
         self.assertTrue(any(i.kit_tag == "window_arched" for i in s_med.instances))
         self.assertTrue(any(sw.kind == "window_trim" for sw in s_med.sweeps))
         self.assertTrue(any("arch_sp_" in f.semantic_id for f in s_med.shells[0].faces))
-        self.assertTrue(any("gallery_deck" in f.semantic_id for f in s_med.shells[0].faces))
+        self.assertTrue(any("loggia_floor" in f.semantic_id for f in s_med.shells[0].faces))
+        self.assertFalse(any("gallery_deck" in f.semantic_id for f in s_med.shells[0].faces))
 
         # 3. Ando Concrete: flat roof parapets, ribbon windows, modular panel joint sweeps
         s_ando = compile_typology_hybrid(tp, PRESETS["ando_concrete"])
