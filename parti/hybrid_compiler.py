@@ -32,7 +32,9 @@ from typing import Optional
 from .compile import MATERIAL_SLOTS
 from .facade_grammar import (BASE_SILL_CAP_M,
                              ZONE_OPENING_HEIGHT_SCALE,
-                             layout_facade_bays, split_facade_zones)
+                             layout_facade_bays, split_facade_zones,
+                             string_course_boundaries,
+                             string_course_profile_cm)
 from .form_grammar import FormNode, FormRecipe, evaluate_form_recipe
 from .geometry import arch_points, roof_curve_deflection, to_ue_cm
 from .ir import BuildingPlan, Degradation, FloorPlan, Program, Site
@@ -74,7 +76,8 @@ def _validate_dna(dna: StyleDNA) -> None:
 
 
 def _unconsumed_traits(dna: StyleDNA,
-                       facade_grammar: bool = False) -> list[str]:
+                       facade_grammar: bool = False,
+                       string_course: bool = False) -> list[str]:
     """Style traits this compiler does not actually emit.
 
     Legal DNA values that produce no geometry/instance here must be
@@ -120,12 +123,14 @@ def _unconsumed_traits(dna: StyleDNA,
         out.append(f"shading_spacing_m {dna.shading_spacing_m:g} "
                    "(one louver per window; spacing unused)")
     if tuple(dna.tripartite_ratio) != (0.0, 1.0, 0.0):
-        if facade_grammar:
+        if facade_grammar and string_course:
+            pass  # zone proportions + boundary string courses emitted
+        elif facade_grammar:
             out.append(
                 f"tripartite_ratio {tuple(dna.tripartite_ratio)} "
-                "(zone opening proportions applied by facade "
-                "grammar; string-course sweep not emitted in the "
-                "form compiler)")
+                "(string-course sweep not emitted in the form "
+                "compiler: no solid reaches 3 floors, so no zone "
+                "boundary exists to mark)")
         else:
             out.append(
                 f"tripartite_ratio {tuple(dna.tripartite_ratio)} "
@@ -150,8 +155,9 @@ def _unconsumed_traits(dna: StyleDNA,
 
 
 def _trait_degradation(building_id: str, dna: StyleDNA,
-                       facade_grammar: bool = False):
-    traits = _unconsumed_traits(dna, facade_grammar)
+                       facade_grammar: bool = False,
+                       string_course: bool = False):
+    traits = _unconsumed_traits(dna, facade_grammar, string_course)
     if not traits:
         return None
     return Degradation(
@@ -1810,8 +1816,10 @@ def compile_form_recipe_hybrid(
             "capability_gap", recipe.name,
             f"style override {dna.id!r} used instead of recipe "
             f"style_id {recipe.style_id!r}"))
-    trait_deg = _trait_degradation(building_id, dna,
-                                   facade_grammar=True)
+    trait_deg = _trait_degradation(
+        building_id, dna, facade_grammar=True,
+        string_course=any(n.op != "plinth_base" and n.floors >= 3
+                          for n in solids))
     if trait_deg is not None:
         degs.append(trait_deg)
     unemitted = []
@@ -2108,6 +2116,105 @@ def compile_form_recipe_hybrid(
                     else [[0.0, 0.0], [18.0, 0.0], [22.0, 16.0],
                           [0.0, 16.0]]),
                 closed_path=True))
+        # WP-7 string courses at tripartite zone boundaries.
+        # Uncarved: one closed perimeter sweep per boundary (same
+        # point order/profile convention as cornice). Carved: the
+        # band runs per facade segment -- exterior and court faces
+        # only, never across the void or along decomposition seams;
+        # court segments traverse reversed so the profile projects
+        # into the court, matching the exterior convention.
+        bounds, _bound_degs = string_course_boundaries(
+            floors, dna, node.id)
+        for bound in bounds:
+            z_band = node.z_m + bound.level_floor * fh
+            band_id = (f"{bound.below_zone}_{bound.above_zone}")
+            profile = string_course_profile_cm(dna)
+            if not carved:
+                sweeps.append(ProfileSweep(
+                    id=f"{building_id}:{node.id}:"
+                       f"string_course_{band_id}",
+                    building_id=building_id, kind="string_course",
+                    semantic_id=f"{node.id}:string_course:"
+                                f"{bound.below_zone}->"
+                                f"{bound.above_zone}",
+                    material_slot=_SLOT["accent"],
+                    path_cm=[_pt_ue(x, y, z_band, (0.0, 0.0, 0.0),
+                                    node.rotation_deg, pivot)
+                             for x, y in (
+                                 (node.x_m, node.y_m),
+                                 (node.x_m + node.w_m, node.y_m),
+                                 (node.x_m + node.w_m,
+                                  node.y_m + node.d_m),
+                                 (node.x_m, node.y_m + node.d_m))],
+                    profile_2d_cm=profile,
+                    closed_path=True))
+                continue
+            for idx, sub in enumerate(sub_boxes):
+                if not sub[2] - _EPS <= z_band < sub[5] - _EPS:
+                    continue
+                for side in ("south", "north", "west", "east"):
+                    kind = _form_face_kind(node, node_voids, sub, side)
+                    if kind is None:
+                        continue
+                    # Exterior faces run the full segment; court
+                    # faces are clipped to each void they actually
+                    # face, so no band runs along an interior
+                    # decomposition seam inside the solid.
+                    if kind == "exterior":
+                        spans = [(sub[0], sub[3])] if side in (
+                            "south", "north") else [(sub[1], sub[4])]
+                    else:
+                        spans = []
+                        for v in node_voids:
+                            if side == "south" and abs(
+                                    sub[1] - (v.y_m + v.d_m)) < 1e-4:
+                                spans.append((max(sub[0], v.x_m),
+                                              min(sub[3],
+                                                  v.x_m + v.w_m)))
+                            elif side == "north" and abs(
+                                    sub[4] - v.y_m) < 1e-4:
+                                spans.append((max(sub[0], v.x_m),
+                                              min(sub[3],
+                                                  v.x_m + v.w_m)))
+                            elif side == "west" and abs(
+                                    sub[0] - (v.x_m + v.w_m)) < 1e-4:
+                                spans.append((max(sub[1], v.y_m),
+                                              min(sub[4],
+                                                  v.y_m + v.d_m)))
+                            elif side == "east" and abs(
+                                    sub[3] - v.x_m) < 1e-4:
+                                spans.append((max(sub[1], v.y_m),
+                                              min(sub[4],
+                                                  v.y_m + v.d_m)))
+                        spans = [sp for sp in spans
+                                 if sp[1] - sp[0] > _EPS]
+                    for si, (a0, a1) in enumerate(spans):
+                        if side == "south":
+                            pts = [(a0, sub[1]), (a1, sub[1])]
+                        elif side == "north":
+                            pts = [(a1, sub[4]), (a0, sub[4])]
+                        elif side == "west":
+                            pts = [(sub[0], a1), (sub[0], a0)]
+                        else:
+                            pts = [(sub[3], a0), (sub[3], a1)]
+                        if kind == "court":
+                            pts.reverse()
+                        sweeps.append(ProfileSweep(
+                            id=f"{building_id}:{node.id}:"
+                               f"string_course_{band_id}"
+                               f"#{idx}_{side}_{si}",
+                            building_id=building_id,
+                            kind="string_course",
+                            semantic_id=f"{node.id}:string_course:"
+                                        f"{bound.below_zone}->"
+                                        f"{bound.above_zone}:"
+                                        f"{kind}_{side}#{idx}",
+                            material_slot=_SLOT["accent"],
+                            path_cm=[_pt_ue(x, y, z_band,
+                                            (0.0, 0.0, 0.0))
+                                     for x, y in pts],
+                            profile_2d_cm=profile,
+                            closed_path=False))
         # Setback terrace ring on the parent roof.
         if node.op == "setback":
             parent = by_id.get(node.parent_id)

@@ -3,7 +3,9 @@ import unittest
 from dataclasses import replace
 
 from parti.facade_grammar import (layout_facade_bays, plan_facade,
-                                  split_facade_zones)
+                                  split_facade_zones,
+                                  string_course_boundaries,
+                                  string_course_profile_cm)
 from parti.form_grammar import FormNode, FormRecipe
 from parti.hybrid_compiler import compile_form_recipe_hybrid
 from parti.style import PRESETS
@@ -92,6 +94,10 @@ class TestBays(unittest.TestCase):
         plan = plan_facade(15.0, 6, PRESETS["classical"], 0.30)
         out = plan.to_dict()
         self.assertEqual(out["zones"]["crown"], [5])
+        self.assertEqual(
+            [(c["below_zone"], c["above_zone"], c["level_floor"])
+             for c in out["string_courses"]],
+            [("base", "shaft", 1), ("shaft", "crown", 5)])
         self.assertEqual(len(out["bays"]), 5)
         self.assertGreater(out["opening_span_ratio"], 0.0)
 
@@ -101,8 +107,10 @@ class TestFormCompilerConsumption(unittest.TestCase):
         scene = compile_form_recipe_hybrid(_recipe())
         details = " ".join(d.detail for d in scene.degradations)
         self.assertNotIn("bay rhythm is uniform", details)
-        # Tripartite is partial in the form path and stays named.
-        self.assertIn("string-course sweep not emitted", details)
+        # Increment 65: zone-boundary string courses are emitted,
+        # so tripartite is no longer named unemitted here.
+        self.assertNotIn("string-course sweep not emitted", details)
+        self.assertNotIn("tripartite_ratio", details)
         south = [i for i in scene.instances
                  if ":exterior_south:f3:" in i.semantic_id
                  and i.kit_tag != "door_entrance"]
@@ -125,6 +133,97 @@ class TestFormCompilerConsumption(unittest.TestCase):
                 if "cannot form base/shaft/crown" in d.detail]
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0].element_id, "main")
+
+
+
+class TestStringCourses(unittest.TestCase):
+    def test_boundaries_at_zone_junctions(self):
+        bounds, degs = string_course_boundaries(
+            6, PRESETS["classical"])
+        self.assertEqual(
+            [(b.below_zone, b.above_zone, b.level_floor)
+             for b in bounds],
+            [("base", "shaft", 1), ("shaft", "crown", 5)])
+        self.assertEqual(degs, [])
+
+    def test_plain_and_low_rise_have_no_band(self):
+        bounds, degs = string_course_boundaries(
+            6, PRESETS["ando_concrete"])
+        self.assertEqual((bounds, degs), ([], []))
+        bounds, degs = string_course_boundaries(
+            2, PRESETS["classical"], "main")
+        self.assertEqual(bounds, [])
+        self.assertIn("cannot form base/shaft/crown",
+                      degs[0].detail)
+
+    def test_two_zone_ratio_one_boundary(self):
+        dna = replace(PRESETS["plain"],
+                      tripartite_ratio=(0.25, 0.75, 0.0))
+        bounds, _ = string_course_boundaries(4, dna)
+        self.assertEqual(
+            [(b.below_zone, b.above_zone, b.level_floor)
+             for b in bounds], [("base", "shaft", 1)])
+
+    def test_profile_scales_with_molding_complexity(self):
+        classical = string_course_profile_cm(PRESETS["classical"])
+        self.assertEqual(classical[1][0], 14.4)   # protrusion cm
+        self.assertEqual(classical[2][1], 20.4)   # height cm
+        plain = string_course_profile_cm(PRESETS["plain"])
+        self.assertEqual((plain[1][0], plain[2][1]), (6.0, 12.0))
+        with self.assertRaises(ValueError):
+            string_course_profile_cm(
+                replace(PRESETS["plain"], molding_complexity=2.0))
+
+    def test_form_compiler_emits_closed_bands_at_levels(self):
+        scene = compile_form_recipe_hybrid(_recipe())
+        bands = [sw for sw in scene.sweeps
+                 if sw.kind == "string_course"]
+        self.assertEqual(len(bands), 2)
+        self.assertTrue(all(b.closed_path for b in bands))
+        # fh = 3.3m: boundaries at floor levels 1 and 5.
+        self.assertEqual(sorted(b.path_cm[0][2] for b in bands),
+                         [330.0, 1650.0])
+        self.assertEqual(
+            {b.semantic_id for b in bands},
+            {"main:string_course:base->shaft",
+             "main:string_course:shaft->crown"})
+
+    def test_plain_style_and_low_rise_emit_no_band(self):
+        scene = compile_form_recipe_hybrid(
+            _recipe(style_id="ando_concrete"))
+        self.assertFalse(any(sw.kind == "string_course"
+                             for sw in scene.sweeps))
+        scene = compile_form_recipe_hybrid(_recipe(floors=2, h=6.6))
+        self.assertFalse(any(sw.kind == "string_course"
+                             for sw in scene.sweeps))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("string-course sweep not emitted", details)
+
+    def test_carved_bands_clip_to_court_faces(self):
+        recipe = FormRecipe(
+            name="court_probe", style_id="classical", nodes=[
+                FormNode(id="main", op="base_mass", role="main",
+                         x_m=0.0, y_m=0.0, z_m=0.0, w_m=18.0,
+                         d_m=12.0, h_m=19.8, floors=6),
+                FormNode(id="court", op="carve_court", role="void",
+                         x_m=6.0, y_m=4.0, z_m=0.0, w_m=6.0, d_m=4.0,
+                         h_m=19.8, floors=0, is_void=True,
+                         parent_id="main")])
+        scene = compile_form_recipe_hybrid(recipe)
+        bands = [sw for sw in scene.sweeps
+                 if sw.kind == "string_course"]
+        self.assertTrue(bands)
+        self.assertFalse(any(b.closed_path for b in bands))
+        court = [b for b in bands if ":court_" in b.semantic_id]
+        self.assertTrue(court)
+        # Court faces span only the void (y 4..8m -> UE -400..-800,
+        # x 6..12m), never the interior decomposition seams.
+        for b in court:
+            for x, y, _z in b.path_cm:
+                self.assertTrue(600.0 <= x <= 1200.0)
+                self.assertTrue(-800.0 <= y <= -400.0)
+        ids = [sw.id for sw in scene.sweeps]
+        self.assertEqual(len(ids), len(set(ids)))
 
 
 if __name__ == "__main__":

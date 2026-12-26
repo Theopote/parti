@@ -20,7 +20,25 @@
   （实墙收口）；`wrapped_glass` 转角洞口延伸至距角 0.15m；
   `plain` 不动。跨度 <2.2m 墙段保持实墙（原阈值）。
 
-`plan_facade(...)` 返回 `FacadePlan`（分区、开间、降级，
+## String course（增量 65）
+
+分区边界即腰线位置：`string_course_boundaries` 给出每个
+base→shaft / shaft→crown 交界所在的楼层标高（classical 6 层：
+1 层与 5 层标高两道），`string_course_profile_cm` 按
+`molding_complexity` 定断面（突出 6–18cm、高 12–24cm，classical
+0.7 → 14.4×20.4cm，与 masterplan 路径固定 12×18cm 同量级；点序
+与既有 string-course profile 一致）。form 编译器发射 Channel B
+sweep：未 carve 为闭合周圈（随节点旋转），carve 后逐立面段——
+外立面整段、内院面裁剪到实际临空的 void 范围（不沿分解缝在
+实体内部跑带），内院段走向反转使断面向院内突出（沿用外立面
+约定，UE 侧未真机验证）。平凡比例 (0,1,0) 无分区即无腰线；
+<3 层无交界、回执继续具名未发射。借鉴古典腰线对齐构图分界的
+做法（风格基因 classical「腰线对齐楼层与窗台，不任意划线」），
+改造为参数缩放断面；拒绝 masterplan 现行「固定第 1 层一道、
+比例不用」的做法进 form 路径（该路径仍如此并具名）。
+
+`plan_facade(...)` 返回 `FacadePlan`（分区、开间、string course
+边界、降级，
 `opening_span_ratio` 是洞宽/跨度，明确不是 WWR——各分区洞高不同，
 叫 WWR 就是撒谎），`to_dict()` 可 JSON 化供后续端点使用。
 
@@ -35,9 +53,10 @@ CGA 贴图式立面操作与任何立面合并总分。开间级宽与既有
 
 - 本模块只定分划与洞口比例，不发几何；form 编译器逐分解墙段消费，
   被 carve 实体的韵律在每个分解段重新起算（非整立面连续韵律）。
-- masterplan 路径仍均匀开间：其回执继续具名
-  `rhythm_pattern ... (bay rhythm is uniform)`，只有 form 路径
-  消费后才不再报该项；三段式在 form 路径为部分消费（分区洞口
-  比例已应用、string-course sweep 未发射），回执如实具名。
+- masterplan 路径仍均匀开间、腰线固定第 1 层：其回执继续具名
+  `rhythm_pattern ... (bay rhythm is uniform)` 与
+  `tripartite_ratio ... (string course position is fixed, ratio
+  unused)`；form 路径三段式已全消费（分区洞口比例+边界腰线），
+  不再报该项（无 ≥3 层实体时仍具名未发射）。
 - 真弧拱/尖券洞口形状、loggia 内凹深度、斗拱/檐廊/格栅/斜撑
   仍未建，继续逐项具名（WP-7 余项）；未进 UE 真机。

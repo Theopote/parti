@@ -73,7 +73,7 @@
   * 真实洞口几何：真弧拱门窗洞、尖券哥特洞口、转角无柱落地窗（`wrapped_glass`）、内凹深阳台（Loggia）。
 * **涉及文件**：`parti/facade_grammar.py`（新建）、`parti/hybrid_compiler.py`、`parti/style.py`。
 * **验收标准**：切换风格时，不靠 `if style == X`，仅靠 `StyleDNA` 参数就能在立面构图上清晰呈现“欧式古典三段式”、“安藤清水混凝土不对称开缝”、“新中式外廊格栅”、“高技派外露斜撑与遮阳翼”。
-  * **状态（2026-12-26 增量 64）**：v0 已落地 `parti/facade_grammar.py` 并接通 form 编译器——三段比例按整楼层分摊（声明分区不被舍入吞掉、<3 层具名降级）、`A-B-A-B-A` 整图案重复的不等宽开间与成比例洞口、转角实墙收口/落地玻璃延伸，全参数驱动；masterplan 路径仍均匀开间并继续具名。边界：真拱/尖券洞口形状、loggia、斗拱/檐廊/格栅/斜撑、string-course sweep 未建具名，carve 分解段韵律重启，未进 UE 真机。详见 `docs/facade-grammar.md`。
+  * **状态（2026-12-26 增量 65）**：v0 已落地 `parti/facade_grammar.py` 并接通 form 编译器——三段比例按整楼层分摊（声明分区不被舍入吞掉、<3 层具名降级）、`A-B-A-B-A` 整图案重复的不等宽开间与成比例洞口、转角实墙收口/落地玻璃延伸、分区边界 string-course sweep（断面随 `molding_complexity` 缩放，未 carve 闭合周圈、carve 后逐段且内院面裁剪临空范围），全参数驱动；masterplan 路径仍均匀开间+腰线固定第 1 层并继续具名。边界：真拱/尖券洞口形状、loggia、斗拱/檐廊/格栅/斜撑未建具名，carve 分解段韵律重启，未进 UE 真机。详见 `docs/facade-grammar.md`。
 
 ### WP-8：扩充至 12 套全球建筑传统 + 基因库数据同步
 * **目标**：在 `parti/genes/` 与 `parti/style.py` 现有 7 套基础上，新增 5 套差异巨大的世界建筑传统：

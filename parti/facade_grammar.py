@@ -20,12 +20,23 @@ any merged facade score):
   (solid corner), ``wrapped_glass`` extends them to 0.15 m of the
   corner (corner glazing), ``plain`` leaves them.
 
-Honest boundary (v0): this grammar decides bay/zone subdivision and
-opening proportions. It does not emit geometry itself -- the form
-compiler consumes it per wall segment, so a carved solid's rhythm
-restarts per decomposition segment (named in docs). True arch/pointed
-opening *shapes*, loggia depth and string-course sweeps in the form
-path are not here yet and stay named degradations there.
+String courses mark the zone boundaries: ``string_course_boundaries``
+names each base->shaft / shaft->crown junction by the floor level it
+sits on, and ``string_course_profile_cm`` sizes the band from
+``molding_complexity`` (adopted from classical string-course practice
+-- a projecting horizontal band at each compositional division;
+adapted: profile depth/height are parameter-scaled, not a copied
+order profile; rejected: a fixed band at floor 1 regardless of the
+declared ratio, which is what the masterplan path still does and
+names).
+
+Honest boundary: this grammar decides bay/zone subdivision, opening
+proportions and string-course placement. It does not emit geometry
+itself -- the form compiler consumes it per wall segment, so a carved
+solid's rhythm restarts per decomposition segment and its string
+courses run per facade segment (named in docs). True arch/pointed
+opening *shapes* and loggia depth are not here yet and stay named
+degradations there.
 """
 from __future__ import annotations
 
@@ -44,6 +55,14 @@ BASE_SILL_CAP_M = 0.45        # arcade-like base: openings start low
 WRAPPED_GLASS_CORNER_MARGIN_M = 0.15
 SOLID_CORNER_OPENING_FACTOR = 0.60
 MIN_FACADE_SPAN_M = 2.2       # below this the wall stays solid
+# String-course band: a plain ratio gets no band at all; where zones
+# exist the band projects 6-18cm and stands 12-24cm tall, scaled by
+# molding_complexity (classical 0.7 -> 14.4cm x 20.4cm, close to the
+# masterplan path's fixed 12x18cm).
+STRING_COURSE_MIN_PROTRUSION_M = 0.06
+STRING_COURSE_PROTRUSION_SPAN_M = 0.12
+STRING_COURSE_MIN_HEIGHT_M = 0.12
+STRING_COURSE_HEIGHT_SPAN_M = 0.12
 
 
 @dataclass(frozen=True)
@@ -69,6 +88,7 @@ class FacadePlan:
     span_m: float
     zones: dict = field(default_factory=dict)   # name -> tuple[floor]
     bays: list = field(default_factory=list)    # list[FacadeBay]
+    string_courses: list = field(default_factory=list)
     degradations: list = field(default_factory=list)
 
     @property
@@ -96,6 +116,11 @@ class FacadePlan:
                 "opening_u1_m": round(b.opening_u1_m, 4),
                 "is_corner": b.is_corner,
             } for b in self.bays],
+            "string_courses": [{
+                "below_zone": c.below_zone,
+                "above_zone": c.above_zone,
+                "level_floor": c.level_floor,
+            } for c in self.string_courses],
             "opening_span_ratio": round(self.opening_span_ratio, 4),
             "degradations": [
                 {"kind": d.kind, "element_id": d.element_id,
@@ -144,6 +169,46 @@ def split_facade_zones(floors: int, dna, element_id: str = "facade"):
             zones[name] = tuple(range(start, start + count))
         start += count
     return zones, []
+
+
+@dataclass(frozen=True)
+class StringCourseBoundary:
+    below_zone: str
+    above_zone: str
+    level_floor: int   # band sits at this floor level (0 = ground)
+
+
+def string_course_boundaries(floors: int, dna,
+                             element_id: str = "facade"):
+    """Zone junctions a string course should mark.
+
+    Returns (boundaries, degradations) mirroring split_facade_zones:
+    a plain (0,1,0) ratio has no junctions and no degradation; a
+    non-trivial ratio under 3 floors has no junctions and the same
+    named shortfall (callers already emitting the zone degradation
+    must not emit this one twice)."""
+    zones, degs = split_facade_zones(floors, dna, element_id)
+    ordered = [(name, fls) for name, fls in zones.items() if fls]
+    bounds = [StringCourseBoundary(below, above, fls_above[0])
+              for (below, _), (above, fls_above)
+              in zip(ordered, ordered[1:])]
+    return bounds, degs
+
+
+def string_course_profile_cm(dna) -> list:
+    """Band cross-section [[u,v],...] in cm, u outward, v up from
+    the boundary level; same point order as the masterplan path's
+    fixed string-course profile."""
+    mc = dna.molding_complexity
+    if not math.isfinite(mc) or not 0.0 <= mc <= 1.0:
+        raise ValueError(
+            f"molding_complexity must lie in [0, 1], got {mc!r}")
+    protrusion = round((STRING_COURSE_MIN_PROTRUSION_M
+                        + STRING_COURSE_PROTRUSION_SPAN_M * mc) * 100, 2)
+    height = round((STRING_COURSE_MIN_HEIGHT_M
+                    + STRING_COURSE_HEIGHT_SPAN_M * mc) * 100, 2)
+    return [[0.0, 0.0], [protrusion, 0.0],
+            [protrusion, height], [0.0, height]]
 
 
 def layout_facade_bays(span_m: float, dna, wwr: float) -> list:
@@ -211,6 +276,8 @@ def plan_facade(span_m: float, floors: int, dna, wwr: float,
                 element_id: str = "facade") -> FacadePlan:
     """Full split: vertical zones + horizontal bays for one segment."""
     zones, degs = split_facade_zones(floors, dna, element_id)
+    bounds, _ = string_course_boundaries(floors, dna, element_id)
     return FacadePlan(span_m=span_m, zones=zones,
                       bays=layout_facade_bays(span_m, dna, wwr),
+                      string_courses=bounds,
                       degradations=degs)

@@ -57,8 +57,9 @@ profile sweep 沿举折+起翘曲线落到檐角实点，Y 轴正脊此前
 - 风格特征中窗套 sweep、遮阳百叶、外露柱、檐廊/斗拱、立面
   分缝、灯光锚点本编译器尚未发射，逐项具名。WP-7 立面文法 v0
   已接通本编译器（三段分区洞口比例、韵律不等宽开间、转角收口，
-  见 `docs/facade-grammar.md`）；三段式 string-course sweep 未
-  发射、carve 分解段韵律重启，均具名。
+  见 `docs/facade-grammar.md`）；三段边界 string-course sweep
+  已发射（增量 65，未 carve 闭合周圈、carve 后逐段且内院面
+  裁剪临空范围），carve 分解段韵律重启仍具名。
 - 室内分隔后置（总纲）：分解缝不发墙，不假装有房间。
 - 未进 UE 真机验证：三标杆案例（双塔裙房空中连廊、旋转 15°
   悬挑别墅、中式院落厅）由 `tests/test_form_compiler.py` 钉住
