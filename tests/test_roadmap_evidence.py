@@ -1,12 +1,12 @@
-"""Pin roadmap M1 claims to evidence (increment 44).
+"""Pin roadmap M1 claims to evidence (increment 44, verdict backfill 55).
 
-M1 was marked complete while UE-side claims had no in-repo evidence:
-compile log not in repo, bake covers the preview shell only,
-CompiledGeometry has no UE import entry. (The BYOK key transiting
-PartiCore was fixed in increment 53 by moving the forwarder into
-PartiEditor; see tests/test_byok_boundary.py.) Until the 2026-12-26
-real-machine acceptance fills verdicts back in, docs must keep the
-downgraded wording; counts must match the code they describe.
+M1 was marked complete while UE-side claims had no in-repo evidence.
+The 2026-12-26 real-machine verdict (acceptance-evidence/2026-12-26/)
+passed build and plugin load, left Nanite bake/uninstall unexecuted,
+and confirmed the CompiledGeometry import gap; increment 55 backfilled
+those verdicts into the roadmap/README/architecture wording and flipped
+the pins below to match. M1 must still not be claimed complete, and
+counts must match the code they describe.
 """
 import unittest
 from pathlib import Path
@@ -23,8 +23,13 @@ ARCH = (ROOT / "docs/architecture-v2.md").read_text(encoding="utf-8")
 class TestRoadmapEvidence(unittest.TestCase):
     def test_m1_not_claimed_complete_before_acceptance(self):
         self.assertNotIn("✅ **已完成**", ROADMAP)
-        self.assertIn("待真机验收（2026-12-26）", ROADMAP)
-        self.assertIn("待 2026-12-26 真机验收", ARCH)
+        # Increment 55 flip: verdict came back partial (build/load pass,
+        # bake unexecuted, CompiledGeometry gap), so the pre-acceptance
+        # wording is replaced by the partial-pass wording — still not
+        # complete.
+        self.assertIn("UE 真机验收部分通过（2026-12-26", ROADMAP)
+        self.assertIn("Nanite 烘焙未执行", ROADMAP)
+        self.assertIn("构建/加载已于 2026-12-26 真机通过", ARCH)
         self.assertNotIn("M1（已完成", ARCH)
         self.assertIn("未验收项不算完成", README)
 
@@ -40,9 +45,13 @@ class TestRoadmapEvidence(unittest.TestCase):
         for phrase in (
             "已验证",
             "源码存在",
-            "只烘预览壳",
+            # Increment 55 flips: bake scope widened at 57bc3db (ISM in,
+            # lights out) but GUI bake still unexecuted; build log is
+            # now in the repo as verdict evidence.
+            "灯光仍不进烘焙",
             "尚无导入入口",
-            "构建日志未入仓",
+            "构建日志已入仓",
+            "acceptance-evidence/2026-12-26/verdict.md",
             "转发已移入 PartiEditor",
             "M1 验收标准（Exit Criteria",
         ):
@@ -61,7 +70,11 @@ class TestRoadmapEvidence(unittest.TestCase):
         self.assertIn("FPartiLlmSettingsClient", README)
 
     def test_bake_scope_not_overclaimed_in_readme(self):
-        self.assertIn("当前烘焙仅覆盖预览壳", README)
+        # Increment 55 flip: ISM joined the bake at 57bc3db, so the
+        # preview-shell-only wording is stale; the unexecuted GUI
+        # bake/uninstall check must stay named instead.
+        self.assertIn("ISM 已纳入原生烘焙", README)
+        self.assertIn("GUI 烘焙与卸载重开实操未执行", README)
         self.assertNotIn("一键烘焙为纯 UE 原生", README)
 
 

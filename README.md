@@ -1,9 +1,9 @@
 # Parti — AI Architecture Plugin for Unreal Engine 5
 
 > *Parti*：建筑学中指“形式之前的空间组织母题（Organizing Idea）”。
-> Parti 不是市面上常见的“参数排列组合 PCG 插件”，而是一款面向 **Unreal Engine 5（Lumen + Nanite）** 的 AI 建筑设计插件：让 AI 像建筑师一样理解场地、规划体块原型与功能平面、运用全球建构风格语法，目标是输出可走入、可编辑、可烘焙为原生 Nanite 资产的单体建筑与建筑群（当前烘焙仅覆盖预览壳，整栋烘焙未达成，见路线图证据表）。
+> Parti 不是市面上常见的“参数排列组合 PCG 插件”，而是一款面向 **Unreal Engine 5（Lumen + Nanite）** 的 AI 建筑设计插件：让 AI 像建筑师一样理解场地、规划体块原型与功能平面、运用全球建构风格语法，目标是输出可走入、可编辑、可烘焙为原生 Nanite 资产的单体建筑与建筑群（烘焙已扩至 ISM 构件纳入原生资产、灯光不进，但 GUI 烘焙/卸载实操未验收，见路线图证据表）。
 
-> **当前状态（2026-12-25）**：Python 侧已落地并有全量测试覆盖；UE 侧插件源码在仓，构建/加载/烘焙/CompiledGeometry 消费待 2026-12-26 真机验收。M1 逐项声称与证据等级见 [路线图与里程碑控制](docs/roadmap-and-milestones.md)，未验收项不算完成。
+> **当前状态（2026-12-26）**：Python 侧已落地并有全量测试覆盖；UE 5.8 真机验收部分通过——构建与插件加载通过（证据 `acceptance-evidence/2026-12-26/`），Nanite 烘焙/卸载未执行、CompiledGeometry 消费缺口确认。M1 逐项声称与证据等级见 [路线图与里程碑控制](docs/roadmap-and-milestones.md)，未验收项不算完成。
 
 ---
 
@@ -23,8 +23,8 @@ flowchart LR
 * **单向薄编译器**：Python 是唯一建筑逻辑事实源，UE C++（`PartiCore`）只负责高效执行网格/扫掠/ISM/材质，绝不双写规则。
 * **降级必须出声（No Silent Degradation）**：面积不足、邻接未满足、坡地落差过大、风格特征未支持，全部作为具名 `Degradation` 写入回执。
 * **非破坏性协同设计（Element Locking）**：用户锁定的风格、体块或房间在后续 AI 迭代中强制保留，绝不悄悄覆盖。
-* **原生资产交付（目标，未全达成）**：烘焙为纯 UE 原生 `Nanite StaticMesh + ISM`、卸载插件后关卡完好——当前仅预览壳可烘焙，扫掠/ISM/灯光/玻璃未进烘焙资产，卸载验证待 2026-12-26 真机验收。
-* **密钥隔离（源码层达成，待真机编译）**：UE 编辑器面板内 BYOK 配置 OpenAI 兼容 / Gemini / Anthropic API Key（掩码输入、不写入项目）；转发由 `PartiEditor` 的 `FPartiLlmSettingsClient` 直达本机后端，`PartiCore`（Runtime）源码零密钥引用（`tests/test_byok_boundary.py` 钉住）；UE 未真机编译前不声称已验证（见路线图证据表）。
+* **原生资产交付（目标，未全达成）**：烘焙为纯 UE 原生 `Nanite StaticMesh + ISM`、卸载插件后关卡完好——ISM 已纳入原生烘焙（`57bc3db`）、灯光仍不进烘焙；GUI 烘焙与卸载重开实操未执行（2026-12-26 verdict 第 3 项），不声称已验证。
+* **密钥隔离（已真机编译验证）**：UE 编辑器面板内 BYOK 配置 OpenAI 兼容 / Gemini / Anthropic API Key（掩码输入、不写入项目）；转发由 `PartiEditor` 的 `FPartiLlmSettingsClient` 直达本机后端，`PartiCore`（Runtime）源码零密钥引用（`tests/test_byok_boundary.py` 钉住）；2026-12-26 UE 5.8 真机构建通过（见路线图证据表）。
 
 ---
 
@@ -67,4 +67,4 @@ python scripts/sync_ue_plugin.py `
 ```
 打开 UE 5.8 编辑器后，点击 **`窗口 (Window) -> Parti Architect Studio`** 即可开始设计：
 * 在 **Settings (LLM BYOK)** 区域填写你的 API Key、Base URL 与模型（或直接使用内置离线确定性规划器）；
-* 输入自然语言 Brief（如 `24x20米南向新中式两层合院别墅`），实时生成建筑、切换 8 套全球风格、查看 2D 建筑平面图 SVG、生成建筑群，并把预览壳烘焙为原生 Nanite 资产（真机效果以 2026-12-26 验收结论为准）。
+* 输入自然语言 Brief（如 `24x20米南向新中式两层合院别墅`），实时生成建筑、切换 8 套全球风格、查看 2D 建筑平面图 SVG、生成建筑群，并把生成结果烘焙为原生 Nanite 资产（构建/加载已真机通过，烘焙实操待验收，见 verdict）。

@@ -90,8 +90,10 @@ from .architect_agent import (ArchitectSession, DesignBrief, DesignResult,
                               DesignSnapshot, LockedElement, PartiDecision,
                               plan_from_brief)
 from .plan_svg import render_typology_svg
-from .plot_polygon import (BuildableEnvelopeResult, PlotPolygon,
-                           normalize_ccw, signed_area, solve_plot_polygon)
+from .plot_polygon import (BuildableEnvelopeResult, Parcel, PlotPolygon,
+                           SubdivisionParams, SubdivisionResult,
+                           SubdivisionSpace, normalize_ccw, signed_area,
+                           solve_plot_polygon, solve_plot_subdivision)
 from .critique_pipeline import (CRITIQUE_DIMENSIONS, KNOWN_CAPTURE_VIEWS,
                                 REVIEWED_DEGRADATION_KINDS, CameraCaptureRef,
                                 CritiqueProposal, CritiqueReport,

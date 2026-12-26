@@ -82,7 +82,7 @@ Parti 拒绝在代码里写死 `if style == "chinese"`，而是将全世界建�
 
 ## 6. 长期演进路线图（M1 → M4）
 
-* **M1（Python 侧已落地，UE 侧待 2026-12-26 真机验收）**：多原型单体 + 三通道混合编译 + 8 套全球风格 + 本机 HTTP 后端 + UE 5.8 双模块插件源码（含 Box UV、自然语言面板、预览壳 Nanite 烘焙）。逐项证据等级见 [roadmap](roadmap-and-milestones.md) 的 M1 对齐表，验收前不称已完成。
+* **M1（Python 侧已落地，UE 构建/加载已于 2026-12-26 真机通过，烘焙未执行、CompiledGeometry 缺口）**：多原型单体 + 三通道混合编译 + 8 套全球风格 + 本机 HTTP 后端 + UE 5.8 双模块插件（含 Box UV、自然语言面板、ISM 纳入的 Nanite 烘焙源码）。逐项证据等级见 [roadmap](roadmap-and-milestones.md) 的 M1 对齐表，未全过不称已完成。
 * **M2（建筑群与视口交互深化）**：
   * UE `EdMode` 视口直接绘制用地多边形、采样真实 UE `ALandscape` 地形高程回传 `TerrainGrid`。
   * 视口点击房间/立面打 `@语义标签` 并一键锁定（对接 `/v1/session/lock`）。

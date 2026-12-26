@@ -479,3 +479,404 @@ def solve_plot_polygon(plot: PlotPolygon) -> BuildableEnvelopeResult:
         utilization_ratio=util,
         degradations=degs,
     )
+
+
+# ---------------------------------------------------------------------------
+# WP-1: plot subdivision — main street + central plaza + buildable parcels
+# (docs/execution-roadmap.md Phase 1). Deterministic guillotine partition in
+# the street-aligned frame: every piece is the plot polygon clipped against
+# an axis-aligned cell (Sutherland-Hodgman half-planes, exact for concave
+# subjects), so pieces cannot overlap and their areas sum to the plot area
+# by construction; the residual is still measured and reported, never
+# assumed. Topology is fixed in v0 (street band across the middle, plaza
+# straddling it at the centre, six parcels: left/right x start/centre/end);
+# wide plots get a named degradation instead of a silent extra split.
+# Borrowed idea, critically: CityEngine/CGA-style block subdivision starts
+# from streets and public space before parcels (adopted ordering), but CGA
+# shape-grammar recursion is rejected here — a fixed, auditable partition
+# whose area conservation is provable beats a grammar whose pieces must be
+# re-measured for overlaps after the fact.
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SubdivisionParams:
+    """Design parameters for :func:`solve_plot_subdivision` (metres)."""
+    street_width_m: float = 12.0
+    plaza_width_m: float = 24.0    # along the street
+    plaza_depth_m: float = 28.0    # across the street; must exceed street
+    parcel_setback_m: float = 3.0
+    min_parcel_area_m2: float = 300.0
+
+
+@dataclass
+class SubdivisionSpace:
+    """A public-space piece of the subdivision (street or plaza)."""
+    id: str
+    kind: str                      # street | plaza
+    polygons_m: list               # list of polygons, world frame
+    area_m2: float
+    width_m: float                 # street width / plaza width along street
+    depth_m: float                 # street width / plaza depth across street
+
+
+@dataclass
+class Parcel:
+    """One buildable sub-plot with setback envelope and street frontage."""
+    id: str
+    side: str                      # left | right of street direction
+    position: str                  # start | centre | end along street
+    polygon_m: list                # world frame [[x, y], ...]
+    area_m2: float
+    centroid_m: list
+    frontage_kind: str             # street | plaza
+    frontage_length_m: float
+    facing_deg: float              # world direction the parcel faces
+    setback_m: float
+    buildable_polygon_m: list
+    buildable_area_m2: float
+
+
+@dataclass
+class SubdivisionResult:
+    schema_version: str
+    plot_area_m2: float
+    dominant_angle_deg: float
+    street: SubdivisionSpace
+    plaza: SubdivisionSpace
+    parcels: list                  # list[Parcel]
+    public_area_m2: float
+    parcel_area_m2: float
+    residual_area_m2: float        # plot - public - parcels; ~0 by design
+    degradations: list = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def _clean_polygon(pts):
+    """Drop consecutive duplicates and collinear vertices (area-neutral)."""
+    out = []
+    for pt in pts:
+        if not out or math.hypot(pt[0] - out[-1][0],
+                                 pt[1] - out[-1][1]) > 1e-9:
+            out.append(pt)
+    if len(out) > 1 and math.hypot(out[0][0] - out[-1][0],
+                                   out[0][1] - out[-1][1]) <= 1e-9:
+        out.pop()
+    changed = True
+    while changed and len(out) > 3:
+        changed = False
+        kept = []
+        m = len(out)
+        for i in range(m):
+            a, b, c = out[i - 1], out[i], out[(i + 1) % m]
+            cross = _cross(b[0] - a[0], b[1] - a[1],
+                           c[0] - b[0], c[1] - b[1])
+            dot = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])
+            if abs(cross) <= 1e-9 and dot > 0:
+                changed = True
+                continue  # b lies on segment a-c; removing it changes nothing
+            kept.append(b)
+        out = kept
+    return out
+
+
+def _clip_cell(poly, u0, u1, v0, v1):
+    """Intersect a polygon with the axis-aligned cell [u0,u1] x [v0,v1]."""
+    out = _clip_polygon_halfplane(poly, u0, 0.0, 1.0, 0.0)
+    out = _clip_polygon_halfplane(out, u1, 0.0, -1.0, 0.0)
+    out = _clip_polygon_halfplane(out, 0.0, v0, 0.0, 1.0)
+    out = _clip_polygon_halfplane(out, 0.0, v1, 0.0, -1.0)
+    return _clean_polygon(out)
+
+
+def _centroid(pts):
+    a = signed_area(pts)
+    if abs(a) <= _EPS:
+        return (sum(p[0] for p in pts) / len(pts),
+                sum(p[1] for p in pts) / len(pts))
+    cx = cy = 0.0
+    for i in range(len(pts)):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % len(pts)]
+        w = x1 * y2 - x2 * y1
+        cx += (x1 + x2) * w
+        cy += (y1 + y2) * w
+    return (cx / (6.0 * a), cy / (6.0 * a))
+
+
+def _frontage_length(pts, v_line):
+    """Total length of polygon edges lying on the horizontal line v=v_line."""
+    total = 0.0
+    for i in range(len(pts)):
+        a, b = pts[i], pts[(i + 1) % len(pts)]
+        if abs(a[1] - v_line) <= 1e-6 and abs(b[1] - v_line) <= 1e-6:
+            total += abs(b[0] - a[0])
+    return total
+
+
+def _parcel_buildable(parcel_id, pts_world, setback, degs):
+    """Inset a parcel polygon by a uniform setback, loudly."""
+    if setback == 0:
+        return pts_world, abs(signed_area(pts_world))
+    n = len(pts_world)
+    reflex = any(
+        _cross(pts_world[i][0] - pts_world[i - 1][0],
+               pts_world[i][1] - pts_world[i - 1][1],
+               pts_world[(i + 1) % n][0] - pts_world[i][0],
+               pts_world[(i + 1) % n][1] - pts_world[i][1]) < -_EPS
+        for i in range(n))
+    if reflex:
+        clipped, reason = _miter_setback(pts_world, [setback] * n)
+        if clipped is None:
+            degs.append(Degradation(
+                "capability_gap", f"{parcel_id}:setback",
+                f"concave parcel setback offset failed validation "
+                f"({reason}); conservative half-plane intersection used, "
+                "which may cut concave wings"))
+            clipped = _halfplane_setback(pts_world, [setback] * n)
+    else:
+        clipped = _halfplane_setback(pts_world, [setback] * n)
+    clipped = _clean_polygon(clipped)
+    area = abs(signed_area(clipped)) if len(clipped) >= 3 else 0.0
+    if area <= _EPS:
+        degs.append(Degradation(
+            "site_overflow", f"{parcel_id}:setback",
+            f"{setback}m parcel setback collapsed the buildable envelope "
+            "to zero area; parcel is not buildable at this setback"))
+        return [], 0.0
+    return clipped, area
+
+
+def solve_plot_subdivision(plot: PlotPolygon,
+                           params: SubdivisionParams = SubdivisionParams()
+                           ) -> SubdivisionResult:
+    """Subdivide a large plot into main street + plaza + parcels (WP-1).
+
+    The street runs parallel to the dominant street edge through the
+    plot's centre in that frame; the plaza straddles it at the centre;
+    six parcels flank street and plaza. Every parcel reports its
+    frontage (street or plaza), facing direction, and setback buildable
+    envelope. Pieces are exact clips of the plot, so they never overlap
+    and areas conserve; anything the fixed topology cannot honour
+    (concave boundary eating a cell, sliver parcel, landlocked frontage,
+    over-wide parcel) is a named ``Degradation``, not a silent fix-up.
+    Impossible parameters raise ``ValueError`` with the numbers.
+    """
+    for name in ("street_width_m", "plaza_width_m", "plaza_depth_m",
+                 "min_parcel_area_m2"):
+        value = float(getattr(params, name))
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be finite and > 0, got {value}")
+    if not math.isfinite(float(params.parcel_setback_m)) \
+            or params.parcel_setback_m < 0:
+        raise ValueError(
+            f"parcel_setback_m must be finite and >= 0, "
+            f"got {params.parcel_setback_m}")
+    if params.plaza_depth_m <= params.street_width_m:
+        raise ValueError(
+            f"plaza_depth_m ({params.plaza_depth_m}) must exceed "
+            f"street_width_m ({params.street_width_m}): the plaza "
+            "straddles the street, it does not hide inside it")
+
+    raw = [(float(p[0]), float(p[1])) for p in plot.vertices_m]
+    if len(raw) < 3:
+        raise ValueError("PlotPolygon requires at least 3 vertices")
+    for i, (x, y) in enumerate(raw):
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise ValueError(f"vertex {i} is not finite: {(x, y)}")
+    n = len(raw)
+    for i in range(n):
+        a, b = raw[i], raw[(i + 1) % n]
+        if math.hypot(b[0] - a[0], b[1] - a[1]) <= _EPS:
+            raise ValueError(f"duplicate consecutive vertices at edge {i}")
+    if not _is_simple_polygon(raw):
+        raise ValueError("PlotPolygon boundary is self-intersecting")
+    street_in = list(plot.street_edge_indices) or [0]
+    for idx in street_in:
+        if not isinstance(idx, int) or isinstance(idx, bool) \
+                or not 0 <= idx < n:
+            raise ValueError(
+                f"street_edge_indices entry {idx!r} out of range for {n} edges")
+    if not math.isfinite(float(plot.north_offset_deg)):
+        raise ValueError("north_offset_deg must be finite")
+
+    degs: list[Degradation] = []
+    if float(plot.north_offset_deg) != 0.0:
+        degs.append(Degradation(
+            "capability_gap", "subdivision:north_offset",
+            f"north_offset_deg={plot.north_offset_deg} supplied but not "
+            "yet applied: facing_deg stays in plot coordinates"))
+    if any(float(sb) > 0 for sb in plot.setbacks_m):
+        degs.append(Degradation(
+            "capability_gap", "subdivision:plot_setbacks",
+            "plot-level setbacks_m supplied but subdivision v0 does not "
+            "apply them before partitioning; per-parcel setbacks are "
+            "applied instead — shrink the plot first if a perimeter "
+            "setback must hold"))
+
+    if signed_area(raw) < 0:
+        pts = normalize_ccw(raw)
+        street_idx = (n - 1 - street_in[0]) % n
+    else:
+        pts = normalize_ccw(raw)
+        street_idx = street_in[0]
+    plot_area = abs(signed_area(pts))
+
+    p0, p1 = pts[street_idx], pts[(street_idx + 1) % n]
+    dom_rad = math.atan2(p1[1] - p0[1], p1[0] - p0[0])
+    dom_deg = math.degrees(dom_rad)
+    rot = [_rotate_pt(x, y, -dom_rad) for x, y in pts]
+    u0 = min(p[0] for p in rot)
+    u1 = max(p[0] for p in rot)
+    v0 = min(p[1] for p in rot)
+    v1 = max(p[1] for p in rot)
+    width, depth = u1 - u0, v1 - v0
+    if width < params.plaza_width_m + 16.0:
+        raise ValueError(
+            f"plot width along street {width:.1f}m cannot hold a "
+            f"{params.plaza_width_m}m plaza plus 8m flank parcels on "
+            "both sides; reduce plaza_width_m or subdivide a larger plot")
+    if depth < params.plaza_depth_m + 16.0:
+        raise ValueError(
+            f"plot depth across street {depth:.1f}m cannot hold a "
+            f"{params.plaza_depth_m}m plaza plus 8m centre parcels on "
+            "both sides; reduce plaza_depth_m or subdivide a larger plot")
+
+    uc, vc = 0.5 * (u0 + u1), 0.5 * (v0 + v1)
+    pu0, pu1 = uc - params.plaza_width_m / 2, uc + params.plaza_width_m / 2
+    pv0, pv1 = vc - params.plaza_depth_m / 2, vc + params.plaza_depth_m / 2
+    sv0, sv1 = vc - params.street_width_m / 2, vc + params.street_width_m / 2
+
+    def to_world(cell_pts):
+        return [_rotate_pt(x, y, dom_rad) for x, y in cell_pts]
+
+    def rounded(poly):
+        return [[round(x, 3), round(y, 3)] for x, y in poly]
+
+    # Plaza and street (two segments flanking the plaza).
+    plaza_cell = _clip_cell(rot, pu0, pu1, pv0, pv1)
+    plaza_area = abs(signed_area(plaza_cell)) if len(plaza_cell) >= 3 else 0.0
+    plaza_rect = params.plaza_width_m * params.plaza_depth_m
+    if plaza_area < 0.5 * plaza_rect:
+        degs.append(Degradation(
+            "capability_gap", "subdivision:plaza",
+            f"irregular boundary leaves only {plaza_area:.1f}m2 of the "
+            f"{plaza_rect:.1f}m2 central plaza inside the plot; the "
+            "plaza is not relocated silently — move the street/plaza "
+            "centre explicitly in a later increment"))
+    plaza = SubdivisionSpace(
+        id="plaza", kind="plaza",
+        polygons_m=[rounded(to_world(plaza_cell))] if plaza_area > _EPS else [],
+        area_m2=round(plaza_area, 3),
+        width_m=params.plaza_width_m, depth_m=params.plaza_depth_m)
+
+    street_polys = []
+    street_area = 0.0
+    for label, cell in (("start", (u0, pu0, sv0, sv1)),
+                        ("end", (pu1, u1, sv0, sv1))):
+        seg = _clip_cell(rot, *cell)
+        seg_area = abs(signed_area(seg)) if len(seg) >= 3 else 0.0
+        if seg_area <= _EPS:
+            degs.append(Degradation(
+                "capability_gap", f"subdivision:street_{label}",
+                f"street {label} segment falls entirely outside the "
+                "plot boundary; the main street does not reach that side"))
+            continue
+        street_polys.append(rounded(to_world(seg)))
+        street_area += seg_area
+    street_rect = (width - params.plaza_width_m) * params.street_width_m
+    if street_area < 0.5 * street_rect:
+        degs.append(Degradation(
+            "capability_gap", "subdivision:street",
+            f"irregular boundary leaves only {street_area:.1f}m2 of the "
+            f"{street_rect:.1f}m2 street band inside the plot; street "
+            "continuity across the plot is not guaranteed"))
+    street = SubdivisionSpace(
+        id="main_street", kind="street", polygons_m=street_polys,
+        area_m2=round(street_area, 3),
+        width_m=params.street_width_m, depth_m=params.street_width_m)
+
+    # Six parcels: left (+v) / right (-v) x start / centre / end.
+    cells = [
+        ("left", "start", (u0, pu0, sv1, v1), "street", sv1, dom_deg - 90.0),
+        ("left", "centre", (pu0, pu1, pv1, v1), "plaza", pv1, dom_deg - 90.0),
+        ("left", "end", (pu1, u1, sv1, v1), "street", sv1, dom_deg - 90.0),
+        ("right", "start", (u0, pu0, v0, sv0), "street", sv0, dom_deg + 90.0),
+        ("right", "centre", (pu0, pu1, v0, pv0), "plaza", pv0, dom_deg + 90.0),
+        ("right", "end", (pu1, u1, v0, sv0), "street", sv0, dom_deg + 90.0),
+    ]
+    parcels: list[Parcel] = []
+    parcel_area = 0.0
+    for side, position, cell, front_kind, front_v, facing in cells:
+        parcel_id = f"parcel_{side}_{position}"
+        cell_pts = _clip_cell(rot, *cell)
+        area = abs(signed_area(cell_pts)) if len(cell_pts) >= 3 else 0.0
+        if area <= _EPS:
+            degs.append(Degradation(
+                "capability_gap", parcel_id,
+                "parcel cell falls entirely outside the plot boundary "
+                "(concave/irregular lot); no parcel emitted for this cell"))
+            continue
+        parcel_area += area
+        frontage = _frontage_length(cell_pts, front_v)
+        if area < params.min_parcel_area_m2:
+            degs.append(Degradation(
+                "area_shortfall", parcel_id,
+                f"parcel area {area:.1f}m2 is below the "
+                f"{params.min_parcel_area_m2}m2 minimum; kept and named, "
+                "not merged silently"))
+        if frontage < 8.0:
+            degs.append(Degradation(
+                "capability_gap", f"{parcel_id}:frontage",
+                f"parcel touches the {front_kind} for only "
+                f"{frontage:.1f}m (< 8m); access/frontage is not "
+                "guaranteed for this parcel"))
+        cell_w = cell[1] - cell[0]
+        if cell_w > 60.0:
+            degs.append(Degradation(
+                "capability_gap", f"{parcel_id}:width",
+                f"parcel cell is {cell_w:.1f}m wide along the street; "
+                "v0 fixed topology does not split flanks further — "
+                "expect an over-wide parcel until flank splitting lands"))
+        world = to_world(cell_pts)
+        buildable, buildable_area = _parcel_buildable(
+            parcel_id, world, float(params.parcel_setback_m), degs)
+        cx, cy = _centroid(world)
+        facing_norm = (facing + 180.0) % 360.0 - 180.0
+        parcels.append(Parcel(
+            id=parcel_id, side=side, position=position,
+            polygon_m=rounded(world), area_m2=round(area, 3),
+            centroid_m=[round(cx, 3), round(cy, 3)],
+            frontage_kind=front_kind,
+            frontage_length_m=round(frontage, 3),
+            facing_deg=round(facing_norm, 3),
+            setback_m=float(params.parcel_setback_m),
+            buildable_polygon_m=rounded(buildable),
+            buildable_area_m2=round(buildable_area, 3)))
+
+    if len(parcels) < 4:
+        degs.append(Degradation(
+            "capability_gap", "subdivision:parcel_count",
+            f"only {len(parcels)} parcels survived the boundary "
+            "(WP-1 target 4-8); the fixed topology does not fit this "
+            "lot shape"))
+    public_area = street_area + plaza_area
+    residual = plot_area - public_area - parcel_area
+    if abs(residual) > max(0.01, 0.001 * plot_area):
+        degs.append(Degradation(
+            "site_overflow", "subdivision:area_conservation",
+            f"partition residual {residual:.3f}m2 exceeds tolerance; "
+            "pieces should tile the plot exactly — treat as a bug, "
+            "not as landscape"))
+
+    return SubdivisionResult(
+        schema_version=DOCUMENT_SCHEMA_VERSION,
+        plot_area_m2=round(plot_area, 3),
+        dominant_angle_deg=round(dom_deg, 3),
+        street=street, plaza=plaza, parcels=parcels,
+        public_area_m2=round(public_area, 3),
+        parcel_area_m2=round(parcel_area, 3),
+        residual_area_m2=round(residual, 3),
+        degradations=degs)
