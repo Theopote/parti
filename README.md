@@ -30,6 +30,8 @@ flowchart LR
 
 ## 核心文档导航
 
+* **[终局架构总纲（Chief Architect Master Blueprint）](docs/master-blueprint.md)**：最高技术宪法——战略定调（总图规划 → 形体塑形 → 造型与全球风格 → 室内后置）、强依赖分层 DAG、遗留层冻结政策与 PR 审查清单。
+* **[可执行开发路线图（WP-1 → WP-12）](docs/execution-roadmap.md)**：面向开发者的 4 阶段 12 个工作包施工清单（精确到目标、涉及文件、验收标准与禁止事项）。
 * **[v2 总体架构设计](docs/architecture-v2.md)**：5 层正交架构、坐标系与绕序铁律、三通道 `HybridCompiledScene v2` 契约、全球风格建构模型。
 * **[开发者指南](docs/developer-guide.md)**：仓库结构、日常开发与测试命令、扩展新风格/新原型、绑定 Quixel Megascans / Fab 资产包、HTTP API 参考。
 * **[路线图与里程碑控制](docs/roadmap-and-milestones.md)**：M1 → M4 阶段目标、硬性验收标准与禁止事项（Anti-Patterns）。

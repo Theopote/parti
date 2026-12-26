@@ -1,0 +1,97 @@
+# Parti 可执行开发路线图（Work Packages: WP-1 → WP-12）
+
+> 本文档是给执行开发者的**直接施工清单**。严格按照 `docs/master-blueprint.md` 的战略顺序编排：**先总图规划 → 再形体塑形与造型 → 再全球风格与 UE5 质感 → 最后室内容纳与生态互通**。
+> 每个工作包（WP）均写明 **目标、涉及文件、验收标准、禁止事项**，可直接拆分为 GitHub Issues 逐项推进。
+
+---
+
+## Phase 1：总图规划与场地回应（Masterplan First）
+> **阶段目标**：让 Parti 在 UE5 真实地形与任意多边形地块上，能规划出有轴线、广场、街巷、退距与天际线层次的建筑群。
+
+### WP-1：任意多边形地块细分与街区道路生成
+* **目标**：将 [parti/plot_polygon.py](file:///d:/development/parti/parti/plot_polygon.py) 从“单个多边形求最大内接矩形”升级为“大地块自动切分为道路网 + 公共广场 + 多个可建子地块（Parcels）”。
+* **涉及文件**：`parti/plot_polygon.py`、`parti/masterplan.py`、`tests/test_plot_subdivision.py`。
+* **验收标准**：输入一个 120m × 80m 不规则多边形，可确定性生成 1 条主街 + 1 个中心广场 + 4–8 个带退界与临街朝向的子地块，且所有子地块不重叠、总面积守恒。
+* **禁止事项**：不要在此阶段引入室内房间切分逻辑。
+
+### WP-2：建筑群天际线、视线通廊与退距协调
+* **目标**：在 [parti/masterplan.py](file:///d:/development/parti/parti/masterplan.py) 中引入群体规则——主建筑高、配楼低（礼制/天际线梯度）、保护主轴线/观景视线通廊不被遮挡、山地坡度超过阈值自动做跌落退台。
+* **涉及文件**：`parti/masterplan.py`、`parti/hybrid_compiler.py`（增加场地挡土墙、台阶与连廊铺装）。
+* **验收标准**：`courtyard_complex` 与 `hillside_cluster` 在 6m 高差山地生成 4–8 栋建筑时，零悬空、零穿模、主轴线净空完整，且所有建筑檐口高度形成明确主次节奏。
+
+### WP-3：UE5 真实地形 + 周边已有建筑体块感知
+* **目标**：扩展 [PartiTerrainSampler.cpp](file:///d:/development/parti/ue-plugin/Parti/Source/PartiCore/Private/Data/PartiTerrainSampler.cpp)，除采样地表高程外，自动扫描用地周边 30m 内的现有 `StaticMeshActor` 包围盒作为“邻建上下文”传给 Python，用于日照遮挡与退距提示。
+* **涉及文件**：`PartiTerrainSampler.h/.cpp`、`parti/site.py`、`parti/server.py`。
+* **验收标准**：在 UE 关卡用地旁放置一栋邻建体块，Parti 自动识别其方位与高度并在回执中给出退距/采光提示。
+
+---
+
+## Phase 2：形体推敲与造型塑形（Form Sculpting Engine）
+> **阶段目标**：彻底告别“方盒子拼积木”，让 AI 和建筑师能像用 Rhino / SketchUp 一样推敲极具雕塑感与建筑学的三维形体。
+
+### WP-4：落地 `FormRecipe` 组合形体编译器（核心！）
+* **目标**：基于已建好的 [parti/form_grammar.py](file:///d:/development/parti/parti/form_grammar.py)（`FormNode` / `FormOp` / `FormRecipe`），在 `parti/hybrid_compiler.py` 中新增 `compile_form_recipe_hybrid(recipe, dna)`，完整支持：
+  * `base_mass`（多边形/矩形主体）
+  * `add_wing`（支持任意 `rotation_deg` 非正交旋转翼楼！）
+  * `setback`（逐层退台形成露台）
+  * `cantilever`（悬挑体块与底部吊顶）
+  * `carve_court` / `carve_atrium`（真挖空内庭院与挑空中庭）
+  * `add_bridge`（高层空中连廊 / 院落游廊）
+* **涉及文件**：`parti/form_grammar.py`、`parti/hybrid_compiler.py`、`parti/server.py`（新增 `POST /v1/form/compile`）。
+* **验收标准**：同一套 `FormRecipe` 操作树可稳定编译出“带空中连廊的双塔裙房”、“旋转 15° 观海悬挑别墅”、“退台叠院文化中心” 3 个非方盒标杆案例，在 UE5 中零破面、法线全部朝外。
+
+### WP-5：全球屋顶造型系统全覆盖
+* **目标**：在 `hybrid_compiler.py` 屋顶模块补齐全部世界主要建筑屋顶形态：
+  * 已有：`flat`（平顶女儿墙）、`gable`（双坡/悬山）、`hip`（四坡/庑殿）、`hip_gable`（歇山）、`shed`（单坡）
+  * 新增：`pyramid`（攒尖亭顶）、`dome`（伊斯兰/古典穹顶 + 鼓座）、`barrel_vault`（筒拱顶）、`folded_plate`（现代折板顶）
+  * 升级东亚屋顶：**真实翼角起翘（Corner Eave Upturn）** 与正脊/垂脊/戗脊扫掠。
+* **涉及文件**：`parti/hybrid_compiler.py`、`parti/geometry.py`、`tests/test_roof_grammar.py`。
+* **验收标准**：8 种屋顶均通过单测与 UE5 真机渲染验证，无自交面、UV 无拉伸。
+
+### WP-6：UE5 视口形体推拉交互（Live Massing Sculpting）
+* **目标**：在 `PartiEditor` 中围绕 [PartiSiteBoundaryActor.h](file:///d:/development/parti/ue-plugin/Parti/Source/PartiCore/Public/Actors/PartiSiteBoundaryActor.h) 扩展体块控制手柄（拖拉单栋体块高度、退台深度、悬挑方向），实时驱动 `FormRecipe` 重编译，且每一步操作都支持 `Ctrl+Z` 撤销。
+* **涉及文件**：`PartiEditor/Private/EdMode/`、`SPartiArchitectPanel.cpp`。
+* **验收标准**：用户在 UE 视口拖拽体块高度或红线拐点后，1 秒内完成局部重编译，原有已锁定元素不被覆盖。
+
+---
+
+## Phase 3：全球建构风格与 UE5 惊艳视觉质感（Global Styles & ArchViz Look）
+> **阶段目标**：把目前“能看出风格轮廓”提升到“打开 UE5 视口就让人惊艳的 ArchViz 级画面”。
+
+### WP-7：Split-Grammar 立面分划引擎
+* **目标**：将 `hybrid_compiler.py` 中现有的均匀开间排窗升级为数据驱动的 **立面 Split-Grammar**（参考 CGA 语法但受建筑采光与结构柱网约束）：
+  * 垂直分划：基座层（Plinth/Arcades）→ 标准层（Shaft，支持 `A-B-A-B-A` 不等宽开间韵律与转角实墙收口）→ 顶冠层（Crown/Attic/Cornice）。
+  * 真实洞口几何：真弧拱门窗洞、尖券哥特洞口、转角无柱落地窗（`wrapped_glass`）、内凹深阳台（Loggia）。
+* **涉及文件**：`parti/facade_grammar.py`（新建）、`parti/hybrid_compiler.py`、`parti/style.py`。
+* **验收标准**：切换风格时，不靠 `if style == X`，仅靠 `StyleDNA` 参数就能在立面构图上清晰呈现“欧式古典三段式”、“安藤清水混凝土不对称开缝”、“新中式外廊格栅”、“高技派外露斜撑与遮阳翼”。
+
+### WP-8：扩充至 12 套全球建筑传统 + 基因库数据同步
+* **目标**：在 `parti/genes/` 与 `parti/style.py` 现有 7 套基础上，新增 5 套差异巨大的世界建筑传统：
+  1. `islamic_courtyard`（伊斯兰内庭院 + 穹顶 + 伊万门 + 镂空花格 Mashrabiya）
+  2. `gothic_stone`（哥特尖券 + 飞扶壁 + 陡坡顶）
+  3. `southeast_asian_tropical`（东南亚热带架空层 + 深挑檐 + 通风木格栅）
+  4. `art_deco_tower`（装饰艺术逐层收分退台 + 竖向壁柱线条）
+  5. `brutalist_monolith`（粗野主义巨构悬挑 + 深凹窗洞 + 粗犷混凝土）
+* **涉及文件**：`parti/genes/*.py`、`parti/style.py`、`docs/style-genes/*.md`，每次改动跑 `scripts/export_schemas.py`。
+* **验收标准**：新增风格 `expressed + partial` 占比 ≥ 75%，所有 `gap` 诚实具名。
+
+### WP-9：UE5 影视级材质与官方 `TectonicKit` 资产包
+* **目标**：打破默认 `BasicShapeMaterial` 的塑料感：
+  * 为 UE 插件提供 1 套轻量高质量内置 `Content/` 材质母球（支持 World-Aligned Triplanar PBR 贴图、Roughness/Normal、顶点色雨水/青苔/边角做旧 `weathering.py` 契约、真实折射玻璃材质）。
+  * 制作 3 套示范 `UPartiTectonicKitDataAsset`（新中式、地中海、现代极简），并编写一键映射 Quixel Megascans / Fab 资产的教程。
+* **涉及文件**：`ue-plugin/Parti/Content/`（届时将 `Parti.uplugin` 的 `CanContainContent` 改为 `true`）、`PartiHybridCompiler.cpp`。
+* **验收标准**：在 UE 5.8 Lumen 默认天光下，零手动调参生成的建筑即具备真实的砖石/木材/混凝土质感、透明反光玻璃与柔和室内外光影。
+
+---
+
+## Phase 4：多模态 AI 协同、室内深化与生态互通
+> **阶段目标**：完成从“建筑造型生成器”到“全流程 AI 建筑师工作台”的终局闭环。
+
+### WP-10：多模态视觉评审闭环（4 机位自动布机 + 确认门）
+* **目标**：将 [PartiViewportCapturer.cpp](file:///d:/development/parti/ue-plugin/Parti/Source/PartiEditor/Private/Capture/PartiViewportCapturer.cpp) 升级为 4 机位自动防遮挡摄影（南向人视、庭院仰视、西北鸟瞰、沿街视角），把 Base64 截图传给 `/v1/critique` 调用真实 BYOK 视觉模型，在 UE 面板以勾选卡片展示提案，用户确认后执行 `/v1/critique/apply`。
+
+### WP-11：包络内室内平面深化（Opt-In Interior Fit-Out）
+* **目标**：将现有 `solver.py`、`interior_doors.py`、`stair.py` 接入 `FormRecipe` 的每个体块包络内，作为可选的“深化室内平面”开关——用户先定好总图、形体与立面造型，满意后再一键生成可走入的精细室内隔墙、楼梯间楼板开洞与家具功能锚点。
+
+### WP-12：外部建筑软件互通（SketchUp / Rhino / IFC / glTF）
+* **目标**：支持导入外部红线与周边体块（OBJ / glTF / GeoJSON），支持导出带材质槽与语义分组的 3D 模型及 2D SVG 总图/平面/立面图纸包。

@@ -237,7 +237,25 @@
      `Parti Architect Studio`（支持 `FScopedTransaction` 撤销）。
 - 真机编译验证：已在本机 `UE_5.8` 上通过 `RunUAT.bat BuildPlugin`
   全量编译（`UnrealEditor` + `UnrealGame Development` + `UnrealGame Shipping`，
-  `ExitCode=0`）。（2026-12-25 增量 44 注：构建日志未入仓，此声称在
+  `ExitCode=0`）。
+
+## 2026-12-26 战略定调与总架构师交接基线（Form-First & Masterplan-First）
+
+- 背景：Navi 明确项目由专职开发者按路线图长期推进，要求提前把控终局架构与方向；
+  早期室内平面微调并非最高优先级，核心发力点应放在**总图规划、形体推敲、造型处理、
+  全球风格与 UE5 视觉质感**。
+- 决定：
+  1. **确立 SD → DD → CD 架构顺序**：Phase 1 总图规划与场地感知 → Phase 2
+     形体塑形与全球屋顶系统 → Phase 3 立面 Split-Grammar、12 套全球风格与 UE5
+     影视级资产/材质 → Phase 4 多模态评审、包络内室内深化（Opt-In）与 BIM 互通。
+  2. **冻结遗留层**：`parti/compiled.py`（v0 平盒子）及离线参考派生模块冻结为历史
+     参考基准（保持测试通过，不再投入新功能），全部三维能力统一收口至
+     `HybridCompiledScene v2+`。
+  3. **提前落地形体语法 IR**：新建 `parti/form_grammar.py`（`FormNode` / `FormRecipe`
+     / `evaluate_form_recipe`，支持非正交旋转 `rotation_deg`、悬挑、退台、挖空、连廊与
+     9 种屋顶形态），供 Phase 2（WP-4）直接衔接编译。
+  4. **最高指导文档**：新增 `docs/master-blueprint.md` 与 `docs/execution-roadmap.md`
+     （WP-1 至 WP-12 施工清单），作为后续团队协作与 PR 审查的唯一准绳。（2026-12-25 增量 44 注：构建日志未入仓，此声称在
   roadmap 证据表中记为「源码存在、编译声称无仓内证据」，待验收清单
   第 1 项留日志复验后升级为已验证。）
 

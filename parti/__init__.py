@@ -96,6 +96,11 @@ from .critique_pipeline import (CRITIQUE_DIMENSIONS, KNOWN_CAPTURE_VIEWS,
                                 REVIEWED_DEGRADATION_KINDS, CameraCaptureRef,
                                 CritiqueProposal, CritiqueReport,
                                 DimensionAudit, run_architectural_critique)
+from .form_grammar import (FORM_OPS, NODE_ROLES, ROOF_FORMS,
+                           FormEvaluation, FormMetrics, FormNode, FormRecipe,
+                           cantilever_view_villa_recipe, evaluate_form_recipe,
+                           neo_chinese_courtyard_hall_recipe,
+                           twin_tower_skybridge_recipe)
 
 __all__ = [
     "BuildingPlan", "Degradation", "Facade", "FloorPlan", "Massing",
