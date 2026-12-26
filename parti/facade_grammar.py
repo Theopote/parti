@@ -36,9 +36,10 @@ itself -- the form compiler consumes it per wall segment (a carved
 solid's rhythm restarts per decomposition segment, its string
 courses run per facade segment) and the volume/masterplan compiler
 per MassingVolume (zones apportioned per volume, not building-wide;
-both named in docs). True arch/pointed
-opening *shapes* and loggia depth are not here yet and stay named
-degradations there.
+both named in docs). True arch/pointed opening shapes live here
+too (``arch_opening_profile``: outline + stepped spandrel
+decomposition both compilers consume); loggia depth is not here
+yet and stays a named degradation there.
 """
 from __future__ import annotations
 
@@ -283,3 +284,131 @@ def plan_facade(span_m: float, floors: int, dna, wwr: float,
                       bays=layout_facade_bays(span_m, dna, wwr),
                       string_courses=bounds,
                       degradations=degs)
+
+
+# --- True arch / pointed-arch opening shapes (WP-7 remainder) ---
+# Borrowing, critically: the two-centred pointed arch is adopted
+# from Gothic construction geometry (each arc's centre offset
+# toward the opposite jamb, so the arcs meet in a point at the
+# crown) and the round arch as an elliptical arc through the
+# springing points (geometry.arch_points semantics); adapted:
+# rise is parameter-driven (arch_rise_ratio x width/2, the
+# existing DNA semantics, not redefined) and the wall hole is
+# decomposed into stepped spandrel boxes because the shell
+# channel is axis-aligned boxes -- the step underside never
+# intrudes into the arch opening. Rejected: the previous
+# trim-sweep-plus-two-cheeks fake (a rectangular hole wearing an
+# arch line) and any texture/kit-only arch claim.
+ARCH_SPANDREL_COLUMNS = 8
+ARCH_MAX_RISE_FRACTION = 0.80   # of opening height; jamb stays real
+
+
+@dataclass(frozen=True)
+class ArchOpeningProfile:
+    shape: str            # rectangular | round_arch | pointed_arch
+    width_m: float
+    height_m: float
+    rise_m: float         # crown above springing line
+    spring_m: float       # springing height above sill
+    outline: tuple        # (u, z) rel. sill-left, CCW from (0,0)
+    spandrel_boxes: tuple  # (u0, u1, z0, z1) rel., wall fill above arch
+    notes: tuple = ()     # named shortfalls (rise capped, ...)
+
+    @property
+    def is_arched(self) -> bool:
+        return self.shape != "rectangular"
+
+    def curve_z(self, u_m: float) -> float:
+        """Arch underside height at u (rel. sill); spring_m at jambs."""
+        if not self.is_arched:
+            return self.height_m
+        half = self.width_m / 2.0
+        x = min(max(u_m, 0.0), self.width_m) - half
+        if self.shape == "round_arch":
+            frac = max(0.0, 1.0 - (x / half) ** 2) if half else 0.0
+            return self.spring_m + self.rise_m * math.sqrt(frac)
+        # Two-centred: left arc centre at +a, right at -a (rel.
+        # centre), radius a+half; a from rise^2 = a*width + half^2.
+        a = (self.rise_m ** 2 - half ** 2) / self.width_m
+        centre = a if x < 0 else -a
+        radius = a + half
+        return self.spring_m + math.sqrt(
+            max(0.0, radius ** 2 - (x - centre) ** 2))
+
+
+def arch_opening_profile(dna, width_m: float, height_m: float,
+                         segments: int = 12) -> ArchOpeningProfile:
+    """Opening outline + spandrel decomposition for one opening.
+
+    Shape comes only from StyleDNA parameters: ``opening_shape``
+    plus ``arch_rise_ratio`` (rise = ratio x width/2). A pointed
+    arch needs ratio > 1 (rise above the semicircle); validation
+    enforces that, this function raises rather than faking a
+    point on a semicircle. Rise is capped at 80% of the opening
+    height so a straight jamb remains; the cap is named in
+    ``notes``, never silent."""
+    if not (math.isfinite(width_m) and width_m > 0):
+        raise ValueError(f"width_m must be positive, got {width_m!r}")
+    if not (math.isfinite(height_m) and height_m > 0):
+        raise ValueError(f"height_m must be positive, got {height_m!r}")
+    if segments < 4:
+        raise ValueError("segments must be >= 4")
+    shape = getattr(dna, "opening_shape", "rectangular")
+    ratio = dna.arch_rise_ratio
+    if shape == "rectangular":
+        if ratio > 0:
+            raise ValueError(
+                "opening_shape 'rectangular' conflicts with "
+                f"arch_rise_ratio {ratio:g} > 0; declare "
+                "round_arch/pointed_arch or set the ratio to 0")
+        outline = ((0.0, 0.0), (width_m, 0.0),
+                   (width_m, height_m), (0.0, height_m))
+        return ArchOpeningProfile(shape, width_m, height_m, 0.0,
+                                  height_m, outline, ())
+    if shape not in ("round_arch", "pointed_arch"):
+        raise ValueError(f"unknown opening_shape {shape!r}")
+    if ratio <= 0:
+        raise ValueError(
+            f"opening_shape {shape!r} needs arch_rise_ratio > 0")
+    if shape == "pointed_arch" and ratio <= 1.0:
+        raise ValueError(
+            "pointed_arch needs arch_rise_ratio > 1 (rise above "
+            f"the semicircle), got {ratio:g}")
+    notes = []
+    rise = ratio * width_m / 2.0
+    cap = ARCH_MAX_RISE_FRACTION * height_m
+    if rise > cap:
+        notes.append(
+            f"{shape} rise {rise:.2f}m capped at {cap:.2f}m "
+            f"({ARCH_MAX_RISE_FRACTION:.0%} of opening height) so "
+            "a straight jamb remains")
+        rise = cap
+        if shape == "pointed_arch" and rise <= width_m / 2.0:
+            notes.append(
+                "capped rise no longer exceeds the semicircle; "
+                "the crown point is lost at this opening size")
+    spring = height_m - rise
+    # Outline: sill -> right jamb -> arch right-to-left -> left jamb.
+    probe = ArchOpeningProfile(shape, width_m, height_m, rise,
+                               spring, (), ())
+    pts = [(0.0, 0.0), (width_m, 0.0), (width_m, spring)]
+    for i in range(1, segments):
+        u = width_m * (1.0 - i / segments)
+        pts.append((u, probe.curve_z(u)))
+    pts.append((0.0, spring))
+    # Stepped spandrel fill: per column, fill from the highest
+    # curve point in that column up to the head, so fill never
+    # intrudes into the opening (faceting is named in docs).
+    boxes = []
+    col = width_m / ARCH_SPANDREL_COLUMNS
+    for i in range(ARCH_SPANDREL_COLUMNS):
+        u0, u1 = i * col, (i + 1) * col
+        samples = [probe.curve_z(u0), probe.curve_z(u1)]
+        if u0 < width_m / 2.0 < u1:
+            samples.append(height_m)
+        z0 = max(samples)
+        if height_m - z0 > 0.01:
+            boxes.append((u0, u1, z0, height_m))
+    return ArchOpeningProfile(shape, width_m, height_m, rise,
+                              spring, tuple(pts), tuple(boxes),
+                              tuple(notes))

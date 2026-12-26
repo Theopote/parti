@@ -51,6 +51,7 @@
   "name": "Classical tripartite",
   "note": "",
   "opening_aspect_ratio": 0.0,
+  "opening_shape": "round_arch",
   "ornament_density": 0.6,
   "ornament_nodes": [
     {
@@ -81,7 +82,6 @@
     0.15
   ],
   "unsupported_traits": [
-    "arched openings",
     "column orders",
     "rusticated base"
   ],

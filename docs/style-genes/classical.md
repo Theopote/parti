@@ -4,11 +4,11 @@
 （第二站，增量 46）之后按现有预设序做 classical。本文是
 `parti/style_genes.py` 中 `CLASSICAL_GENES` 的人类可读镜像，
 条目以代码为事实源，测试钉住两者不漂移。12 条基因：
-expressed 1 / partial 6 / gap 5（房间谐和比、柱式、山花门廊、
-拱券洞口、粗面基座无引擎后端，依赖时必须报 capability_gap，
-不许用圆柱、方洞或贴图冒充）。classical 预设的
-unsupported_traits 三项（arched openings / column orders /
-rusticated base）与 gap 基因一一对应，不再只是预设里的字符串。
+expressed 1 / partial 7 / gap 4（增量 67 拱券洞口 gap→partial；
+房间谐和比、柱式、山花门廊、粗面基座无引擎后端，依赖时必须
+报 capability_gap，不许用圆柱或贴图冒充）。classical 预设的
+unsupported_traits 两项（column orders / rusticated base）与
+gap 基因对应。
 
 ## 来源与批判评估
 
@@ -205,7 +205,7 @@ rusticated base）与 gap 基因一一对应，不再只是预设里的字符串
 映射字段：roof, roof_pitch_deg, eave_depth_m
 
 
-### arched_openings · 拱券洞口与帕拉第奥窗（facade，gap）
+### arched_openings · 拱券洞口与帕拉第奥窗（facade，partial）
 
 原理：拱是罗马的结构发明进入立面语言：半圆拱洞口、拱廊（arcade）连续开间；帕拉第奥窗以中央拱+两侧方窗组成三段洞口，是主层身份标记。拱的起拱线与柱式檐部对位，不是任意弧线。
 
@@ -217,13 +217,13 @@ rusticated base）与 gap 基因一一对应，不再只是预设里的字符串
 - 变体：连续拱廊+柱式叠加（罗马斗兽场式分层柱式）
 - 变体：现代转译：方洞+拱形内衬暗示，不做结构拱
 
-调用：定洞口形态时判断拱是否与结构/等级匹配；引擎无拱几何时报 gap，不用方洞改名。
+调用：定洞口形态时判断拱是否与结构/等级匹配；hybrid 编译器已发真拱洞口，帕拉第奥窗/拱廊仍报 gap。
 
-引擎边界（gap）：arch_rise_ratio 字段已有但无拱洞口几何；预设已把 arched openings 列入 unsupported_traits 出声。
+引擎边界（partial）：增量67：opening_shape=round_arch+arch_rise_ratio 驱动 hybrid 两路径真拱洞口（阶梯 spandrel 分解，饰线同轮廓）；帕拉第奥窗三段洞口、连续拱廊与拱门仍未建，solver 平面路径洞口仍矩形。
 
 来源：Palladio《I quattro libri dell'architettura》1570；The Textbook of Architecture《Palladian》https://textbookofarchitecture.com/style/palladian
 
-映射字段：arch_rise_ratio, window_widths_m, window_height_m
+映射字段：opening_shape, arch_rise_ratio, window_widths_m, window_height_m
 
 
 ### rusticated_base · 粗面基座（rustication）（facade，gap）

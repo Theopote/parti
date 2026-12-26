@@ -62,6 +62,7 @@
   "name": "Neo-Chinese / Tang-inspired",
   "note": "",
   "opening_aspect_ratio": 0.75,
+  "opening_shape": "rectangular",
   "ornament_density": 0.4,
   "ornament_nodes": [
     {

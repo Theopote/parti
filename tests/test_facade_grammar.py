@@ -2,7 +2,8 @@
 import unittest
 from dataclasses import replace
 
-from parti.facade_grammar import (layout_facade_bays, plan_facade,
+from parti.facade_grammar import (arch_opening_profile,
+                                  layout_facade_bays, plan_facade,
                                   split_facade_zones,
                                   string_course_boundaries,
                                   string_course_profile_cm)
@@ -343,6 +344,91 @@ class TestVolumeCompilerConsumption(unittest.TestCase):
         details = " ".join(d.detail for d in scene.degradations)
         self.assertNotIn("bay rhythm is uniform", details)
         self.assertNotIn("string course position is fixed", details)
+
+
+class TestArchOpenings(unittest.TestCase):
+    """WP-7 remainder: true round/pointed arch opening shapes."""
+
+    def test_round_profile_outline_and_spandrel(self):
+        pr = arch_opening_profile(PRESETS["classical"], 1.2, 1.8)
+        self.assertEqual(pr.shape, "round_arch")
+        self.assertAlmostEqual(pr.rise_m, 0.3)
+        self.assertAlmostEqual(pr.spring_m, 1.5)
+        self.assertAlmostEqual(pr.curve_z(0.0), 1.5)
+        self.assertAlmostEqual(pr.curve_z(0.6), 1.8)
+        self.assertAlmostEqual(pr.curve_z(1.2), 1.5)
+        self.assertTrue(pr.spandrel_boxes)
+        # Fill never intrudes into the opening: each box bottom is
+        # at/above the curve across its column.
+        for u0, u1, z0, z1 in pr.spandrel_boxes:
+            self.assertGreaterEqual(
+                z0 + 1e-9, max(pr.curve_z(u0), pr.curve_z(u1)))
+            self.assertEqual(z1, 1.8)
+
+    def test_pointed_profile_has_crown_point(self):
+        dna = replace(PRESETS["plain"], opening_shape="pointed_arch",
+                      arch_rise_ratio=1.6)
+        pr = arch_opening_profile(dna, 1.2, 2.4)
+        self.assertAlmostEqual(pr.rise_m, 0.96)
+        self.assertAlmostEqual(pr.curve_z(0.6), 2.4)
+        # Slope discontinuity at crown: left arc still rising
+        # steeply into the apex, unlike a round arch.
+        slope = (pr.curve_z(0.6) - pr.curve_z(0.54)) / 0.06
+        self.assertGreater(slope, 0.5)
+        self.assertTrue(pr.spandrel_boxes)
+
+    def test_shape_ratio_conflicts_rejected_by_name(self):
+        bad = replace(PRESETS["plain"], arch_rise_ratio=0.5)
+        self.assertTrue(any("conflicts" in e
+                            for e in bad.validate()))
+        with self.assertRaises(ValueError):
+            arch_opening_profile(bad, 1.2, 1.8)
+        flat_point = replace(PRESETS["plain"],
+                             opening_shape="pointed_arch",
+                             arch_rise_ratio=0.8)
+        self.assertTrue(any("pointed_arch needs" in e
+                            for e in flat_point.validate()))
+        rect = arch_opening_profile(PRESETS["plain"], 1.2, 1.5)
+        self.assertEqual(rect.spandrel_boxes, ())
+
+    def test_rise_cap_is_named_not_silent(self):
+        dna = replace(PRESETS["plain"], opening_shape="round_arch",
+                      arch_rise_ratio=2.0)
+        pr = arch_opening_profile(dna, 1.5, 1.0)
+        self.assertAlmostEqual(pr.rise_m, 0.8)
+        self.assertTrue(any("capped" in n for n in pr.notes))
+
+    def test_form_compiler_emits_arch_hole_and_names_door(self):
+        scene = compile_form_recipe_hybrid(_recipe("classical"))
+        faces = [f.semantic_id for sh in scene.shells
+                 for f in sh.faces]
+        self.assertTrue(any(":arch_sp_" in f for f in faces))
+        self.assertTrue(any(i.kit_tag == "window_arched"
+                            for i in scene.instances))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("door opening stays rectangular", details)
+        plain = compile_form_recipe_hybrid(_recipe("plain"))
+        self.assertFalse(any(":arch_sp_" in f.semantic_id
+                             for sh in plain.shells
+                             for f in sh.faces))
+
+    def test_volume_compiler_pointed_arch(self):
+        tp = solve_typology(house(), typology="bar", seed=0)
+        plan = replace(
+            tp, volumes=[MassingVolume("main", "main", 0.0, 0.0,
+                                       15.0, 10.0, 0, 3, 3.3)],
+            courtyards=[],
+            floor_plan=FloorPlan(rooms=[], site=tp.site))
+        dna = replace(PRESETS["plain"], opening_shape="pointed_arch",
+                      arch_rise_ratio=1.6, window_height_m=2.2)
+        scene = compile_typology_hybrid(plan, dna)
+        self.assertTrue(any(i.kit_tag == "window_pointed_arch"
+                            for i in scene.instances))
+        self.assertTrue(any("arch_sp_" in f.semantic_id
+                            for sh in scene.shells for f in sh.faces))
+        details = " ".join(d.detail for d in scene.degradations)
+        self.assertIn("entrance door opening stays rectangular",
+                      details)
 
 
 if __name__ == "__main__":

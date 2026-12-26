@@ -216,14 +216,15 @@ MEDITERRANEAN_VILLA_GENES = (
         variants=("马蹄拱（安达卢西亚摩尔分支）",
                   "现代转译：平拱/钢过梁保留洞口比例，拱取消"
                   "须明示"),
-        ai_use=("判断每处拱的跨度与墙体是否成立；引擎无拱几何"
-                "时报 gap，不用矩形洞口改名冒充。"),
+        ai_use=("判断每处拱的跨度与墙体是否成立；hybrid 已发真拱"
+                "窗洞，凉廊拱与拱门仍报 gap。"),
         sources=(_MED_TUSCAN, _MED_CLIMATE),
-        parti_fields=("arch_rise_ratio", "corner_treatment"),
-        capability="gap",
-        gap_note=("只有 arch_rise_ratio 声明字段，无拱券洞口几何"
-                  "后端（与 classical 站 arched_openings 同一"
-                  "引擎缺口）。"),
+        parti_fields=("opening_shape", "arch_rise_ratio",
+                      "corner_treatment"),
+        capability="partial",
+        gap_note=("增量67：round_arch 真拱窗洞已进 hybrid 两路径"
+                  "（阶梯 spandrel）；凉廊/门拱、拱推力与砌筑"
+                  "构造仍未建，solver 路径洞口仍矩形。"),
     ),
     StyleGene(
         id="juliet_balconies_iron",

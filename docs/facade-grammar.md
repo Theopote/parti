@@ -38,6 +38,25 @@ sweep：未 carve 为闭合周圈（随节点旋转），carve 后逐立面段�
 改造为参数缩放断面；拒绝「固定第 1 层一道、比例不用」的做法
 （增量 66 已从 masterplan/体积路径移除，与 form 路径同规则）。
 
+## 真拱/尖券洞口（增量 67）
+
+`StyleDNA.opening_shape`（rectangular/round_arch/pointed_arch，
+嵌套 schema 的 `opening_shape.type` 不再被静默忽略，未知值具名
+拒绝）+ `arch_rise_ratio`（rise=ratio×洞宽/2，既有语义不改；
+尖券须 ratio>1 即 rise 超半圆，校验具名拒绝假尖券；矩形+ratio>0
+矛盾具名拒绝）。`arch_opening_profile` 给出洞口轮廓与阶梯
+spandrel 分解：8 列填充盒底面取该列曲线最高点，填充永不侵入
+洞口（刻面而非平滑拱面，如实边界）；rise 上限洞高 80% 保直
+门框，触顶具名。圆拱为椭圆弧（与 geometry.arch_points 同源），
+尖券为双心拱（两弧圆心向对侧门框偏移、冠部成尖，借鉴哥特
+构造几何；拒绝旧「矩形洞+拱饰线+两块 cheek」假拱与贴图拱）。
+form 与体积/masterplan 两路径墙体分解同消费，体积路径饰线
+sweep 沿同一轮廓；kit_tag 分 window_arched/window_pointed_arch。
+classical/mediterranean 预设声明 round_arch，基因
+arched_openings 两站 gap→partial。边界：入口门仍矩形具名、
+form 路径饰线 sweep 未发具名、solver 平面路径洞口仍矩形、
+帕拉第奥窗/拱廊/loggia 未建、未进 UE 真机。
+
 `plan_facade(...)` 返回 `FacadePlan`（分区、开间、string course
 边界、降级，
 `opening_span_ratio` 是洞宽/跨度，明确不是 WWR——各分区洞高不同，
@@ -61,5 +80,5 @@ CGA 贴图式立面操作与任何立面合并总分。开间级宽与既有
   入口门只从地面层（base_floor=0）体积发射。
 - `composition='tripartite'` 但比例平凡 (0,1,0) 时无分区边界、
   无腰线，具名不静默（旧固定腰线已全路径移除）。
-- 真弧拱/尖券洞口形状、loggia 内凹深度、斗拱/檐廊/格栅/斜撑
-  仍未建，继续逐项具名（WP-7 余项）；未进 UE 真机。
+- loggia 内凹深度、斗拱/檐廊/格栅/斜撑仍未建，继续逐项具名
+  （WP-7 余项）；拱洞为阶梯 spandrel 刻面、门洞矩形；未进 UE 真机。

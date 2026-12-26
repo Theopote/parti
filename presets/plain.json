@@ -26,6 +26,7 @@
   "name": "Plain (engine default)",
   "note": "",
   "opening_aspect_ratio": 0.0,
+  "opening_shape": "rectangular",
   "ornament_density": 0.0,
   "ornament_nodes": [],
   "panel_joint_groove_m": 0.0,

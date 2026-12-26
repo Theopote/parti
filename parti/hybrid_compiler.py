@@ -32,6 +32,7 @@ from typing import Optional
 from .compile import MATERIAL_SLOTS
 from .facade_grammar import (BASE_SILL_CAP_M,
                              ZONE_OPENING_HEIGHT_SCALE,
+                             arch_opening_profile,
                              layout_facade_bays, split_facade_zones,
                              string_course_boundaries,
                              string_course_profile_cm)
@@ -59,6 +60,16 @@ _SLOT = {
 }
 _EPS = 1e-6
 _DOOR_ROLES = ("main", "entry_wing", "podium")
+
+
+def _window_kit_tag(dna: StyleDNA) -> str:
+    if dna.opening_shape == "pointed_arch":
+        return "window_pointed_arch"
+    if dna.opening_shape == "round_arch":
+        return "window_arched"
+    return ("window_ribbon"
+            if 0 < dna.opening_aspect_ratio <= 0.35
+            else "window_standard")
 
 
 def _validate_dna(dna: StyleDNA) -> None:
@@ -1003,9 +1014,8 @@ def _emit_volume_tectonics(
             "tripartite zones apportioned per volume, not over the "
             f"whole building: volume starts at floor {vol.base_floor} "
             "yet carries its own base/shaft/crown split"))
-    win_tag = ("window_arched" if dna.arch_rise_ratio >= 0.2
-               else "window_ribbon" if (0 < dna.opening_aspect_ratio <= 0.35)
-               else "window_standard")
+    win_tag = _window_kit_tag(dna)
+    arch_notes: set = set()
 
     for fl in range(vol.floors):
         zf0 = z_base + fl * vol.floor_height_m
@@ -1073,6 +1083,18 @@ def _emit_volume_tectonics(
                 # Header above opening
                 if zf0 + o_top < zf1 - _EPS:
                     _wbox(f"head_{b}", u0, u1, zf0 + o_top, zf1)
+                # True arch hole: stepped spandrel fill above the
+                # arch curve (windows only; the entrance door stays
+                # rectangular and is named below, not faked arched).
+                profile = None
+                if not is_door and dna.opening_shape != "rectangular":
+                    profile = arch_opening_profile(
+                        dna, actual_win_w, o_h)
+                    arch_notes.update(profile.notes)
+                    for i, (a0, a1, za, zb) in enumerate(
+                            profile.spandrel_boxes):
+                        _wbox(f"arch_sp_{b}_{i}", u0 + a0, u0 + a1,
+                              zf0 + o_sill + za, zf0 + o_sill + zb)
                 cursor = u1
 
                 # Channel C: KitInstance for window or door assembly
@@ -1097,23 +1119,17 @@ def _emit_volume_tectonics(
                 ))
 
                 # Channel B: Arched or molded window surround sweep
-                if not is_door and (dna.arch_rise_ratio > 0.1 or dna.molding_complexity >= 0.35):
+                if not is_door and (profile is not None or dna.molding_complexity >= 0.35):
                     out_off = -0.05 if edge_name in ("south", "west") else wall_t + 0.05
                     arch_pts = []
-                    if dna.arch_rise_ratio > 0.1:
-                        rise_m = actual_win_w * 0.5 * dna.arch_rise_ratio
-                        spring_z = zf0 + o_top - rise_m
-                        pts2d = [(u1, spring_z)] + arch_points(u0, u1, spring_z, rise_m, segments=6) + [(u0, spring_z)]
-                        for u_pt, z_pt in pts2d:
-                            px = (ex + out_off) if is_y else (ex + u_pt)
-                            py = (ey + u_pt) if is_y else (ey + out_off)
-                            arch_pts.append(_pt_ue(px, py, z_pt, offset_m))
-                        # Primitive 3: Masonry arch spandrel cheeks carving the upper corners
-                        if dna.arch_rise_ratio >= 0.25 and rise_m >= 0.12:
-                            sp_w = actual_win_w * 0.18
-                            sp_h = rise_m * 0.55
-                            _wbox(f"arch_sp_l_{b}", u0, u0 + sp_w, zf0 + o_top - sp_h, zf0 + o_top)
-                            _wbox(f"arch_sp_r_{b}", u1 - sp_w, u1, zf0 + o_top - sp_h, zf0 + o_top)
+                    if profile is not None:
+                        # Trim follows the same outline the hole
+                        # was decomposed from (arch part only).
+                        for u_pt, z_pt in profile.outline[2:]:
+                            px = (ex + out_off) if is_y else (ex + u0 + u_pt)
+                            py = (ey + u0 + u_pt) if is_y else (ey + out_off)
+                            arch_pts.append(_pt_ue(
+                                px, py, zf0 + o_sill + z_pt, offset_m))
                     else:
                         # Rectangular frame head + jambs
                         for u_pt, z_pt in ((u0, zf0 + o_sill), (u0, zf0 + o_top), (u1, zf0 + o_top), (u1, zf0 + o_sill)):
@@ -1162,6 +1178,15 @@ def _emit_volume_tectonics(
                     sb.box("exterior_wall", f"{vol.id}:{edge_name}:f{fl}:pier_end", "wall",
                            ex + cursor, ey, zf0, ex + span, ey + wall_t, zf1)
 
+    for note in sorted(arch_notes):
+        degradations.append(Degradation(
+            "capability_gap", f"{building_id}:{vol.id}", note))
+    if dna.opening_shape != "rectangular" \
+            and vol.base_floor == 0 and vol.role in _DOOR_ROLES:
+        degradations.append(Degradation(
+            "capability_gap", f"{building_id}:{vol.id}",
+            f"{dna.opening_shape} windows emitted; the entrance "
+            "door opening stays rectangular (no arched door kit)"))
     if vol.base_floor == 0 and vol.role in _DOOR_ROLES and vol.w_m < 2.2:
         degradations.append(Degradation(
             "capability_gap", f"{building_id}:{vol.id}",
@@ -1726,7 +1751,7 @@ def _form_face_kind(node: FormNode, voids: list, sub, side: str):
 
 def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                     fh, building_id, instances, door_allowed,
-                    floors_total=1):
+                    floors_total=1, arch_notes=None):
     """One facade segment decomposed around window/door openings."""
     wall_t = max(0.22, min(0.55, dna.wall_reveal_depth_m
                            if dna.wall_reveal_depth_m > 0 else 0.24))
@@ -1748,10 +1773,7 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
     win_w = dna.window_widths_m[-1] if dna.window_widths_m else 1.5
     win_h = min(dna.window_height_m, fh - 0.6)
     sill_h = min(dna.window_sill_m, max(0.0, fh - win_h - 0.35))
-    win_tag = ("window_arched" if dna.arch_rise_ratio >= 0.2
-               else "window_ribbon"
-               if 0 < dna.opening_aspect_ratio <= 0.35
-               else "window_standard")
+    win_tag = _window_kit_tag(dna)
     # WP-7 split grammar: rhythm bays + tripartite zone proportions,
     # parameter-driven only. Zone shortfall degradations are emitted
     # once per node by the caller, not per wall segment.
@@ -1794,6 +1816,14 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
             wbox(f"sill_{b}", u0, u1, zf0, zf0 + o_sill)
         if zf0 + o_top < zf1 - _EPS:
             wbox(f"head_{b}", u0, u1, zf0 + o_top, zf1)
+        if not is_door and dna.opening_shape != "rectangular":
+            profile = arch_opening_profile(dna, actual_win_w, o_h)
+            if arch_notes is not None:
+                arch_notes.update(profile.notes)
+            for i, (a0, a1, za, zb) in enumerate(
+                    profile.spandrel_boxes):
+                wbox(f"arch_sp_{b}_{i}", u0 + a0, u0 + a1,
+                     zf0 + o_sill + za, zf0 + o_sill + zb)
         cursor = u1
         um = (u0 + u1) / 2.0
         cx = fixed + wall_t / 2.0 if is_y else span0 + um
@@ -1862,8 +1892,15 @@ def compile_form_recipe_hybrid(
     if trait_deg is not None:
         degs.append(trait_deg)
     unemitted = []
-    if dna.arch_rise_ratio > 0.1 or dna.molding_complexity >= 0.35:
-        unemitted.append("window surround sweeps")
+    if dna.opening_shape != "rectangular" \
+            or dna.molding_complexity >= 0.35:
+        unemitted.append(
+            "window surround sweeps (the arch opening shape "
+            "itself is emitted; only its trim sweep is not)")
+    if dna.opening_shape != "rectangular":
+        unemitted.append(
+            f"arched entrance door ({dna.opening_shape} windows "
+            "emitted, door opening stays rectangular)")
     if dna.shading_type in ("vertical_timber_louvers",
                             "horizontal_fins"):
         unemitted.append(f"shading louvers ({dna.shading_type})")
@@ -1994,6 +2031,7 @@ def compile_form_recipe_hybrid(
     shells: list[ShellMesh] = []
     sweeps: list[ProfileSweep] = []
     instances: list[KitInstance] = []
+    form_arch_notes: set = set()
 
     for node in solids:
         pivot = (node.x_m + node.w_m / 2.0, node.y_m + node.d_m / 2.0)
@@ -2097,7 +2135,8 @@ def compile_form_recipe_hybrid(
                     _emit_form_wall(sb, node, dna, sub, side, kind,
                                     fl, zf0, zf1, fh, building_id,
                                     instances, door_allowed,
-                                    floors_total=floors)
+                                    floors_total=floors,
+                                    arch_notes=form_arch_notes)
             # Roof on pieces reaching the node top.
             if abs(sub[5] - (node.z_m + node.h_m)) < 1e-4:
                 if carved:
@@ -2316,6 +2355,9 @@ def compile_form_recipe_hybrid(
                     void.z_m)
         shells.append(vsb.build())
 
+    for note in sorted(form_arch_notes):
+        degs.append(Degradation(
+            "capability_gap", recipe.name, note))
     if not any(i.kit_tag == "door_entrance" for i in instances):
         degs.append(Degradation(
             "capability_gap", recipe.name,

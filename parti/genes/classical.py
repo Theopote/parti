@@ -222,14 +222,17 @@ CLASSICAL_GENES = (
                 "拱洞切穿檐部或与开间不对位"),
         variants=("连续拱廊+柱式叠加（罗马斗兽场式分层柱式）",
                   "现代转译：方洞+拱形内衬暗示，不做结构拱"),
-        ai_use=("定洞口形态时判断拱是否与结构/等级匹配；引擎无拱"
-                "几何时报 gap，不用方洞改名。"),
+        ai_use=("定洞口形态时判断拱是否与结构/等级匹配；hybrid "
+                "编译器已发真拱洞口，帕拉第奥窗/拱廊仍报 gap。"),
         sources=(_PALLADIO, _PALLADIAN),
-        parti_fields=("arch_rise_ratio", "window_widths_m",
+        parti_fields=("opening_shape", "arch_rise_ratio",
+                      "window_widths_m",
                       "window_height_m"),
-        capability="gap",
-        gap_note=("arch_rise_ratio 字段已有但无拱洞口几何；预设已把 "
-                  "arched openings 列入 unsupported_traits 出声。"),
+        capability="partial",
+        gap_note=("增量67：opening_shape=round_arch+arch_rise_ratio "
+                  "驱动 hybrid 两路径真拱洞口（阶梯 spandrel 分解，"
+                  "饰线同轮廓）；帕拉第奥窗三段洞口、连续拱廊与"
+                  "拱门仍未建，solver 平面路径洞口仍矩形。"),
     ),
     StyleGene(
         id="rusticated_base",

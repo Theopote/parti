@@ -57,6 +57,7 @@
   "name": "Mediterranean / Tuscan courtyard villa",
   "note": "",
   "opening_aspect_ratio": 0.0,
+  "opening_shape": "round_arch",
   "ornament_density": 0.25,
   "ornament_nodes": [],
   "panel_joint_groove_m": 0.0,

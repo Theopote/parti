@@ -58,6 +58,7 @@ ORNAMENT_ANCHORS = ("roof_ridge_end", "column_capital", "entrance",
 ACCENT_TARGETS = ("under_eave", "column_base", "louver_backlit",
                   "entrance", "facade_wash")
 EDGES = ("north", "south", "east", "west")
+OPENING_SHAPES = ("rectangular", "round_arch", "pointed_arch")
 
 _FIELDS = {
     "id", "name", "symmetry", "composition", "window_ratio_target",
@@ -70,7 +71,8 @@ _FIELDS = {
     "base_plinth_height_m", "structure_exposure", "column_shape",
     "column_radius_ratio", "column_entasis", "roof_curve_concavity",
     "ridge_ornament", "cantilever_strategy", "wwr_by_orientation",
-    "opening_aspect_ratio", "arch_rise_ratio", "rhythm_pattern",
+    "opening_aspect_ratio", "opening_shape", "arch_rise_ratio",
+    "rhythm_pattern",
     "wall_reveal_depth_m", "shading_type", "shading_spacing_m",
     "shading_depth_m", "shading_apply_to_uses", "molding_complexity",
     "cornice_profile_2d", "panel_joint_module_m",
@@ -132,7 +134,8 @@ class StyleDNA:
     # --- v1: 3 fenestration grammar
     wwr_by_orientation: tuple = ()    # tuple[(edge, ratio)], sorted
     opening_aspect_ratio: float = 0.0  # width/height wish, 0 = unset
-    arch_rise_ratio: float = 0.0      # 0 = rectangular openings
+    opening_shape: str = "rectangular"  # OPENING_SHAPES
+    arch_rise_ratio: float = 0.0      # rise = ratio x width/2; pointed needs > 1
     rhythm_pattern: str = ""          # e.g. "A-B-A-B-A", "" = unset
     wall_reveal_depth_m: float = 0.0
     shading_type: str = "none"
@@ -264,8 +267,24 @@ class StyleDNA:
                             "in [0, 0.9]")
         if self.opening_aspect_ratio < 0:
             errs.append("opening_aspect_ratio must be >= 0 (0 = unset)")
-        if not 0.0 <= self.arch_rise_ratio <= 1.0:
-            errs.append("arch_rise_ratio must lie in [0, 1]")
+        if self.opening_shape not in OPENING_SHAPES:
+            errs.append(f"opening_shape must be one of "
+                        f"{OPENING_SHAPES}")
+        if not 0.0 <= self.arch_rise_ratio <= 2.0:
+            errs.append("arch_rise_ratio must lie in [0, 2]")
+        if self.opening_shape == "rectangular" \
+                and self.arch_rise_ratio > 0:
+            errs.append("opening_shape 'rectangular' conflicts "
+                        "with arch_rise_ratio > 0; declare "
+                        "round_arch/pointed_arch or set ratio 0")
+        if self.opening_shape in ("round_arch", "pointed_arch") \
+                and self.arch_rise_ratio <= 0:
+            errs.append(f"opening_shape {self.opening_shape!r} "
+                        "needs arch_rise_ratio > 0")
+        if self.opening_shape == "pointed_arch" \
+                and self.arch_rise_ratio <= 1.0:
+            errs.append("pointed_arch needs arch_rise_ratio > 1 "
+                        "(rise above the semicircle)")
         if self.rhythm_pattern:
             parts = self.rhythm_pattern.split("-")
             if any(len(p) != 1 or not p.isalpha() for p in parts):
@@ -403,6 +422,17 @@ def _nested_to_flat(data: dict, errs: list) -> dict:
             flat["window_ratio_target"] = round(
                 sum(wwr.values()) / len(wwr), 4)
     shape = d3.get("opening_shape") or {}
+    if "type" in shape:
+        type_map = {"rectangular": "rectangular",
+                    "round_arch": "round_arch", "arched": "round_arch",
+                    "pointed_arch": "pointed_arch",
+                    "pointed": "pointed_arch"}
+        if shape["type"] not in type_map:
+            errs.append(f"opening_shape.type {shape['type']!r} "
+                        f"has no engine opening shape; use one of "
+                        f"{sorted(type_map)}")
+        else:
+            flat["opening_shape"] = type_map[shape["type"]]
     if "aspect_ratio_wh" in shape:
         flat["opening_aspect_ratio"] = shape["aspect_ratio_wh"]
     if "arch_rise_ratio" in shape:
@@ -561,7 +591,8 @@ PRESETS = {
         base_plinth_height_m=0.6,
         window_ratio_target=0.22, window_widths_m=(0.9, 1.2),
         window_sill_m=1.0, window_height_m=1.8,
-        arch_rise_ratio=0.5, wall_reveal_depth_m=0.25,
+        opening_shape="round_arch", arch_rise_ratio=0.5,
+        wall_reveal_depth_m=0.25,
         rhythm_pattern="A-B-A-B-A",
         roof="hip", roof_pitch_deg=30.0, eave_depth_m=0.6,
         relief_depth_m=0.15, ornament_density=0.6,
@@ -572,7 +603,7 @@ PRESETS = {
                                   floor="oak", accent="bronze"),
         ornament_nodes=(OrnamentNode("column_capital",
                                      "volute_capital", 0.6),),
-        unsupported_traits=("arched openings", "column orders",
+        unsupported_traits=("column orders",
                             "rusticated base")),
     "ando_concrete": StyleDNA(
         id="ando_concrete", name="Minimal exposed concrete",
@@ -705,7 +736,8 @@ PRESETS = {
         window_sill_m=0.9, window_height_m=1.6,
         wwr_by_orientation=(("east", 0.20), ("north", 0.18),
                             ("south", 0.30), ("west", 0.16)),
-        arch_rise_ratio=0.45, wall_reveal_depth_m=0.35,
+        opening_shape="round_arch", arch_rise_ratio=0.45,
+        wall_reveal_depth_m=0.35,
         shading_type="deep_reveal", shading_depth_m=0.35,
         molding_complexity=0.45,
         cornice_profile_2d=((0, 0), (0.15, 0), (0.22, 0.08),
@@ -807,9 +839,11 @@ def _capability_gaps(plan: BuildingPlan, dna: StyleDNA) -> list:
             "desired; roof facets are planar in v1")
     if dna.ridge_ornament:
         gap("ridge ornament slot desired; no ornament backend yet")
-    if dna.arch_rise_ratio > 0:
-        gap(f"arched openings (rise ratio {dna.arch_rise_ratio:.2f}) "
-            "desired; openings are rectangular in v1")
+    if dna.opening_shape != "rectangular":
+        gap(f"{dna.opening_shape} openings (rise ratio "
+            f"{dna.arch_rise_ratio:.2f}) desired; solver openings "
+            "stay rectangular (the hybrid compiler emits the arch "
+            "hole, this plan path does not)")
     if dna.wall_reveal_depth_m > 0:
         gap(f"wall reveal depth {dna.wall_reveal_depth_m:.2f} m "
             "desired; wall thickness/reveal not modelled yet")
@@ -1048,7 +1082,7 @@ _NUMERIC_BLEND = (
 _DISCRETE_BLEND = (
     "symmetry", "composition", "roof", "corner_treatment",
     "structure_exposure", "column_shape", "cantilever_strategy",
-    "shading_type", "rhythm_pattern",
+    "shading_type", "rhythm_pattern", "opening_shape",
 )
 
 
@@ -1134,6 +1168,13 @@ def blend_styles(a: StyleDNA, b: StyleDNA, t: float):
     if a.materials != b.materials:
         notes.append(f"materials: discrete palette, took "
                      f"{nearer.id!r} palette")
+    if kw["opening_shape"] == "rectangular" \
+            and kw["arch_rise_ratio"] > 0:
+        notes.append(
+            f"arch_rise_ratio {kw['arch_rise_ratio']:.2f} dropped "
+            "to 0: blended opening_shape is rectangular (discrete "
+            "law) and the two must not contradict")
+        kw["arch_rise_ratio"] = 0.0
     blended = StyleDNA(**kw)
     errs = blended.validate()
     if errs:

@@ -5,7 +5,8 @@
 （第四站，增量 48）之后按现有预设序做 mediterranean_villa。
 本文是 `parti/style_genes.py` 中 `MEDITERRANEAN_VILLA_GENES`
 的人类可读镜像，条目以代码为事实源，测试钉住两者不漂移。
-12 条基因：expressed 1 / partial 6 / gap 5（凉廊、拱券洞口、
+12 条基因：expressed 1 / partial 7 / gap 4（增量 67 拱券洞口
+gap→partial；凉廊、
 锻铁朱丽叶阳台、外楼梯与鸽舍塔、藤架植物遮阳无引擎后端，
 依赖时必须报 capability_gap，不许用阳台、矩形洞口改名、贴图
 铁艺或假绿植冒充）。mediterranean_villa 预设的
@@ -175,7 +176,7 @@ mediterranean_villa 预设（托斯卡纳倾向的庭院别墅），变体
 映射字段：wwr_by_orientation, window_ratio_target, window_widths_m, window_height_m, window_sill_m, wall_reveal_depth_m, shading_type, shading_depth_m
 
 
-### arched_openings · 拱券洞口与拱廊节奏（facade，gap）
+### arched_openings · 拱券洞口与拱廊节奏（facade，partial）
 
 原理：拱是砌体结构的诚实形式：门、窗、凉廊以半圆或缓拱跨越厚墙，拱的推力由墙体自重平衡。预设 arch_rise_ratio 0.45 声明了拱高比，但拱成立靠砌筑与跨度，不是立面贴的弧线。
 
@@ -187,13 +188,13 @@ mediterranean_villa 预设（托斯卡纳倾向的庭院别墅），变体
 - 变体：马蹄拱（安达卢西亚摩尔分支）
 - 变体：现代转译：平拱/钢过梁保留洞口比例，拱取消须明示
 
-调用：判断每处拱的跨度与墙体是否成立；引擎无拱几何时报 gap，不用矩形洞口改名冒充。
+调用：判断每处拱的跨度与墙体是否成立；hybrid 已发真拱窗洞，凉廊拱与拱门仍报 gap。
 
-引擎边界（gap）：只有 arch_rise_ratio 声明字段，无拱券洞口几何后端（与 classical 站 arched_openings 同一引擎缺口）。
+引擎边界（partial）：增量67：round_arch 真拱窗洞已进 hybrid 两路径（阶梯 spandrel）；凉廊/门拱、拱推力与砌筑构造仍未建，solver 路径洞口仍矩形。
 
 来源：ArchTene《Tuscan Farmhouse Architecture: History, Features & Interiors》https://archtene.com/tuscan-farmhouse-architecture/；EverydayGeo《The Significance of Mediterranean Climate in Shaping Regional Architectural Styles》https://everydaygeo.com/article/the-significance-of-mediterranean-climate-in-shaping-regional-architectural-styles/
 
-映射字段：arch_rise_ratio, corner_treatment
+映射字段：opening_shape, arch_rise_ratio, corner_treatment
 
 
 ### juliet_balconies_iron · 锻铁朱丽叶阳台与窗栅（facade，gap）

@@ -272,8 +272,7 @@ class TestClassicalGenes(unittest.TestCase):
     def test_capability_honesty(self):
         by_id = {g.id: g for g in CLASSICAL_GENES}
         for gid in ("harmonic_room_ratios", "column_orders",
-                    "pediment_portico", "arched_openings",
-                    "rusticated_base"):
+                    "pediment_portico", "rusticated_base"):
             self.assertEqual(by_id[gid].capability, "gap", gid)
             self.assertTrue(by_id[gid].gap_note, gid)
         counts = {}
@@ -282,15 +281,13 @@ class TestClassicalGenes(unittest.TestCase):
             self.assertTrue(g.sources and g.taboos and g.variants,
                             g.id)
         self.assertEqual(counts,
-                         {"expressed": 1, "partial": 6, "gap": 5})
+                         {"expressed": 1, "partial": 7, "gap": 4})
         # The preset's unsupported traits are exactly named gaps,
         # not free-floating strings.
         traits = PRESETS["classical"].unsupported_traits
         self.assertEqual(set(traits),
-                         {"arched openings", "column orders",
-                          "rusticated base"})
-        for trait, gid in (("arched openings", "arched_openings"),
-                           ("column orders", "column_orders"),
+                         {"column orders", "rusticated base"})
+        for trait, gid in (("column orders", "column_orders"),
                            ("rusticated base", "rusticated_base")):
             self.assertIn(trait, by_id[gid].gap_note)
 
@@ -427,7 +424,7 @@ class TestMediterraneanVillaGenes(unittest.TestCase):
 
     def test_capability_honesty(self):
         by_id = {g.id: g for g in MEDITERRANEAN_VILLA_GENES}
-        for gid in ("loggia_threshold", "arched_openings",
+        for gid in ("loggia_threshold",
                     "juliet_balconies_iron",
                     "external_stair_dovecote", "pergola_vine_shade"):
             self.assertEqual(by_id[gid].capability, "gap", gid)
@@ -438,7 +435,7 @@ class TestMediterraneanVillaGenes(unittest.TestCase):
             self.assertTrue(g.sources and g.taboos and g.variants,
                             g.id)
         self.assertEqual(counts,
-                         {"expressed": 1, "partial": 6, "gap": 5})
+                         {"expressed": 1, "partial": 7, "gap": 4})
         traits = PRESETS["mediterranean_villa"].unsupported_traits
         self.assertEqual(set(traits),
                          {"wrought iron juliet balconies"})
