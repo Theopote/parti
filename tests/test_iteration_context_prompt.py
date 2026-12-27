@@ -1,0 +1,204 @@
+"""Increment 92: iteration context injected into the LLM prompt.
+
+Candidate f③: proposal_context (increment 84) and the candidate
+comparison (increment 85) stopped at the decision record. Now a
+trimmed brief -- partial genes intersected with the intent
+subset, gap genes always in full, selected candidate plus
+non-selection reasons, metrics withheld -- reaches the LLM with
+a receipt, and a fallback that never consumed it says so.
+"""
+import unittest
+from unittest import mock
+
+import parti.architect_agent as agent
+from parti.architect_agent import ArchitectSession, DesignBrief
+from parti.examples import house
+from parti.iteration_context import iteration_brief
+from parti.llm import LlmConfigError, build_messages
+
+CTX = {
+    "source_version": 3,
+    "style_id": "neo_chinese",
+    "gene_set": "chinese",
+    "expressed_ids": ["courtyard_axis"],
+    "partial_ids": ["roof_ridge", "lattice_screen"],
+    "gap_ids": ["dougong_full"],
+    "gap_policy": "gap genes are engine capability gaps",
+    "proposal_ids": ["prop_deepen_roof"],
+}
+
+COMP = {
+    "candidates": [
+        {"candidate_id": "cand_a", "strategy": "brief_faithful",
+         "axes": {"typology": "courtyard"},
+         "departures_from_brief": [],
+         "evaluation": {"metrics": {"area": 1}}},
+        {"candidate_id": "cand_b",
+         "strategy": "spatial_alternative",
+         "axes": {"typology": "bar"},
+         "departures_from_brief": ["typology explores bar"],
+         "evaluation": {"metrics": {"area": 2}}},
+    ],
+    "selected_candidate_id": "cand_a",
+    "selection_reason": None,
+    "selection_reason_source": "not_provided",
+    "non_selection_reasons": {
+        "cand_b": "not selected by the architect; recorded, "
+                  "not a system ranking"},
+}
+
+
+class TestIterationBrief(unittest.TestCase):
+    def test_partial_trimmed_to_intent_subset_gap_never(self):
+        brief, receipt = iteration_brief(
+            CTX, None, current_style_id="neo_chinese",
+            selected_gene_ids=["roof_ridge", "courtyard_axis"])
+        pc = receipt["proposal_context"]
+        self.assertEqual(pc["partial_focus_ids"], ["roof_ridge"])
+        self.assertEqual(pc["partial_withheld_ids"],
+                         ["lattice_screen"])
+        # Withheld is named in the brief, gap is in full, and
+        # expressed ids are trimmed to a count.
+        self.assertIn("lattice_screen", brief)
+        self.assertIn("withheld", brief)
+        self.assertIn("dougong_full", brief)
+        self.assertNotIn("courtyard_axis", brief)
+        self.assertEqual(
+            pc["expressed_ids_withheld_from_prompt"],
+            ["courtyard_axis"])
+        self.assertEqual(receipt["chars"], len(brief))
+
+    def test_style_change_carried_not_applied(self):
+        brief, receipt = iteration_brief(
+            CTX, None, current_style_id="kyoto_machiya",
+            selected_gene_ids=["roof_ridge"])
+        pc = receipt["proposal_context"]
+        self.assertFalse(pc["applied"])
+        self.assertEqual(pc["partial_focus_ids"], [])
+        self.assertIn("do not apply", brief)
+        self.assertNotIn("roof_ridge", brief)
+
+    def test_candidate_selection_without_invented_reason(self):
+        brief, receipt = iteration_brief(
+            None, COMP, current_style_id="neo_chinese")
+        self.assertIn("cand_a", brief)
+        self.assertIn("not_provided", brief)
+        self.assertIn("do not invent one", brief)
+        self.assertIn("not a system ranking", brief)
+        cc = receipt["candidate_comparison"]
+        self.assertEqual(cc["non_selected_ids"], ["cand_b"])
+        self.assertTrue(
+            cc["evaluation_metrics_withheld_from_prompt"])
+
+    def test_neither_source_and_malformed_refused(self):
+        self.assertEqual(
+            iteration_brief(None, None,
+                            current_style_id="plain"),
+            (None, None))
+        with self.assertRaises(ValueError):
+            iteration_brief({"partial_ids": "roof"}, None,
+                            current_style_id="neo_chinese")
+        bad = dict(COMP, selected_candidate_id="cand_z")
+        with self.assertRaises(ValueError):
+            iteration_brief(None, bad,
+                            current_style_id="neo_chinese")
+
+    def test_build_messages_carries_and_refuses_empty(self):
+        msgs = build_messages("深化住宅",
+                              iteration_context="ITER")
+        self.assertIn("ITER", msgs[0]["content"])
+        self.assertIn("never fake a gap gene",
+                      msgs[0]["content"])
+        with self.assertRaises(ValueError):
+            build_messages("深化住宅", iteration_context=" ")
+
+
+class TestArchitectIterationReceipt(unittest.TestCase):
+    def _fake(self, captured, side_effect=None):
+        def fake(prompt, style_context=None,
+                 site_strategy_context=None,
+                 iteration_context=None):
+            captured["iteration_context"] = iteration_context
+            if side_effect is not None:
+                raise side_effect
+            return house(), []
+        return fake
+
+    def test_second_design_supplies_trimmed_audit(self):
+        s = ArchitectSession("t92")
+        r1 = s.design(DesignBrief(prompt="新中式合院住宅",
+                                  use_llm=False))
+        captured = {}
+        with mock.patch.object(agent, "translate_description",
+                               self._fake(captured)):
+            r2 = s.design(DesignBrief(
+                prompt="新中式合院住宅再深化", use_llm=True))
+        brief = captured["iteration_context"]
+        self.assertIsNotNone(brief)
+        receipt = r2.decision.iteration_context_prompt
+        self.assertEqual(receipt["sources"],
+                         ["proposal_context"])
+        pc = receipt["proposal_context"]
+        partial = [g["id"] for g in
+                   r1.decision.gene_audit["partial"]]
+        self.assertEqual(
+            sorted(pc["partial_focus_ids"]
+                   + pc["partial_withheld_ids"]),
+            sorted(partial))
+        for gid in pc["gap_ids"]:
+            self.assertIn(gid, brief)
+        self.assertEqual(receipt["chars"], len(brief))
+        log = [e for e in s.design_log
+               if e["event"] == "design"][-1]
+        self.assertEqual(log["iteration_context_prompt"],
+                         receipt)
+
+    def test_first_design_named_no_context(self):
+        s = ArchitectSession("t92-first")
+        captured = {}
+        with mock.patch.object(agent, "translate_description",
+                               self._fake(captured)):
+            r = s.design(DesignBrief(prompt="一栋住宅",
+                                     use_llm=True))
+        self.assertIsNone(captured["iteration_context"])
+        self.assertIsNone(r.decision.iteration_context_prompt)
+        self.assertTrue(any("no iteration context" in a
+                            for a in r.decision.assumptions))
+
+    def test_candidate_selection_reaches_prompt(self):
+        s = ArchitectSession("t92-cand")
+        captured = {}
+        with mock.patch.object(agent, "translate_description",
+                               self._fake(captured)):
+            out = s.design_candidates(
+                DesignBrief(prompt="新中式合院住宅",
+                            use_llm=True),
+                selected_candidate_id="cand_b_spatial_alternative")
+        self.assertEqual(out["status"], "selected")
+        brief = captured["iteration_context"]
+        self.assertIn("cand_b_spatial_alternative", brief)
+        self.assertIn("cand_a_brief_faithful", brief)
+        receipt = out["result"].decision.iteration_context_prompt
+        self.assertEqual(receipt["sources"],
+                         ["candidate_comparison"])
+
+    def test_llm_failure_fallback_did_not_consume(self):
+        s = ArchitectSession("t92-fallback")
+        s.design(DesignBrief(prompt="新中式合院住宅",
+                             use_llm=False))
+        captured = {}
+        with mock.patch.object(
+                agent, "translate_description",
+                self._fake(captured,
+                           side_effect=LlmConfigError("no key"))):
+            r = s.design(DesignBrief(prompt="新中式合院住宅深化",
+                                     use_llm=True))
+        self.assertEqual(r.decision.source, "rule_planner")
+        self.assertIsNotNone(captured["iteration_context"])
+        self.assertFalse(
+            r.decision.iteration_context_prompt[
+                "consumed_by_fallback"])
+
+
+if __name__ == "__main__":
+    unittest.main()

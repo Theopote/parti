@@ -146,12 +146,16 @@ class TestWiring(unittest.TestCase):
         captured = {}
 
         def fake_translate(prompt, style_context=None,
-                           site_strategy_context=None):
+                           site_strategy_context=None,
+                           iteration_context=None):
             captured["style_context"] = style_context
             # Increment 91: no site_context in this brief, so no
             # site-strategy brief may be sent (None, not invented).
             captured["site_strategy_context"] = (
                 site_strategy_context)
+            # Increment 92: first design in the session, so no
+            # iteration context may be sent either.
+            captured["iteration_context"] = iteration_context
             return llm_prog, []
 
         s = ArchitectSession("gene-retrieval")
@@ -163,6 +167,7 @@ class TestWiring(unittest.TestCase):
                 max_floors=1))
         self.assertIn("koshi_lattice", captured["style_context"])
         self.assertIsNone(captured["site_strategy_context"])
+        self.assertIsNone(captured["iteration_context"])
         sel = r.decision.gene_selection
         self.assertIsNotNone(sel)
         self.assertIn("koshi_lattice", sel["selected_ids"])

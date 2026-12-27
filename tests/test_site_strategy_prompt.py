@@ -60,9 +60,11 @@ class TestArchitectPromptReceipt(unittest.TestCase):
         captured = {}
 
         def fake(prompt, style_context=None,
-                 site_strategy_context=None):
+                 site_strategy_context=None,
+                 iteration_context=None):
             captured["site_strategy_context"] = site_strategy_context
             captured["style_context"] = style_context
+            captured["iteration_context"] = iteration_context
             if side_effect is not None:
                 raise side_effect
             return house(), []
@@ -96,6 +98,8 @@ class TestArchitectPromptReceipt(unittest.TestCase):
             prompt="一栋住宅", use_llm=True))
         self.assertIsNone(captured["site_strategy_context"])
         self.assertIsNone(r.decision.site_strategy_prompt)
+        self.assertIsNone(captured["iteration_context"])
+        self.assertIsNone(r.decision.iteration_context_prompt)
         self.assertTrue(any("no site-strategy context" in a
                             for a in r.decision.assumptions))
 

@@ -38,6 +38,14 @@ WP-1→WP-12 纲领队列走完后，按 Navi 定夺转 AI 建筑师推理层深
 - 审计仍是确定性基因能力表自评，不看渲染图（vision critique
   待 UE 实拍/BYOK）；partial 基因未逐条映射到本设计的具体
   几何证据，只列 id。
-- proposal_context 只进决策记录与 assumptions，尚未注入 LLM
-  提示词（候选 e 基因检索时再接）；rule_planner 不据此自动
-  改风格/类型。
+- proposal_context 原只进决策记录与 assumptions；增量 92
+  （候选 f③）已与候选比较一起裁剪注入 LLM 提示词：
+  partial 基因与意图检索子集取交集为本轮焦点、子集外
+  partial 具名扣下、gap 基因永远全量（裁掉能力缺口正是
+  模型造假的入口）、expressed 只报计数、候选只带选定者
+  轴向与逐个落选理由（评估指标扣在决策记录、不合成
+  排名），回执 `decision.iteration_context_prompt` 记
+  来源/字符/扣下清单，LLM 失败回退明说未消费；换风格
+  旧审计只作记录不套用。rule_planner 仍不据此自动改
+  风格/类型；模型是否真深化 partial 待 BYOK key 用
+  增量 88 基准实测。

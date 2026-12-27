@@ -245,12 +245,16 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
         captured = {}
 
         def fake_translate(prompt, style_context=None,
-                           site_strategy_context=None):
+                           site_strategy_context=None,
+                           iteration_context=None):
             captured["style_context"] = style_context
             # Increment 91: no site_context in this brief, so no
             # site-strategy brief may be sent (None, not invented).
             captured["site_strategy_context"] = (
                 site_strategy_context)
+            # Increment 92: first design in the session, so no
+            # iteration context may be sent either.
+            captured["iteration_context"] = iteration_context
             return llm_prog, []
 
         s = ArchitectSession("genes")
@@ -267,6 +271,7 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
         # naming 格子/隐私 pulls koshi in; see
         # tests/test_gene_retrieval.py.)
         self.assertIn("未入选", captured["style_context"])
+        self.assertIsNone(captured["iteration_context"])
         self.assertIn("koshi_lattice",
                       r.decision.gene_selection["not_selected_ids"])
         self.assertTrue(any("style genes: kyoto_machiya" in a

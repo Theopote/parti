@@ -251,7 +251,8 @@ Rules:
 
 def build_messages(description: str,
                    style_context: Optional[str] = None,
-                   site_strategy_context: Optional[str] = None) -> list:
+                   site_strategy_context: Optional[str] = None,
+                   iteration_context: Optional[str] = None) -> list:
     """Messages for one translation. ``style_context`` is the style
     culture-gene brief (parti.style_genes.gene_brief) for the style
     the architect session resolved: design knowledge the model
@@ -262,8 +263,12 @@ def build_messages(description: str,
     (parti.site_strategy.strategy_brief, increment 91): receipt-
     cited proposed/conflict/blocked entries; a conflict leaned on
     or a blocked fact needed must come back as a capability_gap
-    naming the strategy id. An empty context of either kind is
-    refused by name instead of silently dropped.
+    naming the strategy id. ``iteration_context`` is the trimmed
+    previous-round brief (parti.iteration_context, increment
+    92): partial genes to deepen, gap genes never to fake, and
+    the candidate the architect selected with why the others
+    were not. An empty context of any kind is refused by name
+    instead of silently dropped.
     """
     system = SYSTEM_PROMPT
     if style_context is not None:
@@ -295,6 +300,20 @@ def build_messages(description: str,
             "entry or invent a blocked entry's missing fact -- "
             "name the strategy id in capability_gaps instead.\n\n"
             + site_strategy_context)
+    if iteration_context is not None:
+        if (not isinstance(iteration_context, str)
+                or not iteration_context.strip()):
+            raise ValueError(
+                "iteration_context must be a non-empty "
+                "string or None")
+        system += (
+            "\nIteration context for this session follows "
+            "below. Treat the partial genes as this round's "
+            "design focus, never fake a gap gene (name its id "
+            "in capability_gaps if the program leans on it), "
+            "and do not silently switch to a non-selected "
+            "candidate's strategy.\n\n"
+            + iteration_context)
     return [{"role": "system", "content": system},
             {"role": "user", "content": description}]
 
@@ -869,7 +888,8 @@ def translate_description(description: str,
                           config: Optional[LlmConfig] = None,
                           transport: Optional[Transport] = None,
                           style_context: Optional[str] = None,
-                          site_strategy_context: Optional[str] = None) -> tuple:
+                          site_strategy_context: Optional[str] = None,
+                          iteration_context: Optional[str] = None) -> tuple:
     """Translate a natural-language description into
     ``(Program, list[CapabilityGap])``.
 
@@ -884,7 +904,8 @@ def translate_description(description: str,
     payload = {"model": cfg.model,
                "messages": build_messages(
                    description, style_context,
-                   site_strategy_context=site_strategy_context),
+                   site_strategy_context=site_strategy_context,
+                   iteration_context=iteration_context),
                "temperature": 0}
     send = transport if transport is not None else _urllib_transport
     response = send(cfg, payload)

@@ -36,6 +36,7 @@ from .site_strategy import derive_site_strategies, strategy_brief
 from .critique_pipeline import run_architectural_critique
 from .style import PRESETS
 from .gene_retrieval import select_genes_for_intent
+from .iteration_context import iteration_brief
 from .style_genes import STYLE_GENE_SETS, genes_for_style
 from .typology import TYPOLOGIES, solve_typology
 
@@ -228,6 +229,14 @@ class PartiDecision:
     # and can differ when the program entrance edge only became
     # known then -- that possibility is stated in the receipt.
     site_strategy_prompt: Optional[dict] = None
+    # Increment 92: receipt for the iteration-context brief
+    # actually put in the LLM prompt (previous gene audit
+    # trimmed to the intent subset's partial focus, gap genes
+    # in full, selected candidate + non-selection reasons,
+    # metrics withheld). None when the LLM was not consulted
+    # or the session had neither a previous audit nor a
+    # candidate selection -- named in assumptions, not invented.
+    iteration_context_prompt: Optional[dict] = None
 
 
 @dataclass
@@ -911,10 +920,43 @@ class ArchitectSession:
                         "site strategies: no site_context supplied; "
                         "LLM prompt carries no site-strategy "
                         "context (none invented)")
+                # Increment 92: previous-round memory (gene
+                # audit proposal context + candidate selection)
+                # goes into the prompt trimmed by the intent
+                # subset, with a receipt -- it used to stop at
+                # the decision record the LLM never reads.
+                selected_gene_ids = (
+                    decision.gene_selection["selected_ids"]
+                    if decision.gene_selection is not None
+                    else None)
+                iteration_context, iteration_receipt = (
+                    iteration_brief(
+                        decision.proposal_context,
+                        decision.candidate_comparison,
+                        current_style_id=decision.style_id,
+                        selected_gene_ids=selected_gene_ids))
+                if iteration_receipt is not None:
+                    decision.iteration_context_prompt = (
+                        iteration_receipt)
+                    decision.assumptions.append(
+                        "iteration context: "
+                        f"{iteration_receipt['sources']} "
+                        f"({iteration_receipt['chars']} chars) "
+                        "supplied to the LLM prompt trimmed by "
+                        "the intent subset; gap genes in full, "
+                        "expressed ids and candidate metrics "
+                        "withheld to the decision record")
+                else:
+                    decision.assumptions.append(
+                        "iteration context: no previous gene "
+                        "audit and no candidate selection in "
+                        "this session; LLM prompt carries no "
+                        "iteration context (none invented)")
                 try:
                     llm_prog, gaps = translate_description(
                         brief.prompt, style_context=style_context,
-                        site_strategy_context=site_strategy_context)
+                        site_strategy_context=site_strategy_context,
+                        iteration_context=iteration_context)
                     prog = llm_prog
                     decision.source = "llm_planner"
                     decision.capability_gaps = [g.detail for g in gaps]
@@ -953,6 +995,14 @@ class ArchitectSession:
                             "to the attempted LLM call only; the "
                             "rule-planner fallback did not "
                             "consume it")
+                    if decision.iteration_context_prompt is not None:
+                        decision.iteration_context_prompt[
+                            "consumed_by_fallback"] = False
+                        decision.assumptions.append(
+                            "iteration context: brief was "
+                            "supplied to the attempted LLM call "
+                            "only; the rule-planner fallback "
+                            "did not consume it")
 
             if prog is None:
                 prog = _example_program(decision)
@@ -1074,6 +1124,8 @@ class ArchitectSession:
             "candidate_comparison": decision.candidate_comparison,
             "site_strategies": decision.site_strategies,
             "site_strategy_prompt": decision.site_strategy_prompt,
+            "iteration_context_prompt":
+                decision.iteration_context_prompt,
         })
         return DesignResult(
             session_id=self.session_id,
