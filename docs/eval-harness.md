@@ -1,4 +1,4 @@
-# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97，site_strategy 处置回执增量 99，partial 焦点处置回执增量 100，gene_expression 逐设计发射三态增量 102）
+# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97，site_strategy 处置回执增量 99，partial 焦点处置回执增量 100，gene_expression 逐设计发射三态增量 102，自报回执消费增量 104）
 
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
@@ -20,8 +20,22 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   核计数与逐基因状态/计数一致（降级提及文本不参与比对——
   planner 可在回执建成后追加无关降级）。**emitted 只证基因
   已表达部分在场、发射是预设/类型驱动，不记规划者深化之功**，
-  两种模式同口径；no_scene_signal 无逐设计测量，只能靠专用
-  自报通道（候选 p）。
+  两种模式同口径；no_scene_signal 无逐设计场景测量。增量 104
+  起同维度另消费增量 103 的自报回执
+  `decision.gene_deepening_self_report`：`self_reported` 按
+  no_scene_signal / with_scene_signal 分列，另分列
+  not_reported / not_consulted，invalid 报告按
+  invalid_not_partial / invalid_not_supplied /
+  invalid_not_consulted 分列（逐例计数+id 清单，汇总同口径、
+  `cases_with_self_report_receipt_mismatch` 点名）。harness
+  独立重算期望分类：供给 partial 集取 decision 记录的
+  gene_selection `selected_ids` ∩ 本风格 partial 基因（不取
+  回执自带的供给清单），consulted 由 decision source 导出
+  （仅 llm_planner；rule/回退/总图恒 not_consulted，不冒充
+  已咨询），篡改状态/供给清单或回执缺失具名 mismatch。
+  **自报计数与发射计数分列、永不合并，自报是规划者声称+
+  引用证据文本、不记深化之功**，证据文本与程序是否属实
+  本维度不核（not_claimed 具名）。
 - `gene_selection`（增量 90）：意图基因检索子集——入选理由分列
   （intent_match / program_match（增量 93 声明用途词扩展）/
   dimension_coverage / coverage_fallback），
@@ -184,3 +198,18 @@ emitted 不可读作 planner 成绩；其二，no_scene_signal 占
 （候选 p）才是大头。另 modern-office 与 high-tech 两例
 风格未识别落 chinese（既有发现），其 emitted 4+4 计入
 中式基因，不掩盖。
+
+## gene_expression 自报消费（增量 104，2026-12-27）
+
+rule 模式逐例恒 `not_consulted`（basis
+`rule_planner_llm_not_consulted`），self_reported / invalid
+恒 0、回执与重算一致——不冒充已咨询。假 provider 单例
+探针（mock translate、不触网，非 LLM 成绩）：报一条供给内
+partial（roof_hierarchy，no_scene_signal）+ 一条 gap
+（painting_caisson），维度记 self_reported_no_scene_signal
+1、invalid_not_partial 1 点名、其余 partial not_reported，
+回执与供给集重算一致，且该声称未漏进 emitted 清单。
+篡改探针：gap 报告改标 self_reported、回执内供给清单
+造假给被扣下基因记功、回执缺失，三者均具名 mismatch。
+边界：只核分类与供给集一致，program_evidence 文本是否
+真引用程序选择未核，LLM 真跑待 BYOK key。

@@ -6,7 +6,8 @@ stated-constraint match, honesty/provenance, style-gene expression,
 style-gene retrieval (increment 90), iteration context
 (increment 94), candidate selection carry (increment 95),
 site strategy (increment 96), per-design partial-gene emission
-states inside gene_expression (increment 102), compile outcome.
+states and planner self-report states inside gene_expression
+(increments 102/104), compile outcome.
 Dimensions
 are never merged into one score: a
 planner that matches style but silently falls back, or compiles
@@ -59,6 +60,18 @@ basis and not_claimed, blocked entries are not auto-resolved,
 and the entrance-edge source is named. Extra rounds mean llm
 mode makes up to five BYOK calls per case (masterplan rounds
 do not consult the LLM, named in their degradations).
+The gene_expression dimension also consumes the increment-103
+self-report receipt (increment 104): self_reported split by
+scene-signal class, not_reported, not_consulted and invalid
+reports split by kind, all listed separately from the emission
+counts -- a self-report is the planner's claim with cited
+program evidence, never merged with scene emission and never
+credited as deepening. The harness recomputes the expected
+classification from the decision's recorded supplied subset
+(gene_selection selected_ids intersected with the style's
+partial genes) and the decision source, so a tampered or
+missing receipt reads as a named mismatch; rule mode is
+not_consulted by construction and never implied consulted.
 Expectations are
 derived from the intent text itself, not fitted to current planner
 output: a mismatch is a finding about the planner, reported by
@@ -70,12 +83,13 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from .architect_agent import ArchitectSession, DesignBrief, llm_configured
-from .gene_expression import partial_gene_expression_receipt
+from .gene_expression import (gene_deepening_self_report_receipt,
+                              partial_gene_expression_receipt)
 from .gene_retrieval import select_genes_for_intent
 from .iteration_context import iteration_brief
 from .site import NeighborBuilding, Setbacks, SiteContext
 from .site_strategy import derive_site_strategies, strategy_brief
-from .style_genes import gene_brief_for_style
+from .style_genes import GENE_SETS, STYLE_GENE_SETS, gene_brief_for_style
 
 EVAL_SET_VERSION = "intent-set-v1"
 
@@ -667,6 +681,153 @@ def _site_strategy_dimension(case: EvalCase, mode: str) -> dict:
     return dim
 
 
+_INVALID_SELF_REPORT_KINDS = ("invalid_not_partial",
+                              "invalid_not_supplied",
+                              "invalid_not_consulted")
+
+
+def _self_report_eval_fields(d) -> dict:
+    """Consume the increment-103 self-report receipt (inc. 104).
+
+    Counts and id lists come from the recorded receipt, split
+    self_reported by scene-signal class, not_reported,
+    not_consulted, and invalid reports by kind -- never merged
+    with the emission counts: a self-report is the planner's
+    claim with cited program evidence, not a measurement, and
+    credits no deepening. The harness independently recomputes
+    the expected classification from the decision record: the
+    supplied partial set is the recorded gene_selection
+    ``selected_ids`` intersected with the style's partial
+    genes (not the receipt's own supplied list), and consulted
+    is derived from the decision source (``llm_planner`` only;
+    rule, fallback and masterplan rounds are not_consulted).
+    A missing receipt, an unrecorded supplied set on a
+    consulted round, or any count/status/supplied divergence
+    from the recomputation is a named mismatch, never implied
+    matching. The report rows themselves are the claim record;
+    whether their evidence text is true of the program is not
+    checked here.
+    """
+    recorded = getattr(d, "gene_deepening_self_report", None)
+    gene_set = STYLE_GENE_SETS.get(d.style_id)
+    partial_ids = [g.id for g in GENE_SETS.get(gene_set, [])
+                   if g.capability == "partial"]
+    expected_consulted = getattr(d, "source", None) == "llm_planner"
+    selection = getattr(d, "gene_selection", None)
+    selected_ids = (selection.get("selected_ids")
+                    if isinstance(selection, dict) else None)
+    mismatches = []
+    if expected_consulted and gene_set:
+        if selected_ids is None:
+            supplied_recomputed = []
+            mismatches.append(
+                "self_report_supplied_set_unrecorded")
+        else:
+            supplied_recomputed = [g for g in selected_ids
+                                   if g in partial_ids]
+    else:
+        supplied_recomputed = None
+    if not recorded:
+        mismatches.append("self_report_receipt_missing")
+        rows, report_rows, counts = [], [], {}
+    else:
+        rows = recorded.get("genes", [])
+        report_rows = recorded.get("reports", [])
+        counts = recorded.get("counts", {})
+        try:
+            recomputed = gene_deepening_self_report_receipt(
+                d.style_id, report_rows,
+                consulted=expected_consulted,
+                basis=recorded.get("basis") or "",
+                supplied_partial_ids=supplied_recomputed)
+        except ValueError as exc:
+            recomputed = None
+            mismatches.append(
+                f"self_report_receipt_unrecomputable:{exc}")
+        if recorded.get("planner_consulted") is not expected_consulted:
+            mismatches.append(
+                "self_report_planner_consulted_mismatch")
+        if recorded.get("supplied_partial_ids") != supplied_recomputed:
+            mismatches.append(
+                "self_report_supplied_partial_ids_mismatch")
+        if (recorded.get("style_id") != d.style_id
+                or recorded.get("gene_set") != gene_set):
+            mismatches.append("self_report_style_mismatch")
+        if recomputed is not None:
+            if counts != recomputed["counts"]:
+                mismatches.append("self_report_counts_mismatch")
+            expected_genes = {
+                r["gene_id"]: (r["status"], r["signal_class"],
+                               r["supplied_to_planner"])
+                for r in recomputed["genes"]}
+            for r in rows:
+                if expected_genes.get(r.get("gene_id")) != (
+                        r.get("status"), r.get("signal_class"),
+                        r.get("supplied_to_planner")):
+                    mismatches.append(
+                        "self_report_gene_status_mismatch:"
+                        f"{r.get('gene_id')}")
+            if {r.get("gene_id") for r in rows} != set(expected_genes):
+                mismatches.append("self_report_gene_set_mismatch")
+            expected_reports = {r["gene_id"]: r["status"]
+                                for r in recomputed["reports"]}
+            for r in report_rows:
+                if expected_reports.get(r.get("gene_id")) != (
+                        r.get("status")):
+                    mismatches.append(
+                        "self_report_report_status_mismatch:"
+                        f"{r.get('gene_id')}")
+            if ({r.get("gene_id") for r in report_rows}
+                    != set(expected_reports)):
+                mismatches.append("self_report_report_set_mismatch")
+    ids_by = {
+        "no_scene_signal": [r["gene_id"] for r in rows
+                            if r.get("status") == "self_reported"
+                            and r.get("signal_class")
+                            == "no_scene_signal"],
+        "with_scene_signal": [r["gene_id"] for r in rows
+                              if r.get("status") == "self_reported"
+                              and r.get("signal_class")
+                              == "scene_emission"],
+        "not_reported": [r["gene_id"] for r in rows
+                         if r.get("status") == "not_reported"],
+        "not_consulted": [r["gene_id"] for r in rows
+                          if r.get("status") == "not_consulted"],
+    }
+    invalid_ids = {
+        kind: [r["gene_id"] for r in report_rows
+               if r.get("status") == kind]
+        for kind in _INVALID_SELF_REPORT_KINDS}
+    return {
+        "self_report_basis": (recorded or {}).get("basis"),
+        "self_report_planner_consulted": (
+            (recorded or {}).get("planner_consulted")),
+        "self_report_supplied_partial_ids_recomputed": (
+            supplied_recomputed),
+        "self_reported_no_scene_signal_count": counts.get(
+            "self_reported_no_scene_signal", 0),
+        "self_reported_with_scene_signal_count": counts.get(
+            "self_reported_with_scene_signal", 0),
+        "self_report_not_reported_count": counts.get(
+            "not_reported", 0),
+        "self_report_not_consulted_count": counts.get(
+            "not_consulted", 0),
+        "self_report_invalid_count": counts.get(
+            "invalid_reports", 0),
+        "self_reported_no_scene_signal_ids": (
+            ids_by["no_scene_signal"]),
+        "self_reported_with_scene_signal_ids": (
+            ids_by["with_scene_signal"]),
+        "self_report_not_reported_ids": ids_by["not_reported"],
+        "self_report_not_consulted_ids": ids_by["not_consulted"],
+        "self_report_invalid_counts_by_kind": {
+            kind: len(ids) for kind, ids in invalid_ids.items()},
+        "self_report_invalid_ids_by_kind": invalid_ids,
+        "self_report_receipt_matches_recomputed": not mismatches,
+        "self_report_mismatches": mismatches,
+    }
+
+
 def _gene_expression_dimension(result) -> dict:
     """Static gene audit counts plus per-design emission states.
 
@@ -683,7 +844,10 @@ def _gene_expression_dimension(result) -> dict:
     mention list is evidence text, not a status). Emission is
     preset/typology driven: emitted evidences presence of the
     gene's emitted part only and does not credit the planner
-    with deepening the gene, in either mode.
+    with deepening the gene, in either mode. Increment 104
+    adds the increment-103 self-report states beside (never
+    merged into) the emission states; see
+    ``_self_report_eval_fields``.
     """
     d = result.decision
     audit = d.gene_audit or {}
@@ -697,7 +861,7 @@ def _gene_expression_dimension(result) -> dict:
         for status in ("emitted", "not_emitted",
                        "no_scene_signal")}
     counts = (recorded or {}).get("counts", {})
-    return {
+    dim = {
         "gene_set": audit.get("gene_set"),
         "expressed_count": len(audit.get("expressed", [])),
         "partial_count": len(audit.get("partial", [])),
@@ -729,11 +893,20 @@ def _gene_expression_dimension(result) -> dict:
                  "only -- emitted is preset/typology driven "
                  "and does not credit the planner with "
                  "deepening the gene, no_scene_signal genes "
-                 "have no per-design measurement"
+                 "have no per-design scene measurement; "
+                 "self_reported states beside them are the "
+                 "planner's claim with cited program "
+                 "evidence, counted separately from emission, "
+                 "never merged with it and never credited as "
+                 "deepening -- not_reported is no claim made, "
+                 "not proof of ignoring, and invalid reports "
+                 "are named by kind, never credited"
                  if audit.get("gene_set") else
                  "no gene set for this style; nothing borrowed "
                  "from another style"),
     }
+    dim.update(_self_report_eval_fields(d))
+    return dim
 
 
 def _score_case(case: EvalCase, mode: str) -> dict:
@@ -942,6 +1115,42 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     c["case_id"] for c in ok
                     if not c["dimensions"]["gene_expression"]
                     ["receipt_matches_recomputed"]],
+                # Increment 104 self-report states, separate
+                # from the emission counts above: a claim is
+                # not scene presence and credits no deepening.
+                "self_reported_no_scene_signal_count": sum(
+                    c["dimensions"]["gene_expression"]
+                    ["self_reported_no_scene_signal_count"]
+                    for c in ok),
+                "self_reported_with_scene_signal_count": sum(
+                    c["dimensions"]["gene_expression"]
+                    ["self_reported_with_scene_signal_count"]
+                    for c in ok),
+                "self_report_not_reported_count": sum(
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_not_reported_count"]
+                    for c in ok),
+                "self_report_not_consulted_count": sum(
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_not_consulted_count"]
+                    for c in ok),
+                "self_report_invalid_count": sum(
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_invalid_count"] for c in ok),
+                "self_report_invalid_counts_by_kind": {
+                    kind: sum(
+                        c["dimensions"]["gene_expression"]
+                        ["self_report_invalid_counts_by_kind"]
+                        [kind] for c in ok)
+                    for kind in _INVALID_SELF_REPORT_KINDS},
+                "self_report_planner_consulted_cases": sum(
+                    1 for c in ok
+                    if c["dimensions"]["gene_expression"]
+                    ["self_report_planner_consulted"]),
+                "cases_with_self_report_receipt_mismatch": [
+                    c["case_id"] for c in ok
+                    if not c["dimensions"]["gene_expression"]
+                    ["self_report_receipt_matches_recomputed"]],
             },
             "gene_selection": {
                 "cases_with_selection": sum(
@@ -1154,6 +1363,12 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "fact (needs BYOK key run; the dimension checks the "
             "brief separation contract on harness-declared "
             "probe site facts only)",
+            "whether a self-reported gene deepening is true of "
+            "the program -- the dimension checks the claim's "
+            "classification against the supplied subset only; "
+            "the cited program evidence text is not verified "
+            "against the program or scene, and self_reported "
+            "credits no deepening",
             "whether an LLM respects a carried candidate "
             "selection instead of drifting to a non-selected "
             "strategy (needs BYOK key run; the dimension checks "

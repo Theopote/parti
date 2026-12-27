@@ -5,6 +5,7 @@ stay separate, rule mode is labelled not-an-LLM, llm mode without a
 key is blocked by name, and intent mismatches are reported by field
 instead of being tuned away.
 """
+import copy
 import os
 import types
 import unittest
@@ -14,10 +15,13 @@ import parti.architect_agent as agent
 from parti.eval_harness import (FIXED_INTENT_SET, EvalCase,
                                 _gene_expression_dimension,
                                 _site_strategy_dimension, run_eval)
-from parti.gene_expression import partial_gene_expression_receipt
+from parti.gene_expression import (
+    gene_deepening_self_report_receipt,
+    partial_gene_expression_receipt)
 from parti.examples import house
 from parti.llm import (CapabilityGap, GapKind,
-                       LlmTransportError)
+                       GeneDeepeningReport, LlmTransportError,
+                       ProgramTranslation)
 from parti.server import handle_eval_request
 
 # Increment 97: fake-provider contract for the llm recorded
@@ -140,6 +144,187 @@ class EvalHarnessTests(unittest.TestCase):
         dim = _gene_expression_dimension(result)
         self.assertFalse(dim["receipt_matches_recomputed"])
         self.assertEqual(dim["partial_emitted_count"], 0)
+
+    def test_gene_self_report_rule_mode_not_consulted(self):
+        # Increment 104: rule mode consumes the increment-103
+        # receipt as not_consulted for every partial gene --
+        # never implied consulted, no self-report credited,
+        # counts separate from emission in case and summary.
+        r = run_eval("rule", cases=FIXED_INTENT_SET[:2])
+        agg = r["summary_by_dimension"]["gene_expression"]
+        self.assertEqual(agg["self_report_not_consulted_count"],
+                         agg["partial_count"])
+        self.assertEqual(
+            agg["self_reported_no_scene_signal_count"], 0)
+        self.assertEqual(
+            agg["self_reported_with_scene_signal_count"], 0)
+        self.assertEqual(agg["self_report_not_reported_count"], 0)
+        self.assertEqual(agg["self_report_invalid_count"], 0)
+        self.assertEqual(agg["self_report_invalid_counts_by_kind"],
+                         {"invalid_not_partial": 0,
+                          "invalid_not_supplied": 0,
+                          "invalid_not_consulted": 0})
+        self.assertEqual(agg["self_report_planner_consulted_cases"],
+                         0)
+        self.assertEqual(
+            agg["cases_with_self_report_receipt_mismatch"], [])
+        for c in r["cases"]:
+            g = c["dimensions"]["gene_expression"]
+            self.assertTrue(
+                g["self_report_receipt_matches_recomputed"])
+            self.assertEqual(g["self_report_mismatches"], [])
+            self.assertFalse(g["self_report_planner_consulted"])
+            self.assertEqual(
+                g["self_report_basis"],
+                "rule_planner_llm_not_consulted")
+            self.assertIsNone(
+                g["self_report_supplied_partial_ids_recomputed"])
+            self.assertEqual(g["self_report_not_consulted_count"],
+                             g["partial_count"])
+            self.assertEqual(
+                len(g["self_report_not_consulted_ids"]),
+                g["partial_count"])
+            self.assertIn("never merged with it", g["note"])
+            self.assertIn("never credited as deepening", g["note"])
+        self.assertTrue(any(
+            "evidence text is not verified" in n
+            for n in r["not_claimed"]))
+
+    def test_gene_self_report_tampered_or_missing_named(self):
+        # Harness recomputes classification from the recorded
+        # supplied subset + style genes, not the receipt's own
+        # supplied list: a gap gene relabelled self_reported,
+        # a withheld gene credited via a doctored supplied
+        # list, and a missing receipt all read as named
+        # mismatches, never implied matching.
+        scene = types.SimpleNamespace(sweeps=[], instances=[],
+                                      shells=[])
+
+        def report(gid):
+            return GeneDeepeningReport(
+                gene_id=gid, deepening="deepened",
+                program_evidence="living adjacent_to courtyard")
+
+        honest = gene_deepening_self_report_receipt(
+            "neo_chinese",
+            [report("roof_hierarchy"),
+             report("painting_caisson")],
+            consulted=True, basis="test",
+            supplied_partial_ids=["roof_hierarchy"])
+        decision = types.SimpleNamespace(
+            style_id="neo_chinese", source="llm_planner",
+            gene_audit={"gene_set": "chinese"},
+            partial_gene_expression=(
+                partial_gene_expression_receipt(
+                    "neo_chinese", scene)),
+            gene_selection={"selected_ids": ["roof_hierarchy",
+                                             "material_palette"]},
+            gene_deepening_self_report=honest)
+        result = types.SimpleNamespace(decision=decision,
+                                       scene=scene,
+                                       degradations=[])
+        dim = _gene_expression_dimension(result)
+        self.assertTrue(
+            dim["self_report_receipt_matches_recomputed"])
+        self.assertEqual(
+            dim["self_reported_no_scene_signal_ids"],
+            ["roof_hierarchy"])
+        self.assertEqual(
+            dim["self_report_invalid_ids_by_kind"]
+            ["invalid_not_partial"], ["painting_caisson"])
+        self.assertEqual(
+            dim["self_report_supplied_partial_ids_recomputed"],
+            ["roof_hierarchy"])
+        # Relabel the gap report as credited.
+        tampered = copy.deepcopy(honest)
+        tampered["reports"][1]["status"] = "self_reported"
+        decision.gene_deepening_self_report = tampered
+        dim = _gene_expression_dimension(result)
+        self.assertFalse(
+            dim["self_report_receipt_matches_recomputed"])
+        self.assertIn(
+            "self_report_report_status_mismatch:"
+            "painting_caisson", dim["self_report_mismatches"])
+        # Credit a withheld gene by doctoring the supplied
+        # list inside the receipt only.
+        doctored = gene_deepening_self_report_receipt(
+            "neo_chinese", [report("corridor_gallery")],
+            consulted=True, basis="test",
+            supplied_partial_ids=["corridor_gallery"])
+        decision.gene_deepening_self_report = doctored
+        dim = _gene_expression_dimension(result)
+        self.assertFalse(
+            dim["self_report_receipt_matches_recomputed"])
+        self.assertIn(
+            "self_report_supplied_partial_ids_mismatch",
+            dim["self_report_mismatches"])
+        self.assertIn(
+            "self_report_report_status_mismatch:"
+            "corridor_gallery", dim["self_report_mismatches"])
+        # Missing receipt: named, counts zero, not matching.
+        decision.gene_deepening_self_report = None
+        dim = _gene_expression_dimension(result)
+        self.assertFalse(
+            dim["self_report_receipt_matches_recomputed"])
+        self.assertEqual(dim["self_report_mismatches"],
+                         ["self_report_receipt_missing"])
+        self.assertEqual(
+            dim["self_reported_no_scene_signal_count"], 0)
+
+    def test_gene_self_report_fake_provider_partial_and_gap(self):
+        # Fake provider (mock translate, no network) reports
+        # one supplied partial gene and one gap gene every
+        # round; the first-round dimension must credit only
+        # the partial claim, name the gap invalid_not_partial,
+        # and keep both separate from emission counts.
+        def report(gid):
+            return GeneDeepeningReport(
+                gene_id=gid, deepening="deepened",
+                program_evidence="living adjacent_to courtyard")
+
+        r, calls = self._run_llm_fake_provider(reports=[
+            report("roof_hierarchy"),
+            report("painting_caisson")])
+        self.assertEqual(len(calls), 5)
+        g = r["cases"][0]["dimensions"]["gene_expression"]
+        self.assertTrue(g["self_report_planner_consulted"])
+        self.assertEqual(
+            g["self_report_basis"],
+            "llm_gene_deepening_reports_checked_"
+            "against_supplied_partial_genes")
+        self.assertIn(
+            "roof_hierarchy",
+            g["self_report_supplied_partial_ids_recomputed"])
+        self.assertEqual(
+            g["self_reported_no_scene_signal_count"], 1)
+        self.assertEqual(
+            g["self_reported_no_scene_signal_ids"],
+            ["roof_hierarchy"])
+        self.assertEqual(
+            g["self_reported_with_scene_signal_count"], 0)
+        self.assertEqual(g["self_report_invalid_count"], 1)
+        self.assertEqual(
+            g["self_report_invalid_ids_by_kind"]
+            ["invalid_not_partial"], ["painting_caisson"])
+        self.assertEqual(g["self_report_not_consulted_count"], 0)
+        self.assertEqual(
+            g["self_report_not_reported_count"],
+            g["partial_count"] - 1)
+        self.assertTrue(
+            g["self_report_receipt_matches_recomputed"])
+        agg = r["summary_by_dimension"]["gene_expression"]
+        self.assertEqual(
+            agg["self_reported_no_scene_signal_count"], 1)
+        self.assertEqual(agg["self_report_invalid_counts_by_kind"]
+                         ["invalid_not_partial"], 1)
+        self.assertEqual(agg["self_report_planner_consulted_cases"],
+                         1)
+        self.assertEqual(
+            agg["cases_with_self_report_receipt_mismatch"], [])
+        # The claim did not leak into emission: emitted ids
+        # are scene signals only, roof_hierarchy has none.
+        self.assertNotIn("roof_hierarchy",
+                         g["partial_emitted_ids"])
 
     def test_gene_selection_dimension_rule_mode(self):
         r = run_eval("rule")
@@ -326,7 +511,8 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertIn("PARTI_LLM_API_KEY", r["blocked_reason"])
         self.assertNotIn("summary_by_dimension", r)
 
-    def _run_llm_fake_provider(self, side_effect=None):
+    def _run_llm_fake_provider(self, side_effect=None,
+                               reports=()):
         calls = []
 
         def fake(prompt, style_context=None,
@@ -338,7 +524,9 @@ class EvalHarnessTests(unittest.TestCase):
                 "iteration": bool(iteration_context)})
             if side_effect is not None:
                 raise side_effect
-            return house(), []
+            return ProgramTranslation(
+                program=house(), capability_gaps=[],
+                gene_deepening_reports=tuple(reports))
 
         with mock.patch.dict(os.environ, _FAKE_LLM_ENV), \
                 mock.patch.object(agent, "translate_description",
