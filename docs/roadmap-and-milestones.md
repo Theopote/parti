@@ -52,6 +52,15 @@ Linux 侧 e522421 全量 644 测试通过（增量 55 同步时复跑）。
 4. **CompiledGeometry**：❌ 缺口确认（verdict 第 4 项）；M1 不因此项假装全链路打通。补入口与总纲冻结政策的张力待 Navi 定夺。
 5. **密钥边界**：✅ 关闭（增量 53 移出 `PartiCore` + 2026-12-26 真机编译通过）。
 
+### 2026-12-27 真机深度验收与跨端收口冲刺回执（UE 5.8.4）
+
+针对 `d087d1b`（增量 86）按 14 项真机清单完成审查与集中收口修复后，UE `5.8.4-58902052` 真机实测达成以下闭环（详见 `docs/next-sprint-handoff-2026-12-27.md`）：
+- **三目标全绿构建**：`UnrealEditor`、`UnrealGame (Development)`、`UnrealGame (Shipping)` 全部 `ExitCode=0` 零警告（修复 `PartiTerrainSampler.cpp` Runtime 越界调用 `GetActorLabel()` → `GetActorNameOrLabel()` 并加入 CI 静态守卫）。
+- **三维几何与渲染根治**：修复 UE 5.8 左手系 `FDynamicMesh3` 三角形绕序 `(V0, V2, V1)`、逐面独立顶点消除非流形丢三角破面、建筑级逐面硬法线、Channel B 批量扫掠切向轴 `MakeFromXZ` + `MaterialSlot` 写入 + 斜接 `EnableMitering(1.5)`、材质槽 2 半透明玻璃 `M_SimpleTranslucent`、+2cm 防地坪闪烁、4 层斗拱与阶梯吻兽造型。
+- **跨端能力与交互闭环**：UE 面板（中英文实时切换）已打通 `FormRecipe`（3 预设 + 9 种屋顶）、WP-1 六栋街区细分总图（`layout="subdivision"`，Shell-Only 提速 **45.6×**：`3,347 ms → 73.3 ms`）、WP-10 四机位防遮挡跳转（过滤 `SM_SkySphere`/地板）、3D 视口锚点放置、15 步本地场景撤销历史栈、`HttpNoProxy` 本地回环代理直连、以及 LLM 原生 Anthropic `/v1/messages` + `POST /v1/settings/llm/test` 真实连通性诊断。
+- **架构瘦身**：`parti/hybrid_compiler.py`（3,407 行）已拆分为 `parti/compiler/` 7 模块子包，全仓 75 个 Python 模块零循环依赖（`IMPORT_CYCLES=[]`），904+ 项测试全绿。
+- **待补单一尾项**：Nanite 烘焙本身已真机跑通（生成 `/Game/PartiGenerated/SM_Parti_20261227_132101` + 原生 ISM），仅余“移出 `Plugins\Parti` 重开工程”的独立渲染截图留证；旧版 `CompiledGeometry v0` 维持冻结，全仓唯一几何交付通道为 `HybridCompiledScene v2`。
+
 ### M2 验收标准（视口交互与室内深化）
 1. **视口直接编辑**：用户可在 UE 5.8 视口中直接绘制任意凸/凹多边形用地，Parti 实时将多边形传给 Python 端完成退界与原型求解（不再局限于矩形用地）。
 2. **房间级锁定**：用户在视口选中单个房间并点击 `Lock Room`，后续自然语言修改或切换变体时，该房间的位置与面积 100% 不被覆盖，若冲突则明确报错。
