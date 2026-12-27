@@ -1,0 +1,31 @@
+Running AutomationTool...
+Using bundled DotNet SDK version: 10.0 win-x64
+Starting AutomationTool...
+Parsing command line: BuildPlugin -Plugin=D:\development\parti\ue-plugin\Parti\Parti.uplugin -Package=D:\development\parti\Saved\PartiPluginBuild -TargetPlatforms=Win64 -Rocket
+Initializing script modules...
+Total script module initialization time: 0.19 s.
+Using C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe
+Executing commands...
+Copying 28 file(s) using max 64 thread(s)
+Reading plugin from D:\development\parti\Saved\PartiPluginBuild\HostProject\Plugins\Parti\Parti.uplugin...
+Building plugin for host platforms: Win64
+Running: C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\ThirdParty\DotNet\10.0\win-x64\dotnet.exe "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" UnrealEditor Win64 Development -Project="D:\development\parti\Saved\PartiPluginBuild\HostProject\HostProject.uproject" -plugin="D:\development\parti\Saved\PartiPluginBuild\HostProject\Plugins\Parti\Parti.uplugin" -noubtmakefiles -manifest="D:\development\parti\Saved\PartiPluginBuild\HostProject\Saved\Manifest-UnrealEditor-Win64-Development.xml" -nohotreload -log="C:\Users\navib\AppData\Roaming\Unreal Engine\AutomationTool\Logs\C+Program+Files+Epic+Games+UE_5.8\UBA-UnrealEditor-Win64-Development.txt"
+Log file: C:\Users\navib\AppData\Roaming\Unreal Engine\AutomationTool\Logs\C+Program+Files+Epic+Games+UE_5.8\UBA-UnrealEditor-Win64-Development.txt
+Determining max actions to execute in parallel (16 physical cores, 24 logical cores)
+  Executing up to 16 processes, one per physical core
+UbaServer - Listening on 0.0.0.0:1345
+Creating makefile for UnrealEditor (no existing makefile)
+UHT compiled-in object format Default
+Writing manifest to D:\development\parti\Saved\PartiPluginBuild\HostProject\Saved\Manifest-UnrealEditor-Win64-Development.xml
+Building UnrealEditor...
+===== Toolchain Information =====
+Using ISPC compiler (C:\Program Files\Epic Games\UE_5.8\Engine\Source\ThirdParty\Intel\ISPC\bin\Windows\ispc.exe)
+  Intel(r) Implicit SPMD Program Compiler (Intel(r) ISPC), 1.24.0 (build commit  @ 20250404, LLVM 18.1.2)
+Using Visual Studio 14.44.35230 toolchain (C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207) and Windows 10.0.26100.0 SDK (C:\Program Files (x86)\Windows Kits\10).
+[Adaptive Build] Excluded from PartiCore unity file: PartiCoreModule.cpp, PartiBuildingActor.cpp, PartiSiteBoundaryActor.cpp, PartiHybridCompiler.cpp, PartiHybridParser.cpp, PartiTerrainSampler.cpp, PartiBackendClient.cpp
+[Adaptive Build] Excluded from PartiEditor unity file: PartiEditorModule.cpp, PartiViewportCapturer.cpp, PartiLlmSettingsClient.cpp, SPartiArchitectPanel.cpp
+===== End Toolchain Information =====
+Using Unreal Build Accelerator local executor to run 21 action(s)
+  CPU 16 physical cores, 24 logical cores
+  Memory 63.82 GB physical, 30.49 GB/67.82 GB committed
+  UBA Storage capacity 40 GB

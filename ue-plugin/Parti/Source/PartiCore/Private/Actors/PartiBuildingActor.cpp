@@ -19,6 +19,8 @@ APartiBuildingActor::APartiBuildingActor()
 	ShellMeshComponent = CreateDefaultSubobject<UDynamicMeshComponent>(TEXT("PartiShellMesh"));
 	ShellMeshComponent->SetupAttachment(SceneRoot);
 	ShellMeshComponent->SetMobility(EComponentMobility::Movable);
+	// +2 cm vertical lift avoids coplanar Z-fighting with UE default Z=0 floor planes
+	ShellMeshComponent->SetRelativeLocation(FVector(0.0, 0.0, 2.0));
 }
 
 void APartiBuildingActor::GenerateFromBackend()
@@ -117,6 +119,17 @@ void APartiBuildingActor::DesignFromPrompt(const FString& Prompt, const FString&
 
 FPartiCompileReceipt APartiBuildingActor::ApplyHybridScene(const FPartiHybridScene& Scene)
 {
+	if (bHasActiveScene)
+	{
+		if (SceneHistory.Num() >= 15)
+		{
+			SceneHistory.RemoveAt(0);
+		}
+		SceneHistory.Add(ActiveScene);
+	}
+	ActiveScene = Scene;
+	bHasActiveScene = true;
+
 	LastReceipt = FPartiHybridCompiler::CompileSceneToActor(
 		this, ShellMeshComponent, Scene, TectonicKit, KitISMComponents,
 		&AccentLightComponents, bSpawnArchitecturalLights);
@@ -126,6 +139,25 @@ FPartiCompileReceipt APartiBuildingActor::ApplyHybridScene(const FPartiHybridSce
 		LastReceipt.InstancesPlaced, AccentLightComponents.Num(),
 		Scene.Degradations.Num(), LastReceipt.CompileMs);
 	return LastReceipt;
+}
+
+bool APartiBuildingActor::UndoLastGeneration()
+{
+	if (SceneHistory.Num() == 0)
+	{
+		LastStatusMessage = TEXT("Nothing left to undo in Parti history.");
+		return false;
+	}
+	const FPartiHybridScene Prev = SceneHistory.Pop();
+	ActiveScene = Prev;
+	bHasActiveScene = true;
+	LastReceipt = FPartiHybridCompiler::CompileSceneToActor(
+		this, ShellMeshComponent, Prev, TectonicKit, KitISMComponents,
+		&AccentLightComponents, bSpawnArchitecturalLights);
+	LastStatusMessage = FString::Printf(
+		TEXT("Restored previous scene '%s' (%d undo steps remaining)."),
+		*Prev.SceneName, SceneHistory.Num());
+	return true;
 }
 
 void APartiBuildingActor::ClearGenerated()

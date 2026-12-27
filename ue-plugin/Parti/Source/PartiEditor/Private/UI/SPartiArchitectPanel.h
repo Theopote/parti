@@ -32,6 +32,7 @@ private:
 	FReply OnStartBackendClicked();
 	FReply OnNextVariantClicked();
 	FReply OnOpenSvgPlanClicked();
+	FReply OnUndoLocalClicked();
 	FReply OnRollbackClicked();
 	FReply OnApplyLlmSettingsClicked(bool bClear);
 	FReply OnTestLlmConnectionClicked();
@@ -47,6 +48,8 @@ private:
 	bool bCustomBaseUrlMode = false;
 	int32 CurrentSeed = 0;
 	int32 CurrentCameraViewIndex = 0;
+	// 0 = SingleBuilding, 1 = Masterplan, 2 = FormRecipe
+	int32 LastGenerationMode = 0;
 
 	TArray<TSharedPtr<FString>> ProgramOptions;
 	TArray<TSharedPtr<FString>> TypologyOptions;

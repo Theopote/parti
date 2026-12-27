@@ -94,7 +94,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Parti|Actions")
 	FPartiCompileReceipt ApplyHybridScene(const FPartiHybridScene& Scene);
 
+	/** Restore the previous generated HybridCompiledScene (works across async HTTP updates). */
+	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
+	bool UndoLastGeneration();
+
 	/** Clear generated shell and ISM components. */
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
 	void ClearGenerated();
+
+private:
+	bool bHasActiveScene = false;
+	FPartiHybridScene ActiveScene;
+	TArray<FPartiHybridScene> SceneHistory;
 };

@@ -178,8 +178,8 @@ namespace
 		if (Low.Contains(TEXT("lime")) || Low.Contains(TEXT("white"))) return { FLinearColor(0.84f, 0.81f, 0.75f), 0.88f, false };
 		if (Low.Contains(TEXT("stucco"))) return { FLinearColor(0.76f, 0.59f, 0.42f), 0.88f, false };
 		if (Low.Contains(TEXT("terracotta"))) return { FLinearColor(0.54f, 0.21f, 0.12f), 0.85f, false };
-		if (Low.Contains(TEXT("ibushi"))) return { FLinearColor(0.14f, 0.16f, 0.19f), 0.55f, false };
-		if (Low.Contains(TEXT("clay")) || Low.Contains(TEXT("slate"))) return { FLinearColor(0.18f, 0.20f, 0.23f), 0.82f, false };
+		if (Low.Contains(TEXT("ibushi"))) return { FLinearColor(0.05f, 0.06f, 0.075f), 0.55f, false };
+		if (Low.Contains(TEXT("clay")) || Low.Contains(TEXT("slate"))) return { FLinearColor(0.06f, 0.07f, 0.085f), 0.82f, false };
 		if (Low.Contains(TEXT("standing_seam")) || Low.Contains(TEXT("metal"))) return { FLinearColor(0.24f, 0.27f, 0.30f), 0.45f, false };
 		if (Low.Contains(TEXT("polished_concrete")) || Low.Contains(TEXT("terrazzo"))) return { FLinearColor(0.52f, 0.52f, 0.50f), 0.38f, false };
 		if (Low.Contains(TEXT("exposed_concrete")) || Low.Contains(TEXT("board_formed")) || Low.Contains(TEXT("concrete"))) return { FLinearColor(0.45f, 0.46f, 0.45f), 0.84f, false };
@@ -288,7 +288,9 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 			Inst.SemanticRole == TEXT("shading_louver") ||
 			Inst.SemanticRole == TEXT("balcony_railing") ||
 			Inst.SemanticRole == TEXT("loggia_railing") ||
-			Inst.SemanticRole == TEXT("eave_bracket")))
+			Inst.SemanticRole == TEXT("eave_bracket") ||
+			Inst.KitTag == TEXT("abstracted_dougong") ||
+			Inst.KitTag == TEXT("abstracted_chiwen")))
 		{
 			ProceduralAssemblies.Add(&Inst);
 		}
@@ -309,33 +311,40 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 
 		for (const FPartiShellMesh& Shell : Scene.Shells)
 		{
-			TArray<int32> VertMap;
-			VertMap.Reserve(Shell.VerticesCm.Num());
-			for (const FVector& V : Shell.VerticesCm)
-			{
-				VertMap.Add(Mesh.AppendVertex(FVector3d(V.X, V.Y, V.Z)));
-			}
-
+			// Allocate per-face vertices so touching slabs/walls never share a
+			// non-manifold edge (FDynamicMesh3 rejects a 3rd triangle on any
+			// shared edge with NonManifoldID, which caused missing diagonal halves).
 			for (const FPartiShellFace& Face : Shell.Faces)
 			{
 				const int32 NumIdx = Face.Vertices.Num();
 				if (NumIdx < 3) continue;
 
-				const int32 V0 = Face.Vertices[0];
-				if (!VertMap.IsValidIndex(V0)) continue;
+				TArray<int32, TInlineAllocator<8>> FaceVerts;
+				bool bAllValid = true;
+				for (int32 k = 0; k < NumIdx; ++k)
+				{
+					const int32 SrcIdx = Face.Vertices[k];
+					if (!Shell.VerticesCm.IsValidIndex(SrcIdx))
+					{
+						bAllValid = false;
+						break;
+					}
+					const FVector& V = Shell.VerticesCm[SrcIdx];
+					FaceVerts.Add(Mesh.AppendVertex(FVector3d(V.X, V.Y, V.Z)));
+				}
+				if (!bAllValid) continue;
 
+				const int32 ClampedSlot = FMath::Clamp(Face.MaterialSlot, 0, 4);
 				for (int32 i = 1; i + 1 < NumIdx; ++i)
 				{
-					const int32 V1 = Face.Vertices[i];
-					const int32 V2 = Face.Vertices[i + 1];
-					if (!VertMap.IsValidIndex(V1) || !VertMap.IsValidIndex(V2)) continue;
-
-					const int32 Tid = Mesh.AppendTriangle(VertMap[V0], VertMap[V1], VertMap[V2]);
+					// Parti emits right-handed CCW rings reversed after Y-flip; UE's left-handed
+					// FDynamicMesh3 front-face normal is (V2-V0)x(V1-V0), so (V0, V2, V1) faces outward.
+					const int32 Tid = Mesh.AppendTriangle(FaceVerts[0], FaceVerts[i + 1], FaceVerts[i]);
 					if (Tid >= 0)
 					{
 						if (MatAttr)
 						{
-							MatAttr->SetValue(Tid, FMath::Clamp(Face.MaterialSlot, 0, 4));
+							MatAttr->SetValue(Tid, ClampedSlot);
 						}
 						++Receipt.ShellTriangles;
 					}
@@ -410,12 +419,37 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 				}
 				++Receipt.InstancesPlaced;
 			}
-			else if (Inst->SemanticRole == TEXT("eave_bracket"))
+			else if (Inst->SemanticRole == TEXT("eave_bracket") || Inst->KitTag == TEXT("abstracted_dougong"))
 			{
-				// 3-tier stepped East Asian dougong / corbel bracket supporting deep eaves
-				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H * 0.2), FVector(W * 0.30, D * 0.25, H * 0.16), 4, Receipt.ShellTriangles);
-				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H * 0.52), FVector(W * 0.42, D * 0.38, H * 0.16), 4, Receipt.ShellTriangles);
-				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H * 0.84), FVector(W * 0.50, D * 0.50, H * 0.16), 4, Receipt.ShellTriangles);
+				// Authentic 4-tier corbelled East Asian dougong bracket set (坐斗 -> 华拱 -> 泥道拱 -> 撩檐枋)
+				const double BaseW = FMath::Min(W, 90.0);
+				const double BaseD = FMath::Min(D, 75.0);
+				const double BaseH = FMath::Min(H, 55.0);
+				// Tier 1: 座斗 (capital block)
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, BaseH * 0.14), FVector(BaseW * 0.22, BaseD * 0.22, BaseH * 0.14), 4, Receipt.ShellTriangles);
+				// Tier 2: 泥道拱 (transverse lower arm) + 华拱 (outward cantilever arm)
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, BaseH * 0.38), FVector(BaseW * 0.42, BaseD * 0.12, BaseH * 0.10), 4, Receipt.ShellTriangles);
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, -BaseD * 0.08, BaseH * 0.42), FVector(BaseW * 0.12, BaseD * 0.38, BaseH * 0.10), 4, Receipt.ShellTriangles);
+				// Tier 3: 瓜子拱 (wider transverse arm) + upper small blocks (散斗)
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, -BaseD * 0.14, BaseH * 0.66), FVector(BaseW * 0.50, BaseD * 0.14, BaseH * 0.10), 4, Receipt.ShellTriangles);
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(-BaseW * 0.36, -BaseD * 0.14, BaseH * 0.56), FVector(BaseW * 0.08, BaseD * 0.10, BaseH * 0.08), 4, Receipt.ShellTriangles);
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(+BaseW * 0.36, -BaseD * 0.14, BaseH * 0.56), FVector(BaseW * 0.08, BaseD * 0.10, BaseH * 0.08), 4, Receipt.ShellTriangles);
+				// Tier 4: 撩檐枋 (top eave bearing beam)
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, -BaseD * 0.18, BaseH * 0.88), FVector(BaseW * 0.54, BaseD * 0.24, BaseH * 0.11), 4, Receipt.ShellTriangles);
+				++Receipt.InstancesPlaced;
+			}
+			else if (Inst->KitTag == TEXT("abstracted_chiwen"))
+			{
+				// Sculpted stepped East Asian roof-ridge finial (吻兽) instead of a raw cube
+				const double CW = FMath::Min(W, 48.0);
+				const double CD = FMath::Min(D, 26.0);
+				const double CH = FMath::Min(H, 60.0);
+				// Base collar riding the ridge
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, CH * 0.16), FVector(CW * 0.46, CD * 0.45, CH * 0.16), 4, Receipt.ShellTriangles);
+				// Swept vertical body
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(-CW * 0.08, 0, CH * 0.48), FVector(CW * 0.30, CD * 0.36, CH * 0.22), 4, Receipt.ShellTriangles);
+				// Upturned curved tail crest
+				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(-CW * 0.22, 0, CH * 0.82), FVector(CW * 0.20, CD * 0.26, CH * 0.18), 4, Receipt.ShellTriangles);
 				++Receipt.InstancesPlaced;
 			}
 		}
@@ -430,7 +464,9 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 			}
 		}
 
-		FMeshNormals::QuickRecomputeOverlayNormals(Mesh);
+		// Per-triangle architectural flat normals prevent diagonal Gouraud shading bands on walls/roofs
+		Mesh.EnableAttributes();
+		FMeshNormals::InitializeOverlayToPerTriangleNormals(Mesh.Attributes()->PrimaryNormals());
 	}, EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, false);
 
 	// World-scale architectural Box UVs (1m = 100cm tiling) for PBR materials

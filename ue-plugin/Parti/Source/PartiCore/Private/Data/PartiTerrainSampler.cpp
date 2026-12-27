@@ -97,11 +97,22 @@ FString FPartiTerrainSampler::ScanNeighborBuildingsJson(
 		{
 			continue;
 		}
+		const FString Label = Actor->GetActorNameOrLabel();
+		const FString LowLabel = Label.ToLower();
+		// Skip sky domes, ground planes, landscapes, and Parti's own baked assets
+		if (LowLabel.Contains(TEXT("skysphere")) || LowLabel.Contains(TEXT("skydome")) ||
+			LowLabel.Contains(TEXT("backdrop")) || LowLabel.Contains(TEXT("floor")) ||
+			LowLabel.Contains(TEXT("ground")) || LowLabel.Contains(TEXT("plane")) ||
+			LowLabel.Contains(TEXT("landscape")) || LowLabel.Contains(TEXT("parti")))
+		{
+			continue;
+		}
 		FVector BoundsOrigin;
 		FVector BoundsExtent;
 		Actor->GetActorBounds(false, BoundsOrigin, BoundsExtent);
 		if (BoundsExtent.X <= 0.0 || BoundsExtent.Y <= 0.0
-			|| BoundsExtent.Z <= 0.0)
+			|| BoundsExtent.Z < 50.0
+			|| BoundsExtent.X > 15000.0 || BoundsExtent.Y > 15000.0)
 		{
 			continue;
 		}
@@ -128,7 +139,7 @@ FString FPartiTerrainSampler::ScanNeighborBuildingsJson(
 			TEXT("{\"name\":\"%s\",\"min_x_m\":%.2f,\"min_y_m\":%.2f,"
 				 "\"max_x_m\":%.2f,\"max_y_m\":%.2f,\"height_m\":%.2f,"
 				 "\"base_z_m\":%.2f}"),
-			*EscapeJsonName(Actor->GetActorNameOrLabel()),
+			*EscapeJsonName(Label),
 			MinX, MinY, MaxX, MaxY, HeightM, BaseZ));
 	}
 	return FString::Printf(TEXT("[%s]"), *FString::Join(Entries, TEXT(",")));

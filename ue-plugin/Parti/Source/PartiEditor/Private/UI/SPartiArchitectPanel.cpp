@@ -423,6 +423,14 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 								SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Bake Native Nanite StaticMesh"), TEXT("烘焙为原生 Nanite 静态网格 (可卸插件)")); })
 							]
 						]
+						+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)
+						[
+							SNew(SButton)
+							.OnClicked_Raw(this, &SPartiArchitectPanel::OnUndoLocalClicked)
+							[
+								SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Undo Last"), TEXT("撤销上一步")); })
+							]
+						]
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
 							SNew(SButton)
@@ -747,6 +755,7 @@ FReply SPartiArchitectPanel::OnGenerateClicked(bool bMasterplan)
 	Actor->Modify();
 	Actor->BackendUrl = BackendUrl;
 	Actor->bMasterplanMode = bMasterplan;
+	LastGenerationMode = bMasterplan ? 1 : 0;
 	Actor->ExampleProgram = SelectedProgram.IsValid() ? *SelectedProgram : TEXT("house");
 	Actor->Typology = SelectedTypology.IsValid() ? *SelectedTypology : TEXT("u_courtyard");
 	Actor->StyleId = SelectedStyle.IsValid() ? *SelectedStyle : TEXT("neo_chinese");
@@ -781,6 +790,7 @@ FReply SPartiArchitectPanel::OnCompileFormRecipeClicked()
 	Actor->BackendUrl = BackendUrl;
 	Actor->StyleId = SelectedStyle.IsValid() ? *SelectedStyle : TEXT("neo_chinese");
 	Actor->FormPreset = SelectedFormPreset.IsValid() ? *SelectedFormPreset : TEXT("neo_chinese_courtyard_hall");
+	LastGenerationMode = 2;
 	Actor->RoofFormOverride = SelectedRoofForm.IsValid() ? *SelectedRoofForm : TEXT("preset_default");
 	Actor->GenerateFormRecipeFromBackend();
 
@@ -1105,7 +1115,54 @@ FReply SPartiArchitectPanel::OnStartBackendClicked()
 FReply SPartiArchitectPanel::OnNextVariantClicked()
 {
 	++CurrentSeed;
+	auto AdvanceOption = [](const TArray<TSharedPtr<FString>>& Opts, TSharedPtr<FString>& Selected)
+	{
+		if (Opts.Num() == 0) return;
+		int32 CurIdx = 0;
+		for (int32 i = 0; i < Opts.Num(); ++i)
+		{
+			if (Opts[i] == Selected)
+			{
+				CurIdx = i;
+				break;
+			}
+		}
+		Selected = Opts[(CurIdx + 1) % Opts.Num()];
+	};
+
+	if (LastGenerationMode == 2)
+	{
+		AdvanceOption(FormPresetOptions, SelectedFormPreset);
+		return OnCompileFormRecipeClicked();
+	}
+	if (LastGenerationMode == 1)
+	{
+		AdvanceOption(LayoutOptions, SelectedLayout);
+		return OnGenerateClicked(true);
+	}
+	AdvanceOption(TypologyOptions, SelectedTypology);
 	return OnGenerateClicked(false);
+}
+
+FReply SPartiArchitectPanel::OnUndoLocalClicked()
+{
+	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
+	if (!Actor)
+	{
+		StatusText = bUseChinese ? TEXT("当前关卡没有可撤销的 Parti 建筑。") : TEXT("No active Parti actor to undo.");
+		return FReply::Handled();
+	}
+	if (Actor->UndoLastGeneration())
+	{
+		StatusText = bUseChinese
+			? FString::Printf(TEXT("已撤销并恢复上一版三维建筑：%s"), *Actor->LastStatusMessage)
+			: Actor->LastStatusMessage;
+	}
+	else
+	{
+		StatusText = bUseChinese ? TEXT("没有更多可撤销的历史步骤（至少先生成两次）。") : TEXT("No earlier Parti scene in undo history.");
+	}
+	return FReply::Handled();
 }
 
 FReply SPartiArchitectPanel::OnOpenSvgPlanClicked()
