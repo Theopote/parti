@@ -42,6 +42,7 @@ from .gene_retrieval import (conflict_disposition_receipt,
                              select_genes_for_intent)
 from .iteration_context import (iteration_brief,
                                 partial_focus_disposition_receipt)
+from .gene_expression import partial_gene_expression_receipt
 from .style_genes import STYLE_GENE_SETS, genes_for_style
 from .typology import TYPOLOGIES, solve_typology
 
@@ -284,6 +285,17 @@ class PartiDecision:
     # gap genes listed uncounted. None only before design()
     # fills it; every completed design carries the receipt.
     partial_focus_disposition: Optional[dict] = None
+    # Increment 101: per-design expression check for THIS
+    # design's partial genes -- emitted / not_emitted where a
+    # compiled-scene emission signal is registered (sweep kind,
+    # kit tag/role, loggia face marker), no_scene_signal where
+    # no per-design measurement exists and only a planner
+    # self-report channel could evidence deepening. Emission
+    # is preset/typology driven: it evidences presence in this
+    # design, never planner deepening, and does not rewrite
+    # the partial-focus disposition. None only before design()
+    # fills it; every completed design carries the receipt.
+    partial_gene_expression: Optional[dict] = None
 
 
 @dataclass
@@ -1414,6 +1426,33 @@ class ArchitectSession:
                 continue
             kept_proposals.append(asdict(prop))
         decision.critique_proposals = kept_proposals
+        # Increment 101: per-design partial-gene expression
+        # check against the compiled scene. The gene audit
+        # lists partial genes by static capability; this
+        # receipt measures which of them actually emitted
+        # their registered artefact in this design, which did
+        # not, and which have no scene signal at all. It does
+        # not credit the planner: emission is preset/typology
+        # driven, and the disposition receipt above keeps its
+        # unnamed_no_evidence state regardless.
+        decision.partial_gene_expression = (
+            partial_gene_expression_receipt(
+                decision.style_id, scene, degs))
+        _expr_counts = decision.partial_gene_expression[
+            "counts"]
+        if sum(_expr_counts.values()):
+            decision.assumptions.append(
+                f"partial gene expression in this design: "
+                f"{_expr_counts['emitted']} emitted / "
+                f"{_expr_counts['not_emitted']} not_emitted / "
+                f"{_expr_counts['no_scene_signal']} "
+                f"no_scene_signal (compiled-scene emission "
+                f"signals only, scope per gene in "
+                f"decision.partial_gene_expression; emission "
+                f"is preset/typology driven and does not "
+                f"credit the planner with deepening, "
+                f"no_scene_signal genes could only be "
+                f"evidenced by a planner self-report channel)")
         if decision.is_masterplan:
             decision.assumptions.append(
                 "gene audit scope: audited decision style "
@@ -1493,6 +1532,8 @@ class ArchitectSession:
                 decision.iteration_context_prompt,
             "partial_focus_disposition":
                 decision.partial_focus_disposition,
+            "partial_gene_expression":
+                decision.partial_gene_expression,
         })
         return DesignResult(
             session_id=self.session_id,

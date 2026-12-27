@@ -46,9 +46,13 @@ partial gene never transitions to expressed within a style.
 Consulted-but-unnamed is therefore recorded as
 ``unnamed_no_evidence`` -- deepened or ignored, the system
 cannot distinguish, and the receipt says so instead of
-crediting a deepening nobody verified. Resolving that
-ambiguity needs a design-dependent gene-expression check or a
-dedicated self-report channel; neither exists yet.
+crediting a deepening nobody verified. Increment 101 adds a
+design-dependent expression check for the 19 of 87 partial
+genes with a compiled-scene emission signal
+(``parti.gene_expression``); it evidences presence in the
+design, not planner deepening, and does not rewrite this
+receipt's states. The remaining 68 still need a dedicated
+self-report channel, which does not exist yet.
 """
 from __future__ import annotations
 
