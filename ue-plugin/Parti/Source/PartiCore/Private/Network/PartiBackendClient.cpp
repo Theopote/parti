@@ -3,6 +3,7 @@
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Serialization/JsonWriter.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -13,16 +14,29 @@ TSharedRef<IHttpRequest, ESPMode::ThreadSafe> FPartiBackendClient::CreateLocalAw
 		Url.Contains(TEXT("://127.0.0.1")) ||
 		Url.Contains(TEXT("://localhost")) ||
 		Url.Contains(TEXT("://[::1]"));
-	const FString SavedProxy = bIsLoopback ? Http.GetProxyAddress() : FString();
-	if (bIsLoopback && !SavedProxy.IsEmpty())
+	if (bIsLoopback)
 	{
-		Http.SetProxyAddress(FString());
+		// UE 5.8 reads HttpNoProxy -> CURLOPT_NOPROXY on the HTTP worker thread
+		// inside FCurlHttpRequest::SetupRequest(). Ensuring 127.0.0.1/localhost
+		// is in HttpNoProxy guarantees loopback never gets routed to system
+		// proxies like Clash (127.0.0.1:7890) while keeping external proxies intact.
+		const FString CurrentNoProxy = Http.GetHttpNoProxy();
+		if (!CurrentNoProxy.Contains(TEXT("127.0.0.1")) || !CurrentNoProxy.Contains(TEXT("localhost")))
+		{
+			FString Updated = CurrentNoProxy;
+			if (!Updated.IsEmpty() && !Updated.EndsWith(TEXT(",")))
+			{
+				Updated += TEXT(",");
+			}
+			Updated += TEXT("127.0.0.1,localhost,::1");
+			if (GConfig)
+			{
+				GConfig->SetString(TEXT("HTTP"), TEXT("HttpNoProxy"), *Updated, GEngineIni);
+			}
+			Http.UpdateConfigs();
+		}
 	}
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = Http.CreateRequest();
-	if (bIsLoopback && !SavedProxy.IsEmpty())
-	{
-		Http.SetProxyAddress(SavedProxy);
-	}
 	Req->SetURL(Url);
 	Req->SetTimeout(30.0f);
 	return Req;

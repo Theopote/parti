@@ -1075,6 +1075,14 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
         def _do_get(self) -> None:
             from urllib.parse import parse_qs, urlparse
             route = urlparse(self.path).path
+            if route == "/":
+                self._send_json(200, {
+                    "status": "ok",
+                    "service": "Parti Local Backend",
+                    "health": "/health",
+                    "hybrid_schema_version": HYBRID_SCHEMA_VERSION,
+                })
+                return
             if route == "/health":
                 llm_stat = get_llm_settings_status()
                 self._send_json(200, {
