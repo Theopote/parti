@@ -1,4 +1,4 @@
-# Planner 推理评测基准（增量 88，gene_selection 维度增量 90）
+# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94）
 
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
@@ -24,6 +24,17 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   basis 逐例具名）；`planner_recorded_selection` 单列——rule
   模式 planner 不记录咨询子集，重算不冒充 planner 已咨询，
   LLM 模式记录存在时与重算比对。
+- `iteration_context`（增量 94）：每例在同一 session 用同 prompt
+  跑第二轮，历史是第一轮真实基因审计（不注入 fixture、不发明
+  历史）。harness 按 planner 实际风格的意图子集确定性重算裁剪
+  简报（与增量 92 LLM 路径同口径；期望风格检索在 gene_selection
+  维度量），逐项核不变量：首轮无 proposal_context、次轮有、
+  gap 基因全量在简报、partial 焦点在子集内、扣下的 partial
+  具名、expressed id 不进简报、回执字符数与简报一致。
+  `planner_recorded_iteration_context` 单列——rule 模式恒为
+  false，重算不冒充 planner 已咨询；LLM 模式记录存在时与重算
+  比对，回退未消费单列。代价：每例两次 planner 调用，llm 模式
+  即每例两次 BYOK 调用（provenance 具名）。
 - `compile`：shell / instance / sweep 计数与是否建成。
 
 ## 模式与诚实边界
@@ -69,3 +80,11 @@ program_match 2 / dimension_coverage 16 / coverage_fallback 0）、
 仍为 0（继续具名），用途词扩展找回 mise_no_ma 与
 unagi_nedoko 两席 program_match。判据与防误报设计见
 gene-retrieval.md「用途词扩展」。
+
+## iteration_context 首跑（2026-12-27，rule 模式，8 例）
+
+8/8 例有真实历史，不变量 56/56 全过；partial 焦点 33 + 具名
+扣下 29 = 第一轮 partial 全集 62，gap 23 全量在简报，简报
+合计 7316 字符，planner 记录 0（rule 模式如实）。这只证明
+裁剪契约成立，不证明 LLM 拿到简报后真会深化 partial——
+待 BYOK key 跑 llm 模式实测。

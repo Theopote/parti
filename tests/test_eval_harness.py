@@ -40,10 +40,12 @@ class EvalHarnessTests(unittest.TestCase):
         for banned in ("overall_score", "total_score", "score",
                        "ranking", "grade"):
             self.assertNotIn(banned, set(_keys(r)))
+        # Increment 94 adds iteration_context; the set grows by
+        # exactly that dimension, nothing merged or dropped.
         self.assertEqual(set(r["summary_by_dimension"]),
                          {"intent", "constraints", "honesty",
                           "gene_expression", "gene_selection",
-                          "compile"})
+                          "iteration_context", "compile"})
         first = r["cases"][0]["dimensions"]
         self.assertEqual(first["intent"]["mismatches"], [])
         self.assertEqual(first["constraints"]["matched_count"], 3)
@@ -88,6 +90,37 @@ class EvalHarnessTests(unittest.TestCase):
                 self.assertEqual(
                     g["unresolved_conflict_count"],
                     g["conflict_proposal_count"])
+
+    def test_iteration_context_dimension_rule_mode(self):
+        r = run_eval("rule")
+        agg = r["summary_by_dimension"]["iteration_context"]
+        self.assertEqual(agg["cases_with_history"], 8)
+        self.assertEqual(agg["cases_with_mismatch"], [])
+        self.assertEqual(agg["invariant_matched_count"],
+                         agg["invariant_checked_count"])
+        # Focus + withheld = every partial gene from round one;
+        # trimming names the withheld, it does not drop them.
+        self.assertEqual(
+            agg["partial_focus_count"]
+            + agg["partial_withheld_count"],
+            r["summary_by_dimension"]["gene_expression"]
+            ["partial_count"])
+        self.assertEqual(agg["gap_count"], 23)
+        # Rule planner never supplies the brief to an LLM prompt;
+        # recomputation must not claim it did.
+        self.assertEqual(agg["planner_recorded_cases"], 0)
+        for c in r["cases"]:
+            d = c["dimensions"]["iteration_context"]
+            self.assertTrue(d["available"])
+            self.assertFalse(
+                d["planner_recorded_iteration_context"])
+            self.assertIsNone(d["recorded_matches_recomputed"])
+            self.assertEqual(d["style_basis"],
+                             "actual_style_mirrors_llm_path")
+            self.assertIn("no fixture injected",
+                          d["history_source"])
+        self.assertIn("two BYOK calls per case",
+                      r["provenance"]["second_round_per_case"])
 
     def test_gene_selection_mismatch_and_no_gene_set_named(self):
         withheld = EvalCase(

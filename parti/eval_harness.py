@@ -3,7 +3,8 @@
 A fixed intent set run through the architect planner, scored by
 deterministic checks listed separately per dimension -- intent match,
 stated-constraint match, honesty/provenance, style-gene expression,
-style-gene retrieval (increment 90), compile outcome. Dimensions
+style-gene retrieval (increment 90), iteration context
+(increment 94), compile outcome. Dimensions
 are never merged into one score: a
 planner that matches style but silently falls back, or compiles
 cleanly while ignoring the brief, must stay visible as exactly that.
@@ -28,7 +29,17 @@ the LLM path, so ``planner_recorded_selection`` is reported
 separately and, when present, compared against the recomputation.
 
 Each case runs in a fresh ArchitectSession so proposal context from
-a previous case cannot contaminate the next. Expectations are
+a previous case cannot contaminate the next. The iteration_context
+dimension then runs a second round in that same session with the
+same prompt: the history it measures is the first round's real
+gene audit, never an invented fixture. The harness recomputes the
+trimmed brief deterministically and checks its invariants (gap
+genes in full, partial focus inside the intent subset, withheld
+partial genes named, expressed ids withheld); whether the planner
+itself recorded supplying it to an LLM prompt is reported
+separately (rule mode never does, and recomputation must not
+claim otherwise). A second round doubles planner calls per case,
+which in llm mode means two BYOK calls per case. Expectations are
 derived from the intent text itself, not fitted to current planner
 output: a mismatch is a finding about the planner, reported by
 field name, not a harness failure to be tuned away.
@@ -40,6 +51,7 @@ from typing import Optional
 
 from .architect_agent import ArchitectSession, DesignBrief, llm_configured
 from .gene_retrieval import select_genes_for_intent
+from .iteration_context import iteration_brief
 from .style_genes import gene_brief_for_style
 
 EVAL_SET_VERSION = "intent-set-v1"
@@ -198,11 +210,113 @@ def _gene_selection_dimension(case: EvalCase, decision) -> dict:
     return dim
 
 
+
+def _iteration_context_dimension(case: EvalCase, first, second) -> dict:
+    """Second round in the same session, same prompt (increment 94).
+
+    History is the first round's real audit carried by the session;
+    nothing is fixture-injected. The trimmed brief is recomputed
+    from the second decision's proposal_context exactly as the LLM
+    path builds it (intent subset from the gene_selection basis),
+    and its invariants are checked by name.
+    """
+    d2 = second.decision
+    ctx = d2.proposal_context
+    recorded = d2.iteration_context_prompt
+    checks = [
+        _check("first_round_no_proposal_context", True,
+               first.decision.proposal_context is None),
+        _check("second_round_has_proposal_context", True,
+               ctx is not None),
+    ]
+    if ctx is None:
+        dim = _dimension(checks)
+        dim.update({
+            "available": False,
+            "reason": ("second round carried no proposal_context; "
+                       "no iteration history exists to measure "
+                       "and none was invented"),
+            "planner_recorded_iteration_context": bool(recorded),
+        })
+        return dim
+    # Mirror the LLM path exactly: it trims by the planner's own
+    # recorded selection for its actual style (increment 92), not
+    # by the intent-expected style -- trimming partial genes of
+    # one style by another style's subset would manufacture an
+    # empty focus. Expected-style retrieval is measured in the
+    # gene_selection dimension instead.
+    selection = select_genes_for_intent(d2.style_id, case.prompt)
+    selected_ids = ([g.id for g in selection.selected]
+                    if selection is not None else None)
+    brief, receipt = iteration_brief(
+        ctx, d2.candidate_comparison,
+        current_style_id=d2.style_id,
+        selected_gene_ids=selected_ids)
+    pc = receipt["proposal_context"]
+    focus, withheld = pc["partial_focus_ids"], pc["partial_withheld_ids"]
+    checks += [
+        _check("gap_genes_all_in_brief", True,
+               all(g in brief for g in pc["gap_ids"])),
+        _check("partial_focus_within_selected", True,
+               selected_ids is None
+               or all(g in selected_ids for g in focus)),
+        _check("partial_withheld_named", True,
+               all(g in brief for g in withheld)
+               if pc["applied"] else pc["applied"] is False),
+        _check("expressed_ids_withheld_from_brief", True,
+               not any(g in brief
+                       for g in pc["expressed_ids_withheld_from_prompt"])),
+        _check("receipt_chars_match_brief", len(brief),
+               receipt["chars"]),
+    ]
+    dim = _dimension(checks)
+    dim.update({
+        "available": True,
+        "second_round_prompt": "same prompt, same session",
+        "history_source": ("first round gene audit carried by "
+                           "the session; no fixture injected"),
+        "sources": receipt["sources"],
+        "applied": pc["applied"],
+        "trim_basis": pc["trim_basis"],
+        "partial_focus_count": len(focus),
+        "partial_focus_ids": focus,
+        "partial_withheld_count": len(withheld),
+        "partial_withheld_ids": withheld,
+        "gap_count": len(pc["gap_ids"]),
+        "expressed_count": pc["expressed_count"],
+        "brief_chars": len(brief),
+        "selection_source": "harness_recomputed_for_eval",
+        "style_basis": "actual_style_mirrors_llm_path",
+        "planner_style_id": d2.style_id,
+        "expected_style_id": case.expected_style,
+        "planner_recorded_iteration_context": bool(recorded),
+        "recorded_matches_recomputed": (
+            recorded.get("chars") == receipt["chars"]
+            and recorded.get("sources") == receipt["sources"]
+            if recorded else None),
+        "recorded_consumed_by_fallback": (
+            recorded.get("consumed_by_fallback")
+            if recorded else None),
+        "second_round_source": d2.source,
+        "note": ("recomputation measures the trimming contract; "
+                 "planner_recorded_iteration_context says whether "
+                 "the planner itself supplied it to an LLM prompt "
+                 "(LLM path only; rule mode never records it)"),
+    })
+    return dim
+
+
 def _score_case(case: EvalCase, mode: str) -> dict:
     brief = DesignBrief(prompt=case.prompt, use_llm=(mode == "llm"),
                         **case.brief_kwargs)
-    result = ArchitectSession(f"eval-{case.case_id}").design(brief)
+    session = ArchitectSession(f"eval-{case.case_id}")
+    result = session.design(brief)
     d = result.decision
+    # Second round, same prompt, same session: real first-round
+    # audit history for the iteration_context dimension.
+    second = session.design(DesignBrief(
+        prompt=case.prompt, use_llm=(mode == "llm"),
+        **case.brief_kwargs))
 
     intent_checks = []
     if case.expected_style is not None:
@@ -256,6 +370,8 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                          "from another style"),
             },
             "gene_selection": _gene_selection_dimension(case, d),
+            "iteration_context": _iteration_context_dimension(
+                case, result, second),
             "compile": {
                 "shell_count": len(scene.shells),
                 "instance_count": len(scene.instances),
@@ -295,6 +411,12 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                           "baseline, NOT an LLM result"),
         "llm_configured": llm_configured(),
         "fresh_session_per_case": True,
+        "second_round_per_case": ("same prompt in the same "
+                                  "session; history is the first "
+                                  "round's real gene audit, no "
+                                  "fixture injected; llm mode "
+                                  "therefore makes two BYOK "
+                                  "calls per case"),
         "scoring": ("deterministic checks per dimension, listed "
                     "separately; no merged score by design"),
     }
@@ -411,6 +533,38 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     c["dimensions"]["gene_selection"].get(
                         "full_set_brief_chars") or 0 for c in ok),
             },
+            "iteration_context": {
+                "cases_with_history": sum(
+                    1 for c in ok
+                    if c["dimensions"]["iteration_context"]
+                    ["available"]),
+                "partial_focus_count": sum(
+                    c["dimensions"]["iteration_context"].get(
+                        "partial_focus_count", 0) for c in ok),
+                "partial_withheld_count": sum(
+                    c["dimensions"]["iteration_context"].get(
+                        "partial_withheld_count", 0) for c in ok),
+                "gap_count": sum(
+                    c["dimensions"]["iteration_context"].get(
+                        "gap_count", 0) for c in ok),
+                "brief_chars": sum(
+                    c["dimensions"]["iteration_context"].get(
+                        "brief_chars", 0) for c in ok),
+                "planner_recorded_cases": sum(
+                    1 for c in ok
+                    if c["dimensions"]["iteration_context"]
+                    ["planner_recorded_iteration_context"]),
+                "invariant_matched_count": sum(
+                    c["dimensions"]["iteration_context"]
+                    ["matched_count"] for c in ok),
+                "invariant_checked_count": sum(
+                    c["dimensions"]["iteration_context"]
+                    ["checked_count"] for c in ok),
+                "cases_with_mismatch": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["iteration_context"]
+                    ["mismatches"]],
+            },
             "compile": {
                 "built_cases": sum(
                     1 for c in ok
@@ -426,5 +580,8 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "any merged ranking of planners or cases",
             "retrieval quality beyond the genes the intent text "
             "itself names (lexical matching; synonyms can miss)",
+            "whether an LLM actually deepens partial genes when "
+            "given the iteration brief (needs BYOK key run; the "
+            "dimension checks the trimming contract only)",
         ],
     }
