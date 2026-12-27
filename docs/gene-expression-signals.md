@@ -21,7 +21,8 @@ AI 建筑师推理层候选 n。增量 100 把「咨询后未在 capability_gaps
 - **68 条**无场景信号：其 `parti_fields` 是预设参数或空间/材料
   语义，没有逐设计测量。它们只能靠专用自报通道（LLM 输出新
   字段，需改 schema 与 translate 返回口径）证据深化——单独一
-  增量评估，本增量不做。nordic_timber 与 art_deco_tower 两站
+  增量评估，本增量不做。（增量 103 已落地该通道，见
+  `docs/gene-deepening-self-report.md`。）nordic_timber 与 art_deco_tower 两站
   partial 全部无信号，如实为 0，不凑。
 - 通用通道**故意不算信号**：`cornice` sweep 几乎每种风格都发，
   不能证明 classical `entablature_cornice`；实心 `plinth` 面

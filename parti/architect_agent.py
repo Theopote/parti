@@ -42,7 +42,8 @@ from .gene_retrieval import (conflict_disposition_receipt,
                              select_genes_for_intent)
 from .iteration_context import (iteration_brief,
                                 partial_focus_disposition_receipt)
-from .gene_expression import partial_gene_expression_receipt
+from .gene_expression import (gene_deepening_self_report_receipt,
+                              partial_gene_expression_receipt)
 from .style_genes import STYLE_GENE_SETS, genes_for_style
 from .typology import TYPOLOGIES, solve_typology
 
@@ -296,6 +297,16 @@ class PartiDecision:
     # the partial-focus disposition. None only before design()
     # fills it; every completed design carries the receipt.
     partial_gene_expression: Optional[dict] = None
+    # Increment 103: planner self-report channel for partial
+    # genes (candidate p) -- the dedicated channel increment
+    # 101 said the 68 no-scene-signal partial genes need. A
+    # report is credited self_reported only for a partial gene
+    # actually supplied to the LLM; gap/expressed/unknown/
+    # not-supplied reports are named invalid, never credited.
+    # Self-report is a claim with cited program evidence, not
+    # a measurement, and rewrites neither the disposition nor
+    # the emission receipt. None only before design() fills it.
+    gene_deepening_self_report: Optional[dict] = None
 
 
 @dataclass
@@ -925,6 +936,12 @@ class ArchitectSession:
         _llm_consulted = False
         _llm_attempt_failed = False
         _llm_gap_texts: list = []
+        # Increment 103: self-reports returned by the LLM call
+        # and the partial genes actually supplied to it (the
+        # intent subset's partial genes); a report naming a
+        # gene outside that set is invalid, not credited.
+        _llm_gene_reports: list = []
+        _supplied_partial_ids = None
         # Increment 99: entries actually supplied to the LLM
         # (pre-LLM derivation); None when no site_context was
         # supplied to an attempted LLM call.
@@ -974,6 +991,10 @@ class ArchitectSession:
                 selection = select_genes_for_intent(
                     decision.style_id, brief.prompt)
                 _gene_selection_obj = selection
+                if selection is not None:
+                    _supplied_partial_ids = [
+                        g.id for g in selection.selected
+                        if g.capability == "partial"]
                 if selection is not None:
                     style_context = selection.brief
                     decision.gene_selection = selection.to_dict()
@@ -1088,10 +1109,18 @@ class ArchitectSession:
                         "this session; LLM prompt carries no "
                         "iteration context (none invented)")
                 try:
-                    llm_prog, gaps = translate_description(
+                    _translation = translate_description(
                         brief.prompt, style_context=style_context,
                         site_strategy_context=site_strategy_context,
                         iteration_context=iteration_context)
+                    llm_prog, gaps = _translation
+                    # Increment 103: a plain (program, gaps)
+                    # tuple from a fake transport carries no
+                    # reports -- recorded as no claim made,
+                    # never invented.
+                    _llm_gene_reports = list(getattr(
+                        _translation, "gene_deepening_reports",
+                        ()) or ())
                     prog = llm_prog
                     decision.source = "llm_planner"
                     _llm_consulted = True
@@ -1453,6 +1482,59 @@ class ArchitectSession:
                 f"credit the planner with deepening, "
                 f"no_scene_signal genes could only be "
                 f"evidenced by a planner self-report channel)")
+        # Increment 103: validate the planner's partial-gene
+        # self-reports against the genes actually supplied.
+        # Basis mirrors the other disposition receipts; invalid
+        # reports become named degradations so a fake claim
+        # (gap gene, withheld gene) is visible, not filed away.
+        if _llm_consulted:
+            _sr_basis = ("llm_gene_deepening_reports_checked_"
+                         "against_supplied_partial_genes")
+        elif _llm_attempt_failed:
+            _sr_basis = ("llm_call_failed_rule_fallback_"
+                         "made_no_self_reports")
+        elif _rollback_of is not None:
+            _sr_basis = ("rollback_rederived_llm_not_rerun_"
+                         "original_self_reports_not_carried")
+        elif decision.is_masterplan:
+            _sr_basis = "masterplan_llm_not_consulted"
+        elif not brief.prompt.strip():
+            _sr_basis = "empty_prompt_no_genes_supplied_to_llm"
+        else:
+            _sr_basis = "rule_planner_llm_not_consulted"
+        decision.gene_deepening_self_report = (
+            gene_deepening_self_report_receipt(
+                decision.style_id, _llm_gene_reports,
+                consulted=_llm_consulted, basis=_sr_basis,
+                supplied_partial_ids=(
+                    _supplied_partial_ids
+                    if _llm_consulted else None)))
+        _sr = decision.gene_deepening_self_report
+        _sr_counts = _sr["counts"]
+        for _row in _sr["reports"]:
+            if _row["status"] != "self_reported":
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} not credited "
+                    f"({_row['status']}): {_row['reason']}"))
+        if _sr_counts["partial_total"] or _sr_counts[
+                "invalid_reports"]:
+            decision.assumptions.append(
+                f"partial gene self-reports: "
+                f"{_sr_counts['self_reported']} self_reported "
+                f"({_sr_counts['self_reported_no_scene_signal']} "
+                f"no_scene_signal / "
+                f"{_sr_counts['self_reported_with_scene_signal']} "
+                f"with scene signal) / "
+                f"{_sr_counts['not_reported']} not_reported / "
+                f"{_sr_counts['not_consulted']} not_consulted / "
+                f"{_sr_counts['invalid_reports']} invalid "
+                f"({_sr_basis}); self-report is the planner's "
+                f"claim with cited program evidence in "
+                f"decision.gene_deepening_self_report, not a "
+                f"measurement, and no gene capability, "
+                f"disposition or emission state was upgraded")
         if decision.is_masterplan:
             decision.assumptions.append(
                 "gene audit scope: audited decision style "
@@ -1534,6 +1616,8 @@ class ArchitectSession:
                 decision.partial_focus_disposition,
             "partial_gene_expression":
                 decision.partial_gene_expression,
+            "gene_deepening_self_report":
+                decision.gene_deepening_self_report,
         })
         return DesignResult(
             session_id=self.session_id,

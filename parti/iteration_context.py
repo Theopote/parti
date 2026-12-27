@@ -51,8 +51,10 @@ design-dependent expression check for the 19 of 87 partial
 genes with a compiled-scene emission signal
 (``parti.gene_expression``); it evidences presence in the
 design, not planner deepening, and does not rewrite this
-receipt's states. The remaining 68 still need a dedicated
-self-report channel, which does not exist yet.
+receipt's states. Increment 103 lands the dedicated
+self-report channel for the remaining 68
+(``gene_deepening_reports``); it records the planner's claim
+separately and likewise does not rewrite this receipt.
 """
 from __future__ import annotations
 

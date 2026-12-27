@@ -32,8 +32,9 @@ art-deco ``night_lighting_crown``. Partial genes without a
 registered signal are classified ``no_scene_signal``: their
 ``parti_fields`` are preset parameters or spatial/material
 semantics with no per-design measurement, so only a dedicated
-planner self-report channel (a new LLM output field, its own
-increment) could evidence deepening them.
+planner self-report channel (landed increment 103:
+``gene_deepening_self_report_receipt`` below) could evidence
+deepening them.
 
 Honesty boundary, stated in every receipt: emission evidences
 that the gene's emitted part is present in *this* compiled
@@ -355,4 +356,157 @@ def partial_gene_expression_receipt(style_id: str, scene,
                  "evidence deepening them. The partial-focus "
                  "disposition states are unchanged by this "
                  "receipt"),
+    }
+
+
+def _report_fields(report):
+    """(gene_id, deepening, program_evidence) from a report
+    object or dict; malformed reports refused by name -- the
+    parser already enforces shape, so a bad one here is a
+    caller bug, not planner output to forgive."""
+    if isinstance(report, dict):
+        values = (report.get("gene_id"), report.get("deepening"),
+                  report.get("program_evidence"))
+    else:
+        values = (getattr(report, "gene_id", None),
+                  getattr(report, "deepening", None),
+                  getattr(report, "program_evidence", None))
+    if not all(isinstance(v, str) and v.strip() for v in values):
+        raise ValueError(
+            f"gene deepening report must carry non-empty "
+            f"gene_id/deepening/program_evidence, got {values!r}")
+    return values
+
+
+def gene_deepening_self_report_receipt(
+        style_id: str, reports, *, consulted: bool, basis: str,
+        supplied_partial_ids=None) -> dict:
+    """Validate planner self-reports for this design (inc. 103).
+
+    Candidate p: the dedicated channel increment 101 said the
+    68 no-scene-signal partial genes would need. A report is
+    credited ``self_reported`` only when the gene is partial
+    in the resolved style's gene set AND was actually supplied
+    to the planner (``supplied_partial_ids``; None means the
+    caller cannot name the supplied set, stated in the
+    receipt, and only the partial check applies). Reports
+    naming a gap/expressed/unknown gene
+    (``invalid_not_partial`` -- a gap gene can never be
+    self-reported as deepened), a partial gene that was not
+    supplied (``invalid_not_supplied``), or arriving when no
+    planner was consulted (``invalid_not_consulted``) are
+    named and never credited. Duplicate gene ids are refused.
+
+    Honesty boundary: ``self_reported`` records the planner's
+    claim with its cited program evidence; the evidence text
+    is not independently verified against the program or the
+    compiled scene in this increment, the gene stays partial,
+    and neither the partial-focus disposition nor the
+    scene-emission receipt is rewritten. ``not_reported`` is
+    no claim made -- not proof the gene was ignored.
+    """
+    gene_set = STYLE_GENE_SETS.get(style_id)
+    genes = GENE_SETS[gene_set] if gene_set else []
+    by_id = {g.id: g for g in genes}
+    partial_ids = [g.id for g in genes
+                   if g.capability == "partial"]
+    supplied = (None if supplied_partial_ids is None
+                else list(supplied_partial_ids))
+    if supplied is not None:
+        unknown_supplied = [g for g in supplied
+                            if g not in partial_ids]
+        if unknown_supplied:
+            raise ValueError(
+                f"supplied_partial_ids names non-partial "
+                f"gene(s) {unknown_supplied} for style "
+                f"{style_id!r}; refusing a stale supplied set")
+    parsed, seen = [], set()
+    for report in reports or ():
+        gene_id, deepening, evidence = _report_fields(report)
+        if gene_id in seen:
+            raise ValueError(
+                f"duplicate gene deepening report for "
+                f"{gene_id!r}; one report per gene")
+        seen.add(gene_id)
+        parsed.append((gene_id, deepening, evidence))
+    report_rows, credited = [], {}
+    counts = {"partial_total": len(partial_ids),
+              "self_reported": 0, "not_reported": 0,
+              "not_consulted": 0, "invalid_reports": 0,
+              "self_reported_no_scene_signal": 0,
+              "self_reported_with_scene_signal": 0}
+    for gene_id, deepening, evidence in parsed:
+        if not consulted:
+            status = "invalid_not_consulted"
+            reason = ("no planner was consulted this round, "
+                      "so no self-report can be credited")
+        elif gene_id not in partial_ids:
+            status = "invalid_not_partial"
+            gene = by_id.get(gene_id)
+            reason = (
+                f"gene capability is {gene.capability!r} in "
+                f"gene set {gene_set!r}, not partial; only "
+                f"partial genes can be self-reported"
+                if gene is not None else
+                f"unknown gene id for gene set {gene_set!r}"
+                if gene_set else
+                f"style {style_id!r} has no gene set")
+        elif supplied is not None and gene_id not in supplied:
+            status = "invalid_not_supplied"
+            reason = ("partial gene was not in the subset "
+                      "supplied to the planner this round")
+        else:
+            status, reason = "self_reported", None
+            credited[gene_id] = (deepening, evidence)
+        if status == "self_reported":
+            counts["self_reported"] += 1
+            key = ("self_reported_with_scene_signal"
+                   if (gene_set, gene_id) in EMISSION_SIGNALS
+                   else "self_reported_no_scene_signal")
+            counts[key] += 1
+        else:
+            counts["invalid_reports"] += 1
+        report_rows.append({
+            "gene_id": gene_id, "status": status,
+            "deepening": deepening,
+            "program_evidence": evidence, "reason": reason})
+    gene_rows = []
+    for gene_id in partial_ids:
+        if not consulted:
+            status = "not_consulted"
+        elif gene_id in credited:
+            status = "self_reported"
+        else:
+            status = "not_reported"
+        if status != "self_reported":
+            counts[status] += 1
+        deepening, evidence = credited.get(gene_id, (None, None))
+        gene_rows.append({
+            "gene_id": gene_id, "status": status,
+            "signal_class": (
+                "scene_emission"
+                if (gene_set, gene_id) in EMISSION_SIGNALS
+                else "no_scene_signal"),
+            "supplied_to_planner": (
+                None if supplied is None
+                else gene_id in supplied),
+            "deepening": deepening,
+            "program_evidence": evidence})
+    return {
+        "style_id": style_id, "gene_set": gene_set,
+        "planner_consulted": consulted, "basis": basis,
+        "supplied_partial_ids": supplied,
+        "genes": gene_rows, "reports": report_rows,
+        "counts": counts,
+        "note": ("self_reported is the planner's claim with "
+                 "cited program evidence, not a measurement: "
+                 "the evidence text is not independently "
+                 "verified against the program or scene here, "
+                 "the gene stays partial, and the partial-"
+                 "focus disposition and scene-emission "
+                 "receipts are unchanged. not_reported means "
+                 "no claim was made, not proof the gene was "
+                 "ignored. Invalid reports are named, never "
+                 "credited; a gap gene can never be "
+                 "self-reported as deepened"),
     }

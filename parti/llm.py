@@ -10,7 +10,9 @@ places geometry (see README). This module is split in two:
   fallback: no key, an HTTP error, or a malformed response raises an
   explicit error -- never a rule-based guess or a mock in disguise.
 - Parsing: :func:`parse_program_json` is a pure function from model text
-  to ``(Program, capability_gaps)``. It is strict, mirroring the IR rule
+  to a :class:`ProgramTranslation` (program, capability_gaps, and --
+  increment 103 -- gene_deepening_reports, the planner self-report
+  channel for partial style genes). It is strict, mirroring the IR rule
   that unknown fields are rejected, never silently kept: unknown fields,
   unknown enum values, duplicate room ids, dangling ``adjacent_to``
   references and non-positive areas are all collected and reported
@@ -62,6 +64,50 @@ class CapabilityGap:
     def to_dict(self) -> dict:
         return {"kind": self.kind.value, "source_text": self.source_text,
                 "detail": self.detail}
+
+
+@dataclass(frozen=True)
+class GeneDeepeningReport:
+    """One planner self-report that a partial style gene was
+    deepened through program choices (increment 103, candidate p).
+
+    This is a *claim with cited evidence*, not a measurement:
+    ``deepening`` says what the planner did with the gene's
+    principle, ``program_evidence`` must cite concrete choices in
+    the same output (room ids, adjacency, daylight flags,
+    entrance edge, site values) that carry it. Whether the gene
+    id is really a supplied partial gene of the resolved style
+    is checked by the architect session, which names invalid
+    reports instead of crediting them; a gap gene can never be
+    self-reported as deepened. The gene stays partial either
+    way -- a report never upgrades capability.
+    """
+    gene_id: str
+    deepening: str
+    program_evidence: str
+
+    def to_dict(self) -> dict:
+        return {"gene_id": self.gene_id,
+                "deepening": self.deepening,
+                "program_evidence": self.program_evidence}
+
+
+@dataclass(frozen=True)
+class ProgramTranslation:
+    """Result of parsing/translating one model output.
+
+    Iterating yields ``(program, capability_gaps)`` so existing
+    two-value unpacking keeps working; the self-report channel
+    rides as a named attribute instead of being silently dropped
+    by the old two-tuple shape (increment 103).
+    """
+    program: Program
+    capability_gaps: list
+    gene_deepening_reports: tuple = ()
+
+    def __iter__(self):
+        yield self.program
+        yield self.capability_gaps
 
 
 class LlmConfigError(ValueError):
@@ -194,6 +240,20 @@ PROGRAM_JSON_SCHEMA = {
                 },
             },
         },
+        "gene_deepening_reports": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["gene_id", "deepening",
+                             "program_evidence"],
+                "properties": {
+                    "gene_id": {"type": "string"},
+                    "deepening": {"type": "string"},
+                    "program_evidence": {"type": "string"},
+                },
+            },
+        },
         "capability_gaps": {
             "type": "array",
             "items": {
@@ -246,6 +306,15 @@ Rules:
     invent a value silently.
 - If everything is expressible, capability_gaps is an empty list. An empty
   list while dropping a requirement is the one unforgivable failure.
+- gene_deepening_reports is a self-report channel, not a score: include
+  an entry ONLY for a partial style gene supplied in your context that
+  you actually deepened through program choices in this output, citing
+  those choices (room ids, adjacency, daylight, entrance edge, site
+  values) in "program_evidence". Never report a gap gene, a gene that
+  was not supplied, or geometry/materials/preset behaviour you do not
+  control. Reporting a deepening does not remove the capability_gaps
+  entry for the gene's missing part. Omit the field or leave it empty
+  when you deepened nothing; an empty list claims nothing.
 """.format(schema=json.dumps(PROGRAM_JSON_SCHEMA, indent=2))
 
 
@@ -320,8 +389,10 @@ def build_messages(description: str,
             "gene you did deepen does not belong there), "
             "never fake a gap gene (name its id "
             "in capability_gaps if the program leans on it), "
-            "and do not silently switch to a non-selected "
-            "candidate's strategy.\n\n"
+            "report a partial gene you did deepen through "
+            "program choices in gene_deepening_reports with "
+            "the program evidence cited, and do not silently "
+            "switch to a non-selected candidate's strategy.\n\n"
             + iteration_context)
     return [{"role": "system", "content": system},
             {"role": "user", "content": description}]
@@ -332,7 +403,8 @@ def build_messages(description: str,
 # --------------------------------------------------------------------------
 
 _TOP_FIELDS = {"building_type", "site", "rooms", "corridor_width_m",
-               "capability_gaps"}
+               "capability_gaps", "gene_deepening_reports"}
+_REPORT_FIELDS = {"gene_id", "deepening", "program_evidence"}
 _SITE_FIELDS = {"width_m", "depth_m", "entrance_edge", "max_floors",
                 "floor_height_m"}
 _ROOM_FIELDS = {"id", "use", "target_area_m2", "min_width_m",
@@ -508,8 +580,44 @@ def _parse_gaps(raw, errors: list) -> list:
     return gaps
 
 
-def parse_program_json(text: str) -> tuple:
-    """Parse model output into ``(Program, list[CapabilityGap])``.
+def _parse_gene_reports(raw, errors: list) -> list:
+    """Strict shape check for the self-report channel. Semantic
+    validity (is this a supplied partial gene of the resolved
+    style?) is the architect session's check, because this
+    module does not know the style; shape violations and
+    duplicate gene ids are contract errors here."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        errors.append("gene_deepening_reports: must be an array")
+        return []
+    reports, seen = [], set()
+    for i, item in enumerate(raw):
+        path = f"gene_deepening_reports[{i}]"
+        if not isinstance(item, dict):
+            errors.append(f"{path}: must be an object")
+            continue
+        _unknown_fields(item, _REPORT_FIELDS, path, errors)
+        gene_id = _string(item, "gene_id", path, errors)
+        deepening = _string(item, "deepening", path, errors)
+        evidence = _string(item, "program_evidence", path, errors)
+        if gene_id is not None:
+            if gene_id in seen:
+                errors.append(
+                    f"{path}.gene_id: duplicate report for gene "
+                    f"{gene_id!r}; one report per gene")
+            seen.add(gene_id)
+        if gene_id and deepening and evidence:
+            reports.append(GeneDeepeningReport(
+                gene_id=gene_id, deepening=deepening,
+                program_evidence=evidence))
+    return reports
+
+
+def parse_program_json(text: str) -> ProgramTranslation:
+    """Parse model output into a :class:`ProgramTranslation`
+    (iterates as ``(Program, list[CapabilityGap])`` and carries
+    ``gene_deepening_reports``).
 
     Pure and strict: collects every contract violation and raises
     :class:`ProgramParseError` listing them all. Markdown fences, prose
@@ -566,6 +674,8 @@ def parse_program_json(text: str) -> tuple:
     corridor = _number(data, "corridor_width_m", "$", errors,
                        required=False, minimum=0.0, exclusive=False)
     gaps = _parse_gaps(data.get("capability_gaps"), errors)
+    reports = _parse_gene_reports(
+        data.get("gene_deepening_reports"), errors)
 
     if errors:
         raise ProgramParseError(errors)
@@ -577,7 +687,9 @@ def parse_program_json(text: str) -> tuple:
     ir_errors = program.validate()
     if ir_errors:
         raise ProgramParseError(ir_errors)
-    return program, gaps
+    return ProgramTranslation(
+        program=program, capability_gaps=gaps,
+        gene_deepening_reports=tuple(reports))
 
 
 def to_building_plan(program: Program, capability_gaps: list) -> BuildingPlan:
@@ -898,9 +1010,12 @@ def translate_description(description: str,
                           transport: Optional[Transport] = None,
                           style_context: Optional[str] = None,
                           site_strategy_context: Optional[str] = None,
-                          iteration_context: Optional[str] = None) -> tuple:
-    """Translate a natural-language description into
-    ``(Program, list[CapabilityGap])``.
+                          iteration_context: Optional[str] = None
+                          ) -> ProgramTranslation:
+    """Translate a natural-language description into a
+    :class:`ProgramTranslation` (iterates as
+    ``(Program, list[CapabilityGap])``, plus the
+    ``gene_deepening_reports`` self-report channel).
 
     Raises LlmConfigError before any network call if BYOK config is
     incomplete, LlmTransportError if the call/response fails, and

@@ -1,0 +1,184 @@
+"""Increment 103: partial-gene deepening self-report channel.
+
+Candidate p of the AI-architect reasoning line. Increment 101
+found 68 of 87 partial genes have no compiled-scene emission
+signal (45 of 62 partial genes in the increment-102 eval run),
+so only a dedicated planner self-report could evidence
+deepening them. This lands that channel end to end: strict
+``gene_deepening_reports`` parsing in the LLM contract, a
+validation receipt that credits only supplied partial genes
+(gap/expressed/unknown/withheld reports named invalid, never
+credited), and the decision record. Self-report is a claim
+with cited program evidence, not a measurement, and rewrites
+neither capability, disposition nor emission states.
+"""
+import copy
+import json
+import unittest
+from unittest import mock
+
+import parti.architect_agent as agent
+from parti.architect_agent import ArchitectSession, DesignBrief
+from parti.examples import house
+from parti.gene_expression import (
+    gene_deepening_self_report_receipt)
+from parti.llm import (GeneDeepeningReport, ProgramParseError,
+                       ProgramTranslation, parse_program_json)
+from tests.test_llm import VALID
+
+REPORT = {"gene_id": "roof_hierarchy",
+          "deepening": "main hall raised over side wings",
+          "program_evidence": "living 40m2 adjacent_to "
+                              "courtyard; entrance south"}
+
+
+def _report(gene_id):
+    return GeneDeepeningReport(
+        gene_id=gene_id, deepening="deepened",
+        program_evidence="living adjacent_to courtyard")
+
+
+class TestParseChannel(unittest.TestCase):
+    def test_reports_parse_and_two_value_unpack_kept(self):
+        data = copy.deepcopy(VALID)
+        data["gene_deepening_reports"] = [REPORT]
+        result = parse_program_json(json.dumps(data))
+        program, gaps = result  # old shape still unpacks
+        self.assertEqual(program.building_type, "house")
+        self.assertEqual(len(gaps), 2)
+        self.assertEqual(
+            result.gene_deepening_reports,
+            (GeneDeepeningReport(**REPORT),))
+
+    def test_absent_field_claims_nothing(self):
+        result = parse_program_json(json.dumps(VALID))
+        self.assertEqual(result.gene_deepening_reports, ())
+
+    def test_shape_violations_collected_by_name(self):
+        for mutate in (
+                lambda d: d.update(
+                    gene_deepening_reports="roof_hierarchy"),
+                lambda d: d.update(gene_deepening_reports=[
+                    {**REPORT, "score": 9}]),
+                lambda d: d.update(gene_deepening_reports=[
+                    {**REPORT, "program_evidence": "  "}]),
+                lambda d: d.update(gene_deepening_reports=[
+                    REPORT, REPORT]),
+                lambda d: d.update(gene_deepening_reports=[
+                    {"gene_id": "roof_hierarchy"}])):
+            data = copy.deepcopy(VALID)
+            mutate(data)
+            with self.assertRaises(ProgramParseError) as ctx:
+                parse_program_json(json.dumps(data))
+            self.assertTrue(any(
+                "gene_deepening_reports" in e
+                for e in ctx.exception.errors),
+                ctx.exception.errors)
+
+
+class TestReceiptValidation(unittest.TestCase):
+    SUPPLIED = ["roof_hierarchy", "corridor_gallery"]
+
+    def test_only_supplied_partial_genes_credited(self):
+        receipt = gene_deepening_self_report_receipt(
+            "neo_chinese",
+            [_report("roof_hierarchy"),      # supplied, no signal
+             _report("corridor_gallery"),    # supplied, signal
+             _report("axis_courtyard"),      # partial, withheld
+             _report("painting_caisson"),    # gap: never
+             _report("material_palette"),    # expressed
+             _report("no_such_gene")],
+            consulted=True, basis="test",
+            supplied_partial_ids=self.SUPPLIED)
+        by_id = {r["gene_id"]: r["status"]
+                 for r in receipt["reports"]}
+        self.assertEqual(by_id, {
+            "roof_hierarchy": "self_reported",
+            "corridor_gallery": "self_reported",
+            "axis_courtyard": "invalid_not_supplied",
+            "painting_caisson": "invalid_not_partial",
+            "material_palette": "invalid_not_partial",
+            "no_such_gene": "invalid_not_partial"})
+        self.assertEqual(receipt["counts"], {
+            "partial_total": 9, "self_reported": 2,
+            "not_reported": 7, "not_consulted": 0,
+            "invalid_reports": 4,
+            "self_reported_no_scene_signal": 1,
+            "self_reported_with_scene_signal": 1})
+        gap_row = [r for r in receipt["reports"]
+                   if r["gene_id"] == "painting_caisson"][0]
+        self.assertIn("'gap'", gap_row["reason"])
+        self.assertIn("not a measurement", receipt["note"])
+
+    def test_not_consulted_credits_nothing(self):
+        receipt = gene_deepening_self_report_receipt(
+            "neo_chinese", [_report("roof_hierarchy")],
+            consulted=False, basis="rule_planner")
+        self.assertEqual(receipt["reports"][0]["status"],
+                         "invalid_not_consulted")
+        self.assertEqual(receipt["counts"]["not_consulted"], 9)
+        self.assertEqual(receipt["counts"]["self_reported"], 0)
+
+    def test_duplicate_and_stale_supplied_refused(self):
+        with self.assertRaises(ValueError):
+            gene_deepening_self_report_receipt(
+                "neo_chinese",
+                [_report("roof_hierarchy"),
+                 _report("roof_hierarchy")],
+                consulted=True, basis="test")
+        with self.assertRaises(ValueError):
+            gene_deepening_self_report_receipt(
+                "neo_chinese", [], consulted=True, basis="test",
+                supplied_partial_ids=["painting_caisson"])
+
+
+class TestDesignIntegration(unittest.TestCase):
+    def test_llm_reports_validated_in_decision_and_log(self):
+        session = ArchitectSession()
+        translation = ProgramTranslation(
+            program=house(), capability_gaps=[],
+            gene_deepening_reports=(
+                _report("roof_hierarchy"),
+                _report("painting_caisson")))
+        with mock.patch.object(
+                agent, "translate_description",
+                return_value=translation):
+            result = session.design(DesignBrief(
+                prompt="中式合院住宅", use_llm=True))
+        receipt = result.decision.gene_deepening_self_report
+        self.assertEqual(receipt["counts"]["self_reported"], 1)
+        self.assertEqual(
+            receipt["counts"]
+            ["self_reported_no_scene_signal"], 1)
+        self.assertEqual(receipt["counts"]["invalid_reports"], 1)
+        self.assertIn("roof_hierarchy",
+                      receipt["supplied_partial_ids"])
+        # The fake gap-gene claim is a named degradation, and
+        # the gene audit still lists it as gap -- no upgrade.
+        self.assertTrue(any(
+            "painting_caisson" in d.detail
+            and "invalid_not_partial" in d.detail
+            for d in result.degradations))
+        self.assertIn(
+            "painting_caisson",
+            [g["id"] for g in
+             result.decision.gene_audit["gap"]])
+        self.assertTrue(any(
+            "partial gene self-reports: 1 self_reported"
+            in a for a in result.decision.assumptions))
+        self.assertEqual(
+            session.design_log[-1]
+            ["gene_deepening_self_report"], receipt)
+
+    def test_rule_round_not_consulted_named(self):
+        result = ArchitectSession().design(DesignBrief(
+            prompt="中式合院住宅", use_llm=False))
+        receipt = result.decision.gene_deepening_self_report
+        self.assertEqual(receipt["basis"],
+                         "rule_planner_llm_not_consulted")
+        self.assertEqual(receipt["counts"]["not_consulted"], 9)
+        self.assertEqual(receipt["counts"]["self_reported"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

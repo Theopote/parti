@@ -5,8 +5,10 @@ from .ir import (BuildingPlan, Degradation, Facade, FloorPlan, Massing,
 from .massing import (MassingMetrics, MassingParams, MassingResult,
                       apply_massing, derive_massing)
 from .llm import (PROGRAM_JSON_SCHEMA, SYSTEM_PROMPT, CapabilityGap,
-                  GapKind, LlmConfig, LlmConfigError, LlmTransportError,
-                  ProgramParseError, parse_program_json, to_building_plan,
+                  GapKind, GeneDeepeningReport, LlmConfig,
+                  LlmConfigError, LlmTransportError,
+                  ProgramParseError, ProgramTranslation,
+                  parse_program_json, to_building_plan,
                   translate_description)
 from .openings import (Opening, OpeningEvaluation, OpeningKind,
                        OpeningParams, OpeningResult, RoomOpeningMetrics,
@@ -114,6 +116,7 @@ from .gene_retrieval import (GeneConflictProposal, GeneMatch,
                              GeneSelection, intent_terms,
                              select_genes_for_intent)
 from .gene_expression import (EMISSION_SIGNALS,
+                              gene_deepening_self_report_receipt,
                               inventory_partial_gene_signals,
                               partial_gene_expression_receipt)
 
@@ -125,6 +128,7 @@ __all__ = [
     "PROGRAM_JSON_SCHEMA", "SYSTEM_PROMPT", "CapabilityGap", "GapKind",
     "LlmConfig", "LlmConfigError", "LlmTransportError", "ProgramParseError",
     "parse_program_json", "to_building_plan", "translate_description",
+    "GeneDeepeningReport", "ProgramTranslation",
     "Opening", "OpeningEvaluation", "OpeningKind", "OpeningParams",
     "OpeningResult", "RoomOpeningMetrics", "WallEdge",
     "evaluate_openings", "exterior_segments", "generate_openings",
@@ -142,6 +146,7 @@ __all__ = [
     "intent_terms", "select_genes_for_intent",
     "EMISSION_SIGNALS", "inventory_partial_gene_signals",
     "partial_gene_expression_receipt",
+    "gene_deepening_self_report_receipt",
     "Column", "Core", "EnvelopeSegment", "Level", "RoofZone",
     "SemanticAnchor", "SemanticSkeleton", "SiteSemantics",
     "SkeletonRequests", "Slab", "SpatialZone", "derive_skeleton",

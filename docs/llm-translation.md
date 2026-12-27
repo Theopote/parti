@@ -99,7 +99,10 @@ provider.
 
 ## Strict parsing: errors, not repairs
 
-`parse_program_json(text) -> (Program, list[CapabilityGap])` is a pure
+`parse_program_json(text) -> ProgramTranslation` (iterates as
+`(Program, list[CapabilityGap])`, plus `gene_deepening_reports` --
+the partial-gene self-report channel, increment 103, see
+`docs/gene-deepening-self-report.md`) is a pure
 function, separated from transport so it is fully testable offline. It
 collects **every** violation and raises `ProgramParseError` with the
 full list (`.errors`); nothing is guessed, defaulted-over, or repaired:
@@ -122,7 +125,8 @@ full list (`.errors`); nothing is guessed, defaulted-over, or repaired:
 
 Omitted *optional* fields (`min_width_m`, `needs_daylight`,
 `adjacent_to`, `corridor_width_m`, `entrance_edge`, `max_floors`,
-`floor_height_m`, `capability_gaps`) take the documented IR defaults.
+`floor_height_m`, `capability_gaps`, `gene_deepening_reports`) take
+the documented IR defaults (absent reports claim nothing).
 That is not a repair of invalid values — invalid values error — but it
 is a default, so the prompt instructs the model to emit every field it
 can determine and to record assumptions as `missing_info` gaps.
