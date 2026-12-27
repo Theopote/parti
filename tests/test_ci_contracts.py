@@ -88,8 +88,30 @@ class TestUEPluginContracts(unittest.TestCase):
         self.assertIn('TEXT("subdivision")', panel_cpp)
         self.assertIn("OnCompileFormRecipeClicked", panel_cpp)
         self.assertIn("OnCycleCameraViewClicked", panel_cpp)
+        self.assertIn("OnToggleLanguageClicked", panel_cpp)
+        self.assertIn("OnPlaceAnchorAtViewportClicked", panel_cpp)
+        self.assertIn("OnTestLlmConnectionClicked", panel_cpp)
+        self.assertIn("CreateLocalAwareRequest", client_cpp)
         self.assertIn('TEXT("/v1/form/compile")', client_cpp)
         self.assertIn('TEXT("/v1/cameras/plan")', client_cpp)
+
+    def test_llm_diagnostics_bilingual_and_redacted(self):
+        from parti.llm import _diagnose_http_error, test_llm_connection
+
+        code, en, zh = _diagnose_http_error(401, "invalid key", "deepseek-chat")
+        self.assertEqual(code, "invalid_api_key")
+        self.assertIn("401", en)
+        self.assertIn("401", zh)
+
+        code2, _, zh2 = _diagnose_http_error(402, "insufficient balance", "deepseek-chat")
+        self.assertEqual(code2, "insufficient_balance")
+        self.assertIn("余额不足", zh2)
+
+        # Unconfigured env returns structured failure without throwing
+        res = test_llm_connection()
+        if not res["ok"]:
+            self.assertIn("detail_zh", res)
+            self.assertIn("detail_en", res)
 
     def test_compiler_subpackage_and_subdivision_masterplan_route(self):
         import time

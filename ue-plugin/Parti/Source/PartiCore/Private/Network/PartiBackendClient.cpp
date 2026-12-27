@@ -6,6 +6,28 @@
 #include "Serialization/JsonWriter.h"
 #include "Serialization/JsonSerializer.h"
 
+TSharedRef<IHttpRequest, ESPMode::ThreadSafe> FPartiBackendClient::CreateLocalAwareRequest(const FString& Url)
+{
+	FHttpModule& Http = FHttpModule::Get();
+	const bool bIsLoopback =
+		Url.Contains(TEXT("://127.0.0.1")) ||
+		Url.Contains(TEXT("://localhost")) ||
+		Url.Contains(TEXT("://[::1]"));
+	const FString SavedProxy = bIsLoopback ? Http.GetProxyAddress() : FString();
+	if (bIsLoopback && !SavedProxy.IsEmpty())
+	{
+		Http.SetProxyAddress(FString());
+	}
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = Http.CreateRequest();
+	if (bIsLoopback && !SavedProxy.IsEmpty())
+	{
+		Http.SetProxyAddress(SavedProxy);
+	}
+	Req->SetURL(Url);
+	Req->SetTimeout(30.0f);
+	return Req;
+}
+
 void FPartiBackendClient::RequestSingleBuilding(
 	const FString& BackendUrl,
 	const FString& ExampleName,
@@ -59,8 +81,7 @@ void FPartiBackendClient::RequestCameraPlan(
 	}
 	Payload += TEXT("}");
 
-	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
-	Req->SetURL(BackendUrl + TEXT("/v1/cameras/plan"));
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/v1/cameras/plan"));
 	Req->SetVerb(TEXT("POST"));
 	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 	Req->SetContentAsString(Payload);
@@ -169,8 +190,7 @@ void FPartiBackendClient::RequestHealthCheck(
 	const FString& BackendUrl,
 	FOnPartiTextReceived OnComplete)
 {
-	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
-	Req->SetURL(BackendUrl + TEXT("/health"));
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/health"));
 	Req->SetVerb(TEXT("GET"));
 	Req->OnProcessRequestComplete().BindLambda(
 		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
@@ -232,8 +252,7 @@ void FPartiBackendClient::RequestCandidatesSummary(
 	int32 Seed,
 	FOnPartiTextReceived OnComplete)
 {
-	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
-	Req->SetURL(BackendUrl + TEXT("/v1/candidates"));
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/v1/candidates"));
 	Req->SetVerb(TEXT("POST"));
 	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 	Req->SetContentAsString(FString::Printf(TEXT("{\"example\":\"%s\",\"seed\":%d}"), *ExampleName, Seed));
@@ -295,8 +314,7 @@ void FPartiBackendClient::RequestLockElement(
 	FString Payload;
 	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
 
-	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
-	Req->SetURL(BackendUrl + TEXT("/v1/session/lock"));
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/v1/session/lock"));
 	Req->SetVerb(TEXT("POST"));
 	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 	Req->SetContentAsString(Payload);
@@ -340,8 +358,7 @@ void FPartiBackendClient::RequestCritique(
 	FString Payload;
 	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
 
-	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
-	Req->SetURL(BackendUrl + TEXT("/v1/critique"));
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/v1/critique"));
 	Req->SetVerb(TEXT("POST"));
 	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 	Req->SetContentAsString(Payload);
@@ -389,8 +406,7 @@ void FPartiBackendClient::RequestSolveSitePolygon(
 	const FString& PlotPolygonJson,
 	FOnPartiEnvelopeReceived OnComplete)
 {
-	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
-	Req->SetURL(BackendUrl + TEXT("/v1/site/polygon"));
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/v1/site/polygon"));
 	Req->SetVerb(TEXT("POST"));
 	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 	Req->SetContentAsString(PlotPolygonJson);
@@ -436,8 +452,7 @@ void FPartiBackendClient::PostJsonAndParseScene(
 	const FString& PayloadJson,
 	FOnPartiSceneReceived OnComplete)
 {
-	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
-	Req->SetURL(Url);
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(Url);
 	Req->SetVerb(TEXT("POST"));
 	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 	Req->SetContentAsString(PayloadJson);

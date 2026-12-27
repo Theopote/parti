@@ -19,6 +19,7 @@ from typing import Any, Optional
 from .architect_agent import (ArchitectSession, DesignBrief,
                               configure_llm_settings, get_llm_settings_status,
                               llm_configured)
+from .llm import test_llm_connection
 from .backend import Backend
 from .camera_plan import plan_form_cameras
 from .critique_pipeline import CameraCaptureRef, run_architectural_critique
@@ -1311,6 +1312,16 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         clear=clear,
                     )
                     self._send_json(200, {"status": "ok", "llm": stat})
+                elif route == "/v1/settings/llm/test":
+                    _reject_unknown(body, {"timeout_s"}, route)
+                    timeout_s = _num_field(
+                        body.get("timeout_s", 15.0), "timeout_s", positive=True
+                    )
+                    res = test_llm_connection(timeout_s=timeout_s)
+                    self._send_json(
+                        200,
+                        {"status": "ok" if res["ok"] else "failed", "test": res},
+                    )
                 elif route == "/v1/site/polygon":
                     _reject_unknown(body, {"vertices_m", "street_edge_indices",
                                            "setbacks_m", "north_offset_deg"},

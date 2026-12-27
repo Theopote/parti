@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Data/PartiHybridTypes.h"
 #include "Data/PartiSitePolygonTypes.h"
+#include "Interfaces/IHttpRequest.h"
 
 DECLARE_DELEGATE_ThreeParams(FOnPartiSceneReceived, bool /*bSuccess*/, const FPartiHybridScene& /*Scene*/, const FString& /*ErrorMessage*/);
 DECLARE_DELEGATE_TwoParams(FOnPartiTextReceived, bool /*bSuccess*/, const FString& /*SummaryText*/);
@@ -13,6 +14,8 @@ DECLARE_DELEGATE_ThreeParams(FOnPartiCamerasReceived, bool /*bSuccess*/, const T
 class PARTICORE_API FPartiBackendClient
 {
 public:
+	/** Create an HTTP request that bypasses system proxy (e.g. Clash/VPN) for 127.0.0.1/localhost. */
+	static TSharedRef<IHttpRequest, ESPMode::ThreadSafe> CreateLocalAwareRequest(const FString& Url);
 	static void RequestSingleBuilding(
 		const FString& BackendUrl,
 		const FString& ExampleName,

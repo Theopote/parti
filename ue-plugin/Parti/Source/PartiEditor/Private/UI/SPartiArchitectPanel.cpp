@@ -6,18 +6,20 @@
 #include "Network/PartiBackendClient.h"
 #include "Network/PartiLlmSettingsClient.h"
 
+#include "CollisionQueryParams.h"
 #include "Components/DynamicMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "DynamicMesh/DynamicMesh3.h"
 #include "Editor.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GeometryScript/CreateNewAssetUtilityFunctions.h"
-#include "DynamicMesh/DynamicMesh3.h"
 #include "HAL/PlatformProcess.h"
 #include "LevelEditorViewport.h"
 #include "ScopedTransaction.h"
+#include "Styling/AppStyle.h"
 #include "UDynamicMesh.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -30,16 +32,30 @@
 
 #define LOCTEXT_NAMESPACE "PartiArchitectPanel"
 
+FText SPartiArchitectPanel::L(const TCHAR* En, const TCHAR* Zh) const
+{
+	return FText::FromString(bUseChinese ? Zh : En);
+}
+
+FReply SPartiArchitectPanel::OnToggleLanguageClicked()
+{
+	bUseChinese = !bUseChinese;
+	StatusText = bUseChinese
+		? TEXT("已切换为中文界面。")
+		: TEXT("Switched UI language to English.");
+	return FReply::Handled();
+}
+
 void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 {
 	for (const TCHAR* P : { TEXT("house"), TEXT("cafe"), TEXT("office"), TEXT("office2") })
 		ProgramOptions.Add(MakeShared<FString>(P));
 	for (const TCHAR* T : { TEXT("bar"), TEXT("l_wing"), TEXT("u_courtyard"), TEXT("o_courtyard"), TEXT("podium_tower"), TEXT("stepped_terrace") })
 		TypologyOptions.Add(MakeShared<FString>(T));
-	for (const TCHAR* S : { TEXT("neo_chinese"), TEXT("mediterranean_villa"), TEXT("kyoto_machiya"), TEXT("ando_concrete"), TEXT("classical"), TEXT("nordic_timber"), TEXT("high_tech"), TEXT("plain") })
+	for (const TCHAR* S : { TEXT("neo_chinese"), TEXT("mediterranean_villa"), TEXT("kyoto_machiya"), TEXT("ando_concrete"), TEXT("classical"), TEXT("nordic_timber"), TEXT("high_tech"), TEXT("islamic_courtyard"), TEXT("gothic_stone"), TEXT("southeast_asian_tropical"), TEXT("art_deco_tower"), TEXT("brutalist_monolith"), TEXT("plain") })
 		StyleOptions.Add(MakeShared<FString>(S));
-	for (const TCHAR* L : { TEXT("courtyard_complex"), TEXT("subdivision"), TEXT("street_block"), TEXT("hillside_cluster"), TEXT("single_plot") })
-		LayoutOptions.Add(MakeShared<FString>(L));
+	for (const TCHAR* LOpt : { TEXT("courtyard_complex"), TEXT("subdivision"), TEXT("street_block"), TEXT("hillside_cluster"), TEXT("single_plot") })
+		LayoutOptions.Add(MakeShared<FString>(LOpt));
 	for (const TCHAR* F : { TEXT("neo_chinese_courtyard_hall"), TEXT("cantilever_view_villa"), TEXT("twin_tower_skybridge") })
 		FormPresetOptions.Add(MakeShared<FString>(F));
 	for (const TCHAR* R : { TEXT("preset_default"), TEXT("flat"), TEXT("gable"), TEXT("hip"), TEXT("hip_gable"), TEXT("shed"), TEXT("pyramid"), TEXT("dome"), TEXT("barrel_vault"), TEXT("folded_plate") })
@@ -48,11 +64,11 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 		LlmProviderOptions.Add(MakeShared<FString>(Prov));
 
 	SelectedProgram = ProgramOptions[0];
-	SelectedTypology = TypologyOptions[2]; // u_courtyard
-	SelectedStyle = StyleOptions[0];       // neo_chinese
-	SelectedLayout = LayoutOptions[0];     // courtyard_complex
-	SelectedFormPreset = FormPresetOptions[0]; // neo_chinese_courtyard_hall
-	SelectedRoofForm = RoofFormOptions[0];     // preset_default
+	SelectedTypology = TypologyOptions[2];      // u_courtyard
+	SelectedStyle = StyleOptions[0];            // neo_chinese
+	SelectedLayout = LayoutOptions[0];          // courtyard_complex
+	SelectedFormPreset = FormPresetOptions[0];  // neo_chinese_courtyard_hall
+	SelectedRoofForm = RoofFormOptions[0];      // preset_default
 	SelectedLlmProvider = LlmProviderOptions[0]; // auto
 	RefreshModelsForProvider(TEXT("auto"));
 
@@ -77,383 +93,531 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 			];
 	};
 
+	auto MakeSection = [this](const TCHAR* TitleEn, const TCHAR* TitleZh, TSharedRef<SWidget> Inner)
+	{
+		return SNew(SBorder)
+			.BorderImage(FAppStyle::GetBrush("ToolPanel.GroupBorder"))
+			.Padding(FMargin(10.0f, 8.0f))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+				[
+					SNew(STextBlock)
+					.Text_Lambda([this, TitleEn, TitleZh]() { return L(TitleEn, TitleZh); })
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					Inner
+				]
+			];
+	};
+
 	ChildSlot
 	[
 		SNew(SScrollBox)
 		+ SScrollBox::Slot()
 		[
-		SNew(SBorder)
-		.Padding(12.0f)
-		[
-			SNew(SVerticalBox)
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+			SNew(SBorder)
+			.Padding(12.0f)
 			[
-				SNew(STextBlock)
-				.Text(LOCTEXT("Header", "Parti Architect Studio — Hybrid AI Architecture (v2)"))
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
-			]
+				SNew(SVerticalBox)
 
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-				[ SNew(STextBlock).Text(LOCTEXT("BackendLbl", "Backend URL:")) ]
-				+ SHorizontalBox::Slot().FillWidth(1.0f)
+				// ---------------- Header + Language Switch ----------------
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 				[
-					SNew(SEditableTextBox)
-					.Text(FText::FromString(BackendUrl))
-					.OnTextCommitted_Lambda([this](const FText& NewText, ETextCommit::Type)
-					{
-						BackendUrl = NewText.ToString();
-					})
-				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
-				[
-					SNew(SButton)
-					.Text(LOCTEXT("CheckBtn", "Check"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnCheckBackendClicked)
-				]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
-				[
-					SNew(SButton)
-					.Text(LOCTEXT("StartSrvBtn", "Start Backend"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnStartBackendClicked)
-				]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-				[ SNew(STextBlock).Text(LOCTEXT("ProgramLbl", "Program:")) ]
-				+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeCombo(ProgramOptions, SelectedProgram) ]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-				[ SNew(STextBlock).Text(LOCTEXT("TypologyLbl", "Massing Typology:")) ]
-				+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeCombo(TypologyOptions, SelectedTypology) ]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-				[ SNew(STextBlock).Text(LOCTEXT("StyleLbl", "Global Style DNA:")) ]
-				+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeCombo(StyleOptions, SelectedStyle) ]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-				[ SNew(STextBlock).Text(LOCTEXT("MasterplanLbl", "Masterplan Layout:")) ]
-				+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeCombo(LayoutOptions, SelectedLayout) ]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-				[ SNew(STextBlock).Text(LOCTEXT("FormPresetLbl", "Form Recipe Preset:")) ]
-				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)[ MakeCombo(FormPresetOptions, SelectedFormPreset) ]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
-				[ SNew(STextBlock).Text(LOCTEXT("RoofFormLbl", "Roof:")) ]
-				+ SHorizontalBox::Slot().FillWidth(0.75f)[ MakeCombo(RoofFormOptions, SelectedRoofForm) ]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 4)
-			[
-				SNew(STextBlock)
-				.Text(LOCTEXT("PromptHeader", "Natural Language Design Brief (ZH / EN):"))
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 6)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
-				[
-					SNew(SEditableTextBox)
-					.Text(FText::FromString(DesignPrompt))
-					.OnTextChanged_Lambda([this](const FText& NewText)
-					{
-						DesignPrompt = NewText.ToString();
-					})
-				]
-				+ SHorizontalBox::Slot().AutoWidth()
-				[
-					SNew(SButton)
-					.Text(LOCTEXT("DesignBtn", "Design from Brief"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnDesignFromPromptClicked)
-				]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 4)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
-				[
-					SNew(SButton)
-					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("GenSingle", "Generate / Re-Tectonize Building"))
-					.OnClicked_Lambda([this]() { return OnGenerateClicked(false); })
-				]
-				+ SHorizontalBox::Slot().FillWidth(1.0f)
-				[
-					SNew(SButton)
-					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("GenMasterplan", "Generate Building Complex (Masterplan)"))
-					.OnClicked_Lambda([this]() { return OnGenerateClicked(true); })
-				]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
-				[
-					SNew(SButton)
-					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("NextVariantBtn", "Next Variant (Seed +1)"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnNextVariantClicked)
-				]
-				+ SHorizontalBox::Slot().FillWidth(1.0f)
-				[
-					SNew(SButton)
-					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("OpenSvgBtn", "Open 2D Architectural Plan (SVG)"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnOpenSvgPlanClicked)
-				]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
-				[
-					SNew(SButton)
-					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("LockStyle", "Lock Style DNA"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnLockCurrentStyleClicked)
-				]
-				+ SHorizontalBox::Slot().FillWidth(1.0f)
-				[
-					SNew(SButton)
-					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("LockTypology", "Lock Typology"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnLockCurrentTypologyClicked)
-				]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
-				[
-					SNew(SButton)
-					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("CaptureCritiqueBtn", "Capture & Critique (5-Dim Audit)"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnCaptureAndCritiqueClicked)
-				]
-				+ SHorizontalBox::Slot().FillWidth(1.0f)
-				[
-					SNew(SButton)
-					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("SolveSitePolyBtn", "Draw / Solve Site Polygon"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnSpawnOrSolveSitePolygonClicked)
-				]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
-				[
-					SNew(SButton)
-					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("CompileFormBtn", "Compile Form Recipe (9 Roofs / WP-4/5/7)"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnCompileFormRecipeClicked)
-				]
-				+ SHorizontalBox::Slot().FillWidth(1.0f)
-				[
-					SNew(SButton)
-					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("CycleCamBtn", "Cycle 4-View Camera (Anti-Occlusion)"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnCycleCameraViewClicked)
-				]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
-			[
-				SNew(SButton)
-				.HAlign(HAlign_Center)
-				.Text(LOCTEXT("ComparePartis", "Compare 3 Parti Candidates"))
-				.OnClicked_Raw(this, &SPartiArchitectPanel::OnCompareCandidatesClicked)
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
-				[
-					SNew(SButton)
-					.HAlign(HAlign_Center)
-					.Text(LOCTEXT("BakeNanite", "Bake Preview Shell to Native Nanite StaticMesh"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnBakeNaniteClicked)
-				]
-				+ SHorizontalBox::Slot().AutoWidth()
-				[
-					SNew(SButton)
-					.Text(LOCTEXT("RollbackBtn", "Rollback v1"))
-					.OnClicked_Raw(this, &SPartiArchitectPanel::OnRollbackClicked)
-				]
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 10)
-			[
-				SNew(STextBlock)
-				.AutoWrapText(true)
-				.Text_Lambda([this]() { return FText::FromString(StatusText); })
-			]
-
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
-			[
-				SNew(SExpandableArea)
-				.InitiallyCollapsed(true)
-				.HeaderContent()
-				[
-					SNew(STextBlock)
-					.Text(LOCTEXT("SettingsHeader", "Settings — LLM API Key (BYOK, Local Memory Only)"))
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
-				]
-				.BodyContent()
-				[
-					SNew(SVerticalBox)
-
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-						[ SNew(STextBlock).Text(LOCTEXT("ApiKeyLbl", "API Key:")) ]
-						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						SNew(STextBlock)
+						.Text_Lambda([this]() { return L(TEXT("Parti Architect Studio — AI Architecture (v2)"), TEXT("Parti 建筑设计工作室 — AI 建筑引擎 (v2)")); })
+						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[
+						SNew(SButton)
+						.OnClicked_Raw(this, &SPartiArchitectPanel::OnToggleLanguageClicked)
 						[
-							SNew(SEditableTextBox)
-							.IsPassword(true)
-							.HintText(LOCTEXT("ApiKeyHint", "Paste API key (auto-detects Gemini / OpenAI / Claude / OpenRouter)"))
-							.OnTextChanged_Lambda([this](const FText& NewText)
-							{
-								LlmApiKey = NewText.ToString().TrimStartAndEnd();
-								if (SelectedLlmProvider.IsValid() && *SelectedLlmProvider == TEXT("auto"))
-								{
-									if (LlmApiKey.StartsWith(TEXT("AIza"))) RefreshModelsForProvider(TEXT("gemini"));
-									else if (LlmApiKey.StartsWith(TEXT("sk-ant-"))) RefreshModelsForProvider(TEXT("anthropic"));
-									else if (LlmApiKey.StartsWith(TEXT("sk-or-v1-"))) RefreshModelsForProvider(TEXT("openrouter"));
-									else if (LlmApiKey.StartsWith(TEXT("sk-"))) RefreshModelsForProvider(TEXT("openai"));
-								}
-							})
+							SNew(STextBlock)
+							.Text_Lambda([this]() { return FText::FromString(bUseChinese ? TEXT("EN / 英文") : TEXT("中文 / ZH")); })
 						]
 					]
+				]
 
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+				// ---------------- Backend Connection Bar ----------------
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
 					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-						[ SNew(STextBlock).Text(LOCTEXT("ProvLbl", "Provider:")) ]
-						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Backend:"), TEXT("本地后端:")); })
+					]
+					+ SHorizontalBox::Slot().FillWidth(1.0f)
+					[
+						SNew(SEditableTextBox)
+						.Text(FText::FromString(BackendUrl))
+						.OnTextCommitted_Lambda([this](const FText& NewText, ETextCommit::Type)
+						{
+							BackendUrl = NewText.ToString().TrimStartAndEnd();
+						})
+					]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+					[
+						SNew(SButton)
+						.OnClicked_Raw(this, &SPartiArchitectPanel::OnCheckBackendClicked)
 						[
-							SNew(SComboBox<TSharedPtr<FString>>)
-							.OptionsSource(&LlmProviderOptions)
-							.InitiallySelectedItem(SelectedLlmProvider)
-							.OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
-							{
-								return SNew(STextBlock).Text(FText::FromString(*Item));
-							})
-							.OnSelectionChanged_Lambda([this](TSharedPtr<FString> NewVal, ESelectInfo::Type)
-							{
-								if (!NewVal.IsValid()) return;
-								SelectedLlmProvider = NewVal;
-								RefreshModelsForProvider(*NewVal);
-							})
+							SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Check"), TEXT("检查连接")); })
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+					[
+						SNew(SButton)
+						.OnClicked_Raw(this, &SPartiArchitectPanel::OnStartBackendClicked)
+						[
+							SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Start Backend"), TEXT("启动后端")); })
+						]
+					]
+				]
+
+				// ---------------- Section 1: 3D Placement & Site Boundary ----------------
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					MakeSection(
+						TEXT("1. 3D Viewport Placement & Site Boundary"),
+						TEXT("1. 3D 视口选址定位与用地红线"),
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
 							[
-								SNew(STextBlock).Text_Lambda([this]()
-								{
-									return SelectedLlmProvider.IsValid() ? FText::FromString(*SelectedLlmProvider) : FText::GetEmpty();
-								})
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnPlaceAnchorAtViewportClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Place Anchor at Viewport"), TEXT("在视口中心放置生成锚点")); })
+								]
+							]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnSpawnOrSolveSitePolygonClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Draw / Solve Site Polygon"), TEXT("绘制 / 求解用地红线")); })
+								]
 							]
 						]
-					]
+					)
+				]
 
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
-					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-						[ SNew(STextBlock).Text(LOCTEXT("ModelLbl", "Model:")) ]
-						+ SHorizontalBox::Slot().FillWidth(1.0f)
+				// ---------------- Section 2: AI Brief & Generation ----------------
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					MakeSection(
+						TEXT("2. AI Brief & Massing Generation"),
+						TEXT("2. AI 设计任务书与建筑生成"),
+						SNew(SVerticalBox)
+
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 						[
-							SAssignNew(LlmModelCombo, SComboBox<TSharedPtr<FString>>)
-							.OptionsSource(&LlmModelOptions)
-							.InitiallySelectedItem(SelectedLlmModel)
-							.OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
-							{
-								return SNew(STextBlock).Text(FText::FromString(*Item));
-							})
-							.OnSelectionChanged_Lambda([this](TSharedPtr<FString> NewVal, ESelectInfo::Type)
-							{
-								if (NewVal.IsValid())
-								{
-									SelectedLlmModel = NewVal;
-									LlmModel = *NewVal;
-								}
-							})
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
 							[
-								SNew(STextBlock).Text_Lambda([this]()
+								SNew(SEditableTextBox)
+								.Text(FText::FromString(DesignPrompt))
+								.HintText_Lambda([this]() { return L(TEXT("Describe site, floors, style, courtyard (ZH/EN)..."), TEXT("输入自然语言建筑需求（如：24x20米南向新中式两层合院）...")); })
+								.OnTextChanged_Lambda([this](const FText& NewText)
 								{
-									return FText::FromString(LlmModel);
+									DesignPrompt = NewText.ToString();
 								})
 							]
+							+ SHorizontalBox::Slot().AutoWidth()
+							[
+								SNew(SButton)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnDesignFromPromptClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Design from Brief"), TEXT("AI 按描述设计")); })
+								]
+							]
 						]
-					]
 
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
-					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-						[ SNew(STextBlock).Text(LOCTEXT("BaseUrlLbl", "Base URL (Optional):")) ]
-						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
 						[
-							SNew(SEditableTextBox)
-							.HintText(LOCTEXT("BaseUrlHint", "Auto-filled for named providers; edit only for custom relays"))
-							.Text_Lambda([this]() { return FText::FromString(LlmBaseUrl); })
-							.OnTextChanged_Lambda([this](const FText& NewText) { LlmBaseUrl = NewText.ToString(); })
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Style:"), TEXT("风格:")); }) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 8, 0)[ MakeCombo(StyleOptions, SelectedStyle) ]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Program:"), TEXT("功能:")); }) ]
+							+ SHorizontalBox::Slot().FillWidth(0.75f)[ MakeCombo(ProgramOptions, SelectedProgram) ]
 						]
-					]
 
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 2)
-					[
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Typology:"), TEXT("体块类型:")); }) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 8, 0)[ MakeCombo(TypologyOptions, SelectedTypology) ]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Masterplan:"), TEXT("总图布局:")); }) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeCombo(LayoutOptions, SelectedLayout) ]
+						]
+
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 4)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Lambda([this]() { return OnGenerateClicked(false); })
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Generate Single Building"), TEXT("生成 / 重算单体建筑")); })
+								]
+							]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Lambda([this]() { return OnGenerateClicked(true); })
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Generate Complex (Masterplan)"), TEXT("生成建筑群总图")); })
+								]
+							]
+						]
+
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 2)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Form Preset:"), TEXT("形体配方:")); }) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)[ MakeCombo(FormPresetOptions, SelectedFormPreset) ]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Roof:"), TEXT("屋顶:")); }) ]
+							+ SHorizontalBox::Slot().FillWidth(0.75f)[ MakeCombo(RoofFormOptions, SelectedRoofForm) ]
+						]
+
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.2f).Padding(0, 0, 6, 0)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnCompileFormRecipeClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Compile Form Recipe (9 Roofs)"), TEXT("生成形体配方 (9种屋顶)")); })
+								]
+							]
+							+ SHorizontalBox::Slot().FillWidth(0.75f).Padding(0, 0, 6, 0)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnNextVariantClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Next Seed"), TEXT("下一变体")); })
+								]
+							]
+							+ SHorizontalBox::Slot().FillWidth(0.75f)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnOpenSvgPlanClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("2D Plan SVG"), TEXT("2D 平面图")); })
+								]
+							]
+						]
+					)
+				]
+
+				// ---------------- Section 3: Review, Locks & Cameras ----------------
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					MakeSection(
+						TEXT("3. Design Locks, Comparison & 4-View Review"),
+						TEXT("3. 设计锁定、多方案比选与四机位审查"),
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnLockCurrentStyleClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Lock Style"), TEXT("锁定当前风格")); })
+								]
+							]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnLockCurrentTypologyClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Lock Typology"), TEXT("锁定当前体块")); })
+								]
+							]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnCompareCandidatesClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Compare 3 Partis"), TEXT("比选 3 个方案")); })
+								]
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnCycleCameraViewClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Cycle 4-View Camera"), TEXT("切换四机位 (防遮挡)")); })
+								]
+							]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnCaptureAndCritiqueClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Capture & 5-Dim Critique"), TEXT("截屏并五维建筑审查")); })
+								]
+							]
+						]
+					)
+				]
+
+				// ---------------- Section 4: Delivery & Rollback ----------------
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					MakeSection(
+						TEXT("4. Nanite Delivery & Version Rollback"),
+						TEXT("4. Nanite 资产烘焙交付与版本回退"),
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
 						[
 							SNew(SButton)
 							.HAlign(HAlign_Center)
-							.Text(LOCTEXT("ApplyLlmBtn", "Apply LLM Settings"))
-							.OnClicked_Lambda([this]() { return OnApplyLlmSettingsClicked(false); })
+							.OnClicked_Raw(this, &SPartiArchitectPanel::OnBakeNaniteClicked)
+							[
+								SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Bake Native Nanite StaticMesh"), TEXT("烘焙为原生 Nanite 静态网格 (可卸插件)")); })
+							]
 						]
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
 							SNew(SButton)
-							.Text(LOCTEXT("ClearLlmBtn", "Clear Key"))
-							.OnClicked_Lambda([this]() { return OnApplyLlmSettingsClicked(true); })
+							.OnClicked_Raw(this, &SPartiArchitectPanel::OnRollbackClicked)
+							[
+								SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Rollback v1"), TEXT("回退 v1")); })
+							]
+						]
+					)
+				]
+
+				// ---------------- Live Status & Receipt Box ----------------
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				[
+					SNew(SBorder)
+					.BorderImage(FAppStyle::GetBrush("ToolPanel.DarkGroupBorder"))
+					.Padding(FMargin(10.0f, 8.0f))
+					[
+						SNew(STextBlock)
+						.AutoWrapText(true)
+						.Text_Lambda([this]() { return FText::FromString(StatusText); })
+					]
+				]
+
+				// ---------------- Section 5: BYOK LLM API Settings ----------------
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SExpandableArea)
+					.InitiallyCollapsed(true)
+					.HeaderContent()
+					[
+						SNew(STextBlock)
+						.Text_Lambda([this]() { return L(TEXT("Settings — LLM API Key (BYOK, Local Memory Only)"), TEXT("设置 — LLM 大模型 API Key（自带密钥，仅存本地内存）")); })
+						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
+					]
+					.BodyContent()
+					[
+						SNew(SVerticalBox)
+
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("API Key:"), TEXT("API 密钥:")); }) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SNew(SEditableTextBox)
+								.IsPassword(true)
+								.HintText_Lambda([this]() { return L(TEXT("Paste API key (auto-detects Gemini / OpenAI / Claude / OpenRouter)"), TEXT("粘贴 API Key（自动识别 Gemini / OpenAI / Claude / OpenRouter）")); })
+								.OnTextChanged_Lambda([this](const FText& NewText)
+								{
+									LlmApiKey = NewText.ToString().TrimStartAndEnd();
+									if (SelectedLlmProvider.IsValid() && *SelectedLlmProvider == TEXT("auto"))
+									{
+										if (LlmApiKey.StartsWith(TEXT("AIza"))) RefreshModelsForProvider(TEXT("gemini"));
+										else if (LlmApiKey.StartsWith(TEXT("sk-ant-"))) RefreshModelsForProvider(TEXT("anthropic"));
+										else if (LlmApiKey.StartsWith(TEXT("sk-or-v1-"))) RefreshModelsForProvider(TEXT("openrouter"));
+										else if (LlmApiKey.StartsWith(TEXT("sk-"))) RefreshModelsForProvider(TEXT("openai"));
+									}
+								})
+							]
+						]
+
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Provider:"), TEXT("供应商:")); }) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SNew(SComboBox<TSharedPtr<FString>>)
+								.OptionsSource(&LlmProviderOptions)
+								.InitiallySelectedItem(SelectedLlmProvider)
+								.OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
+								{
+									return SNew(STextBlock).Text(FText::FromString(*Item));
+								})
+								.OnSelectionChanged_Lambda([this](TSharedPtr<FString> NewVal, ESelectInfo::Type)
+								{
+									if (!NewVal.IsValid()) return;
+									SelectedLlmProvider = NewVal;
+									RefreshModelsForProvider(*NewVal);
+								})
+								[
+									SNew(STextBlock).Text_Lambda([this]()
+									{
+										return SelectedLlmProvider.IsValid() ? FText::FromString(*SelectedLlmProvider) : FText::GetEmpty();
+									})
+								]
+							]
+						]
+
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Model:"), TEXT("模型:")); }) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SAssignNew(LlmModelCombo, SComboBox<TSharedPtr<FString>>)
+								.OptionsSource(&LlmModelOptions)
+								.InitiallySelectedItem(SelectedLlmModel)
+								.OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
+								{
+									return SNew(STextBlock).Text(FText::FromString(*Item));
+								})
+								.OnSelectionChanged_Lambda([this](TSharedPtr<FString> NewVal, ESelectInfo::Type)
+								{
+									if (NewVal.IsValid())
+									{
+										SelectedLlmModel = NewVal;
+										LlmModel = *NewVal;
+									}
+								})
+								[
+									SNew(STextBlock).Text_Lambda([this]()
+									{
+										return FText::FromString(LlmModel);
+									})
+								]
+							]
+						]
+
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Base URL:"), TEXT("接口地址:")); }) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SNew(SEditableTextBox)
+								.HintText_Lambda([this]() { return L(TEXT("Auto-filled for named providers; edit only for custom relays"), TEXT("常用供应商自动填充；仅中转站或本地 Ollama 需手填")); })
+								.Text_Lambda([this]() { return FText::FromString(LlmBaseUrl); })
+								.OnTextChanged_Lambda([this](const FText& NewText) { LlmBaseUrl = NewText.ToString(); })
+							]
+						]
+
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 2)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Lambda([this]() { return OnApplyLlmSettingsClicked(false); })
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Apply Settings"), TEXT("保存配置")); })
+								]
+							]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+							[
+								SNew(SButton)
+								.HAlign(HAlign_Center)
+								.OnClicked_Raw(this, &SPartiArchitectPanel::OnTestLlmConnectionClicked)
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Test Connection"), TEXT("测试连接")); })
+								]
+							]
+							+ SHorizontalBox::Slot().AutoWidth()
+							[
+								SNew(SButton)
+								.OnClicked_Lambda([this]() { return OnApplyLlmSettingsClicked(true); })
+								[
+									SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Clear"), TEXT("清除")); })
+								]
+							]
 						]
 					]
 				]
 			]
 		]
-		]
 	];
+}
+
+FVector SPartiArchitectPanel::ComputeViewportPlacementPoint(UWorld* World) const
+{
+	if (GEditor)
+	{
+		for (FLevelEditorViewportClient* VC : GEditor->GetLevelViewportClients())
+		{
+			if (VC && VC->IsPerspective())
+			{
+				const FVector CamLoc = VC->GetViewLocation();
+				const FVector CamFwd = VC->GetViewRotation().Vector();
+				const FVector TraceEnd = CamLoc + CamFwd * 25000.0;
+				if (World)
+				{
+					FHitResult Hit;
+					FCollisionQueryParams Params(SCENE_QUERY_STAT(PartiAnchorTrace), false);
+					if (World->LineTraceSingleByChannel(Hit, CamLoc, TraceEnd, ECC_WorldStatic, Params))
+					{
+						return Hit.Location;
+					}
+				}
+				if (FMath::Abs(CamFwd.Z) > 0.05)
+				{
+					const double T = -CamLoc.Z / CamFwd.Z;
+					if (T > 200.0 && T < 25000.0)
+					{
+						return CamLoc + CamFwd * T;
+					}
+				}
+				return FVector(CamLoc.X + CamFwd.X * 1500.0, CamLoc.Y + CamFwd.Y * 1500.0, 0.0);
+			}
+		}
+	}
+	return FVector::ZeroVector;
 }
 
 APartiBuildingActor* SPartiArchitectPanel::FindOrSpawnPartiActor()
@@ -468,7 +632,41 @@ APartiBuildingActor* SPartiArchitectPanel::FindOrSpawnPartiActor()
 
 	FActorSpawnParameters Params;
 	Params.Name = FName(TEXT("PartiArchitectActor"));
-	return World->SpawnActor<APartiBuildingActor>(APartiBuildingActor::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator, Params);
+	const FVector SpawnLoc = ComputeViewportPlacementPoint(World);
+	return World->SpawnActor<APartiBuildingActor>(APartiBuildingActor::StaticClass(), SpawnLoc, FRotator::ZeroRotator, Params);
+}
+
+FReply SPartiArchitectPanel::OnPlaceAnchorAtViewportClicked()
+{
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	if (!World)
+	{
+		StatusText = bUseChinese ? TEXT("错误：未找到活动编辑关卡。") : TEXT("Error: No active editor world found.");
+		return FReply::Handled();
+	}
+
+	const FScopedTransaction Tx(LOCTEXT("PartiPlaceAnchorTx", "Place Parti Building Anchor"));
+	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
+	if (!Actor)
+	{
+		return FReply::Handled();
+	}
+
+	const FVector TargetLoc = ComputeViewportPlacementPoint(World);
+	Actor->Modify();
+	Actor->SetActorLocation(TargetLoc);
+	if (GEditor)
+	{
+		GEditor->SelectNone(false, true);
+		GEditor->SelectActor(Actor, true, true, true);
+	}
+
+	StatusText = bUseChinese
+		? FString::Printf(TEXT("已将 Parti 建筑锚点放置到视口焦点 (%.1f m, %.1f m, %.1f m)。可用 W/E 移动旋转，然后点击下方任意生成按钮。"),
+			TargetLoc.X / 100.0, TargetLoc.Y / 100.0, TargetLoc.Z / 100.0)
+		: FString::Printf(TEXT("Placed Parti anchor at viewport focus (%.1f m, %.1f m, %.1f m). Move/rotate with W/E, then click Generate."),
+			TargetLoc.X / 100.0, TargetLoc.Y / 100.0, TargetLoc.Z / 100.0);
+	return FReply::Handled();
 }
 
 FReply SPartiArchitectPanel::OnGenerateClicked(bool bMasterplan)
@@ -477,7 +675,7 @@ FReply SPartiArchitectPanel::OnGenerateClicked(bool bMasterplan)
 	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
 	if (!Actor)
 	{
-		StatusText = TEXT("Error: No active editor world found.");
+		StatusText = bUseChinese ? TEXT("错误：未找到活动编辑关卡。") : TEXT("Error: No active editor world found.");
 		return FReply::Handled();
 	}
 
@@ -491,12 +689,15 @@ FReply SPartiArchitectPanel::OnGenerateClicked(bool bMasterplan)
 	Actor->Seed = CurrentSeed;
 	Actor->GenerateFromBackend();
 
-	StatusText = FString::Printf(
-		TEXT("Dispatched %s request [%s / %s] -> %s"),
-		bMasterplan ? TEXT("Masterplan") : TEXT("Single Building"),
-		bMasterplan ? *Actor->MasterplanLayout : *Actor->Typology,
-		*Actor->StyleId,
-		*Actor->BackendUrl);
+	StatusText = bUseChinese
+		? FString::Printf(TEXT("已发送%s请求 [%s / %s] -> %s"),
+			bMasterplan ? TEXT("建筑群总图") : TEXT("单体建筑"),
+			bMasterplan ? *Actor->MasterplanLayout : *Actor->Typology,
+			*Actor->StyleId, *Actor->BackendUrl)
+		: FString::Printf(TEXT("Dispatched %s request [%s / %s] -> %s"),
+			bMasterplan ? TEXT("Masterplan") : TEXT("Single Building"),
+			bMasterplan ? *Actor->MasterplanLayout : *Actor->Typology,
+			*Actor->StyleId, *Actor->BackendUrl);
 
 	return FReply::Handled();
 }
@@ -507,7 +708,7 @@ FReply SPartiArchitectPanel::OnCompileFormRecipeClicked()
 	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
 	if (!Actor)
 	{
-		StatusText = TEXT("Error: No active editor world found.");
+		StatusText = bUseChinese ? TEXT("错误：未找到活动编辑关卡。") : TEXT("Error: No active editor world found.");
 		return FReply::Handled();
 	}
 
@@ -518,12 +719,11 @@ FReply SPartiArchitectPanel::OnCompileFormRecipeClicked()
 	Actor->RoofFormOverride = SelectedRoofForm.IsValid() ? *SelectedRoofForm : TEXT("preset_default");
 	Actor->GenerateFormRecipeFromBackend();
 
-	StatusText = FString::Printf(
-		TEXT("Dispatched FormRecipe [%s | style=%s | roof=%s] -> %s/v1/form/compile"),
-		*Actor->FormPreset,
-		*Actor->StyleId,
-		*Actor->RoofFormOverride,
-		*Actor->BackendUrl);
+	StatusText = bUseChinese
+		? FString::Printf(TEXT("已发送形体配方编译 [%s | 风格=%s | 屋顶=%s] -> %s/v1/form/compile"),
+			*Actor->FormPreset, *Actor->StyleId, *Actor->RoofFormOverride, *Actor->BackendUrl)
+		: FString::Printf(TEXT("Dispatched FormRecipe [%s | style=%s | roof=%s] -> %s/v1/form/compile"),
+			*Actor->FormPreset, *Actor->StyleId, *Actor->RoofFormOverride, *Actor->BackendUrl);
 	return FReply::Handled();
 }
 
@@ -532,7 +732,9 @@ FReply SPartiArchitectPanel::OnCycleCameraViewClicked()
 	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
 	if (!Actor || !Actor->ShellMeshComponent)
 	{
-		StatusText = TEXT("Generate a building or form recipe first before planning cameras.");
+		StatusText = bUseChinese
+			? TEXT("请先生成建筑或形体配方，再切换四机位。")
+			: TEXT("Generate a building or form recipe first before planning cameras.");
 		return FReply::Handled();
 	}
 
@@ -550,11 +752,12 @@ FReply SPartiArchitectPanel::OnCycleCameraViewClicked()
 	}
 	if (!Box.IsValid || Box.GetSize().GetMax() < 50.0)
 	{
-		StatusText = TEXT("No generated geometry bounds found on PartiArchitectActor — click Generate or Compile Form Recipe first.");
+		StatusText = bUseChinese
+			? TEXT("当前锚点还没有生成几何体，请先点击“生成单体建筑”或“生成形体配方”。")
+			: TEXT("No generated geometry bounds found on PartiArchitectActor — click Generate or Compile Form Recipe first.");
 		return FReply::Handled();
 	}
 
-	// Convert UE local cm (x east, y south) back to Parti plot metres (x east, y north).
 	const float MinXM = static_cast<float>(Box.Min.X / 100.0);
 	const float MaxXM = static_cast<float>(Box.Max.X / 100.0);
 	const float MinYM = static_cast<float>(-Box.Max.Y / 100.0);
@@ -583,10 +786,7 @@ FReply SPartiArchitectPanel::OnCycleCameraViewClicked()
 	TWeakObjectPtr<APartiBuildingActor> WeakActor(Actor);
 
 	FPartiBackendClient::RequestCameraPlan(
-		BackendUrl,
-		VolumesJson,
-		NeighborsJson,
-		TEXT("south"),
+		BackendUrl, VolumesJson, NeighborsJson, TEXT("south"),
 		FOnPartiCamerasReceived::CreateLambda([WeakSelf, WeakActor, TargetIdx](bool bOk, const TArray<FPartiCameraView>& Views, const FString& Err)
 		{
 			TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin();
@@ -622,17 +822,18 @@ FReply SPartiArchitectPanel::OnCycleCameraViewClicked()
 			}
 
 			const FString AdjNote = View.Adjustments.Num() > 0
-				? FString::Printf(TEXT(" | avoided blocker: %s"), *FString::Join(View.Adjustments, TEXT(", ")))
-				: (View.bClear ? TEXT(" | line-of-sight clear") : FString::Printf(TEXT(" | OCCLUDED by: %s"), *FString::Join(View.OccludedBy, TEXT(", "))));
+				? FString::Printf(TEXT(" | avoided: %s"), *FString::Join(View.Adjustments, TEXT(", ")))
+				: (View.bClear ? TEXT(" | clear") : FString::Printf(TEXT(" | OCCLUDED: %s"), *FString::Join(View.OccludedBy, TEXT(", "))));
 
 			Self->StatusText = FString::Printf(
-				TEXT("Camera [%d/%d] %s (%.0fmm)%s%s"),
+				TEXT("%s [%d/%d] %s (%.0fmm)%s%s"),
+				Self->bUseChinese ? TEXT("机位") : TEXT("Camera"),
 				(TargetIdx % Views.Num()) + 1,
 				Views.Num(),
 				*View.Name,
 				View.FocalMm,
 				*AdjNote,
-				bMovedViewport ? TEXT("") : TEXT(" [no perspective viewport open]"));
+				bMovedViewport ? TEXT("") : TEXT(" [no perspective viewport]"));
 		}));
 
 	return FReply::Handled();
@@ -644,20 +845,22 @@ FReply SPartiArchitectPanel::OnDesignFromPromptClicked()
 	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
 	if (!Actor)
 	{
-		StatusText = TEXT("Error: No active editor world found.");
+		StatusText = bUseChinese ? TEXT("错误：未找到活动编辑关卡。") : TEXT("Error: No active editor world found.");
 		return FReply::Handled();
 	}
 	Actor->Modify();
 	Actor->BackendUrl = BackendUrl;
 	Actor->DesignFromPrompt(DesignPrompt, TEXT("ue_editor"));
-	StatusText = FString::Printf(TEXT("Designing from brief: \"%s\""), *DesignPrompt);
+	StatusText = bUseChinese
+		? FString::Printf(TEXT("正在按描述规划建筑：“%s”"), *DesignPrompt)
+		: FString::Printf(TEXT("Designing from brief: \"%s\""), *DesignPrompt);
 	return FReply::Handled();
 }
 
 FReply SPartiArchitectPanel::OnCompareCandidatesClicked()
 {
 	const FString Prog = SelectedProgram.IsValid() ? *SelectedProgram : TEXT("house");
-	StatusText = TEXT("Comparing 3 architectural parti candidates...");
+	StatusText = bUseChinese ? TEXT("正在对比 3 个建筑方案...") : TEXT("Comparing 3 architectural parti candidates...");
 	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
 	FPartiBackendClient::RequestCandidatesSummary(
 		BackendUrl, Prog, 0,
@@ -708,7 +911,9 @@ FReply SPartiArchitectPanel::OnCaptureAndCritiqueClicked()
 	const FString Typ = SelectedTypology.IsValid() ? *SelectedTypology : TEXT("u_courtyard");
 	const FString Style = SelectedStyle.IsValid() ? *SelectedStyle : TEXT("neo_chinese");
 	const FString CapPath = FPartiViewportCapturer::CaptureActiveViewportPng(TEXT("critique"));
-	StatusText = FString::Printf(TEXT("Captured viewport -> %s; running 5-dim architectural critique..."), *CapPath);
+	StatusText = bUseChinese
+		? FString::Printf(TEXT("已截屏 -> %s；正在执行五维建筑审查..."), *CapPath)
+		: FString::Printf(TEXT("Captured viewport -> %s; running 5-dim architectural critique..."), *CapPath);
 
 	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
 	FPartiBackendClient::RequestCritique(
@@ -728,7 +933,7 @@ FReply SPartiArchitectPanel::OnSpawnOrSolveSitePolygonClicked()
 	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
 	if (!World)
 	{
-		StatusText = TEXT("No active editor world.");
+		StatusText = bUseChinese ? TEXT("未找到活动编辑关卡。") : TEXT("No active editor world.");
 		return FReply::Handled();
 	}
 
@@ -742,17 +947,25 @@ FReply SPartiArchitectPanel::OnSpawnOrSolveSitePolygonClicked()
 	if (!Boundary)
 	{
 		const FScopedTransaction Tx(LOCTEXT("SpawnSitePolyTx", "Spawn Parti Site Boundary Polygon"));
-		Boundary = World->SpawnActor<APartiSiteBoundaryActor>(APartiSiteBoundaryActor::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+		const FVector SpawnLoc = ComputeViewportPlacementPoint(World);
+		Boundary = World->SpawnActor<APartiSiteBoundaryActor>(APartiSiteBoundaryActor::StaticClass(), SpawnLoc, FRotator::ZeroRotator);
 		if (Boundary)
 		{
 			Boundary->SetActorLabel(TEXT("PartiSiteBoundary"));
+			if (GEditor)
+			{
+				GEditor->SelectNone(false, true);
+				GEditor->SelectActor(Boundary, true, true, true);
+			}
 		}
-		StatusText = TEXT("Spawned PartiSiteBoundary spline! Drag/Alt-drag points in viewport, then click again to solve & orient building.");
+		StatusText = bUseChinese
+			? TEXT("已在视口生成用地红线样条 PartiSiteBoundary！直接拖拽（或 Alt+拖拽添加）顶点围出范围，再点一次本按钮即可求解退界并贴合生成建筑。")
+			: TEXT("Spawned PartiSiteBoundary spline! Drag/Alt-drag vertices in viewport to shape your parcel, then click again to solve & orient building.");
 		return FReply::Handled();
 	}
 
 	const FString PlotJson = Boundary->BuildPlotPolygonJson();
-	StatusText = TEXT("Solving arbitrary site polygon setbacks & street alignment...");
+	StatusText = bUseChinese ? TEXT("正在求解用地多边形退界与沿街朝向...") : TEXT("Solving arbitrary site polygon setbacks & street alignment...");
 	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
 	TWeakObjectPtr<APartiBuildingActor> WeakActor(FindOrSpawnPartiActor());
 	FPartiBackendClient::RequestSolveSitePolygon(
@@ -774,17 +987,20 @@ FReply SPartiArchitectPanel::OnSpawnOrSolveSitePolygonClicked()
 				Actor->SetActorRotation(FRotator(0.0, -Env.DominantAngleDeg, 0.0));
 				Actor->GenerateFromBackend();
 			}
-			Self->StatusText = FString::Printf(
-				TEXT("Site solved: plot %.0f m² -> setback %.0f m² | buildable %.1fx%.1fm (util %.0f%%, street yaw %.1f°)"),
-				Env.PlotAreaM2, Env.SetbackAreaM2, Env.BuildableWidthM, Env.BuildableDepthM,
-				Env.UtilizationRatio * 100.0f, Env.DominantAngleDeg);
+			Self->StatusText = Self->bUseChinese
+				? FString::Printf(TEXT("红线求解完成：用地 %.0f m² -> 退界后 %.0f m² | 可建 %.1fx%.1fm（利用率 %.0f%%，沿街转角 %.1f°）"),
+					Env.PlotAreaM2, Env.SetbackAreaM2, Env.BuildableWidthM, Env.BuildableDepthM,
+					Env.UtilizationRatio * 100.0f, Env.DominantAngleDeg)
+				: FString::Printf(TEXT("Site solved: plot %.0f m² -> setback %.0f m² | buildable %.1fx%.1fm (util %.0f%%, street yaw %.1f°)"),
+					Env.PlotAreaM2, Env.SetbackAreaM2, Env.BuildableWidthM, Env.BuildableDepthM,
+					Env.UtilizationRatio * 100.0f, Env.DominantAngleDeg);
 		}));
 	return FReply::Handled();
 }
 
 FReply SPartiArchitectPanel::OnCheckBackendClicked()
 {
-	StatusText = TEXT("Checking local Parti backend...");
+	StatusText = bUseChinese ? TEXT("正在检查本地 Parti 后端连接...") : TEXT("Checking local Parti backend...");
 	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
 	FPartiBackendClient::RequestHealthCheck(
 		BackendUrl,
@@ -808,11 +1024,15 @@ FReply SPartiArchitectPanel::OnStartBackendClicked()
 		nullptr);
 	if (Proc.IsValid())
 	{
-		StatusText = TEXT("Launched local Parti backend (127.0.0.1:18765). Click 'Check' in 1s.");
+		StatusText = bUseChinese
+			? TEXT("已启动本地 Parti 后端（127.0.0.1:18765），1 秒后点击“检查连接”。")
+			: TEXT("Launched local Parti backend (127.0.0.1:18765). Click 'Check' in 1s.");
 	}
 	else
 	{
-		StatusText = TEXT("Could not launch 'python -m parti --serve 18765'. Ensure Python is on PATH.");
+		StatusText = bUseChinese
+			? TEXT("未能启动 'python -m parti --serve 18765'，请确认 Python 已加入 PATH。")
+			: TEXT("Could not launch 'python -m parti --serve 18765'. Ensure Python is on PATH.");
 	}
 	return FReply::Handled();
 }
@@ -832,7 +1052,9 @@ FReply SPartiArchitectPanel::OnOpenSvgPlanClicked()
 		TEXT("%s/v1/plan.svg?example=%s&typology=%s&style_id=%s&seed=%d"),
 		*BackendUrl, *Prog, *Typ, *Style, CurrentSeed);
 	FPlatformProcess::LaunchURL(*Url, nullptr, nullptr);
-	StatusText = FString::Printf(TEXT("Opened 2D Architectural Plan SVG: %s"), *Url);
+	StatusText = bUseChinese
+		? FString::Printf(TEXT("已在浏览器打开 2D 建筑平面图：%s"), *Url)
+		: FString::Printf(TEXT("Opened 2D Architectural Plan SVG: %s"), *Url);
 	return FReply::Handled();
 }
 
@@ -841,10 +1063,10 @@ FReply SPartiArchitectPanel::OnRollbackClicked()
 	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
 	if (!Actor)
 	{
-		StatusText = TEXT("No active Parti actor to roll back.");
+		StatusText = bUseChinese ? TEXT("当前关卡没有可回退的 Parti 建筑。") : TEXT("No active Parti actor to roll back.");
 		return FReply::Handled();
 	}
-	StatusText = TEXT("Rolling back session 'ue_editor' to v1...");
+	StatusText = bUseChinese ? TEXT("正在将当前会话回退至 v1...") : TEXT("Rolling back session 'ue_editor' to v1...");
 	TWeakObjectPtr<APartiBuildingActor> WeakActor(Actor);
 	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
 	FPartiBackendClient::RequestRollback(
@@ -875,12 +1097,31 @@ FReply SPartiArchitectPanel::OnApplyLlmSettingsClicked(bool bClear)
 	{
 		LlmApiKey.Empty();
 	}
-	StatusText = bClear ? TEXT("Clearing LLM API Key...") : TEXT("Applying BYOK LLM settings to local backend...");
+	StatusText = bClear
+		? (bUseChinese ? TEXT("正在清除 LLM API Key...") : TEXT("Clearing LLM API Key..."))
+		: (bUseChinese ? TEXT("正在保存 LLM 配置到本地后端内存...") : TEXT("Applying BYOK LLM settings to local backend..."));
 	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
-	// Send empty base_url for non-custom providers so backend binds the official endpoint cleanly
 	const FString UrlToSend = (Prov == TEXT("openai_compatible") || Prov == TEXT("ollama")) ? LlmBaseUrl : FString();
 	FPartiLlmSettingsClient::RequestConfigureLlm(
-		BackendUrl, Prov, UrlToSend, LlmModel, LlmApiKey, bClear,
+		BackendUrl, Prov, UrlToSend, LlmModel, LlmApiKey, bClear, bUseChinese,
+		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
+		{
+			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
+			{
+				Self->StatusText = Msg;
+			}
+		}));
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnTestLlmConnectionClicked()
+{
+	StatusText = bUseChinese
+		? TEXT("正在向上游大模型发起真实连通性测试（最多等待 15 秒）...")
+		: TEXT("Sending live probe to configured LLM provider (up to 15s)...");
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	FPartiLlmSettingsClient::RequestTestLlm(
+		BackendUrl, bUseChinese,
 		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
 		{
 			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
@@ -954,7 +1195,7 @@ FReply SPartiArchitectPanel::OnBakeNaniteClicked()
 	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
 	if (!Actor || !Actor->ShellMeshComponent || !Actor->ShellMeshComponent->GetDynamicMesh())
 	{
-		StatusText = TEXT("No generated Parti preview mesh found to bake.");
+		StatusText = bUseChinese ? TEXT("未找到可烘焙的 Parti 预览网格。") : TEXT("No generated Parti preview mesh found to bake.");
 		return FReply::Handled();
 	}
 
@@ -990,7 +1231,6 @@ FReply SPartiArchitectPanel::OnBakeNaniteClicked()
 		{
 			UStaticMeshComponent* BakedSMC = BakedActor->GetStaticMeshComponent();
 			BakedSMC->SetStaticMesh(BakedMesh);
-			// Preserve all 5 material slots from preview shell
 			const int32 NumMats = Actor->ShellMeshComponent->GetNumMaterials();
 			for (int32 SlotIdx = 0; SlotIdx < NumMats; ++SlotIdx)
 			{
@@ -1000,7 +1240,6 @@ FReply SPartiArchitectPanel::OnBakeNaniteClicked()
 				}
 			}
 
-			// Clone all Channel C Kit ISM components as pure native UE5 components (zero Parti dependency)
 			for (UInstancedStaticMeshComponent* SrcISM : Actor->KitISMComponents)
 			{
 				if (!SrcISM || !SrcISM->GetStaticMesh() || SrcISM->GetInstanceCount() == 0)
@@ -1033,9 +1272,9 @@ FReply SPartiArchitectPanel::OnBakeNaniteClicked()
 		}
 	}
 
-	StatusText = FString::Printf(
-		TEXT("Baked native Nanite StaticMesh (%s) + %d native ISM groups (zero plugin dependency)."),
-		*AssetPath, BakedISMCount);
+	StatusText = bUseChinese
+		? FString::Printf(TEXT("已烘焙原生 Nanite 静态网格 (%s) + %d 组原生 ISM（零插件依赖，卸载 Parti 后仍正常渲染）。"), *AssetPath, BakedISMCount)
+		: FString::Printf(TEXT("Baked native Nanite StaticMesh (%s) + %d native ISM groups (zero plugin dependency)."), *AssetPath, BakedISMCount);
 	return FReply::Handled();
 }
 

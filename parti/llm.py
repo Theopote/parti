@@ -551,13 +551,121 @@ def _redact(text: str, config: LlmConfig) -> str:
     return text.replace(config.api_key, "***") if config.api_key else text
 
 
+def _is_anthropic_endpoint(base_url: str, provider: str = "") -> bool:
+    prov = (provider or "").strip().lower()
+    if prov == "anthropic":
+        return True
+    host = (urlparse(base_url).hostname or "").lower()
+    return host.endswith("anthropic.com")
+
+
+def _extract_http_error_message(body: str) -> str:
+    """Pull provider's concise error.message if response body is JSON."""
+    text = (body or "").strip()
+    if not text:
+        return ""
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return text[:300]
+    if isinstance(parsed, dict):
+        err = parsed.get("error")
+        if isinstance(err, dict) and err.get("message"):
+            return str(err["message"])[:300]
+        if isinstance(err, str) and err:
+            return err[:300]
+        if parsed.get("message"):
+            return str(parsed["message"])[:300]
+    return text[:300]
+
+
+def _diagnose_http_error(code: int, raw_msg: str, model: str) -> tuple[str, str, str]:
+    """Return (error_code, detail_en, detail_zh) for an upstream LLM HTTP error."""
+    suffix = f" ({raw_msg})" if raw_msg else ""
+    if code == 401:
+        return (
+            "invalid_api_key",
+            f"HTTP 401 Unauthorized: API key is invalid or revoked{suffix}",
+            f"HTTP 401 鉴权失败：API Key 无效、格式错误或已失效{suffix}",
+        )
+    if code == 402:
+        return (
+            "insufficient_balance",
+            f"HTTP 402 Payment Required: account balance or credits exhausted{suffix}",
+            f"HTTP 402 余额不足：当前账号额度已耗尽，请充值后再试{suffix}",
+        )
+    if code == 403:
+        return (
+            "forbidden",
+            f"HTTP 403 Forbidden: key lacks permission or region is blocked{suffix}",
+            f"HTTP 403 拒绝访问：无该模型权限或当前网络地区受限（请检查代理节点）{suffix}",
+        )
+    if code == 404:
+        return (
+            "model_or_endpoint_not_found",
+            f"HTTP 404 Not Found: model '{model}' or endpoint URL not found{suffix}",
+            f"HTTP 404 未找到：模型 '{model}' 不存在或 Base URL 路径不正确{suffix}",
+        )
+    if code == 429:
+        return (
+            "rate_limited",
+            f"HTTP 429 Too Many Requests: rate limit or quota exceeded{suffix}",
+            f"HTTP 429 触发限流/配额耗尽：请稍后重试或检查账户配额{suffix}",
+        )
+    if code >= 500:
+        return (
+            "upstream_server_error",
+            f"HTTP {code} Upstream Error: provider service or proxy returned an error{suffix}",
+            f"HTTP {code} 服务端或代理异常：上游接口或本地代理节点不可用{suffix}",
+        )
+    return (
+        f"http_{code}",
+        f"HTTP {code} Error{suffix}",
+        f"HTTP {code} 请求失败{suffix}",
+    )
+
+
 def _urllib_transport(config: LlmConfig, payload: dict) -> dict:
+    provider = os.environ.get("PARTI_LLM_PROVIDER", "")
+    is_anthropic = _is_anthropic_endpoint(config.base_url, provider)
+    if is_anthropic:
+        url = (config.base_url if config.base_url.endswith("/messages")
+               else config.base_url + "/messages")
+        system_parts = []
+        user_msgs = []
+        for m in payload.get("messages", []):
+            if m.get("role") == "system":
+                system_parts.append(str(m.get("content", "")))
+            else:
+                user_msgs.append({"role": m.get("role", "user"),
+                                  "content": str(m.get("content", ""))})
+        req_body = {
+            "model": payload.get("model", config.model),
+            "max_tokens": payload.get("max_tokens", 2048),
+            "temperature": payload.get("temperature", 0),
+            "messages": user_msgs or [{"role": "user", "content": "OK"}],
+        }
+        if system_parts:
+            req_body["system"] = "\n\n".join(system_parts)
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "x-api-key": config.api_key,
+            "anthropic-version": "2023-06-01",
+        }
+    else:
+        url = config.chat_completions_url
+        req_body = payload
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": f"Bearer {config.api_key}",
+        }
+
     request = urllib.request.Request(
-        config.chat_completions_url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json",
-                 "Accept": "application/json",
-                 "Authorization": f"Bearer {config.api_key}"},
+        url,
+        data=json.dumps(req_body).encode("utf-8"),
+        headers=headers,
         method="POST")
     try:
         with urllib.request.urlopen(request,
@@ -570,12 +678,12 @@ def _urllib_transport(config: LlmConfig, payload: dict) -> dict:
         except Exception:
             pass
         raise LlmTransportError(
-            f"LLM endpoint {config.chat_completions_url} returned HTTP "
+            f"LLM endpoint {url} returned HTTP "
             f"{exc.code}: {_redact(excerpt, config)}") from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise LlmTransportError(
             f"could not reach LLM endpoint "
-            f"{config.chat_completions_url}: "
+            f"{url}: "
             f"{_redact(str(exc), config)}") from None
     try:
         data = json.loads(body)
@@ -585,7 +693,155 @@ def _urllib_transport(config: LlmConfig, payload: dict) -> dict:
             + _redact(body[:500], config)) from None
     if not isinstance(data, dict):
         raise LlmTransportError("LLM endpoint response is not a JSON object")
+    if is_anthropic and "choices" not in data and isinstance(data.get("content"), list):
+        text_chunks = [
+            str(blk.get("text", ""))
+            for blk in data["content"]
+            if isinstance(blk, dict) and blk.get("type") == "text"
+        ]
+        return {"choices": [{"message": {"content": "".join(text_chunks)}}]}
     return data
+
+
+def test_llm_connection(config: Optional[LlmConfig] = None,
+                        provider: Optional[str] = None,
+                        timeout_s: float = 15.0) -> dict:
+    """Send a minimal live probe to verify API key, model, and network reachability.
+
+    Never echoes the raw API key. Returns a structured bilingual diagnostic
+    receipt so the UE UI can tell the user the exact failure reason.
+    """
+    import time
+
+    prov = (provider if provider is not None
+            else os.environ.get("PARTI_LLM_PROVIDER", "openai_compatible"))
+    try:
+        cfg = config if config is not None else LlmConfig.from_env()
+    except LlmConfigError as exc:
+        return {
+            "ok": False,
+            "provider": prov,
+            "model": os.environ.get("PARTI_LLM_MODEL", ""),
+            "http_status": 0,
+            "latency_ms": 0.0,
+            "error_code": "config_incomplete",
+            "detail_en": str(exc),
+            "detail_zh": f"LLM 配置不完整（请先填写 API Key 并点击保存）：{exc}",
+        }
+
+    probe_cfg = LlmConfig(
+        base_url=cfg.base_url,
+        model=cfg.model,
+        api_key=cfg.api_key,
+        timeout_s=min(cfg.timeout_s, timeout_s),
+    )
+    is_anthropic = _is_anthropic_endpoint(probe_cfg.base_url, prov)
+    if is_anthropic:
+        url = (probe_cfg.base_url if probe_cfg.base_url.endswith("/messages")
+               else probe_cfg.base_url + "/messages")
+        req_body = {
+            "model": probe_cfg.model,
+            "max_tokens": 8,
+            "messages": [{"role": "user", "content": "Reply with OK"}],
+        }
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "x-api-key": probe_cfg.api_key,
+            "anthropic-version": "2023-06-01",
+        }
+    else:
+        url = probe_cfg.chat_completions_url
+        req_body = {
+            "model": probe_cfg.model,
+            "max_tokens": 8,
+            "temperature": 0,
+            "messages": [{"role": "user", "content": "Reply with OK"}],
+        }
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": f"Bearer {probe_cfg.api_key}",
+        }
+
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(req_body).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    t0 = time.perf_counter()
+    try:
+        with urllib.request.urlopen(request, timeout=probe_cfg.timeout_s) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+            status = getattr(resp, "status", 200)
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            return {
+                "ok": False,
+                "provider": prov,
+                "model": probe_cfg.model,
+                "http_status": status,
+                "latency_ms": latency_ms,
+                "error_code": "invalid_json",
+                "detail_en": "Provider returned a non-JSON-object response.",
+                "detail_zh": "上游接口返回了非 JSON 对象响应，请检查 Base URL 是否正确。",
+            }
+        return {
+            "ok": True,
+            "provider": prov,
+            "model": probe_cfg.model,
+            "http_status": status,
+            "latency_ms": latency_ms,
+            "error_code": "",
+            "detail_en": f"Connected to {prov} / {probe_cfg.model} ({latency_ms:.0f} ms).",
+            "detail_zh": f"连通成功：{prov} / {probe_cfg.model}（耗时 {latency_ms:.0f} ms）",
+        }
+    except urllib.error.HTTPError as exc:
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        body = ""
+        try:
+            body = exc.read().decode("utf-8", "replace")[:500]
+        except Exception:
+            pass
+        msg = _redact(_extract_http_error_message(body), probe_cfg)
+        err_code, en, zh = _diagnose_http_error(exc.code, msg, probe_cfg.model)
+        return {
+            "ok": False,
+            "provider": prov,
+            "model": probe_cfg.model,
+            "http_status": exc.code,
+            "latency_ms": latency_ms,
+            "error_code": err_code,
+            "detail_en": en,
+            "detail_zh": zh,
+        }
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        reason = _redact(str(exc), probe_cfg)
+        return {
+            "ok": False,
+            "provider": prov,
+            "model": probe_cfg.model,
+            "http_status": 0,
+            "latency_ms": latency_ms,
+            "error_code": "network_error",
+            "detail_en": f"Network/Proxy error reaching {url}: {reason}",
+            "detail_zh": f"网络或代理连接失败（无法访问 {url}）：{reason}",
+        }
+    except json.JSONDecodeError:
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        return {
+            "ok": False,
+            "provider": prov,
+            "model": probe_cfg.model,
+            "http_status": 200,
+            "latency_ms": latency_ms,
+            "error_code": "non_json_response",
+            "detail_en": f"Endpoint {url} returned HTML/non-JSON (check Base URL).",
+            "detail_zh": f"接口 {url} 返回了网页或非 JSON 内容，请检查 Base URL 是否填写到 /v1。",
+        }
 
 
 def translate_description(description: str,

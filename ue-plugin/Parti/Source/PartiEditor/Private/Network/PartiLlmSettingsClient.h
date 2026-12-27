@@ -22,5 +22,11 @@ public:
 		const FString& Model,
 		const FString& ApiKey,
 		bool bClear,
+		bool bChinese,
+		FOnPartiTextReceived OnComplete);
+
+	static void RequestTestLlm(
+		const FString& BackendUrl,
+		bool bChinese,
 		FOnPartiTextReceived OnComplete);
 };

@@ -6,7 +6,7 @@
 
 class APartiBuildingActor;
 
-/** Dockable UE5 Slate panel for Parti Architect Studio. */
+/** Dockable UE5 Slate panel for Parti Architect Studio (Bilingual ZH / EN). */
 class SPartiArchitectPanel : public SCompoundWidget
 {
 public:
@@ -16,6 +16,9 @@ public:
 	void Construct(const FArguments& InArgs);
 
 private:
+	FText L(const TCHAR* En, const TCHAR* Zh) const;
+	FReply OnToggleLanguageClicked();
+	FReply OnPlaceAnchorAtViewportClicked();
 	FReply OnGenerateClicked(bool bMasterplan);
 	FReply OnCompileFormRecipeClicked();
 	FReply OnCycleCameraViewClicked();
@@ -31,10 +34,13 @@ private:
 	FReply OnOpenSvgPlanClicked();
 	FReply OnRollbackClicked();
 	FReply OnApplyLlmSettingsClicked(bool bClear);
+	FReply OnTestLlmConnectionClicked();
 	FReply OnBakeNaniteClicked();
 	void RefreshModelsForProvider(const FString& ProviderName);
 	APartiBuildingActor* FindOrSpawnPartiActor();
+	FVector ComputeViewportPlacementPoint(UWorld* World) const;
 
+	bool bUseChinese = true;
 	int32 CurrentSeed = 0;
 	int32 CurrentCameraViewIndex = 0;
 
@@ -62,5 +68,5 @@ private:
 	FString LlmBaseUrl;
 	FString LlmModel = TEXT("gemini-2.5-flash");
 	FString LlmApiKey;
-	FString StatusText = TEXT("Ready. Start local backend: python -m parti --serve");
+	FString StatusText = TEXT("就绪。请点击“检查连接”确认本地后端（127.0.0.1:18765）在线。");
 };
