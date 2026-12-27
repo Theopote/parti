@@ -56,18 +56,22 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
             self.assertIn(module["Name"], DOC)
 
     def test_honesty_boundaries_stated(self):
-        # Bake covers the preview shell only; CompiledGeometry has no UE
-        # import entry yet. Both must stay explicit so acceptance cannot
-        # pass on a substitute success.
-        self.assertIn("只烘预览壳", DOC)
+        # Bake covers the preview shell + native ISM groups (2026-12-27
+        # verdict item 1); CompiledGeometry has no UE import entry yet.
+        # Both must stay explicit so acceptance cannot pass on a
+        # substitute success. Button label updated in Navi's bilingual
+        # panel rework (fbac392 sync): old assertion pinned the previous
+        # English-only label, behaviour unchanged.
+        self.assertIn("预览壳 + 原生 ISM 组", DOC)
         self.assertIn("尚无 UE 导入入口", DOC)
         self.assertIn("不要用相近功能的成功", DOC)
         panel = (
             ROOT
             / "ue-plugin/Parti/Source/PartiEditor/Private/UI/SPartiArchitectPanel.cpp"
         ).read_text(encoding="utf-8")
-        self.assertIn("Bake Preview Shell to Native Nanite StaticMesh", panel)
-        self.assertIn("Bake Preview Shell to Native Nanite StaticMesh", DOC)
+        self.assertIn("Bake Native Nanite StaticMesh", panel)
+        self.assertIn("烘焙为原生 Nanite 静态网格 (可卸插件)", panel)
+        self.assertIn("Bake Native Nanite StaticMesh", DOC)
 
 
 if __name__ == "__main__":

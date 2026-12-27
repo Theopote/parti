@@ -9,12 +9,15 @@
 > 本清单按 2026-12-25 仓库现状编写。两处已知边界先说清，验收时
 > 按此判读，不要当成意外：
 >
-> 1. **Nanite 烘焙目前只烘预览壳**：面板按钮
->    `Bake Preview Shell to Native Nanite StaticMesh` 只取
+> 1. **Nanite 烘焙范围是预览壳 + 原生 ISM 组**：面板按钮
+>    `Bake Native Nanite StaticMesh`（中文界面
+>    `烘焙为原生 Nanite 静态网格 (可卸插件)`）取
 >    `APartiBuildingActor::ShellMeshComponent` 的 DynamicMesh
+>    烘为原生 Nanite StaticMesh，并把 Kit ISM 组复制为原生 ISM
 >    （`ue-plugin/Parti/Source/PartiEditor/Private/UI/SPartiArchitectPanel.cpp`
->    的 `OnBakeNaniteClicked`）。扫掠构件（sweeps）、ISM 构件、
->    灯光、独立玻璃网格不在烘焙范围内。
+>    的 `OnBakeNaniteClicked`，2026-12-27 verdict 第 1 项真机烘焙
+>    成功）。灯光、独立玻璃网格不在烘焙范围内；烘焙成功不等于
+>    拔插件重开已验（verdict 第 2 项截图仍待补）。
 > 2. **CompiledGeometry 四例尚无 UE 导入入口**：截至本清单编写时，
 >    `ue-plugin/` 源码里没有读取 `examples/compiled/*.json` 的
 >    入口（UE 侧消费的是 Hybrid 场景，见
@@ -139,7 +142,8 @@ Error 原文、编辑器日志文件路径（项目 `Saved\Logs\*.log`）并
    预览壳。没有预览时点烘焙，面板应提示
    `No generated Parti preview mesh found to bake.`——这条
    也可以顺手验一下并记录。
-2. 点击 `Bake Preview Shell to Native Nanite StaticMesh`。
+2. 点击 `Bake Native Nanite StaticMesh`（中文界面
+   `烘焙为原生 Nanite 静态网格 (可卸插件)`）。
    面板状态应变为
    `Baked native Nanite StaticMesh -> /Game/PartiGenerated/SM_Parti_<时间戳>`，
    关卡中出现名为 `PartiBaked_<时间戳>` 的 StaticMeshActor。
