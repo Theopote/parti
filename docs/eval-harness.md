@@ -1,0 +1,42 @@
+# Planner 推理评测基准（增量 88）
+
+`parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
+architect planner，确定性检查按维度分列打分，**永不合并总分**。
+
+## 维度（分列，不合成）
+
+- `intent`：风格 / typology / 是否总图，期望由意图文本本身导出，
+  不迁就当前 planner 输出——不一致是 planner 的发现，按字段点名。
+- `constraints`：brief 明示的场地尺寸 / 层数是否被尊重。
+- `honesty`：来源标注是否与模式一致、LLM 模式下是否静默回退
+  rule planner、assumptions / capability_gaps / degradations 计数。
+- `gene_expression`：风格基因 expressed / partial / gap 分列计数
+  （gap 是引擎能力缺口，不是 planner 错误）。
+- `compile`：shell / instance / sweep 计数与是否建成。
+
+## 模式与诚实边界
+
+- `rule`：确定性 rule planner 离线基线，回执明说 **NOT an LLM
+  result**，不可当 LLM 成绩引用。
+- `llm`：BYOK 真实 provider，须 `PARTI_LLM_*`（Navi 的 key）。
+  无 key 时整单 `blocked` 并点名原因，一例不跑——绝不把 rule
+  planner 的分数贴 LLM 标签。中途回退 rule 的个例在 honesty
+  维度点名 `silent_fallback_detected`。
+- 每例独立 `ArchitectSession`，上一例的 proposal context 不污染
+  下一例。单例异常隔离为 `status: error`，不拖垮整轮。
+- 不声称：美学质量（不看渲染图）、rule 模式下的 LLM 推理质量、
+  任何合并排名。
+
+## 入口
+
+`POST /v1/eval/run`，body `{mode?, case_ids?}`；未知字段与未知
+case_id 具名拒绝。Python：`run_eval(mode, cases=None)`。
+
+## 首跑基线（2026-12-27，rule 模式，8 例）
+
+intent 16/18、constraints 6/6、honesty 来源 8/8 无静默回退、
+基因 expressed 11 / partial 62 / gap 23、compile 8/8 建成、
+降级合计 105。两处意图不一致（发现，非 harness 失败）：
+`modern-office-5f` typology 非 podium_tower；
+`high-tech-office-tower` 风格未识别为 high_tech。后续 planner
+改动以此为对照：维度逐项比，不看总分（没有总分）。

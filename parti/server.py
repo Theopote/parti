@@ -44,6 +44,7 @@ from .site import (NeighborBuilding, Setbacks, SiteContext,
 from .site_strategy import derive_site_strategies
 from .plot_polygon import PlotPolygon, solve_plot_polygon, solve_plot_subdivision
 from .drawing_svg import export_drawing_pack
+from .eval_harness import FIXED_INTENT_SET, run_eval
 from .scene_export import export_hybrid_scene_obj
 from .sculpt import SculptOp, sculpt_and_compile
 from .style import PRESETS
@@ -359,6 +360,30 @@ def handle_site_strategy_request(body: dict) -> dict:
             min_gap, "neighbor_min_gap_m"),
         **kwargs)
     return {"status": "ok", "site_strategies": result.to_dict()}
+
+
+def handle_eval_request(body: dict) -> dict:
+    """Pure function backing POST /v1/eval/run (increment 88):
+    fixed intent set -> per-dimension deterministic scores, never
+    merged. mode='llm' without a BYOK key returns blocked, it does
+    not score the rule planner under an LLM label."""
+    route = "/v1/eval/run"
+    _reject_unknown(body, {"mode", "case_ids"}, route)
+    mode = _str_field(body.get("mode", "rule"), "mode")
+    case_ids = body.get("case_ids")
+    cases = None
+    if case_ids is not None:
+        if (not isinstance(case_ids, list) or not case_ids
+                or not all(isinstance(c, str) for c in case_ids)):
+            raise ValueError("case_ids must be a non-empty list of "
+                             "fixed intent-set case ids")
+        by_id = {c.case_id: c for c in FIXED_INTENT_SET}
+        unknown = [c for c in case_ids if c not in by_id]
+        if unknown:
+            raise ValueError(f"unknown eval case_ids {unknown}; "
+                             f"known: {sorted(by_id)}")
+        cases = [by_id[c] for c in case_ids]
+    return run_eval(mode=mode, cases=cases)
 
 
 def _solve_masterplan_request(body: dict):
@@ -1189,6 +1214,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         200, handle_drawing_pack_request(body))
                 elif route == "/v1/command":
                     self._send_json(200, backend.handle(body))
+                elif route == "/v1/eval/run":
+                    self._send_json(200, handle_eval_request(body))
                 elif route == "/v1/site/strategy":
                     self._send_json(
                         200, handle_site_strategy_request(body))
