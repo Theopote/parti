@@ -18,6 +18,7 @@ foundational long-term guarantees:
 """
 from __future__ import annotations
 
+import copy
 import math
 import os
 import re
@@ -208,8 +209,19 @@ class PartiDecision:
     # design_candidates(), the full comparison (every candidate's
     # axes and separately-listed evaluation, the selection reason
     # as given, and why each other candidate was not selected).
-    # Never a merged ranking; None for a direct design() call.
+    # Never a merged ranking. Increment 95: the selection is
+    # session memory, carried into later rounds (like the gene
+    # audit proposal_context) until a new selection supersedes
+    # it or a rollback to a pre-selection version clears it;
+    # None only when the session has no live selection.
     candidate_comparison: Optional[dict] = None
+    # Increment 95: where candidate_comparison came from this
+    # round -- {"origin": "selected_this_round" |
+    # "carried_from_session" | "rollback_snapshot",
+    # "source_version": int, "selected_candidate_id": str}.
+    # A carried selection must never masquerade as a fresh
+    # architect choice made this round. None iff no comparison.
+    candidate_comparison_source: Optional[dict] = None
     # Increment 86: site-analysis strategy entries derived from
     # the brief's stated SiteContext/neighbour receipts, each
     # citing its basis. None when no SiteContext was supplied
@@ -718,6 +730,12 @@ class ArchitectSession:
         self.design_log: list[dict] = []
         self.evicted_versions: list[int] = []
         self._last_proposal_context: Optional[dict] = None
+        # Increment 95: last candidate selection, carried into
+        # later rounds so the deepening round still sees why
+        # this candidate was picked (it used to stop at the
+        # selected round's decision record).
+        self._last_candidate_comparison: Optional[dict] = None
+        self._last_candidate_source_version: Optional[int] = None
 
     def lock(self, element_id: str, kind: str, pinned_value: str,
              reason: str = "user_locked") -> LockedElement:
@@ -747,15 +765,69 @@ class ArchitectSession:
                _solver_strategy: str = "balanced") -> DesignResult:
         decision = plan_from_brief(brief, locks=self.locks)
         degs: list[Degradation] = []
+        # Candidate selection is session memory (increment 95):
+        # a fresh selection this round, else the live selection
+        # carried from the round that made it, else -- on
+        # rollback -- whatever selection the target snapshot
+        # itself carried (rolling back past a selection clears
+        # it; the newest selection must not leak into a rewound
+        # timeline). Origin is recorded by name either way.
+        comparison = None
+        comparison_origin = None
+        comparison_source_version = None
         if _candidate_comparison is not None:
-            decision.candidate_comparison = _candidate_comparison
-            sel = _candidate_comparison["selected_candidate_id"]
+            comparison = _candidate_comparison
+            comparison_origin = "selected_this_round"
+            comparison_source_version = self.version + 1
+        elif _rollback_of is not None:
+            if _rollback_of.decision.candidate_comparison is not None:
+                comparison = (
+                    _rollback_of.decision.candidate_comparison)
+                comparison_origin = "rollback_snapshot"
+                prior_source = (
+                    _rollback_of.decision
+                    .candidate_comparison_source or {})
+                comparison_source_version = prior_source.get(
+                    "source_version", _rollback_of.version)
+        elif self._last_candidate_comparison is not None:
+            comparison = self._last_candidate_comparison
+            comparison_origin = "carried_from_session"
+            comparison_source_version = (
+                self._last_candidate_source_version)
+        if comparison is not None:
+            # Deep copy: the remembered selection and every
+            # snapshot carrying it must not mutate each other
+            # through a shared dict.
+            decision.candidate_comparison = copy.deepcopy(
+                comparison)
+            sel = comparison["selected_candidate_id"]
+            decision.candidate_comparison_source = {
+                "origin": comparison_origin,
+                "source_version": comparison_source_version,
+                "selected_candidate_id": sel,
+            }
+            if comparison_origin == "selected_this_round":
+                lead = (f"candidate selection: architect "
+                        f"selected {sel!r}")
+            elif comparison_origin == "carried_from_session":
+                lead = (f"candidate selection carried from "
+                        f"version {comparison_source_version}: "
+                        f"architect selected {sel!r} then, no "
+                        f"new selection was made this round, and "
+                        f"the current brief wins if it asks for "
+                        f"a different direction; the selection "
+                        f"was")
+            else:
+                lead = (f"candidate selection restored from "
+                        f"rollback snapshot (selected in version "
+                        f"{comparison_source_version}): architect "
+                        f"selected {sel!r} then")
             decision.assumptions.append(
-                f"candidate selection: architect selected {sel!r} "
-                f"from {len(_candidate_comparison['candidates'])} "
+                f"{lead} "
+                f"from {len(comparison['candidates'])} "
                 f"candidates; selection reason "
-                f"{_candidate_comparison['selection_reason']!r} "
-                f"({_candidate_comparison['selection_reason_source']}); "
+                f"{comparison['selection_reason']!r} "
+                f"({comparison['selection_reason_source']}); "
                 f"full comparison and non-selection reasons are in "
                 f"decision.candidate_comparison")
 
@@ -934,7 +1006,10 @@ class ArchitectSession:
                         decision.proposal_context,
                         decision.candidate_comparison,
                         current_style_id=decision.style_id,
-                        selected_gene_ids=selected_gene_ids))
+                        selected_gene_ids=selected_gene_ids,
+                        candidate_source=(
+                            decision
+                            .candidate_comparison_source)))
                 if iteration_receipt is not None:
                     decision.iteration_context_prompt = (
                         iteration_receipt)
@@ -1084,6 +1159,19 @@ class ArchitectSession:
         }
 
         self.version += 1
+        # Remember (or clear) the live candidate selection for
+        # the next round (increment 95). Clearing happens only
+        # on rollback to a pre-selection snapshot, whose
+        # decision carries no comparison.
+        if decision.candidate_comparison is not None:
+            self._last_candidate_comparison = copy.deepcopy(
+                decision.candidate_comparison)
+            self._last_candidate_source_version = (
+                decision.candidate_comparison_source[
+                    "source_version"])
+        else:
+            self._last_candidate_comparison = None
+            self._last_candidate_source_version = None
         if len(self.snapshots) >= MAX_SNAPSHOTS:
             # Evict before snapshotting so the eviction is named in
             # this result (and its degradation count), not silent.
@@ -1122,6 +1210,8 @@ class ArchitectSession:
                                       decision.critique_proposals],
             "proposal_context": decision.proposal_context,
             "candidate_comparison": decision.candidate_comparison,
+            "candidate_comparison_source":
+                decision.candidate_comparison_source,
             "site_strategies": decision.site_strategies,
             "site_strategy_prompt": decision.site_strategy_prompt,
             "iteration_context_prompt":

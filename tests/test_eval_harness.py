@@ -40,12 +40,14 @@ class EvalHarnessTests(unittest.TestCase):
         for banned in ("overall_score", "total_score", "score",
                        "ranking", "grade"):
             self.assertNotIn(banned, set(_keys(r)))
-        # Increment 94 adds iteration_context; the set grows by
-        # exactly that dimension, nothing merged or dropped.
+        # Increment 94 adds iteration_context, increment 95
+        # candidate_selection; the set grows by exactly those
+        # dimensions, nothing merged or dropped.
         self.assertEqual(set(r["summary_by_dimension"]),
                          {"intent", "constraints", "honesty",
                           "gene_expression", "gene_selection",
-                          "iteration_context", "compile"})
+                          "iteration_context",
+                          "candidate_selection", "compile"})
         first = r["cases"][0]["dimensions"]
         self.assertEqual(first["intent"]["mismatches"], [])
         self.assertEqual(first["constraints"]["matched_count"], 3)
@@ -119,8 +121,37 @@ class EvalHarnessTests(unittest.TestCase):
                              "actual_style_mirrors_llm_path")
             self.assertIn("no fixture injected",
                           d["history_source"])
-        self.assertIn("two BYOK calls per case",
-                      r["provenance"]["second_round_per_case"])
+        # Increment 95: the candidate probe adds two more
+        # rounds; provenance names the honest total instead of
+        # the old two-call figure.
+        self.assertIn("up to four BYOK calls per case",
+                      r["provenance"]["candidate_probe_per_case"])
+        self.assertIn("not an architect preference",
+                      r["provenance"]["candidate_probe_per_case"])
+        # Candidate selection carry (increment 95), asserted on
+        # this same full run: before the fix the following
+        # round carried no comparison at all.
+        cand = r["summary_by_dimension"]["candidate_selection"]
+        self.assertEqual(cand["cases_with_carried_selection"], 8)
+        self.assertEqual(cand["cases_with_mismatch"], [])
+        self.assertEqual(cand["invariant_checked_count"], 96)
+        self.assertEqual(cand["invariant_matched_count"], 96)
+        self.assertEqual(cand["non_selected_reason_count"], 16)
+        self.assertEqual(cand["planner_recorded_cases"], 0)
+        for c in r["cases"]:
+            d = c["dimensions"]["candidate_selection"]
+            self.assertTrue(d["available"])
+            self.assertEqual(d["origin"], "carried_from_session")
+            self.assertEqual(d["source_version"], 1)
+            # Harness supplied no reason and invented none.
+            self.assertIsNone(d["selection_reason"])
+            self.assertEqual(d["selection_reason_source"],
+                             "not_provided")
+            self.assertIn("not an architect preference",
+                          d["probe_selection_basis"])
+            self.assertFalse(
+                d["planner_recorded_candidate_context"])
+            self.assertIsNone(d["recorded_matches_recomputed"])
 
     def test_gene_selection_mismatch_and_no_gene_set_named(self):
         withheld = EvalCase(

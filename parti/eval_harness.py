@@ -4,7 +4,8 @@ A fixed intent set run through the architect planner, scored by
 deterministic checks listed separately per dimension -- intent match,
 stated-constraint match, honesty/provenance, style-gene expression,
 style-gene retrieval (increment 90), iteration context
-(increment 94), compile outcome. Dimensions
+(increment 94), candidate selection carry (increment 95),
+compile outcome. Dimensions
 are never merged into one score: a
 planner that matches style but silently falls back, or compiles
 cleanly while ignoring the brief, must stay visible as exactly that.
@@ -38,8 +39,18 @@ genes in full, partial focus inside the intent subset, withheld
 partial genes named, expressed ids withheld); whether the planner
 itself recorded supplying it to an LLM prompt is reported
 separately (rule mode never does, and recomputation must not
-claim otherwise). A second round doubles planner calls per case,
-which in llm mode means two BYOK calls per case. Expectations are
+claim otherwise). The candidate_selection dimension runs its own
+probe session per case: design_candidates with a fixed probe
+candidate selected and no selection reason supplied (the harness
+must not invent an architect's reason), then a following round in
+that session, checking the selection is carried by name -- axes,
+departures and non-selection reasons in the recomputed brief,
+evaluation metrics withheld, origin recorded as carried rather
+than a fresh choice. The probe selection is a contract exercise,
+not an architect preference and not a ranking. Extra rounds mean
+llm mode makes up to four BYOK calls per case (masterplan rounds
+do not consult the LLM, named in their degradations).
+Expectations are
 derived from the intent text itself, not fitted to current planner
 output: a mismatch is a finding about the planner, reported by
 field name, not a harness failure to be tuned away.
@@ -251,7 +262,8 @@ def _iteration_context_dimension(case: EvalCase, first, second) -> dict:
     brief, receipt = iteration_brief(
         ctx, d2.candidate_comparison,
         current_style_id=d2.style_id,
-        selected_gene_ids=selected_ids)
+        selected_gene_ids=selected_ids,
+        candidate_source=d2.candidate_comparison_source)
     pc = receipt["proposal_context"]
     focus, withheld = pc["partial_focus_ids"], pc["partial_withheld_ids"]
     checks += [
@@ -302,6 +314,143 @@ def _iteration_context_dimension(case: EvalCase, first, second) -> dict:
                  "planner_recorded_iteration_context says whether "
                  "the planner itself supplied it to an LLM prompt "
                  "(LLM path only; rule mode never records it)"),
+    })
+    return dim
+
+
+PROBE_CANDIDATE_ID = "cand_b_spatial_alternative"
+
+
+def _candidate_selection_dimension(case: EvalCase, mode: str) -> dict:
+    """Real selection flow in its own probe session (increment 95).
+
+    design_candidates with the fixed probe candidate selected and
+    no selection reason (harness invents no architect reason),
+    then a following round in the same session. Before increment
+    95 the selection stopped at the selected round and the
+    following round carried no comparison at all.
+    """
+    brief = DesignBrief(prompt=case.prompt, use_llm=(mode == "llm"),
+                        **case.brief_kwargs)
+    session = ArchitectSession(f"eval-{case.case_id}-candidate-probe")
+    out = session.design_candidates(
+        brief, count=3, selected_candidate_id=PROBE_CANDIDATE_ID)
+    selected = out["result"]
+    comp = selected.decision.candidate_comparison
+    second = session.design(DesignBrief(
+        prompt=case.prompt, use_llm=(mode == "llm"),
+        **case.brief_kwargs))
+    d2 = second.decision
+    comp2 = d2.candidate_comparison
+    source = d2.candidate_comparison_source
+    recorded = d2.iteration_context_prompt
+    checks = [
+        _check("probe_selection_status", "selected", out["status"]),
+        _check("selected_id_is_probe", PROBE_CANDIDATE_ID,
+               comp.get("selected_candidate_id") if comp else None),
+        _check("selection_reason_not_invented", True,
+               comp is not None
+               and comp.get("selection_reason") is None
+               and comp.get("selection_reason_source")
+               == "not_provided"),
+        _check("selected_round_origin_named",
+               "selected_this_round",
+               (selected.decision.candidate_comparison_source
+                or {}).get("origin")),
+        _check("following_round_carries_selection",
+               PROBE_CANDIDATE_ID,
+               comp2.get("selected_candidate_id") if comp2 else None),
+        _check("carried_origin_named", True,
+               source is not None
+               and source.get("origin") == "carried_from_session"
+               and source.get("source_version") == selected.version),
+    ]
+    if comp2 is None:
+        dim = _dimension(checks)
+        dim.update({
+            "available": False,
+            "reason": ("following round carried no "
+                       "candidate_comparison; the selection did "
+                       "not survive into the next round"),
+            "probe_candidate_id": PROBE_CANDIDATE_ID,
+            "planner_recorded_candidate_context": bool(
+                recorded and "candidate_comparison"
+                in recorded.get("sources", [])),
+        })
+        return dim
+    selection = select_genes_for_intent(d2.style_id, case.prompt)
+    selected_ids = ([g.id for g in selection.selected]
+                    if selection is not None else None)
+    brief_text, receipt = iteration_brief(
+        d2.proposal_context, comp2,
+        current_style_id=d2.style_id,
+        selected_gene_ids=selected_ids,
+        candidate_source=source)
+    chosen = next(c for c in comp2["candidates"]
+                  if c["candidate_id"] == PROBE_CANDIDATE_ID)
+    reasons = comp2.get("non_selection_reasons") or {}
+    non_selected = [c["candidate_id"] for c in comp2["candidates"]
+                    if c["candidate_id"] != PROBE_CANDIDATE_ID]
+    checks += [
+        _check("selected_strategy_and_axes_in_brief", True,
+               chosen["strategy"] in brief_text
+               and all(repr(v) in brief_text
+                       for v in chosen["axes"].values()
+                       if v is not None)),
+        _check("departures_in_brief", True,
+               all(dep in brief_text
+                   for dep in chosen["departures_from_brief"])),
+        _check("non_selected_reasons_in_brief", True,
+               all(cid in brief_text
+                   and reasons.get(cid) in brief_text
+                   for cid in non_selected)),
+        _check("evaluation_metrics_withheld", True,
+               receipt["candidate_comparison"][
+                   "evaluation_metrics_withheld_from_prompt"]
+               and str(chosen["evaluation"]["metrics"])
+               not in brief_text),
+        _check("brief_sources_include_candidate", True,
+               "candidate_comparison" in receipt["sources"]),
+        _check("receipt_chars_match_brief", len(brief_text),
+               receipt["chars"]),
+    ]
+    dim = _dimension(checks)
+    dim.update({
+        "available": True,
+        "probe_candidate_id": PROBE_CANDIDATE_ID,
+        "probe_selection_basis": (
+            "fixed harness probe to exercise the selection-carry "
+            "contract; not an architect preference, not a "
+            "ranking, and no selection reason was supplied or "
+            "invented"),
+        "selection_reason": comp2.get("selection_reason"),
+        "selection_reason_source": comp2.get(
+            "selection_reason_source"),
+        "candidate_count": len(comp2["candidates"]),
+        "non_selected_ids": non_selected,
+        "non_selected_reason_count": len(reasons),
+        "departures_count": len(chosen["departures_from_brief"]),
+        "origin": source.get("origin") if source else None,
+        "source_version": (source.get("source_version")
+                           if source else None),
+        "brief_chars": len(brief_text),
+        "selection_source": "harness_recomputed_for_eval",
+        "planner_recorded_candidate_context": bool(
+            recorded and "candidate_comparison"
+            in recorded.get("sources", [])),
+        "recorded_matches_recomputed": (
+            recorded.get("chars") == receipt["chars"]
+            and recorded.get("sources") == receipt["sources"]
+            if recorded else None),
+        "recorded_consumed_by_fallback": (
+            recorded.get("consumed_by_fallback")
+            if recorded else None),
+        "second_round_source": d2.source,
+        "note": ("recomputation measures the carry + trimming "
+                 "contract; planner_recorded_candidate_context "
+                 "says whether the planner itself supplied it "
+                 "to an LLM prompt (LLM path only; rule mode "
+                 "never records it)"),
     })
     return dim
 
@@ -372,6 +521,8 @@ def _score_case(case: EvalCase, mode: str) -> dict:
             "gene_selection": _gene_selection_dimension(case, d),
             "iteration_context": _iteration_context_dimension(
                 case, result, second),
+            "candidate_selection": _candidate_selection_dimension(
+                case, mode),
             "compile": {
                 "shell_count": len(scene.shells),
                 "instance_count": len(scene.instances),
@@ -414,9 +565,17 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
         "second_round_per_case": ("same prompt in the same "
                                   "session; history is the first "
                                   "round's real gene audit, no "
-                                  "fixture injected; llm mode "
-                                  "therefore makes two BYOK "
-                                  "calls per case"),
+                                  "fixture injected"),
+        "candidate_probe_per_case": (
+            "own probe session: design_candidates with fixed "
+            "probe candidate cand_b_spatial_alternative selected "
+            "and no selection reason supplied (none invented), "
+            "then a following round checking the selection is "
+            "carried by name; probe selection is not an "
+            "architect preference or a ranking; llm mode makes "
+            "up to four BYOK calls per case in total "
+            "(masterplan rounds do not consult the LLM, named "
+            "in their degradations)"),
         "scoring": ("deterministic checks per dimension, listed "
                     "separately; no merged score by design"),
     }
@@ -565,6 +724,33 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     if c["dimensions"]["iteration_context"]
                     ["mismatches"]],
             },
+            "candidate_selection": {
+                "cases_with_carried_selection": sum(
+                    1 for c in ok
+                    if c["dimensions"]["candidate_selection"]
+                    ["available"]),
+                "non_selected_reason_count": sum(
+                    c["dimensions"]["candidate_selection"].get(
+                        "non_selected_reason_count", 0)
+                    for c in ok),
+                "brief_chars": sum(
+                    c["dimensions"]["candidate_selection"].get(
+                        "brief_chars", 0) for c in ok),
+                "planner_recorded_cases": sum(
+                    1 for c in ok
+                    if c["dimensions"]["candidate_selection"]
+                    ["planner_recorded_candidate_context"]),
+                "invariant_matched_count": sum(
+                    c["dimensions"]["candidate_selection"]
+                    ["matched_count"] for c in ok),
+                "invariant_checked_count": sum(
+                    c["dimensions"]["candidate_selection"]
+                    ["checked_count"] for c in ok),
+                "cases_with_mismatch": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["candidate_selection"]
+                    ["mismatches"]],
+            },
             "compile": {
                 "built_cases": sum(
                     1 for c in ok
@@ -583,5 +769,10 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "whether an LLM actually deepens partial genes when "
             "given the iteration brief (needs BYOK key run; the "
             "dimension checks the trimming contract only)",
+            "whether an LLM respects a carried candidate "
+            "selection instead of drifting to a non-selected "
+            "strategy (needs BYOK key run; the dimension checks "
+            "the carry + trimming contract only, and its probe "
+            "selection is not an architect preference)",
         ],
     }

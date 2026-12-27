@@ -1,4 +1,4 @@
-# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94）
+# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95）
 
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
@@ -33,8 +33,19 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   具名、expressed id 不进简报、回执字符数与简报一致。
   `planner_recorded_iteration_context` 单列——rule 模式恒为
   false，重算不冒充 planner 已咨询；LLM 模式记录存在时与重算
-  比对，回退未消费单列。代价：每例两次 planner 调用，llm 模式
-  即每例两次 BYOK 调用（provenance 具名）。
+  比对，回退未消费单列。
+- `candidate_selection`（增量 95）：每例独立探针 session 跑真实
+  选定流程——`design_candidates` 固定探针候选
+  `cand_b_spatial_alternative` 选定、**不给选定理由**（harness
+  不替建筑师编理由，`selection_reason_source=not_provided`
+  具名；探针选定是契约演练，不是建筑师偏好、不是排名），
+  再在同 session 跑下一轮，核选定被具名携带：来源
+  `carried_from_session`+源版本、选定策略/轴向/偏离与逐个
+  落选理由进重算简报、评估指标扣下不进简报、回执字符一致。
+  `planner_recorded_candidate_context` 单列，rule 模式恒
+  false。代价：每例共四轮 planner 调用，llm 模式至多四次
+  BYOK 调用（总图轮不咨询 LLM，降级里具名；provenance
+  具名）。
 - `compile`：shell / instance / sweep 计数与是否建成。
 
 ## 模式与诚实边界
@@ -87,4 +98,17 @@ gene-retrieval.md「用途词扩展」。
 扣下 29 = 第一轮 partial 全集 62，gap 23 全量在简报，简报
 合计 7316 字符，planner 记录 0（rule 模式如实）。这只证明
 裁剪契约成立，不证明 LLM 拿到简报后真会深化 partial——
+待 BYOK key 跑 llm 模式实测。
+
+## candidate_selection 首跑（2026-12-27，rule 模式，8 例）
+
+发现先行：增量 95 之前选定只停在选定当轮，下一轮
+`candidate_comparison=None`——深化轮拿不到选定/落选理由，
+增量 92 的简报在最该用的轮次缺席。修复为 session 携带
+（新选定取代、回滚到选定前版本清除、来源
+`selected_this_round`/`carried_from_session`/
+`rollback_snapshot` 具名不冒充新选定）。首跑：8/8 例携带
+成功，不变量 96/96，落选理由 16 条全进简报，简报合计
+20290 字符，planner 记录 0。这只证明携带+裁剪契约，
+不证明 LLM 会尊重携带的选定而不漂移回落选策略——
 待 BYOK key 跑 llm 模式实测。

@@ -51,7 +51,8 @@ def _id_list(value, field: str) -> list:
 def iteration_brief(proposal_context: Optional[dict],
                     candidate_comparison: Optional[dict],
                     *, current_style_id: str,
-                    selected_gene_ids: Optional[list] = None):
+                    selected_gene_ids: Optional[list] = None,
+                    candidate_source: Optional[dict] = None):
     """Render the trimmed brief; return ``(brief, receipt)``.
 
     Both are ``None`` when neither source exists -- the caller
@@ -180,16 +181,38 @@ def iteration_brief(proposal_context: Optional[dict],
             raise ValueError(
                 "candidate_comparison.non_selection_reasons "
                 "must be a dict")
+        # Increment 95: a selection carried from an earlier
+        # round is named as carried, with its source version --
+        # rendering it as a fresh choice would misstate when
+        # the architect decided. Unknown origin (caller did
+        # not supply candidate_source) is named as unknown.
+        origin = (candidate_source or {}).get("origin")
+        source_version = (candidate_source or {}).get(
+            "source_version")
         receipt["candidate_comparison"] = {
             "selected_candidate_id": selected_id,
             "selected_strategy": chosen.get("strategy"),
             "non_selected_ids": non_selected,
             "selection_reason_source": comp.get(
                 "selection_reason_source"),
+            "origin": origin,
+            "source_version": source_version,
             "evaluation_metrics_withheld_from_prompt": True,
         }
+        if origin == "carried_from_session":
+            lead = (f"Architect selected candidate "
+                    f"{selected_id!r} in version "
+                    f"{source_version} of this session "
+                    f"(carried into this round; no new "
+                    f"selection was made) ")
+        elif origin == "rollback_snapshot":
+            lead = (f"Architect selected candidate "
+                    f"{selected_id!r} in version "
+                    f"{source_version} (restored by rollback) ")
+        else:
+            lead = f"Architect selected candidate {selected_id!r} "
         lines.append(
-            f"Architect selected candidate {selected_id!r} "
+            f"{lead}"
             f"(strategy {chosen.get('strategy')!r}, axes "
             f"{chosen.get('axes')}) from "
             f"{len(candidates)} candidates. Selection reason: "

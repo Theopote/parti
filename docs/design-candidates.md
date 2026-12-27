@@ -33,6 +33,15 @@ AI 建筑师推理层候选 b：同一意图出 2–3 个真不同策略候选�
   有一条事实性 non-selection reason（策略/轴/降级/偏离），
   标注为比较记录而非系统排名。未知 candidate id 整单拒绝、
   不建版本。
+- 选定是 session 记忆（增量 95）：后续轮次携带
+  `candidate_comparison`（来源具名
+  `carried_from_session`+源版本，简报与 assumptions 都明说
+  本轮没有新选定、当前 brief 若要求不同方向以当前 brief
+  为准），新选定取代旧选定，回滚到选定前版本清除携带、
+  回滚到携带选定的版本按快照恢复。增量 95 之前选定只停
+  在选定当轮，深化轮丢失选定/落选理由——评测基准
+  `candidate_selection` 维度（见 eval-harness.md）逐例核
+  携带契约。
 
 ## 博采众长（批判评估）
 

@@ -90,6 +90,21 @@ class TestIterationBrief(unittest.TestCase):
         self.assertTrue(
             cc["evaluation_metrics_withheld_from_prompt"])
 
+    def test_carried_selection_named_as_carried(self):
+        # Increment 95: a selection from an earlier round must
+        # not render as a fresh choice.
+        brief, receipt = iteration_brief(
+            None, COMP, current_style_id="neo_chinese",
+            candidate_source={
+                "origin": "carried_from_session",
+                "source_version": 2,
+                "selected_candidate_id": "cand_a"})
+        self.assertIn("in version 2", brief)
+        self.assertIn("no new selection was made", brief)
+        cc = receipt["candidate_comparison"]
+        self.assertEqual(cc["origin"], "carried_from_session")
+        self.assertEqual(cc["source_version"], 2)
+
     def test_neither_source_and_malformed_refused(self):
         self.assertEqual(
             iteration_brief(None, None,
@@ -198,6 +213,94 @@ class TestArchitectIterationReceipt(unittest.TestCase):
         self.assertFalse(
             r.decision.iteration_context_prompt[
                 "consumed_by_fallback"])
+
+
+class TestCandidateSelectionCarry(unittest.TestCase):
+    """Increment 95: selection is session memory.
+
+    Before this, candidate_comparison stopped at the selected
+    round; the following deepening round carried none, so the
+    LLM never saw why the candidate was picked.
+    """
+
+    def test_carried_into_following_round_llm_prompt(self):
+        s = ArchitectSession("t95-carry")
+        out = s.design_candidates(
+            DesignBrief(prompt="新中式合院住宅", use_llm=False),
+            selected_candidate_id="cand_b_spatial_alternative",
+            selection_reason="采光优先")
+        self.assertEqual(
+            out["result"].decision.candidate_comparison_source,
+            {"origin": "selected_this_round", "source_version": 1,
+             "selected_candidate_id":
+                 "cand_b_spatial_alternative"})
+        captured = {}
+
+        def fake(prompt, style_context=None,
+                 site_strategy_context=None,
+                 iteration_context=None):
+            captured["iteration_context"] = iteration_context
+            return house(), []
+
+        with mock.patch.object(agent, "translate_description",
+                               fake):
+            r2 = s.design(DesignBrief(
+                prompt="新中式合院住宅再深化", use_llm=True))
+        src = r2.decision.candidate_comparison_source
+        self.assertEqual(src["origin"], "carried_from_session")
+        self.assertEqual(src["source_version"], 1)
+        brief = captured["iteration_context"]
+        self.assertIn("cand_b_spatial_alternative", brief)
+        self.assertIn("采光优先", brief)
+        self.assertIn("cand_a_brief_faithful", brief)
+        self.assertIn("no new selection was made", brief)
+        receipt = r2.decision.iteration_context_prompt
+        self.assertEqual(receipt["sources"],
+                         ["proposal_context",
+                          "candidate_comparison"])
+        self.assertEqual(
+            receipt["candidate_comparison"]["origin"],
+            "carried_from_session")
+        self.assertTrue(any(
+            "carried from version 1" in a
+            for a in r2.decision.assumptions))
+
+    def test_new_selection_supersedes_rollback_clears(self):
+        s = ArchitectSession("t95-supersede")
+        s.design(DesignBrief(prompt="住宅", use_llm=False))
+        s.design_candidates(
+            DesignBrief(prompt="新中式合院住宅", use_llm=False),
+            selected_candidate_id="cand_a_brief_faithful")
+        r = s.design(DesignBrief(prompt="新中式合院住宅深化",
+                                 use_llm=False))
+        self.assertEqual(
+            r.decision.candidate_comparison_source[
+                "selected_candidate_id"],
+            "cand_a_brief_faithful")
+        self.assertEqual(
+            r.decision.candidate_comparison_source[
+                "source_version"], 2)
+        s.design_candidates(
+            DesignBrief(prompt="新中式合院住宅", use_llm=False),
+            selected_candidate_id="cand_c_compact_contrast")
+        r = s.design(DesignBrief(prompt="新中式合院住宅再深化",
+                                 use_llm=False))
+        self.assertEqual(
+            r.decision.candidate_comparison_source[
+                "selected_candidate_id"],
+            "cand_c_compact_contrast")
+        self.assertEqual(
+            r.decision.candidate_comparison_source[
+                "source_version"], 4)
+        # Rollback past every selection clears the carry; the
+        # newest selection must not leak into the rewound
+        # timeline.
+        rb = s.rollback(1)
+        self.assertIsNone(rb.decision.candidate_comparison)
+        self.assertIsNone(
+            rb.decision.candidate_comparison_source)
+        r = s.design(DesignBrief(prompt="住宅", use_llm=False))
+        self.assertIsNone(r.decision.candidate_comparison)
 
 
 if __name__ == "__main__":
