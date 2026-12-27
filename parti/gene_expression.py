@@ -49,6 +49,8 @@ emission count.
 """
 from __future__ import annotations
 
+import re
+
 from .style_genes import GENE_SETS, STYLE_GENE_SETS
 
 # (gene_set, gene_id) -> signal spec. ``channel`` is where the
@@ -378,9 +380,61 @@ def _report_fields(report):
     return values
 
 
+_ROOM_CITATION_RE = re.compile(r"room:([A-Za-z0-9_-]+)")
+
+EVIDENCE_ROOM_CHECK_STATUSES = (
+    "verified", "unknown_room_cited", "no_room_citation",
+    "program_unavailable")
+
+
+def program_evidence_room_check(evidence: str,
+                                program_room_ids) -> dict:
+    """Cross-check room citations in self-report evidence (105).
+
+    Candidate r: increment 103/104 recorded the planner's
+    ``program_evidence`` text without checking it. Free text is
+    not parseable evidence, so a room is cited explicitly as
+    ``room:<id>`` (the LLM prompt now says so); this checks
+    exactly those citations against the program the planner
+    actually output. ``verified`` means every cited room id
+    exists in that program -- nothing more: the rest of the
+    evidence text (adjacency, area, daylight claims) is not
+    verified here, a verified citation does not credit
+    deepening, and the self-report classification is unchanged
+    either way. Evidence with no ``room:`` citation is
+    ``no_room_citation`` (unparseable as room evidence, named,
+    not silently passed), a citation naming a room the program
+    does not have is ``unknown_room_cited`` with the ids listed,
+    and ``program_room_ids=None`` (caller cannot name the
+    program) is ``program_unavailable``, never implied verified.
+    """
+    cited = []
+    for room_id in _ROOM_CITATION_RE.findall(evidence or ""):
+        if room_id not in cited:
+            cited.append(room_id)
+    if program_room_ids is None:
+        return {"status": "program_unavailable",
+                "cited_room_ids": cited,
+                "verified_room_ids": [],
+                "unknown_room_ids": []}
+    known = set(program_room_ids)
+    verified = [r for r in cited if r in known]
+    unknown = [r for r in cited if r not in known]
+    if not cited:
+        status = "no_room_citation"
+    elif unknown:
+        status = "unknown_room_cited"
+    else:
+        status = "verified"
+    return {"status": status, "cited_room_ids": cited,
+            "verified_room_ids": verified,
+            "unknown_room_ids": unknown}
+
+
 def gene_deepening_self_report_receipt(
         style_id: str, reports, *, consulted: bool, basis: str,
-        supplied_partial_ids=None) -> dict:
+        supplied_partial_ids=None,
+        program_room_ids=None) -> dict:
     """Validate planner self-reports for this design (inc. 103).
 
     Candidate p: the dedicated channel increment 101 said the
@@ -397,10 +451,22 @@ def gene_deepening_self_report_receipt(
     planner was consulted (``invalid_not_consulted``) are
     named and never credited. Duplicate gene ids are refused.
 
+    Increment 105 adds the room-citation cross-check
+    (``program_evidence_room_check``) beside the classification:
+    ``program_room_ids`` names the rooms of the program the
+    planner output (None = caller cannot name it, stated as
+    ``program_unavailable``); each report row carries its
+    ``evidence_room_check`` and the receipt counts them
+    separately in ``evidence_room_check_counts``. The check
+    never rewrites the self-report status.
+
     Honesty boundary: ``self_reported`` records the planner's
-    claim with its cited program evidence; the evidence text
-    is not independently verified against the program or the
-    compiled scene in this increment, the gene stays partial,
+    claim with its cited program evidence; only the explicit
+    ``room:<id>`` citations are verified against the program,
+    the rest of the evidence text is not independently
+    verified against the program or the compiled scene, a
+    verified citation credits no deepening, the gene stays
+    partial,
     and neither the partial-focus disposition nor the
     scene-emission receipt is rewritten. ``not_reported`` is
     no claim made -- not proof the gene was ignored.
@@ -420,6 +486,14 @@ def gene_deepening_self_report_receipt(
                 f"supplied_partial_ids names non-partial "
                 f"gene(s) {unknown_supplied} for style "
                 f"{style_id!r}; refusing a stale supplied set")
+    room_ids = (None if program_room_ids is None
+                else list(program_room_ids))
+    if room_ids is not None and len(set(room_ids)) != len(room_ids):
+        raise ValueError(
+            f"program_room_ids has duplicate room id(s) "
+            f"{room_ids}; refusing an ambiguous program")
+    evidence_counts = {status: 0 for status in
+                       EVIDENCE_ROOM_CHECK_STATUSES}
     parsed, seen = [], set()
     for report in reports or ():
         gene_id, deepening, evidence = _report_fields(report)
@@ -466,10 +540,13 @@ def gene_deepening_self_report_receipt(
             counts[key] += 1
         else:
             counts["invalid_reports"] += 1
+        check = program_evidence_room_check(evidence, room_ids)
+        evidence_counts[check["status"]] += 1
         report_rows.append({
             "gene_id": gene_id, "status": status,
             "deepening": deepening,
-            "program_evidence": evidence, "reason": reason})
+            "program_evidence": evidence, "reason": reason,
+            "evidence_room_check": check})
     gene_rows = []
     for gene_id in partial_ids:
         if not consulted:
@@ -481,6 +558,8 @@ def gene_deepening_self_report_receipt(
         if status != "self_reported":
             counts[status] += 1
         deepening, evidence = credited.get(gene_id, (None, None))
+        gene_check = (program_evidence_room_check(evidence, room_ids)
+                      if evidence is not None else None)
         gene_rows.append({
             "gene_id": gene_id, "status": status,
             "signal_class": (
@@ -491,16 +570,24 @@ def gene_deepening_self_report_receipt(
                 None if supplied is None
                 else gene_id in supplied),
             "deepening": deepening,
-            "program_evidence": evidence})
+            "program_evidence": evidence,
+            "evidence_room_check": gene_check})
     return {
         "style_id": style_id, "gene_set": gene_set,
         "planner_consulted": consulted, "basis": basis,
         "supplied_partial_ids": supplied,
+        "program_room_ids": room_ids,
+        "evidence_room_check_counts": evidence_counts,
         "genes": gene_rows, "reports": report_rows,
         "counts": counts,
         "note": ("self_reported is the planner's claim with "
                  "cited program evidence, not a measurement: "
-                 "the evidence text is not independently "
+                 "only explicit room:<id> citations are "
+                 "checked against the output program "
+                 "(evidence_room_check, counted separately, "
+                 "never rewriting the self-report status and "
+                 "crediting no deepening); the rest of the "
+                 "evidence text is not independently "
                  "verified against the program or scene here, "
                  "the gene stays partial, and the partial-"
                  "focus disposition and scene-emission "

@@ -1,4 +1,4 @@
-# Partial 基因深化自报通道（增量 103，2026-12-27）
+# Partial 基因深化自报通道（增量 103，证据房间引用核对增量 105，2026-12-27）
 
 AI 建筑师推理层候选 p。增量 101 盘点出 87 条 partial 基因中
 68 条无编译场景发射信号，增量 102 首跑证 `no_scene_signal`
@@ -10,8 +10,10 @@ AI 建筑师推理层候选 p。增量 101 盘点出 87 条 partial 基因中
 
 - LLM 输出新增可选字段 `gene_deepening_reports`：
   `[{gene_id, deepening, program_evidence}]`。
-  `program_evidence` 必须引用本次输出里的具体程序选择
-  （房间 id、邻接、采光标记、入口边、场地数值）。
+  `program_evidence` 必须引用本次输出里的具体程序选择，
+  房间须显式写 `room:<room_id>`（用自己 rooms 输出里的 id，
+  增量 105 起系统提示明令；邻接、采光标记、入口边、场地
+  数值可附带陈述）。
 - 系统提示明令：只报上下文里供给过的 partial 基因、只报
   真用程序选择深化了的；gap 基因、未供给基因、自己不控制
   的几何/材料/预设行为不许报；报了深化不取消该基因缺失
@@ -44,14 +46,37 @@ consulted=…, basis=…, supplied_partial_ids=…)`（
   `not_consulted` 按 basis 具名（rule / 回退 / 总图 /
   回滚 / 空 prompt），与其它处置回执同口径。
 
+## 证据房间引用核对（增量 105，候选 r）
+
+自由文本不可解析为证据，故房间引用定为显式语法
+`room:<id>`。回执新增 `program_room_ids`（LLM 本轮实际
+输出程序的房间 id；未咨询时为 None）与逐报告
+`evidence_room_check`，计数单列
+`evidence_room_check_counts`，四态分列：
+
+- `verified`：引用的房间 id 全部真在输出程序里；
+- `unknown_room_cited`：引用了程序里没有的房间，id 逐个
+  列出（记功的声称另成具名 degradation）；
+- `no_room_citation`：证据无 `room:` 引用，无法解析为
+  房间证据，具名不静默放行；
+- `program_unavailable`：调用方拿不出程序房间集，不冒充
+  已核。
+
+核对结果**不改写自报分类**（引假房间的声称仍记
+self_reported、旁边具名），**不记深化之功**；eval 维度
+同口径消费并重算比对，篡改核对结果具名 mismatch，假
+provider 探针报真房间（room:living）与假房间
+（room:sky_garden）各一验证点名。
+
 ## 诚实边界
 
 - 自报是**规划者的声称 + 引用的程序证据文本**，不是测量：
-  本增量不独立核对证据文本与程序/场景是否属实（那是后续
-  eval 消费与证据核对的活）。
+  增量 105 只核显式 `room:<id>` 引用是否存在于输出程序，
+  证据其余文本（邻接/面积/采光等陈述）仍不独立核对与
+  程序/场景是否属实。
 - 基因能力不升级（仍 partial）、增量 100 的
   `unnamed_no_evidence` 处置不改写、增量 101 的场景发射
   回执不改写；三条证据线分列，不合成总分。
 - 假 provider / 旧两元组 transport 不带报告时记为无声称，
   不发明。LLM 是否真按通道自报、证据是否属实，待 BYOK
-  key 真跑（eval 消费本回执为下一候选）。
+  key 真跑。

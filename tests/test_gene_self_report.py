@@ -1,5 +1,10 @@
 """Increment 103: partial-gene deepening self-report channel.
 
+Increment 105 (candidate r) adds the evidence room-citation
+cross-check: explicit ``room:<id>`` citations in
+program_evidence checked against the output program's rooms,
+counted separately, never rewriting the self-report status.
+
 Candidate p of the AI-architect reasoning line. Increment 101
 found 68 of 87 partial genes have no compiled-scene emission
 signal (45 of 62 partial genes in the increment-102 eval run),
@@ -21,7 +26,8 @@ import parti.architect_agent as agent
 from parti.architect_agent import ArchitectSession, DesignBrief
 from parti.examples import house
 from parti.gene_expression import (
-    gene_deepening_self_report_receipt)
+    gene_deepening_self_report_receipt,
+    program_evidence_room_check)
 from parti.llm import (GeneDeepeningReport, ProgramParseError,
                        ProgramTranslation, parse_program_json)
 from tests.test_llm import VALID
@@ -178,6 +184,119 @@ class TestDesignIntegration(unittest.TestCase):
                          "rule_planner_llm_not_consulted")
         self.assertEqual(receipt["counts"]["not_consulted"], 9)
         self.assertEqual(receipt["counts"]["self_reported"], 0)
+
+
+class TestEvidenceRoomCheck(unittest.TestCase):
+    def test_check_statuses_named(self):
+        rooms = ["entry", "living", "kitchen"]
+        self.assertEqual(
+            program_evidence_room_check(
+                "room:living adjacent_to room:kitchen", rooms),
+            {"status": "verified",
+             "cited_room_ids": ["living", "kitchen"],
+             "verified_room_ids": ["living", "kitchen"],
+             "unknown_room_ids": []})
+        unknown = program_evidence_room_check(
+            "room:living faces room:sky_garden", rooms)
+        self.assertEqual(unknown["status"], "unknown_room_cited")
+        self.assertEqual(unknown["verified_room_ids"], ["living"])
+        self.assertEqual(unknown["unknown_room_ids"],
+                         ["sky_garden"])
+        # Free text without the citation syntax is unparseable
+        # as room evidence -- named, not silently passed.
+        self.assertEqual(
+            program_evidence_room_check(
+                "living adjacent_to courtyard", rooms)["status"],
+            "no_room_citation")
+        self.assertEqual(
+            program_evidence_room_check(
+                "room:living", None)["status"],
+            "program_unavailable")
+
+    def test_receipt_counts_check_separately_status_kept(self):
+        def rep(gid, evidence):
+            return GeneDeepeningReport(
+                gene_id=gid, deepening="deepened",
+                program_evidence=evidence)
+        receipt = gene_deepening_self_report_receipt(
+            "neo_chinese",
+            [rep("roof_hierarchy", "room:living raised"),
+             rep("corridor_gallery", "room:sky_garden gallery"),
+             rep("axis_courtyard", "courtyard axis, no citation")],
+            consulted=True, basis="test",
+            supplied_partial_ids=["roof_hierarchy",
+                                  "corridor_gallery",
+                                  "axis_courtyard"],
+            program_room_ids=["entry", "living"])
+        # Classification unchanged by the evidence check: the
+        # fake-room claim is still self_reported, named beside.
+        self.assertEqual(
+            {r["gene_id"]: r["status"]
+             for r in receipt["reports"]},
+            {"roof_hierarchy": "self_reported",
+             "corridor_gallery": "self_reported",
+             "axis_courtyard": "self_reported"})
+        self.assertEqual(receipt["evidence_room_check_counts"], {
+            "verified": 1, "unknown_room_cited": 1,
+            "no_room_citation": 1, "program_unavailable": 0})
+        self.assertEqual(receipt["program_room_ids"],
+                         ["entry", "living"])
+        gene_row = [r for r in receipt["genes"]
+                    if r["gene_id"] == "corridor_gallery"][0]
+        self.assertEqual(
+            gene_row["evidence_room_check"]["unknown_room_ids"],
+            ["sky_garden"])
+        self.assertIn("crediting no deepening", receipt["note"])
+        with self.assertRaises(ValueError):
+            gene_deepening_self_report_receipt(
+                "neo_chinese", [], consulted=True, basis="test",
+                program_room_ids=["living", "living"])
+
+    def test_fake_provider_real_and_fake_room_named(self):
+        # Fake provider (mock translate, house program): one
+        # credited claim citing a real room, one citing a room
+        # the program does not have. The fake-room claim keeps
+        # its self_reported status and gains a named
+        # degradation; the verified one gains none.
+        session = ArchitectSession()
+        translation = ProgramTranslation(
+            program=house(), capability_gaps=[],
+            gene_deepening_reports=(
+                GeneDeepeningReport(
+                    gene_id="roof_hierarchy",
+                    deepening="main hall raised",
+                    program_evidence="room:living 40m2"),
+                GeneDeepeningReport(
+                    gene_id="corridor_gallery",
+                    deepening="gallery around court",
+                    program_evidence="room:sky_garden gallery")))
+        with mock.patch.object(
+                agent, "translate_description",
+                return_value=translation):
+            result = session.design(DesignBrief(
+                prompt="中式合院住宅", use_llm=True))
+        receipt = result.decision.gene_deepening_self_report
+        self.assertIn("living", receipt["program_room_ids"])
+        checks = {r["gene_id"]: r["evidence_room_check"]
+                  for r in receipt["reports"]}
+        self.assertEqual(checks["roof_hierarchy"]["status"],
+                         "verified")
+        # Both genes are in the supplied subset for this
+        # prompt, so both claims are credited -- and the
+        # fake-room one still gains its named degradation.
+        self.assertEqual(receipt["counts"]["self_reported"], 2)
+        self.assertEqual(checks["corridor_gallery"]["status"],
+                         "unknown_room_cited")
+        self.assertEqual(
+            checks["corridor_gallery"]["unknown_room_ids"],
+            ["sky_garden"])
+        self.assertTrue(any(
+            "corridor_gallery" in d.detail
+            and "unknown_room_cited" in d.detail
+            for d in result.degradations))
+        self.assertTrue(any(
+            "evidence room citations checked separately" in a
+            for a in result.decision.assumptions))
 
 
 if __name__ == "__main__":

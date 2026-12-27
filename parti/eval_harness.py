@@ -72,6 +72,13 @@ classification from the decision's recorded supplied subset
 partial genes) and the decision source, so a tampered or
 missing receipt reads as a named mismatch; rule mode is
 not_consulted by construction and never implied consulted.
+Increment 105 adds the evidence room-citation check beside it:
+explicit ``room:<id>`` citations in program_evidence checked
+against the receipt's recorded output-program room ids,
+counted separately (verified / unknown_room_cited /
+no_room_citation / program_unavailable), never rewriting the
+self-report classification and crediting no deepening; the
+rest of the evidence text stays unverified.
 Expectations are
 derived from the intent text itself, not fitted to current planner
 output: a mismatch is a finding about the planner, reported by
@@ -83,7 +90,8 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from .architect_agent import ArchitectSession, DesignBrief, llm_configured
-from .gene_expression import (gene_deepening_self_report_receipt,
+from .gene_expression import (EVIDENCE_ROOM_CHECK_STATUSES,
+                              gene_deepening_self_report_receipt,
                               partial_gene_expression_receipt)
 from .gene_retrieval import select_genes_for_intent
 from .iteration_context import iteration_brief
@@ -704,9 +712,12 @@ def _self_report_eval_fields(d) -> dict:
     A missing receipt, an unrecorded supplied set on a
     consulted round, or any count/status/supplied divergence
     from the recomputation is a named mismatch, never implied
-    matching. The report rows themselves are the claim record;
-    whether their evidence text is true of the program is not
-    checked here.
+    matching. Increment 105: the evidence room-citation check
+    is recomputed from the recorded output-program room ids
+    and each report's evidence text, and compared per report;
+    only explicit ``room:<id>`` citations are checked -- the
+    rest of the evidence text is not verified, and a verified
+    citation credits no deepening.
     """
     recorded = getattr(d, "gene_deepening_self_report", None)
     gene_set = STYLE_GENE_SETS.get(d.style_id)
@@ -739,7 +750,9 @@ def _self_report_eval_fields(d) -> dict:
                 d.style_id, report_rows,
                 consulted=expected_consulted,
                 basis=recorded.get("basis") or "",
-                supplied_partial_ids=supplied_recomputed)
+                supplied_partial_ids=supplied_recomputed,
+                program_room_ids=recorded.get(
+                    "program_room_ids"))
         except ValueError as exc:
             recomputed = None
             mismatches.append(
@@ -780,6 +793,20 @@ def _self_report_eval_fields(d) -> dict:
             if ({r.get("gene_id") for r in report_rows}
                     != set(expected_reports)):
                 mismatches.append("self_report_report_set_mismatch")
+            if (recorded.get("evidence_room_check_counts")
+                    != recomputed["evidence_room_check_counts"]):
+                mismatches.append(
+                    "self_report_evidence_room_check_counts_"
+                    "mismatch")
+            expected_checks = {
+                r["gene_id"]: r["evidence_room_check"]
+                for r in recomputed["reports"]}
+            for r in report_rows:
+                if expected_checks.get(r.get("gene_id")) != (
+                        r.get("evidence_room_check")):
+                    mismatches.append(
+                        "self_report_evidence_room_check_"
+                        f"mismatch:{r.get('gene_id')}")
     ids_by = {
         "no_scene_signal": [r["gene_id"] for r in rows
                             if r.get("status") == "self_reported"
@@ -825,6 +852,30 @@ def _self_report_eval_fields(d) -> dict:
         "self_report_invalid_ids_by_kind": invalid_ids,
         "self_report_receipt_matches_recomputed": not mismatches,
         "self_report_mismatches": mismatches,
+        # Increment 105 evidence room-citation check, separate
+        # from every count above: verified means the cited
+        # room ids exist in the output program, nothing more.
+        "self_report_evidence_room_check_counts": {
+            status: ((recorded or {}).get(
+                "evidence_room_check_counts") or {}).get(
+                    status, 0)
+            for status in EVIDENCE_ROOM_CHECK_STATUSES},
+        "self_report_evidence_verified_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_room_check") or {}).get(
+                "status") == "verified"],
+        "self_report_evidence_unknown_room_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_room_check") or {}).get(
+                "status") == "unknown_room_cited"],
+        "self_report_evidence_unknown_room_ids": sorted({
+            room for r in report_rows
+            for room in ((r.get("evidence_room_check") or {})
+                         .get("unknown_room_ids") or [])}),
+        "self_report_evidence_no_room_citation_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_room_check") or {}).get(
+                "status") == "no_room_citation"],
     }
 
 
@@ -1151,6 +1202,16 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     c["case_id"] for c in ok
                     if not c["dimensions"]["gene_expression"]
                     ["self_report_receipt_matches_recomputed"]],
+                "self_report_evidence_room_check_counts": {
+                    status: sum(
+                        c["dimensions"]["gene_expression"]
+                        ["self_report_evidence_room_check_counts"]
+                        [status] for c in ok)
+                    for status in EVIDENCE_ROOM_CHECK_STATUSES},
+                "self_report_evidence_unknown_room_ids": sorted({
+                    room for c in ok for room in
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_evidence_unknown_room_ids"]}),
             },
             "gene_selection": {
                 "cases_with_selection": sum(
@@ -1365,9 +1426,12 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "probe site facts only)",
             "whether a self-reported gene deepening is true of "
             "the program -- the dimension checks the claim's "
-            "classification against the supplied subset only; "
-            "the cited program evidence text is not verified "
-            "against the program or scene, and self_reported "
+            "classification against the supplied subset and "
+            "its explicit room:<id> citations against the "
+            "output program's rooms only; the rest of the "
+            "cited program evidence text is not verified "
+            "against the program or scene, a verified room "
+            "citation credits no deepening, and self_reported "
             "credits no deepening",
             "whether an LLM respects a carried candidate "
             "selection instead of drifting to a non-selected "

@@ -117,6 +117,7 @@ from .gene_retrieval import (GeneConflictProposal, GeneMatch,
                              select_genes_for_intent)
 from .gene_expression import (EMISSION_SIGNALS,
                               gene_deepening_self_report_receipt,
+                              program_evidence_room_check,
                               inventory_partial_gene_signals,
                               partial_gene_expression_receipt)
 
@@ -147,6 +148,7 @@ __all__ = [
     "EMISSION_SIGNALS", "inventory_partial_gene_signals",
     "partial_gene_expression_receipt",
     "gene_deepening_self_report_receipt",
+    "program_evidence_room_check",
     "Column", "Core", "EnvelopeSegment", "Level", "RoofZone",
     "SemanticAnchor", "SemanticSkeleton", "SiteSemantics",
     "SkeletonRequests", "Slab", "SpatialZone", "derive_skeleton",

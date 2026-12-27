@@ -309,8 +309,12 @@ Rules:
 - gene_deepening_reports is a self-report channel, not a score: include
   an entry ONLY for a partial style gene supplied in your context that
   you actually deepened through program choices in this output, citing
-  those choices (room ids, adjacency, daylight, entrance edge, site
-  values) in "program_evidence". Never report a gap gene, a gene that
+  those choices in "program_evidence", citing every room you rely
+  on explicitly as room:<room_id> using ids from your own rooms
+  output (adjacency, daylight, entrance edge and site values may
+  be stated alongside; evidence without a room:<id> citation, or
+  citing a room not in your output, is named unverifiable).
+  Never report a gap gene, a gene that
   was not supplied, or geometry/materials/preset behaviour you do not
   control. Reporting a deepening does not remove the capability_gaps
   entry for the gene's missing part. Omit the field or leave it empty

@@ -942,6 +942,10 @@ class ArchitectSession:
         # gene outside that set is invalid, not credited.
         _llm_gene_reports: list = []
         _supplied_partial_ids = None
+        # Increment 105: room ids of the program the LLM
+        # actually output, for the evidence room-citation
+        # cross-check; None until an LLM program exists.
+        _llm_program_room_ids = None
         # Increment 99: entries actually supplied to the LLM
         # (pre-LLM derivation); None when no site_context was
         # supplied to an attempted LLM call.
@@ -1122,6 +1126,8 @@ class ArchitectSession:
                         _translation, "gene_deepening_reports",
                         ()) or ())
                     prog = llm_prog
+                    _llm_program_room_ids = [r.id for r in
+                                             llm_prog.rooms]
                     decision.source = "llm_planner"
                     _llm_consulted = True
                     _llm_gap_texts = [
@@ -1508,6 +1514,9 @@ class ArchitectSession:
                 consulted=_llm_consulted, basis=_sr_basis,
                 supplied_partial_ids=(
                     _supplied_partial_ids
+                    if _llm_consulted else None),
+                program_room_ids=(
+                    _llm_program_room_ids
                     if _llm_consulted else None)))
         _sr = decision.gene_deepening_self_report
         _sr_counts = _sr["counts"]
@@ -1518,6 +1527,27 @@ class ArchitectSession:
                     f"gene deepening self-report for "
                     f"{_row['gene_id']!r} not credited "
                     f"({_row['status']}): {_row['reason']}"))
+            # Increment 105: a credited claim whose evidence
+            # cites a room the output program does not have,
+            # or cites no room at all, is named -- the
+            # self-report status itself is not rewritten and
+            # a verified citation credits no deepening.
+            _check = _row.get("evidence_room_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _check.get("status") in (
+                        "unknown_room_cited",
+                        "no_room_citation")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence room check "
+                    f"{_check['status']}: cited "
+                    f"{_check.get('cited_room_ids')} against "
+                    f"output program rooms "
+                    f"{_sr.get('program_room_ids')} (unknown "
+                    f"{_check.get('unknown_room_ids')}); claim "
+                    f"recorded as self_reported, evidence not "
+                    f"verified beyond room citations"))
         if _sr_counts["partial_total"] or _sr_counts[
                 "invalid_reports"]:
             decision.assumptions.append(
@@ -1533,8 +1563,12 @@ class ArchitectSession:
                 f"({_sr_basis}); self-report is the planner's "
                 f"claim with cited program evidence in "
                 f"decision.gene_deepening_self_report, not a "
-                f"measurement, and no gene capability, "
-                f"disposition or emission state was upgraded")
+                f"measurement (evidence room citations checked "
+                f"separately: "
+                f"{_sr['evidence_room_check_counts']}, "
+                f"crediting no deepening), and no gene "
+                f"capability, disposition or emission state "
+                f"was upgraded")
         if decision.is_masterplan:
             decision.assumptions.append(
                 "gene audit scope: audited decision style "

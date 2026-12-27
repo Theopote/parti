@@ -1,4 +1,4 @@
-# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97，site_strategy 处置回执增量 99，partial 焦点处置回执增量 100，gene_expression 逐设计发射三态增量 102，自报回执消费增量 104）
+# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97，site_strategy 处置回执增量 99，partial 焦点处置回执增量 100，gene_expression 逐设计发射三态增量 102，自报回执消费增量 104，证据房间引用核对增量 105）
 
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
@@ -34,8 +34,12 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   （仅 llm_planner；rule/回退/总图恒 not_consulted，不冒充
   已咨询），篡改状态/供给清单或回执缺失具名 mismatch。
   **自报计数与发射计数分列、永不合并，自报是规划者声称+
-  引用证据文本、不记深化之功**，证据文本与程序是否属实
-  本维度不核（not_claimed 具名）。
+  引用证据文本、不记深化之功**；增量 105 起证据中显式
+  `room:<id>` 引用另与输出程序房间集核对、四态分列
+  （verified / unknown_room_cited / no_room_citation /
+  program_unavailable，逐例+汇总、未知房间 id 清单），
+  不改写自报分类，证据其余文本与程序是否属实仍不核
+  （not_claimed 具名）。
 - `gene_selection`（增量 90）：意图基因检索子集——入选理由分列
   （intent_match / program_match（增量 93 声明用途词扩展）/
   dimension_coverage / coverage_fallback），
@@ -213,3 +217,17 @@ partial（roof_hierarchy，no_scene_signal）+ 一条 gap
 造假给被扣下基因记功、回执缺失，三者均具名 mismatch。
 边界：只核分类与供给集一致，program_evidence 文本是否
 真引用程序选择未核，LLM 真跑待 BYOK key。
+
+## 证据房间引用核对（增量 105，2026-12-27）
+
+候选 r：program_evidence 的房间引用定为显式 `room:<id>`
+语法（系统提示同步明令），回执以 LLM 输出程序的房间集
+核对，维度分列 `self_report_evidence_room_check_counts`
+与 verified / unknown 基因及未知房间 id 清单，汇总同
+口径；harness 以回执记录的程序房间集+证据文本重算逐
+报告核对，篡改具名 mismatch。假 provider 探针：供给内
+partial 引真房间 room:living 记 verified，gap 引假房间
+room:sky_garden 记 unknown_room_cited 且 id 点名，自报
+分类不变。边界：只证引用房间存在，邻接/面积/采光等
+其余证据文本未核，verified 不记深化之功，LLM 是否按
+语法引用待 BYOK key 真跑。

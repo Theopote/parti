@@ -270,6 +270,22 @@ class EvalHarnessTests(unittest.TestCase):
                          ["self_report_receipt_missing"])
         self.assertEqual(
             dim["self_reported_no_scene_signal_count"], 0)
+        # Increment 105: relabelling an evidence room check
+        # (here: program_unavailable dressed as verified) is a
+        # named mismatch, recomputed from evidence text.
+        forged = copy.deepcopy(honest)
+        forged["reports"][0]["evidence_room_check"] = {
+            "status": "verified",
+            "cited_room_ids": ["living"],
+            "verified_room_ids": ["living"],
+            "unknown_room_ids": []}
+        decision.gene_deepening_self_report = forged
+        dim = _gene_expression_dimension(result)
+        self.assertFalse(
+            dim["self_report_receipt_matches_recomputed"])
+        self.assertIn(
+            "self_report_evidence_room_check_mismatch:"
+            "roof_hierarchy", dim["self_report_mismatches"])
 
     def test_gene_self_report_fake_provider_partial_and_gap(self):
         # Fake provider (mock translate, no network) reports
@@ -277,14 +293,18 @@ class EvalHarnessTests(unittest.TestCase):
         # round; the first-round dimension must credit only
         # the partial claim, name the gap invalid_not_partial,
         # and keep both separate from emission counts.
-        def report(gid):
+        def report(gid, evidence):
             return GeneDeepeningReport(
                 gene_id=gid, deepening="deepened",
-                program_evidence="living adjacent_to courtyard")
+                program_evidence=evidence)
 
+        # Increment 105 probe: the supplied partial claim cites
+        # a real room of the fake provider's house program, the
+        # gap claim cites a room it does not have.
         r, calls = self._run_llm_fake_provider(reports=[
-            report("roof_hierarchy"),
-            report("painting_caisson")])
+            report("roof_hierarchy", "room:living raised hall"),
+            report("painting_caisson",
+                   "room:sky_garden caisson")])
         self.assertEqual(len(calls), 5)
         g = r["cases"][0]["dimensions"]["gene_expression"]
         self.assertTrue(g["self_report_planner_consulted"])
@@ -321,6 +341,25 @@ class EvalHarnessTests(unittest.TestCase):
                          1)
         self.assertEqual(
             agg["cases_with_self_report_receipt_mismatch"], [])
+        # Evidence room check counted separately, classification
+        # unchanged: verified 1 (real room), unknown 1 (fake).
+        self.assertEqual(
+            g["self_report_evidence_room_check_counts"], {
+                "verified": 1, "unknown_room_cited": 1,
+                "no_room_citation": 0,
+                "program_unavailable": 0})
+        self.assertEqual(
+            g["self_report_evidence_verified_gene_ids"],
+            ["roof_hierarchy"])
+        self.assertEqual(
+            g["self_report_evidence_unknown_room_ids"],
+            ["sky_garden"])
+        self.assertEqual(
+            agg["self_report_evidence_room_check_counts"]
+            ["verified"], 1)
+        self.assertEqual(
+            agg["self_report_evidence_unknown_room_ids"],
+            ["sky_garden"])
         # The claim did not leak into emission: emitted ids
         # are scene signals only, roof_hierarchy has none.
         self.assertNotIn("roof_hierarchy",
