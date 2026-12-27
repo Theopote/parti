@@ -3,7 +3,8 @@
 A fixed intent set run through the architect planner, scored by
 deterministic checks listed separately per dimension -- intent match,
 stated-constraint match, honesty/provenance, style-gene expression,
-compile outcome. Dimensions are never merged into one score: a
+style-gene retrieval (increment 90), compile outcome. Dimensions
+are never merged into one score: a
 planner that matches style but silently falls back, or compiles
 cleanly while ignoring the brief, must stay visible as exactly that.
 
@@ -18,6 +19,14 @@ Modes:
   planner mid-run, that case's honesty dimension names the silent
   fallback instead of hiding it.
 
+The gene_selection dimension recomputes intent retrieval
+deterministically in the harness (basis: the intent-derived
+expected style when declared, else the planner's actual style, and
+the basis is named per case). That is not proof the planner
+consulted the subset: the planner records gene_selection only on
+the LLM path, so ``planner_recorded_selection`` is reported
+separately and, when present, compared against the recomputation.
+
 Each case runs in a fresh ArchitectSession so proposal context from
 a previous case cannot contaminate the next. Expectations are
 derived from the intent text itself, not fitted to current planner
@@ -30,6 +39,8 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from .architect_agent import ArchitectSession, DesignBrief, llm_configured
+from .gene_retrieval import select_genes_for_intent
+from .style_genes import gene_brief_for_style
 
 EVAL_SET_VERSION = "intent-set-v1"
 
@@ -44,6 +55,10 @@ class EvalCase:
     expected_style: Optional[str] = None
     expected_typology: Optional[str] = None
     expected_masterplan: Optional[bool] = None
+    # Gene ids the intent text itself names (e.g. 合院 -> the
+    # courtyard gene); empty = the intent names no specific gene,
+    # never back-filled from retrieval output.
+    expected_gene_ids: tuple = ()
 
 
 FIXED_INTENT_SET = (
@@ -52,7 +67,8 @@ FIXED_INTENT_SET = (
         "中式合院住宅，30x24米，2层",
         {"site_width_m": 30.0, "site_depth_m": 24.0, "max_floors": 2},
         expected_style="neo_chinese", expected_typology="u_courtyard",
-        expected_masterplan=False),
+        expected_masterplan=False,
+        expected_gene_ids=("axis_courtyard",)),
     EvalCase(
         "kyoto-machiya-cafe",
         "京都町家咖啡馆",
@@ -82,7 +98,8 @@ FIXED_INTENT_SET = (
         "ando-concrete-house",
         "安藤混凝土住宅",
         {},
-        expected_style="ando_concrete", expected_masterplan=False),
+        expected_style="ando_concrete", expected_masterplan=False,
+        expected_gene_ids=("fair_faced_concrete",)),
     EvalCase(
         "high-tech-office-tower",
         "高技派办公塔楼",
@@ -104,6 +121,74 @@ def _dimension(checks):
         "checked_count": len(checks),
         "mismatches": [c["field"] for c in checks if not c["matched"]],
     }
+
+
+def _gene_selection_dimension(case: EvalCase, decision) -> dict:
+    basis_style = (case.expected_style if case.expected_style
+                   is not None else decision.style_id)
+    basis = ("expected_style_from_intent"
+             if case.expected_style is not None
+             else "actual_style_no_expectation_declared")
+    recorded = decision.gene_selection
+    selection = select_genes_for_intent(basis_style, case.prompt)
+    if selection is None:
+        checks = [_check(f"gene:{gid}", True, False)
+                  for gid in case.expected_gene_ids]
+        dim = _dimension(checks)
+        dim.update({
+            "available": False,
+            "style_basis": basis,
+            "basis_style_id": basis_style,
+            "planner_style_id": decision.style_id,
+            "reason": (f"style {basis_style!r} has no gene set; "
+                       "nothing borrowed from another style"),
+            "planner_recorded_selection": bool(recorded),
+        })
+        return dim
+    selected_ids = [g.id for g in selection.selected]
+    checks = [_check(f"gene:{gid}", True, gid in selected_ids)
+              for gid in case.expected_gene_ids]
+    dim = _dimension(checks)
+    reason_counts = {}
+    for m in selection.matches:
+        reason_counts[m.reason] = reason_counts.get(m.reason, 0) + 1
+    conflict_kinds = {}
+    for c in selection.conflicts:
+        conflict_kinds[c.kind] = conflict_kinds.get(c.kind, 0) + 1
+    full = gene_brief_for_style(basis_style)
+    dim.update({
+        "available": True,
+        "style_basis": basis,
+        "basis_style_id": basis_style,
+        "planner_style_id": decision.style_id,
+        "gene_set": selection.gene_set,
+        "selected_ids": selected_ids,
+        "selected_count": len(selected_ids),
+        "not_selected_count": len(selection.not_selected_ids),
+        "selection_reason_counts": reason_counts,
+        "intent_match_count": reason_counts.get("intent_match", 0),
+        "coverage_fallback_count": reason_counts.get(
+            "coverage_fallback", 0),
+        "conflict_proposal_count": len(selection.conflicts),
+        "conflict_proposals_by_kind": conflict_kinds,
+        "unresolved_conflict_count": sum(
+            1 for c in selection.conflicts
+            if c.status == "unresolved_requires_choice"),
+        "auto_arbitrated_count": sum(
+            1 for c in selection.conflicts if c.auto_arbitrated),
+        "brief_chars": len(selection.brief),
+        "full_set_brief_chars": len(full[0]) if full else None,
+        "selection_source": "harness_recomputed_for_eval",
+        "planner_recorded_selection": bool(recorded),
+        "recorded_matches_recomputed": (
+            recorded.get("selected_ids") == selected_ids
+            if recorded else None),
+        "note": ("harness recomputation measures retrieval for the "
+                 "intent; planner_recorded_selection says whether "
+                 "the planner itself recorded consulting it "
+                 "(LLM path only)"),
+    })
+    return dim
 
 
 def _score_case(case: EvalCase, mode: str) -> dict:
@@ -163,6 +248,7 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                          "no gene set for this style; nothing borrowed "
                          "from another style"),
             },
+            "gene_selection": _gene_selection_dimension(case, d),
             "compile": {
                 "shell_count": len(scene.shells),
                 "instance_count": len(scene.instances),
@@ -271,6 +357,47 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     c["dimensions"]["gene_expression"]["gap_count"]
                     for c in ok),
             },
+            "gene_selection": {
+                "cases_with_selection": sum(
+                    1 for c in ok
+                    if c["dimensions"]["gene_selection"]["available"]),
+                "selected_count": sum(
+                    c["dimensions"]["gene_selection"].get(
+                        "selected_count", 0) for c in ok),
+                "intent_match_count": sum(
+                    c["dimensions"]["gene_selection"].get(
+                        "intent_match_count", 0) for c in ok),
+                "coverage_fallback_count": sum(
+                    c["dimensions"]["gene_selection"].get(
+                        "coverage_fallback_count", 0) for c in ok),
+                "zero_intent_match_cases": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["gene_selection"]["available"]
+                    and not c["dimensions"]["gene_selection"]
+                    ["intent_match_count"]],
+                "conflict_proposal_count": sum(
+                    c["dimensions"]["gene_selection"].get(
+                        "conflict_proposal_count", 0) for c in ok),
+                "auto_arbitrated_count": sum(
+                    c["dimensions"]["gene_selection"].get(
+                        "auto_arbitrated_count", 0) for c in ok),
+                "expected_gene_matched_count": sum(
+                    c["dimensions"]["gene_selection"]["matched_count"]
+                    for c in ok),
+                "expected_gene_checked_count": sum(
+                    c["dimensions"]["gene_selection"]["checked_count"]
+                    for c in ok),
+                "cases_with_mismatch": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["gene_selection"]
+                    ["mismatches"]],
+                "brief_chars": sum(
+                    c["dimensions"]["gene_selection"].get(
+                        "brief_chars", 0) for c in ok),
+                "full_set_brief_chars": sum(
+                    c["dimensions"]["gene_selection"].get(
+                        "full_set_brief_chars") or 0 for c in ok),
+            },
             "compile": {
                 "built_cases": sum(
                     1 for c in ok
@@ -284,5 +411,7 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "aesthetic quality (no render is inspected)",
             "LLM reasoning quality in rule mode",
             "any merged ranking of planners or cases",
+            "retrieval quality beyond the genes the intent text "
+            "itself names (lexical matching; synonyms can miss)",
         ],
     }

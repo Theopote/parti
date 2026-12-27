@@ -42,13 +42,60 @@ class EvalHarnessTests(unittest.TestCase):
             self.assertNotIn(banned, set(_keys(r)))
         self.assertEqual(set(r["summary_by_dimension"]),
                          {"intent", "constraints", "honesty",
-                          "gene_expression", "compile"})
+                          "gene_expression", "gene_selection",
+                          "compile"})
         first = r["cases"][0]["dimensions"]
         self.assertEqual(first["intent"]["mismatches"], [])
         self.assertEqual(first["constraints"]["matched_count"], 3)
         self.assertTrue(first["honesty"]["source_matched"])
         self.assertFalse(first["honesty"]["silent_fallback_detected"])
         self.assertTrue(first["compile"]["built"])
+
+    def test_gene_selection_dimension_rule_mode(self):
+        r = run_eval("rule")
+        agg = r["summary_by_dimension"]["gene_selection"]
+        self.assertEqual(agg["expected_gene_checked_count"], 2)
+        self.assertEqual(agg["expected_gene_matched_count"], 2)
+        self.assertEqual(agg["auto_arbitrated_count"], 0)
+        # Finding, pinned as reported not tuned away: the generic
+        # machiya prompt retrieves zero intent matches (all six
+        # coverage fallback) because its terms are style-generic.
+        self.assertEqual(agg["zero_intent_match_cases"],
+                         ["kyoto-machiya-cafe"])
+        self.assertLess(agg["brief_chars"],
+                        agg["full_set_brief_chars"])
+        for c in r["cases"]:
+            g = c["dimensions"]["gene_selection"]
+            # Rule planner never records consulting the subset;
+            # harness recomputation must not claim otherwise.
+            self.assertFalse(g["planner_recorded_selection"])
+            self.assertIsNone(g["recorded_matches_recomputed"])
+            if g["available"]:
+                self.assertEqual(g["selection_source"],
+                                 "harness_recomputed_for_eval")
+                self.assertEqual(
+                    g["unresolved_conflict_count"],
+                    g["conflict_proposal_count"])
+
+    def test_gene_selection_mismatch_and_no_gene_set_named(self):
+        withheld = EvalCase(
+            "probe", "京都町家咖啡馆", {},
+            expected_style="kyoto_machiya",
+            expected_gene_ids=("koshi_lattice",))
+        r = run_eval("rule", cases=[withheld])
+        g = r["cases"][0]["dimensions"]["gene_selection"]
+        self.assertEqual(g["mismatches"], ["gene:koshi_lattice"])
+        self.assertEqual(
+            r["summary_by_dimension"]["gene_selection"]
+            ["cases_with_mismatch"], ["probe"])
+        no_set = EvalCase(
+            "probe2", "住宅", {}, expected_style="plain",
+            expected_gene_ids=("axis_courtyard",))
+        r2 = run_eval("rule", cases=[no_set])
+        g2 = r2["cases"][0]["dimensions"]["gene_selection"]
+        self.assertFalse(g2["available"])
+        self.assertIn("nothing borrowed", g2["reason"])
+        self.assertEqual(g2["mismatches"], ["gene:axis_courtyard"])
 
     def test_mismatch_reported_by_field_not_hidden(self):
         case = EvalCase("probe", "中式合院住宅", {},

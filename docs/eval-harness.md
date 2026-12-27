@@ -1,4 +1,4 @@
-# Planner 推理评测基准（增量 88）
+# Planner 推理评测基准（增量 88，gene_selection 维度增量 90）
 
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
@@ -12,6 +12,15 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   rule planner、assumptions / capability_gaps / degradations 计数。
 - `gene_expression`：风格基因 expressed / partial / gap 分列计数
   （gap 是引擎能力缺口，不是 planner 错误）。
+- `gene_selection`（增量 90）：意图基因检索子集——入选理由分列
+  （intent_match / dimension_coverage / coverage_fallback）、
+  未入选计数、冲突提案按类计数（恒 unresolved、auto_arbitrated
+  须为 0）、子集 brief 字符 vs 全量 brief 字符、意图文本本身
+  点名的基因是否入选（期望不从检索输出回填）。检索由 harness
+  按意图期望风格确定性重算（无期望时用 planner 实际风格，
+  basis 逐例具名）；`planner_recorded_selection` 单列——rule
+  模式 planner 不记录咨询子集，重算不冒充 planner 已咨询，
+  LLM 模式记录存在时与重算比对。
 - `compile`：shell / instance / sweep 计数与是否建成。
 
 ## 模式与诚实边界
@@ -40,3 +49,13 @@ intent 16/18、constraints 6/6、honesty 来源 8/8 无静默回退、
 `modern-office-5f` typology 非 podium_tower；
 `high-tech-office-tower` 风格未识别为 high_tech。后续 planner
 改动以此为对照：维度逐项比，不看总分（没有总分）。
+
+## gene_selection 首跑（2026-12-27，rule 模式，8 例）
+
+入选 48（intent_match 30 / dimension_coverage 12 /
+coverage_fallback 6）、意图点名基因 2/2 入选、冲突提案 10
+（全 unresolved、auto_arbitrated 0）、子集 brief 合计 26614
+字符 vs 全量 42117。发现：`kyoto-machiya-cafe` 零 intent_match
+——「京都町家咖啡馆」词面全是风格通用词被过滤，六席全为
+coverage_fallback；通用简报拿不到相关性排序，如实报出不调参
+掩盖。同义词漏检等词面边界见 gene-retrieval.md。
