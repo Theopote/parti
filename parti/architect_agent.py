@@ -31,6 +31,7 @@ from .ir import Degradation, Program, Site
 from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
+from .critique_pipeline import run_architectural_critique
 from .style import PRESETS
 from .style_genes import gene_brief_for_style
 from .typology import TYPOLOGIES, solve_typology
@@ -172,6 +173,18 @@ class PartiDecision:
     # the brief did not state it (or stated something unknown), named
     # one by one. Empty only when the brief fully determined the plan.
     assumptions: list = field(default_factory=list)
+    # Increment 84: critique gene self-audit of THIS design
+    # (expressed/partial/gap listed separately, never merged into a
+    # score) and the confirmation-gated proposals it produced.
+    # Gap genes produce no proposal by construction; the guard in
+    # ArchitectSession.design names any that ever would.
+    gene_audit: Optional[dict] = None
+    critique_proposals: list = field(default_factory=list)
+    # Previous version's audit distilled for this round's proposal
+    # context (partial genes are the actionable focus; gap genes
+    # are carried as named capability gaps, never as fix offers).
+    # None on a session's first design.
+    proposal_context: Optional[dict] = None
 
 
 @dataclass
@@ -484,6 +497,7 @@ class ArchitectSession:
         self.snapshots: list[DesignSnapshot] = []
         self.design_log: list[dict] = []
         self.evicted_versions: list[int] = []
+        self._last_proposal_context: Optional[dict] = None
 
     def lock(self, element_id: str, kind: str, pinned_value: str,
              reason: str = "user_locked") -> LockedElement:
@@ -512,6 +526,30 @@ class ArchitectSession:
         decision = plan_from_brief(brief, locks=self.locks)
         examples = {"house": house, "cafe": cafe, "office": office, "office2": office_two_floor}
         degs: list[Degradation] = []
+
+        # Carry the previous version's gene audit into this round
+        # as proposal context (increment 84): partial genes are
+        # where a design move can still deepen expression; gap
+        # genes stay named capability gaps and are never re-offered
+        # as proposals. A style change makes the old audit
+        # inapplicable to the new style -- say so, do not apply it.
+        if self._last_proposal_context is not None:
+            ctx = self._last_proposal_context
+            decision.proposal_context = ctx
+            if ctx["style_id"] == decision.style_id:
+                decision.assumptions.append(
+                    f"proposal context: version {ctx['source_version']} "
+                    f"gene audit carried in for style "
+                    f"{decision.style_id!r}; partial gene(s) "
+                    f"{ctx['partial_ids']} are the actionable focus, "
+                    f"gap gene(s) {ctx['gap_ids']} remain engine "
+                    f"capability gaps with no proposal offered")
+            else:
+                decision.assumptions.append(
+                    f"proposal context: version {ctx['source_version']} "
+                    f"gene audit was for style {ctx['style_id']!r}, "
+                    f"this design uses {decision.style_id!r}; carried "
+                    f"for the record, not applied to the new style")
 
         if _rollback_of is not None:
             # Rollback re-derives from the stored decision, it does not
@@ -655,6 +693,59 @@ class ArchitectSession:
             degs.extend(scene.degradations)
             metrics_summary = asdict(tp.metrics)
 
+        # Gene self-audit closed loop (increment 84): every design
+        # is critiqued against its style's culture genes and the
+        # result lands in the decision record (snapshot + log) and
+        # becomes the next round's proposal context. Scope honesty:
+        # the audit covers the decision style and typology; for a
+        # masterplan that is the Main Hall typology, not each
+        # building separately -- named, not implied.
+        report = run_architectural_critique(
+            session_id=self.session_id,
+            scene_name=scene.scene_name,
+            typology=decision.typology,
+            style_id=decision.style_id,
+            degradations=[asdict(d) for d in degs],
+        )
+        decision.gene_audit = report.gene_audit
+        gap_ids = [g["id"] for g in
+                   (report.gene_audit or {}).get("gap", [])]
+        kept_proposals = []
+        for prop in report.proposals:
+            # Guard, not decoration: a proposal naming a gap gene
+            # would be a fake fix (no switch_style/adjust_seed can
+            # close an engine capability gap). Drop and name it.
+            named_gap = [gid for gid in gap_ids
+                         if gid in prop.summary
+                         or gid in str(prop.args)]
+            if named_gap:
+                degs.append(Degradation(
+                    "capability_gap", "gene_audit",
+                    f"critique proposal {prop.id!r} named gap "
+                    f"gene(s) {named_gap} and was withheld: gap "
+                    f"genes get no proposal"))
+                continue
+            kept_proposals.append(asdict(prop))
+        decision.critique_proposals = kept_proposals
+        if decision.is_masterplan:
+            decision.assumptions.append(
+                "gene audit scope: audited decision style "
+                f"{decision.style_id!r} with Main Hall typology "
+                f"{decision.typology!r}; other masterplan buildings "
+                "were not audited separately")
+        audit = report.gene_audit or {}
+        self._last_proposal_context = {
+            "source_version": self.version + 1,
+            "style_id": decision.style_id,
+            "gene_set": audit.get("gene_set"),
+            "expressed_ids": [g["id"] for g in audit.get("expressed", [])],
+            "partial_ids": [g["id"] for g in audit.get("partial", [])],
+            "gap_ids": gap_ids,
+            "gap_policy": ("gap genes are engine capability gaps; "
+                           "no proposal is offered for them"),
+            "proposal_ids": [p["id"] for p in kept_proposals],
+        }
+
         self.version += 1
         if len(self.snapshots) >= MAX_SNAPSHOTS:
             # Evict before snapshotting so the eviction is named in
@@ -683,6 +774,10 @@ class ArchitectSession:
             "rationale": decision.rationale,
             "lock_notices": decision.lock_notices,
             "assumptions": decision.assumptions,
+            "gene_audit": decision.gene_audit,
+            "critique_proposal_ids": [p["id"] for p in
+                                      decision.critique_proposals],
+            "proposal_context": decision.proposal_context,
         })
         return DesignResult(
             session_id=self.session_id,
