@@ -1,4 +1,4 @@
-# 场地分析→设计策略推理（增量 86，2026-12-27）
+# 场地分析→设计策略推理（增量 86，2026-12-27；增量 91 注入 LLM 提示词）
 
 AI 建筑师推理层候选 c：把已有场地回执（`SiteContext` 事实 +
 WP-3 邻建评估）转成设计策略条目，每条注明依据回执，
@@ -65,9 +65,26 @@ WP-3 邻建评估）转成设计策略条目，每条注明依据回执，
 
 ## 边界
 
-- 确定性规则推导，不是 LLM 自由推理；策略回执尚未
-  注入 LLM 提示词，也未自动改变 typology/masterplan
-  布局——它进决策记录供建筑师取舍。
+- 确定性规则推导，不是 LLM 自由推理；策略本身未自动
+  改变 typology/masterplan 布局。
+- 增量 91（候选 f②）：`strategy_brief()` 把条目按
+  proposed/conflict/blocked 分列、连 basis 与
+  not_claimed 一起渲染，`ArchitectSession.design()` 在
+  LLM 调用前用调用方声明事实推导并经
+  `build_messages(site_strategy_context=...)` 注入系统
+  提示；简报明令模型：靠 conflict 条目取舍或需要
+  blocked 条目的缺失事实时，以 capability_gaps 点名
+  策略 id，不静默选边、不发明事实、不把 not_claimed
+  说成已成立。决策记录新增
+  `decision.site_strategy_prompt` 回执（条目 id 分列、
+  字符数、入口边来源）；入口边未声明时 LLM 前如实
+  记为未声明，最终 `site_strategies` 回执在编译后
+  以程序入口边重推导、可能不同，回执中明说。无
+  `site_context` 时提示词无场地策略且具名（不发明）；
+  LLM 失败回退规则规划时明说回退未消费该简报。
+  边界：注入的是确定性推导的策略知识，模型是否真正
+  采纳只能在有 BYOK key 时用增量 88 基准实测；总图
+  路径 LLM 未咨询、策略仍只进回执。
 - 邻建仍是 AABB 几何（非立面、非日照模拟）；借景的
   景观内容本身是调用方声明、未核实，扫描半径外
   不声称。

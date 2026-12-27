@@ -250,14 +250,20 @@ Rules:
 
 
 def build_messages(description: str,
-                   style_context: Optional[str] = None) -> list:
+                   style_context: Optional[str] = None,
+                   site_strategy_context: Optional[str] = None) -> list:
     """Messages for one translation. ``style_context`` is the style
     culture-gene brief (parti.style_genes.gene_brief) for the style
     the architect session resolved: design knowledge the model
     reasons with, not a template. A gene marked gap/partial that
     the design leans on must come back as a capability_gap naming
-    the gene id — the brief is never a licence to fake it. An
-    empty context is refused by name instead of silently dropped.
+    the gene id — the brief is never a licence to fake it.
+    ``site_strategy_context`` is the site-strategy brief
+    (parti.site_strategy.strategy_brief, increment 91): receipt-
+    cited proposed/conflict/blocked entries; a conflict leaned on
+    or a blocked fact needed must come back as a capability_gap
+    naming the strategy id. An empty context of either kind is
+    refused by name instead of silently dropped.
     """
     system = SYSTEM_PROMPT
     if style_context is not None:
@@ -274,6 +280,21 @@ def build_messages(description: str,
             "is partial/gap, add a capability_gaps entry "
             "(unsupported_feature) naming that gene id.\n\n"
             + style_context)
+    if site_strategy_context is not None:
+        if (not isinstance(site_strategy_context, str)
+                or not site_strategy_context.strip()):
+            raise ValueError(
+                "site_strategy_context must be a non-empty "
+                "string or None")
+        system += (
+            "\nSite analysis strategies for this plot follow. "
+            "Apply them with judgement to the program (room "
+            "placement, entrance edge, which rooms need daylight "
+            "or buffering); do not invent dimensions the schema "
+            "cannot hold, and do not silently resolve a conflict "
+            "entry or invent a blocked entry's missing fact -- "
+            "name the strategy id in capability_gaps instead.\n\n"
+            + site_strategy_context)
     return [{"role": "system", "content": system},
             {"role": "user", "content": description}]
 
@@ -847,7 +868,8 @@ def test_llm_connection(config: Optional[LlmConfig] = None,
 def translate_description(description: str,
                           config: Optional[LlmConfig] = None,
                           transport: Optional[Transport] = None,
-                          style_context: Optional[str] = None) -> tuple:
+                          style_context: Optional[str] = None,
+                          site_strategy_context: Optional[str] = None) -> tuple:
     """Translate a natural-language description into
     ``(Program, list[CapabilityGap])``.
 
@@ -860,7 +882,9 @@ def translate_description(description: str,
         raise ValueError("description must be a non-empty string")
     cfg = config if config is not None else LlmConfig.from_env()
     payload = {"model": cfg.model,
-               "messages": build_messages(description, style_context),
+               "messages": build_messages(
+                   description, style_context,
+                   site_strategy_context=site_strategy_context),
                "temperature": 0}
     send = transport if transport is not None else _urllib_transport
     response = send(cfg, payload)

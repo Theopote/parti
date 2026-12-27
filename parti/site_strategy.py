@@ -22,6 +22,13 @@ borrowed view exists only when the caller states a view direction;
 an empty neighbour scan is an open outlook within the scan radius,
 not scenery.
 
+Increment 91: ``strategy_brief`` renders a result for the LLM
+prompt (candidate f②) -- proposed/conflict/blocked stay separate,
+every entry keeps its basis and not_claimed, and the header tells
+the model a conflict it leans on, or a blocked fact it needs, must
+come back as a capability_gap naming the strategy id instead of a
+silent choice or an invented fact.
+
 Missing input speaks instead of being papered over: neighbours not
 scanned, no view direction stated, no terrain supplied and no
 preferred orientation stated each land as a named degradation, and
@@ -126,6 +133,60 @@ def _closest_edges(ctx: SiteContext, compass: str) -> list:
                        % 360.0, target), e) for e in EDGES)
     best = scored[0][0]
     return [e for diff, e in scored if diff <= best + _EPS]
+
+
+
+def strategy_brief(result: SiteStrategyResult) -> str:
+    """Render strategies as LLM-prompt design knowledge.
+
+    Not a ranking and not instructions to obey blindly: proposed
+    entries are receipt-cited moves to reason with, conflict
+    entries are unresolved tensions (the model must name the
+    strategy id in capability_gaps if its program leans on one
+    side), blocked entries mark a missing stated fact (never
+    invent it). Basis and not_claimed travel with every entry so
+    the model cannot upgrade a heuristic into a regulation or an
+    obstruction angle into sunlight hours.
+    """
+    if not isinstance(result, SiteStrategyResult):
+        raise ValueError(
+            f"result must be a SiteStrategyResult, got {result!r}")
+    lines = [
+        "Site strategies derived deterministically from stated "
+        "site receipts (plot/street/north facts and, when scanned, "
+        "neighbour geometry). Reason with them as an architect "
+        "reasons with a site analysis: they are proposals citing "
+        "their basis, not regulations and not a ranking. If your "
+        "program leans on a CONFLICT entry, add a capability_gaps "
+        "entry naming that strategy id and the side you took; if "
+        "it needs a fact a BLOCKED entry says is missing, name "
+        "that strategy id instead of inventing the fact. Never "
+        "restate a not_claimed item as established.",
+        f"Inputs: {result.inputs}",
+    ]
+    for status in ("proposed", "conflict", "blocked"):
+        entries = [e for e in result.strategies
+                   if e.status == status]
+        lines.append(f"{status.upper()} ({len(entries)}):")
+        if not entries:
+            lines.append("- none")
+        for e in entries:
+            targets = (f" edges={e.target_edges}"
+                       if e.target_edges else "")
+            targets += (f" compass={e.target_compass}"
+                        if e.target_compass else "")
+            lines.append(
+                f"- [{e.id}] {e.category}{targets}: {e.action}")
+            for b in e.basis:
+                lines.append(f"  basis ({b['source']}): "
+                             f"{b['detail']}")
+            for n in e.not_claimed:
+                lines.append(f"  not_claimed: {n}")
+    if result.degradations:
+        lines.append("Named gaps in the site receipts:")
+        for d in result.degradations:
+            lines.append(f"- {d.kind}: {d.detail}")
+    return "\n".join(lines)
 
 
 def derive_site_strategies(

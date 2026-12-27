@@ -32,7 +32,7 @@ from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
 from .site import SiteContext
-from .site_strategy import derive_site_strategies
+from .site_strategy import derive_site_strategies, strategy_brief
 from .critique_pipeline import run_architectural_critique
 from .style import PRESETS
 from .gene_retrieval import select_genes_for_intent
@@ -220,6 +220,14 @@ class PartiDecision:
     # so withheld gene knowledge is on the record. None when the
     # LLM was not consulted or the style has no gene set.
     gene_selection: Optional[dict] = None
+    # Increment 91: receipt for the site-strategy brief actually
+    # put in the LLM prompt (strategy ids by status, chars,
+    # entrance edge used and its source). None when the LLM was
+    # not consulted or no SiteContext was supplied; the final
+    # site_strategies receipt is re-derived after compilation
+    # and can differ when the program entrance edge only became
+    # known then -- that possibility is stated in the receipt.
+    site_strategy_prompt: Optional[dict] = None
 
 
 @dataclass
@@ -847,9 +855,66 @@ class ArchitectSession:
                         f"style genes: no gene set yet for style "
                         f"{decision.style_id!r}; LLM prompt carries "
                         f"no style culture context")
+                # Increment 91: site strategies go into the LLM
+                # prompt as receipt-cited design knowledge, not
+                # only into the post-hoc decision record. Derived
+                # pre-LLM from caller-stated facts only; the
+                # entrance edge is the caller's if stated, else
+                # honestly unknown here (the program's edge is
+                # only known after translation, and the final
+                # receipt re-derives with it -- named, not hidden).
+                site_strategy_context = None
+                if brief.site_context is not None:
+                    pre = derive_site_strategies(
+                        brief.site_context,
+                        neighbors=brief.site_neighbors,
+                        entrance_edge=brief.entrance_edge,
+                        view_compass=brief.view_compass,
+                        terrain_drop_m=brief.terrain_drop_m,
+                        terrain_high_edge=brief.terrain_high_edge)
+                    site_strategy_context = strategy_brief(pre)
+                    by_status = {
+                        st: [e.id for e in pre.strategies
+                             if e.status == st]
+                        for st in ("proposed", "conflict",
+                                   "blocked")}
+                    decision.site_strategy_prompt = {
+                        "supplied_to_llm_prompt": True,
+                        "chars": len(site_strategy_context),
+                        "strategy_ids_by_status": by_status,
+                        "entrance_edge_used": brief.entrance_edge,
+                        "entrance_source": (
+                            "caller-stated"
+                            if brief.entrance_edge is not None
+                            else "not stated before LLM call"),
+                        "note": ("final decision.site_strategies "
+                                 "is re-derived after compilation "
+                                 "and may differ if the program "
+                                 "entrance edge differs from the "
+                                 "one used here; conflict/blocked "
+                                 "entries were not auto-resolved"),
+                    }
+                    decision.assumptions.append(
+                        f"site strategies: {len(pre.strategies)} "
+                        f"entr"
+                        f"{'y' if len(pre.strategies) == 1 else 'ies'} "
+                        f"({len(site_strategy_context)} chars, "
+                        f"proposed {len(by_status['proposed'])}/"
+                        f"conflict {len(by_status['conflict'])}/"
+                        f"blocked {len(by_status['blocked'])}) "
+                        f"supplied to the LLM prompt with basis "
+                        f"and not_claimed; entrance edge "
+                        f"{brief.entrance_edge!r} "
+                        f"({decision.site_strategy_prompt['entrance_source']})")
+                else:
+                    decision.assumptions.append(
+                        "site strategies: no site_context supplied; "
+                        "LLM prompt carries no site-strategy "
+                        "context (none invented)")
                 try:
                     llm_prog, gaps = translate_description(
-                        brief.prompt, style_context=style_context)
+                        brief.prompt, style_context=style_context,
+                        site_strategy_context=site_strategy_context)
                     prog = llm_prog
                     decision.source = "llm_planner"
                     decision.capability_gaps = [g.detail for g in gaps]
@@ -878,6 +943,16 @@ class ArchitectSession:
                     degs.append(Degradation(
                         "capability_gap", "llm_planner",
                         f"LLM planning unavailable ({exc}); fell back to deterministic rule_planner"))
+                    if decision.site_strategy_prompt is not None:
+                        # The brief reached the attempted LLM call
+                        # only; the fallback did not consume it.
+                        decision.site_strategy_prompt[
+                            "consumed_by_fallback"] = False
+                        decision.assumptions.append(
+                            "site strategies: brief was supplied "
+                            "to the attempted LLM call only; the "
+                            "rule-planner fallback did not "
+                            "consume it")
 
             if prog is None:
                 prog = _example_program(decision)
@@ -998,6 +1073,7 @@ class ArchitectSession:
             "proposal_context": decision.proposal_context,
             "candidate_comparison": decision.candidate_comparison,
             "site_strategies": decision.site_strategies,
+            "site_strategy_prompt": decision.site_strategy_prompt,
         })
         return DesignResult(
             session_id=self.session_id,

@@ -244,8 +244,13 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
             stair_core=base.stair_core)
         captured = {}
 
-        def fake_translate(prompt, style_context=None):
+        def fake_translate(prompt, style_context=None,
+                           site_strategy_context=None):
             captured["style_context"] = style_context
+            # Increment 91: no site_context in this brief, so no
+            # site-strategy brief may be sent (None, not invented).
+            captured["site_strategy_context"] = (
+                site_strategy_context)
             return llm_prog, []
 
         s = ArchitectSession("genes")
@@ -276,6 +281,7 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
                 preferred_style="plain",
                 site_width_m=14.0, site_depth_m=12.0, max_floors=1))
         self.assertIsNone(captured["style_context"])
+        self.assertIsNone(captured["site_strategy_context"])
         self.assertTrue(any("no gene set yet" in a
                             for a in r2.decision.assumptions))
 
