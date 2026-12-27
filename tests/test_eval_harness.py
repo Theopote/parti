@@ -13,7 +13,8 @@ import parti.architect_agent as agent
 from parti.eval_harness import (FIXED_INTENT_SET, EvalCase,
                                 _site_strategy_dimension, run_eval)
 from parti.examples import house
-from parti.llm import LlmTransportError
+from parti.llm import (CapabilityGap, GapKind,
+                       LlmTransportError)
 from parti.server import handle_eval_request
 
 # Increment 97: fake-provider contract for the llm recorded
@@ -104,6 +105,15 @@ class EvalHarnessTests(unittest.TestCase):
             kg["program_expansions"][0]["program_word"], "咖啡馆")
         self.assertLess(agg["brief_chars"],
                         agg["full_set_brief_chars"])
+        # Increment 98: rule planner faced no proposal; every
+        # conflict counts not_consulted by name, none addressed
+        # or silently dropped.
+        self.assertGreater(agg["conflict_proposal_count"], 0)
+        self.assertEqual(agg["conflict_not_consulted_count"],
+                         agg["conflict_proposal_count"])
+        self.assertEqual(agg["conflict_addressed_by_name_count"], 0)
+        self.assertEqual(
+            agg["conflict_unresolved_not_addressed_count"], 0)
         for c in r["cases"]:
             g = c["dimensions"]["gene_selection"]
             # Rule planner never records consulting the subset;
@@ -328,6 +338,69 @@ class EvalHarnessTests(unittest.TestCase):
             self.assertTrue(d["recorded_matches_recomputed"], dim)
             self.assertIs(
                 d["recorded_consumed_by_fallback"], False, dim)
+
+    def _run_llm_fake_mediterranean(self, gaps=None,
+                                    side_effect=None):
+        # Mediterranean case carries 4 conflict proposals
+        # (increment 98); fake provider, no network, contract
+        # only -- not an LLM result.
+        def fake(prompt, style_context=None,
+                 site_strategy_context=None,
+                 iteration_context=None):
+            if side_effect is not None:
+                raise side_effect
+            return house(), list(gaps or [])
+        with mock.patch.dict(os.environ, _FAKE_LLM_ENV), \
+                mock.patch.object(agent, "translate_description",
+                                  fake):
+            return run_eval(
+                "llm",
+                cases=[next(c for c in FIXED_INTENT_SET
+                            if c.case_id
+                            == "mediterranean-villa")])
+
+    def test_conflict_disposition_fake_provider_named_vs_not(self):
+        from parti.gene_retrieval import select_genes_for_intent
+        sel = select_genes_for_intent("mediterranean_villa",
+                                      "地中海别墅")
+        first_id = sel.conflicts[0].proposal_id
+        gap = CapabilityGap(
+            GapKind.AMBIGUOUS, "地中海别墅",
+            f"冲突 {first_id}：选 hybrid_with_stated_reason，"
+            f"理由见方案")
+        r = self._run_llm_fake_mediterranean(gaps=[gap])
+        g = r["cases"][0]["dimensions"]["gene_selection"]
+        self.assertEqual(g["conflict_proposal_count"], 4)
+        self.assertEqual(g["conflict_disposition_counts"], {
+            "addressed_by_name": 1,
+            "unresolved_not_addressed": 3,
+            "not_consulted": 0})
+        self.assertEqual(
+            g["conflict_disposition_basis"],
+            "llm_capability_gaps_checked_for_proposal_id")
+        agg = r["summary_by_dimension"]["gene_selection"]
+        self.assertEqual(agg["conflict_addressed_by_name_count"], 1)
+        self.assertEqual(
+            agg["conflict_unresolved_not_addressed_count"], 3)
+        # No gap naming any proposal: all four unresolved, none
+        # pretended handled.
+        r2 = self._run_llm_fake_mediterranean()
+        g2 = r2["cases"][0]["dimensions"]["gene_selection"]
+        self.assertEqual(g2["conflict_disposition_counts"], {
+            "addressed_by_name": 0,
+            "unresolved_not_addressed": 4,
+            "not_consulted": 0})
+
+    def test_conflict_disposition_fallback_not_consulted(self):
+        r = self._run_llm_fake_mediterranean(
+            side_effect=LlmTransportError("fake provider down"))
+        g = r["cases"][0]["dimensions"]["gene_selection"]
+        self.assertEqual(g["conflict_disposition_counts"], {
+            "addressed_by_name": 0,
+            "unresolved_not_addressed": 0,
+            "not_consulted": 4})
+        self.assertIn("did_not_consume",
+                      g["conflict_disposition_basis"])
 
     def test_validation(self):
         with self.assertRaises(ValueError):

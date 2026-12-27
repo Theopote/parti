@@ -148,9 +148,29 @@ class GeneConflictProposal:
     options: tuple
     status: str = "unresolved_requires_choice"
     auto_arbitrated: bool = False
+    # Increment 98: what the proposal is *about* when kind+genes
+    # do not identify it alone -- the shared StyleDNA field for
+    # shared_field_reconciliation (the same gene pair can share
+    # two fields; the mediterranean eval case does). Empty for
+    # taboo_tension (at most one per gene) and declared_conflict
+    # (duplicate pairs are refused by name below).
+    subject: str = ""
+
+    @property
+    def proposal_id(self) -> str:
+        """Deterministic id the LLM must name in capability_gaps
+        to count as having addressed this proposal. Rendered in
+        the brief next to the proposal, so naming it is possible
+        and checkable -- before increment 98 proposals had no id
+        and nobody could tell whether the planner had faced one.
+        """
+        base = f"{self.kind}:{'+'.join(self.gene_ids)}"
+        return f"{base}:{self.subject}" if self.subject else base
 
     def to_dict(self) -> dict:
-        return {"kind": self.kind, "gene_ids": list(self.gene_ids),
+        return {"proposal_id": self.proposal_id,
+                "kind": self.kind, "gene_ids": list(self.gene_ids),
+                "subject": self.subject,
                 "detail": self.detail,
                 "options": list(self.options),
                 "status": self.status,
@@ -196,6 +216,59 @@ class GeneSelection:
                 "taboo-tension hit is a signal to surface, not "
                 "proof of conflict"),
         }
+
+
+def conflict_disposition_receipt(conflicts, capability_gap_texts,
+                                 *, consulted: bool,
+                                 basis: str) -> dict:
+    """Increment 98: did the planner face each conflict proposal?
+
+    A proposal counts ``addressed_by_name`` only when the LLM's
+    capability_gaps name its proposal_id verbatim -- the brief
+    and the system prompt both instruct exactly that. Naming is
+    evidence the proposal was faced, not proof the choice made
+    was sound, and the proposal itself stays
+    ``unresolved_requires_choice`` either way: this receipt
+    never auto-arbitrates. When the LLM was not consulted (rule
+    planner, fallback after a failed call, masterplan, empty
+    prompt) every proposal is ``not_consulted`` by name, never
+    silently implied handled. Consulted but unnamed is
+    ``unresolved_not_addressed`` -- the gap this increment
+    exists to make visible.
+    """
+    texts = [t for t in (capability_gap_texts or ()) if t]
+    proposals = []
+    counts = {"addressed_by_name": 0,
+              "unresolved_not_addressed": 0,
+              "not_consulted": 0}
+    for c in conflicts or ():
+        if not consulted:
+            disposition = "not_consulted"
+        elif any(c.proposal_id in t for t in texts):
+            disposition = "addressed_by_name"
+        else:
+            disposition = "unresolved_not_addressed"
+        counts[disposition] += 1
+        proposals.append({
+            "proposal_id": c.proposal_id,
+            "kind": c.kind,
+            "gene_ids": list(c.gene_ids),
+            "subject": c.subject,
+            "disposition": disposition,
+            "status": c.status,
+            "auto_arbitrated": c.auto_arbitrated,
+        })
+    return {
+        "planner_consulted": consulted,
+        "basis": basis,
+        "proposals": proposals,
+        "counts": counts,
+        "note": ("addressed_by_name means the planner named the "
+                 "proposal_id in capability_gaps; it is not proof "
+                 "the choice was sound, and every proposal stays "
+                 "unresolved_requires_choice -- nothing here is "
+                 "auto-arbitrated"),
+    }
 
 
 def _score(gene, terms) -> tuple:
@@ -305,6 +378,13 @@ def select_genes_for_intent(style_id: str, intent: str,
             raise ValueError(
                 f"declared conflict needs two distinct genes, "
                 f"got {a!r} twice")
+        if any({a, b} == {x, y} for x, y, _ in declared):
+            # Same pair twice would mint the same proposal_id
+            # for two different details; refuse by name instead
+            # of letting one silently shadow the other.
+            raise ValueError(
+                f"declared conflict pair {a!r}/{b!r} declared "
+                f"twice; merge the details into one declaration")
         declared.append((a, b, str(detail)))
 
     all_terms = intent_terms(intent)
@@ -471,7 +551,8 @@ def select_genes_for_intent(style_id: str, intent: str,
                 f"field {f!r}; whichever guidance sets its value "
                 f"must be attributed with a reason",
                 ("attribute_to_one_gene_with_reason",
-                 "hybrid_with_stated_reason", "ask_user")))
+                 "hybrid_with_stated_reason", "ask_user"),
+                subject=f))
 
     header_lines = [
         f"风格基因检索（{STYLE_GENE_SETS[style_id]}，意图相关子集，"
@@ -490,9 +571,10 @@ def select_genes_for_intent(style_id: str, intent: str,
     if conflicts:
         header_lines.append(
             "基因冲突提案（未仲裁，不得静默取舍；须选定并说明理由，"
-            "或向用户提问）：")
+            "或向用户提问；处置须在 capability_gaps 中点名该提案的 "
+            "proposal_id，未点名即视为未处置并会被具名记录）：")
         header_lines += [
-            f"- [{c.kind}] {','.join(c.gene_ids)}：{c.detail} "
+            f"- [{c.proposal_id}] {c.detail} "
             f"选项：{'/'.join(c.options)}"
             for c in conflicts]
     header = "\n".join(header_lines)

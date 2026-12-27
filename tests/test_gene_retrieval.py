@@ -20,7 +20,8 @@ stays coverage fallback.
 import unittest
 from unittest import mock
 
-from parti.gene_retrieval import (intent_terms,
+from parti.gene_retrieval import (conflict_disposition_receipt,
+                                  intent_terms,
                                   select_genes_for_intent)
 from parti.genes import DIMENSIONS
 from parti.server import handle_gene_select_request
@@ -125,6 +126,63 @@ class TestConflictProposals(unittest.TestCase):
         declared = [c for c in s.conflicts
                     if c.kind == "declared_conflict"]
         self.assertEqual(declared[0].detail, "彩画与脊饰预算之争")
+
+    def test_proposal_ids_unique_same_pair_two_fields(self):
+        # Increment 98: the mediterranean selection shares one
+        # gene pair across two StyleDNA fields; kind+genes alone
+        # would collide, so the subject (field) is part of the id.
+        s = select_genes_for_intent("mediterranean_villa",
+                                    "地中海别墅")
+        ids = [c.proposal_id for c in s.conflicts]
+        self.assertEqual(len(ids), len(set(ids)))
+        same_pair = [c for c in s.conflicts
+                     if c.gene_ids == ("juliet_balconies_iron",
+                                       "restrained_trim_weathering")]
+        self.assertEqual(len(same_pair), 2)
+        self.assertEqual({c.subject for c in same_pair},
+                         {"ornament_density", "relief_depth_m"})
+        # The brief renders each id and the naming instruction,
+        # so addressing one by name is possible and checkable.
+        for pid in ids:
+            self.assertIn(f"[{pid}]", s.brief)
+        self.assertIn("未点名即视为未处置", s.brief)
+        for c in s.conflicts:
+            self.assertEqual(c.to_dict()["proposal_id"],
+                             c.proposal_id)
+
+    def test_declared_conflict_duplicate_pair_refused(self):
+        with self.assertRaises(ValueError):
+            select_genes_for_intent(
+                "neo_chinese", "院落",
+                declared_conflicts=[
+                    ("painting_caisson", "ridge_ornament", "一"),
+                    ("ridge_ornament", "painting_caisson", "二")])
+
+    def test_disposition_receipt_three_branches(self):
+        s = select_genes_for_intent("mediterranean_villa",
+                                    "地中海别墅")
+        first = s.conflicts[0].proposal_id
+        named = conflict_disposition_receipt(
+            s.conflicts, [f"已处置 {first}，选 hybrid 并说明理由"],
+            consulted=True, basis="test")
+        self.assertEqual(named["counts"]["addressed_by_name"], 1)
+        self.assertEqual(
+            named["counts"]["unresolved_not_addressed"],
+            len(s.conflicts) - 1)
+        self.assertEqual(named["counts"]["not_consulted"], 0)
+        # Naming is not arbitration: status stays unresolved.
+        for pr in named["proposals"]:
+            self.assertEqual(pr["status"],
+                             "unresolved_requires_choice")
+            self.assertFalse(pr["auto_arbitrated"])
+        self.assertIn("not proof", named["note"])
+        # Not consulted: even a text naming the id does not count
+        # as addressed -- the planner never faced the proposal.
+        cold = conflict_disposition_receipt(
+            s.conflicts, [first], consulted=False, basis="rule")
+        self.assertEqual(cold["counts"]["not_consulted"],
+                         len(s.conflicts))
+        self.assertEqual(cold["counts"]["addressed_by_name"], 0)
 
     def test_declared_conflict_unknown_id_refused(self):
         with self.assertRaises(ValueError):

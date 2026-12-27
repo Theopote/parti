@@ -283,7 +283,12 @@ def build_messages(description: str,
             "not invent dimensions the schema cannot hold. If "
             "your program leans on a gene whose engine boundary "
             "is partial/gap, add a capability_gaps entry "
-            "(unsupported_feature) naming that gene id.\n\n"
+            "(unsupported_feature) naming that gene id. If the "
+            "brief lists gene conflict proposals, do not silently "
+            "pick a side: add a capability_gaps entry naming the "
+            "proposal_id verbatim and stating the option you "
+            "chose and why, or that you are asking the user; an "
+            "unnamed proposal is recorded as not addressed.\n\n"
             + style_context)
     if site_strategy_context is not None:
         if (not isinstance(site_strategy_context, str)

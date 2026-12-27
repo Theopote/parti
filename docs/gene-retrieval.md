@@ -1,4 +1,4 @@
-# 风格基因按意图检索（增量 89，用途词扩展增量 93）
+# 风格基因按意图检索（增量 89，用途词扩展增量 93，冲突处置回执增量 98）
 
 `parti/gene_retrieval.py`：LLM 建筑师提示词不再全量塞入风格的
 12 条文化基因（约 5k 字），而是按本次意图检索相关子集（默认
@@ -68,7 +68,30 @@ coverage_fallback 全集 6→0，直命中 intent_match 仍为 0
   字段时，最终取值须归因到某条基因并说明理由。
 - `declared_conflict`：调用方声明的基因对冲突，两条基因
   强制入选、突破 max_genes 上限并具名——声明的冲突不被
-  预算吞掉；未知基因 id 具名拒绝。
+  预算吞掉；未知基因 id 具名拒绝，同一基因对重复声明
+  （含反序）也具名拒绝——会铸出相同 proposal_id 互相遮蔽。
+
+## 冲突处置回执（增量 98）
+
+此前冲突提案没有 id，LLM 回执里点没点名无人核：提案摆上
+台面，但规划者是否面对过它没有证据。现每条提案有确定性
+`proposal_id` = `kind:基因[+基因][:subject]`，shared_field
+的 subject 是共享的 StyleDNA 字段——地中海例同一基因对
+（juliet_balconies_iron + restrained_trim_weathering）共享
+ornament_density 与 relief_depth_m 两字段，只用 kind+基因
+必然碰撞，实证后才加 subject。简报逐条渲染 `[proposal_id]`
+并明令：处置须在 capability_gaps 中点名 proposal_id 并说明
+选定选项与理由（或向用户提问），未点名视为未处置；llm.py
+系统提示同步同口径。
+
+architect 决策记录新增 `conflict_disposition`，逐提案三态分列
+不合并：`addressed_by_name`（capability_gaps 点名 id）/
+`unresolved_not_addressed`（咨询过但未点名）/ `not_consulted`
+（rule/回退/总图/回滚，basis 具名；这些轮次检索只为记录
+枚举提案，gene_selection 仍为 None，不冒充规划者咨询过子集）。
+点名只是面对过的证据，不是选得对的证明；提案状态恒
+`unresolved_requires_choice`，回执不仲裁。eval gene_selection
+维度与汇总同步三态计数，rule 模式全部 not_consulted。
 
 ## 入口
 
@@ -80,7 +103,8 @@ coverage_fallback 全集 6→0，直命中 intent_match 仍为 0
   未知字段/风格具名拒绝，无基因集返回 `selection: null`
   并说明原因。
 - architect 决策记录新增 `gene_selection`（入选/未入选/
-  冲突提案全量回执），assumptions 同步具名。
+  冲突提案全量回执）与 `conflict_disposition`（增量 98，
+  逐提案处置三态），assumptions 同步具名。
 
 ## 诚实边界
 

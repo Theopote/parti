@@ -36,7 +36,8 @@ from .site import SiteContext
 from .site_strategy import derive_site_strategies, strategy_brief
 from .critique_pipeline import run_architectural_critique
 from .style import PRESETS
-from .gene_retrieval import select_genes_for_intent
+from .gene_retrieval import (conflict_disposition_receipt,
+                             select_genes_for_intent)
 from .iteration_context import iteration_brief
 from .style_genes import STYLE_GENE_SETS, genes_for_style
 from .typology import TYPOLOGIES, solve_typology
@@ -249,6 +250,15 @@ class PartiDecision:
     # or the session had neither a previous audit nor a
     # candidate selection -- named in assumptions, not invented.
     iteration_context_prompt: Optional[dict] = None
+    # Increment 98: per-proposal disposition of the gene
+    # conflict proposals for this round -- addressed_by_name
+    # (LLM named the proposal_id in capability_gaps),
+    # unresolved_not_addressed (consulted but unnamed), or
+    # not_consulted (rule/fallback/masterplan/rollback, named
+    # by basis). Naming is not proof of a sound choice and no
+    # proposal is auto-arbitrated. None only before design()
+    # fills it; every completed design carries the receipt.
+    conflict_disposition: Optional[dict] = None
 
 
 @dataclass
@@ -871,6 +881,13 @@ class ArchitectSession:
 
         entrance_for_strategy = brief.entrance_edge
         entrance_source = "caller-stated"
+        # Increment 98 disposition tracking: which selection (if
+        # any) was supplied to an LLM call, whether that call
+        # succeeded, and the gap texts it returned.
+        _gene_selection_obj = None
+        _llm_consulted = False
+        _llm_attempt_failed = False
+        _llm_gap_texts: list = []
         if decision.is_masterplan:
             if brief.use_llm:
                 degs.append(Degradation(
@@ -915,6 +932,7 @@ class ArchitectSession:
                 # proposals, which are never auto-arbitrated.
                 selection = select_genes_for_intent(
                     decision.style_id, brief.prompt)
+                _gene_selection_obj = selection
                 if selection is not None:
                     style_context = selection.brief
                     decision.gene_selection = selection.to_dict()
@@ -1034,6 +1052,10 @@ class ArchitectSession:
                         iteration_context=iteration_context)
                     prog = llm_prog
                     decision.source = "llm_planner"
+                    _llm_consulted = True
+                    _llm_gap_texts = [
+                        text for g in gaps
+                        for text in (g.detail, g.source_text)]
                     decision.capability_gaps = [g.detail for g in gaps]
                     # The LLM program carries its own site; if it differs
                     # from the decision the brief determined, the scene
@@ -1057,6 +1079,7 @@ class ArchitectSession:
                     for g in gaps:
                         degs.append(Degradation("capability_gap", "llm_planner", g.detail))
                 except (LlmConfigError, LlmTransportError, ProgramParseError) as exc:
+                    _llm_attempt_failed = True
                     degs.append(Degradation(
                         "capability_gap", "llm_planner",
                         f"LLM planning unavailable ({exc}); fell back to deterministic rule_planner"))
@@ -1116,6 +1139,54 @@ class ArchitectSession:
         _attach_site_strategies(brief, decision, degs,
                                 entrance_for_strategy,
                                 entrance_source)
+
+        # Increment 98: conflict-proposal disposition receipt.
+        # When no selection was supplied to an LLM (rule round,
+        # masterplan, rollback), retrieval still runs here --
+        # deterministically, for the record only -- so the
+        # proposals the round did not face are enumerated as
+        # not_consulted instead of invisible. gene_selection
+        # stays None in those rounds: the planner did not
+        # consult the subset, and this receipt must not imply
+        # it did.
+        if _gene_selection_obj is None and brief.prompt.strip():
+            _gene_selection_obj = select_genes_for_intent(
+                decision.style_id, brief.prompt)
+        if _llm_consulted:
+            _disp_basis = "llm_capability_gaps_checked_for_proposal_id"
+        elif _llm_attempt_failed:
+            _disp_basis = ("llm_call_failed_rule_fallback_"
+                           "did_not_consume_proposals")
+        elif _rollback_of is not None:
+            _disp_basis = ("rollback_rederived_llm_not_rerun_"
+                           "original_disposition_not_carried")
+        elif decision.is_masterplan:
+            _disp_basis = "masterplan_llm_not_consulted"
+        elif not brief.prompt.strip():
+            _disp_basis = "empty_prompt_no_selection_supplied"
+        elif _gene_selection_obj is None:
+            _disp_basis = "no_gene_set_for_style"
+        else:
+            _disp_basis = "rule_planner_llm_not_consulted"
+        decision.conflict_disposition = (
+            conflict_disposition_receipt(
+                _gene_selection_obj.conflicts
+                if _gene_selection_obj is not None else (),
+                _llm_gap_texts,
+                consulted=_llm_consulted,
+                basis=_disp_basis))
+        _disp_counts = decision.conflict_disposition["counts"]
+        if sum(_disp_counts.values()):
+            decision.assumptions.append(
+                f"gene conflict proposals: "
+                f"{_disp_counts['addressed_by_name']} "
+                f"addressed_by_name / "
+                f"{_disp_counts['unresolved_not_addressed']} "
+                f"unresolved_not_addressed / "
+                f"{_disp_counts['not_consulted']} not_consulted "
+                f"({_disp_basis}); naming a proposal_id in "
+                f"capability_gaps is not proof the choice was "
+                f"sound, and no proposal was auto-arbitrated")
 
         # Gene self-audit closed loop (increment 84): every design
         # is critiqued against its style's culture genes and the

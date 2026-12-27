@@ -178,6 +178,12 @@ def _gene_selection_dimension(case: EvalCase, decision) -> dict:
             "recorded_consumed_by_fallback": (
                 recorded.get("consumed_by_fallback")
                 if recorded else None),
+            "conflict_disposition_counts": {
+                "addressed_by_name": 0,
+                "unresolved_not_addressed": 0,
+                "not_consulted": 0},
+            "conflict_disposition_basis": (
+                (decision.conflict_disposition or {}).get("basis")),
         })
         return dim
     selected_ids = [g.id for g in selection.selected]
@@ -190,6 +196,21 @@ def _gene_selection_dimension(case: EvalCase, decision) -> dict:
     conflict_kinds = {}
     for c in selection.conflicts:
         conflict_kinds[c.kind] = conflict_kinds.get(c.kind, 0) + 1
+    # Increment 98: disposition of each recomputed proposal from
+    # the decision's receipt; a proposal the receipt does not
+    # enumerate counts not_consulted, never implied addressed.
+    # Rule mode therefore reports every proposal not_consulted;
+    # llm mode splits addressed_by_name (proposal_id named in
+    # capability_gaps) from unresolved_not_addressed.
+    recorded_disp = decision.conflict_disposition or {}
+    disp_by_id = {pr["proposal_id"]: pr["disposition"]
+                  for pr in recorded_disp.get("proposals", [])}
+    disp_counts = {"addressed_by_name": 0,
+                   "unresolved_not_addressed": 0,
+                   "not_consulted": 0}
+    for c in selection.conflicts:
+        disp_counts[disp_by_id.get(c.proposal_id,
+                                   "not_consulted")] += 1
     full = gene_brief_for_style(basis_style)
     dim.update({
         "available": True,
@@ -218,6 +239,10 @@ def _gene_selection_dimension(case: EvalCase, decision) -> dict:
             if c.status == "unresolved_requires_choice"),
         "auto_arbitrated_count": sum(
             1 for c in selection.conflicts if c.auto_arbitrated),
+        "conflict_disposition_counts": disp_counts,
+        "conflict_disposition_basis": recorded_disp.get("basis"),
+        "conflict_proposal_ids": [c.proposal_id
+                                  for c in selection.conflicts],
         "brief_chars": len(selection.brief),
         "full_set_brief_chars": len(full[0]) if full else None,
         "selection_source": "harness_recomputed_for_eval",
@@ -836,6 +861,21 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                 "auto_arbitrated_count": sum(
                     c["dimensions"]["gene_selection"].get(
                         "auto_arbitrated_count", 0) for c in ok),
+                # Increment 98 disposition split, counted
+                # separately -- addressed_by_name is not a
+                # quality score and never merges with the rest.
+                "conflict_addressed_by_name_count": sum(
+                    c["dimensions"]["gene_selection"].get(
+                        "conflict_disposition_counts", {}).get(
+                        "addressed_by_name", 0) for c in ok),
+                "conflict_unresolved_not_addressed_count": sum(
+                    c["dimensions"]["gene_selection"].get(
+                        "conflict_disposition_counts", {}).get(
+                        "unresolved_not_addressed", 0) for c in ok),
+                "conflict_not_consulted_count": sum(
+                    c["dimensions"]["gene_selection"].get(
+                        "conflict_disposition_counts", {}).get(
+                        "not_consulted", 0) for c in ok),
                 "expected_gene_matched_count": sum(
                     c["dimensions"]["gene_selection"]["matched_count"]
                     for c in ok),
