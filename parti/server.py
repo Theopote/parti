@@ -38,7 +38,9 @@ from .ir import Program, Site
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
                          solve_masterplan)
 from .plan_svg import render_typology_svg
-from .site import NeighborBuilding, assess_neighbor_context
+from .site import (NeighborBuilding, Setbacks, SiteContext,
+                   assess_neighbor_context)
+from .site_strategy import derive_site_strategies
 from .plot_polygon import PlotPolygon, solve_plot_polygon
 from .drawing_svg import export_drawing_pack
 from .scene_export import export_hybrid_scene_obj
@@ -207,6 +209,157 @@ def handle_candidates_request(body: dict) -> dict:
     }
 
 
+def _neighbors_from_request(body: dict):
+    """Parse the WP-3 neighbours list. Absent field = not scanned
+    (None); explicit [] = scanned, none found. Never conflated."""
+    if "neighbors" not in body:
+        return None
+    raw_neighbors = body["neighbors"]
+    if not isinstance(raw_neighbors, list):
+        raise ValueError(
+            f"neighbors must be a list, got {raw_neighbors!r}")
+    parsed = []
+    for i, entry in enumerate(raw_neighbors):
+        if not isinstance(entry, dict):
+            raise ValueError(
+                f"neighbors[{i}] must be an object, got {entry!r}")
+        _reject_unknown(entry, {"name", "min_x_m", "min_y_m",
+                                "max_x_m", "max_y_m", "height_m",
+                                "base_z_m"}, f"neighbors[{i}]")
+        parsed.append(NeighborBuilding(
+            name=_str_field(_required(entry, "name",
+                                      f"neighbors[{i}]"),
+                            f"neighbors[{i}].name"),
+            min_x_m=_num_field(_required(entry, "min_x_m",
+                                         f"neighbors[{i}]"),
+                               f"neighbors[{i}].min_x_m"),
+            min_y_m=_num_field(_required(entry, "min_y_m",
+                                         f"neighbors[{i}]"),
+                               f"neighbors[{i}].min_y_m"),
+            max_x_m=_num_field(_required(entry, "max_x_m",
+                                         f"neighbors[{i}]"),
+                               f"neighbors[{i}].max_x_m"),
+            max_y_m=_num_field(_required(entry, "max_y_m",
+                                         f"neighbors[{i}]"),
+                               f"neighbors[{i}].max_y_m"),
+            height_m=_num_field(_required(entry, "height_m",
+                                          f"neighbors[{i}]"),
+                                f"neighbors[{i}].height_m",
+                                positive=True),
+            base_z_m=_num_field(entry.get("base_z_m", 0.0),
+                                f"neighbors[{i}].base_z_m"),
+        ))
+    return parsed
+
+
+def _site_context_from_request(raw: Any) -> SiteContext:
+    """Strict SiteContext parsing (increment 86): unknown fields
+    rejected, no silent coercion, optional facts stay absent."""
+    if not isinstance(raw, dict):
+        raise ValueError(f"site_context must be an object, "
+                         f"got {raw!r}")
+    _reject_unknown(raw, {"plot_width_m", "plot_depth_m",
+                          "setbacks", "street_edges",
+                          "north_offset_deg",
+                          "preferred_main_orientation",
+                          "max_coverage"}, "site_context")
+    setbacks = Setbacks()
+    raw_sb = raw.get("setbacks")
+    if raw_sb is not None:
+        if not isinstance(raw_sb, dict):
+            raise ValueError(f"site_context.setbacks must be an "
+                             f"object, got {raw_sb!r}")
+        _reject_unknown(raw_sb, {"south", "north", "east", "west"},
+                        "site_context.setbacks")
+        setbacks = Setbacks(**{
+            edge: _num_field(raw_sb.get(edge, 0.0),
+                             f"site_context.setbacks.{edge}")
+            for edge in ("south", "north", "east", "west")})
+    street = raw.get("street_edges", ["south"])
+    if (not isinstance(street, list) or not street
+            or not all(isinstance(e, str) for e in street)):
+        raise ValueError(f"site_context.street_edges must be a "
+                         f"non-empty list of edge names, "
+                         f"got {street!r}")
+    preferred = raw.get("preferred_main_orientation")
+    if preferred is not None:
+        _str_field(preferred,
+                   "site_context.preferred_main_orientation")
+    coverage = raw.get("max_coverage")
+    return SiteContext(
+        plot_width_m=_num_field(
+            _required(raw, "plot_width_m", "site_context"),
+            "site_context.plot_width_m", positive=True),
+        plot_depth_m=_num_field(
+            _required(raw, "plot_depth_m", "site_context"),
+            "site_context.plot_depth_m", positive=True),
+        setbacks=setbacks,
+        street_edges=tuple(street),
+        north_offset_deg=_num_field(
+            raw.get("north_offset_deg", 0.0),
+            "site_context.north_offset_deg"),
+        preferred_main_orientation=preferred,
+        max_coverage=None if coverage is None else _num_field(
+            coverage, "site_context.max_coverage", positive=True),
+    )
+
+
+def _site_strategy_kwargs(body: dict) -> dict:
+    """Site-fact fields shared by /v1/design, /v1/design/candidates
+    and /v1/site/strategy, as DesignBrief/derive kwargs."""
+    def opt_str(name):
+        value = body.get(name)
+        return None if value is None else _str_field(value, name)
+    terrain_drop = body.get("terrain_drop_m")
+    return {
+        "site_context": (_site_context_from_request(
+            body["site_context"])
+            if body.get("site_context") is not None else None),
+        "site_neighbors": _neighbors_from_request(body),
+        "entrance_edge": opt_str("entrance_edge"),
+        "view_compass": opt_str("view_compass"),
+        "terrain_drop_m": (None if terrain_drop is None
+                           else _num_field(terrain_drop,
+                                           "terrain_drop_m")),
+        "terrain_high_edge": opt_str("terrain_high_edge"),
+    }
+
+
+def handle_site_strategy_request(body: dict) -> dict:
+    """Pure function backing POST /v1/site/strategy (increment
+    86): stated site receipts -> strategy entries with basis."""
+    route = "/v1/site/strategy"
+    _reject_unknown(body, {"site_context", "neighbors",
+                           "neighbor_radius_m",
+                           "neighbor_min_gap_m", "entrance_edge",
+                           "view_compass", "terrain_drop_m",
+                           "terrain_high_edge"}, route)
+    if body.get("site_context") is None:
+        raise ValueError(f"{route}: missing required field "
+                         "'site_context' (strategies argue from "
+                         "stated plot/street/north facts; none "
+                         "are defaulted here)")
+    kwargs = _site_strategy_kwargs(body)
+    if kwargs["site_neighbors"] is None and any(
+            k in body for k in ("neighbor_radius_m",
+                                "neighbor_min_gap_m")):
+        raise ValueError(
+            "neighbor_radius_m/neighbor_min_gap_m require a "
+            "neighbors list (omit all three when the "
+            "surroundings were not scanned)")
+    min_gap = body.get("neighbor_min_gap_m")
+    result = derive_site_strategies(
+        kwargs.pop("site_context"),
+        neighbors=kwargs.pop("site_neighbors"),
+        neighbor_radius_m=_num_field(
+            body.get("neighbor_radius_m", 30.0),
+            "neighbor_radius_m", positive=True),
+        neighbor_min_gap_m=None if min_gap is None else _num_field(
+            min_gap, "neighbor_min_gap_m"),
+        **kwargs)
+    return {"status": "ok", "site_strategies": result.to_dict()}
+
+
 def _solve_masterplan_request(body: dict):
     """Shared masterplan solve+compile for /v1/masterplan and
     the drawing pack; returns (mp, scene_dict, degradations,
@@ -295,45 +448,11 @@ def _solve_masterplan_request(body: dict):
     # WP-3 neighbour context: absent field = not scanned (no claim);
     # explicit [] = scanned, none found. Never conflated.
     neighbor_context = None
-    if "neighbors" in body:
-        raw_neighbors = body["neighbors"]
-        if not isinstance(raw_neighbors, list):
-            raise ValueError(
-                f"neighbors must be a list, got {raw_neighbors!r}")
-        parsed = []
-        for i, entry in enumerate(raw_neighbors):
-            if not isinstance(entry, dict):
-                raise ValueError(
-                    f"neighbors[{i}] must be an object, got {entry!r}")
-            _reject_unknown(entry, {"name", "min_x_m", "min_y_m",
-                                    "max_x_m", "max_y_m", "height_m",
-                                    "base_z_m"}, f"neighbors[{i}]")
-            parsed.append(NeighborBuilding(
-                name=_str_field(_required(entry, "name",
-                                          f"neighbors[{i}]"),
-                                f"neighbors[{i}].name"),
-                min_x_m=_num_field(_required(entry, "min_x_m",
-                                             f"neighbors[{i}]"),
-                                   f"neighbors[{i}].min_x_m"),
-                min_y_m=_num_field(_required(entry, "min_y_m",
-                                             f"neighbors[{i}]"),
-                                   f"neighbors[{i}].min_y_m"),
-                max_x_m=_num_field(_required(entry, "max_x_m",
-                                             f"neighbors[{i}]"),
-                                   f"neighbors[{i}].max_x_m"),
-                max_y_m=_num_field(_required(entry, "max_y_m",
-                                             f"neighbors[{i}]"),
-                                   f"neighbors[{i}].max_y_m"),
-                height_m=_num_field(_required(entry, "height_m",
-                                              f"neighbors[{i}]"),
-                                    f"neighbors[{i}].height_m",
-                                    positive=True),
-                base_z_m=_num_field(entry.get("base_z_m", 0.0),
-                                    f"neighbors[{i}].base_z_m"),
-            ))
+    parsed_neighbors = _neighbors_from_request(body)
+    if parsed_neighbors is not None:
         min_gap = body.get("neighbor_min_gap_m")
         neighbor_context = assess_neighbor_context(
-            site_w, site_d, parsed,
+            site_w, site_d, parsed_neighbors,
             north_offset_deg=_num_field(
                 body.get("north_offset_deg", 0.0), "north_offset_deg"),
             radius_m=_num_field(body.get("neighbor_radius_m", 30.0),
@@ -964,6 +1083,9 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         200, handle_drawing_pack_request(body))
                 elif route == "/v1/command":
                     self._send_json(200, backend.handle(body))
+                elif route == "/v1/site/strategy":
+                    self._send_json(
+                        200, handle_site_strategy_request(body))
                 elif route == "/v1/design":
                     _reject_unknown(body, {"session_id", "prompt",
                                            "site_width_m", "site_depth_m",
@@ -971,7 +1093,12 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                                            "preferred_style", "typology",
                                            "preferred_typology",
                                            "is_masterplan",
-                                           "masterplan_layout", "seed"},
+                                           "masterplan_layout", "seed",
+                                           "site_context", "neighbors",
+                                           "entrance_edge",
+                                           "view_compass",
+                                           "terrain_drop_m",
+                                           "terrain_high_edge"},
                                     route)
                     sess = _get_session(_session_id(body))
                     brief = DesignBrief(
@@ -984,6 +1111,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         is_masterplan=body.get("is_masterplan"),
                         masterplan_layout=body.get("masterplan_layout"),
                         seed=_seed(body),
+                        **_site_strategy_kwargs(body),
                     )
                     res = sess.design(brief)
                     self._send_json(200, {"status": "ok", **res.to_dict()})
@@ -1002,7 +1130,12 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                                            "masterplan_layout", "seed",
                                            "count",
                                            "selected_candidate_id",
-                                           "selection_reason"},
+                                           "selection_reason",
+                                           "site_context", "neighbors",
+                                           "entrance_edge",
+                                           "view_compass",
+                                           "terrain_drop_m",
+                                           "terrain_high_edge"},
                                     route)
                     sess = _get_session(_session_id(body))
                     brief = DesignBrief(
@@ -1016,6 +1149,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         masterplan_layout=body.get("masterplan_layout"),
                         seed=_seed(body),
                         use_llm=False,
+                        **_site_strategy_kwargs(body),
                     )
                     selected = body.get("selected_candidate_id")
                     if selected is not None:

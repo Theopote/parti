@@ -31,6 +31,8 @@ from .ir import Degradation, Program, Site
 from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
+from .site import SiteContext
+from .site_strategy import derive_site_strategies
 from .critique_pipeline import run_architectural_critique
 from .style import PRESETS
 from .style_genes import STYLE_GENE_SETS, gene_brief_for_style, genes_for_style
@@ -153,6 +155,16 @@ class DesignBrief:
     masterplan_layout: Optional[str] = None
     seed: int = 0
     use_llm: Optional[bool] = None   # None = auto if PARTI_LLM_* configured
+    # Increment 86: caller-stated site facts for strategy
+    # derivation. All optional; absent facts are named gaps in
+    # the strategy receipt, never defaulted. site_neighbors=None
+    # means not scanned, [] means scanned/none found.
+    site_context: Optional[SiteContext] = None
+    site_neighbors: Optional[list] = None
+    entrance_edge: Optional[str] = None
+    view_compass: Optional[str] = None
+    terrain_drop_m: Optional[float] = None
+    terrain_high_edge: Optional[str] = None
 
 
 @dataclass
@@ -191,6 +203,12 @@ class PartiDecision:
     # as given, and why each other candidate was not selected).
     # Never a merged ranking; None for a direct design() call.
     candidate_comparison: Optional[dict] = None
+    # Increment 86: site-analysis strategy entries derived from
+    # the brief's stated SiteContext/neighbour receipts, each
+    # citing its basis. None when no SiteContext was supplied
+    # (named in assumptions only then if other site facts were
+    # given without a context to attach them to).
+    site_strategies: Optional[dict] = None
 
 
 @dataclass
@@ -214,6 +232,15 @@ class DesignSnapshot:
     # Rollback re-derives the design; without the original seed it
     # could silently produce a different building.
     seed: int = 0
+    # Increment 86: site-strategy inputs, carried so rollback
+    # re-derives the same strategy receipt instead of silently
+    # dropping it.
+    site_context: Optional[SiteContext] = None
+    site_neighbors: Optional[list] = None
+    entrance_edge: Optional[str] = None
+    view_compass: Optional[str] = None
+    terrain_drop_m: Optional[float] = None
+    terrain_high_edge: Optional[str] = None
 
 
 @dataclass
@@ -588,6 +615,70 @@ def _gene_summary(style_id: str) -> dict:
     return out
 
 
+
+def _attach_site_strategies(brief: DesignBrief,
+                            decision: PartiDecision,
+                            degs: list,
+                            entrance_edge: Optional[str],
+                            entrance_source: str) -> None:
+    """Increment 86: derive site strategies into the decision.
+
+    Only from caller-stated facts. Site facts given without a
+    SiteContext to attach them to are named and not used; a
+    context whose plot differs from the decision site is named,
+    never silently rescaled to fit the scene.
+    """
+    if brief.site_context is None:
+        orphaned = [name for name, value in (
+            ("site_neighbors", brief.site_neighbors),
+            ("view_compass", brief.view_compass),
+            ("terrain_drop_m", brief.terrain_drop_m),
+            ("terrain_high_edge", brief.terrain_high_edge),
+        ) if value is not None]
+        if orphaned:
+            note = (f"site strategy: {orphaned} supplied without "
+                    "a site_context; not used (no plot/street/"
+                    "north facts to attach them to)")
+            decision.assumptions.append(note)
+            degs.append(Degradation("capability_gap",
+                                    "site_strategy", note))
+        return
+    result = derive_site_strategies(
+        brief.site_context,
+        neighbors=brief.site_neighbors,
+        entrance_edge=entrance_edge,
+        view_compass=brief.view_compass,
+        terrain_drop_m=brief.terrain_drop_m,
+        terrain_high_edge=brief.terrain_high_edge)
+    decision.site_strategies = result.to_dict()
+    degs.extend(result.degradations)
+    statuses = {}
+    for entry in result.strategies:
+        statuses[entry.status] = statuses.get(entry.status, 0) + 1
+    decision.assumptions.append(
+        f"site strategy: {len(result.strategies)} entr"
+        f"{'y' if len(result.strategies) == 1 else 'ies'} "
+        f"derived from stated site receipts "
+        f"(categories {result.to_dict()['categories']}, "
+        f"statuses {statuses}); each cites its basis in "
+        f"decision.site_strategies; entrance edge "
+        f"{entrance_edge!r} ({entrance_source}); strategies are "
+        "proposals for the architect, not auto-applied to the "
+        "compiled geometry")
+    ctx = brief.site_context
+    if (abs(ctx.plot_width_m - decision.site_width_m) > 0.01
+            or abs(ctx.plot_depth_m - decision.site_depth_m) > 0.01):
+        note = (f"site strategy plot {ctx.plot_width_m:g}x"
+                f"{ctx.plot_depth_m:g}m differs from decision "
+                f"site {decision.site_width_m:g}x"
+                f"{decision.site_depth_m:g}m; strategies argue "
+                "from the stated plot, the scene was built on "
+                "the decision site, neither was rescaled")
+        decision.assumptions.append(note)
+        degs.append(Degradation("capability_gap",
+                                "site_strategy", note))
+
+
 class ArchitectSession:
     """Stateful co-design session with snapshots, locking, and rollback."""
 
@@ -678,6 +769,8 @@ class ArchitectSession:
                     "program is not stored, so rollback rebuilt the "
                     "rule-planner example program instead"))
 
+        entrance_for_strategy = brief.entrance_edge
+        entrance_source = "caller-stated"
         if decision.is_masterplan:
             if brief.use_llm:
                 degs.append(Degradation(
@@ -772,6 +865,9 @@ class ArchitectSession:
                     f"and stair core inherited from the "
                     f"{decision.example_program!r} example program; only "
                     "site size and floor cap come from the brief")
+            if entrance_for_strategy is None:
+                entrance_for_strategy = prog.site.entrance_edge
+                entrance_source = "program entrance edge"
             tp = solve_typology(prog, typology=decision.typology,
                                 seed=brief.seed,
                                 strategy=_solver_strategy)
@@ -781,6 +877,10 @@ class ArchitectSession:
             )
             degs.extend(scene.degradations)
             metrics_summary = asdict(tp.metrics)
+
+        _attach_site_strategies(brief, decision, degs,
+                                entrance_for_strategy,
+                                entrance_source)
 
         # Gene self-audit closed loop (increment 84): every design
         # is critiqued against its style's culture genes and the
@@ -853,6 +953,12 @@ class ArchitectSession:
             metrics_summary=metrics_summary,
             degradation_count=len(degs),
             seed=brief.seed,
+            site_context=brief.site_context,
+            site_neighbors=brief.site_neighbors,
+            entrance_edge=brief.entrance_edge,
+            view_compass=brief.view_compass,
+            terrain_drop_m=brief.terrain_drop_m,
+            terrain_high_edge=brief.terrain_high_edge,
         )
         self.snapshots.append(snap)
 
@@ -868,6 +974,7 @@ class ArchitectSession:
                                       decision.critique_proposals],
             "proposal_context": decision.proposal_context,
             "candidate_comparison": decision.candidate_comparison,
+            "site_strategies": decision.site_strategies,
         })
         return DesignResult(
             session_id=self.session_id,
@@ -1012,7 +1119,25 @@ class ArchitectSession:
                         f"difference did not change the measured "
                         f"outcome on this brief")
 
+        # Increment 86: the site is the same for every
+        # candidate, so its strategy receipt is shared context
+        # for the choice, not a candidate differentiator.
+        site_strategy_receipt = None
+        if brief.site_context is not None:
+            cand_entrance = brief.entrance_edge
+            if cand_entrance is None and not base.is_masterplan:
+                cand_entrance = _example_program(
+                    base).site.entrance_edge
+            site_strategy_receipt = derive_site_strategies(
+                brief.site_context,
+                neighbors=brief.site_neighbors,
+                entrance_edge=cand_entrance,
+                view_compass=brief.view_compass,
+                terrain_drop_m=brief.terrain_drop_m,
+                terrain_high_edge=brief.terrain_high_edge,
+            ).to_dict()
         comparison = {
+            "site_strategies": site_strategy_receipt,
             "prompt": brief.prompt,
             "is_masterplan": base.is_masterplan,
             "candidates": candidates,
@@ -1097,6 +1222,12 @@ class ArchitectSession:
                     is_masterplan=d.is_masterplan,
                     masterplan_layout=d.masterplan_layout,
                     seed=snap.seed,
+                    site_context=snap.site_context,
+                    site_neighbors=snap.site_neighbors,
+                    entrance_edge=snap.entrance_edge,
+                    view_compass=snap.view_compass,
+                    terrain_drop_m=snap.terrain_drop_m,
+                    terrain_high_edge=snap.terrain_high_edge,
                     # Never re-run the LLM on rollback: it is not
                     # deterministic and would silently rebuild a
                     # different building under the old version's name.
