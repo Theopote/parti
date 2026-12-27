@@ -2,6 +2,7 @@
 #include "Actors/PartiBuildingActor.h"
 #include "Actors/PartiSiteBoundaryActor.h"
 #include "Capture/PartiViewportCapturer.h"
+#include "Data/PartiTerrainSampler.h"
 #include "Network/PartiBackendClient.h"
 #include "Network/PartiLlmSettingsClient.h"
 
@@ -13,7 +14,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GeometryScript/CreateNewAssetUtilityFunctions.h"
+#include "DynamicMesh/DynamicMesh3.h"
 #include "HAL/PlatformProcess.h"
+#include "LevelEditorViewport.h"
 #include "ScopedTransaction.h"
 #include "UDynamicMesh.h"
 #include "Widgets/Input/SButton.h"
@@ -35,8 +38,12 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 		TypologyOptions.Add(MakeShared<FString>(T));
 	for (const TCHAR* S : { TEXT("neo_chinese"), TEXT("mediterranean_villa"), TEXT("kyoto_machiya"), TEXT("ando_concrete"), TEXT("classical"), TEXT("nordic_timber"), TEXT("high_tech"), TEXT("plain") })
 		StyleOptions.Add(MakeShared<FString>(S));
-	for (const TCHAR* L : { TEXT("courtyard_complex"), TEXT("street_block"), TEXT("hillside_cluster"), TEXT("single_plot") })
+	for (const TCHAR* L : { TEXT("courtyard_complex"), TEXT("subdivision"), TEXT("street_block"), TEXT("hillside_cluster"), TEXT("single_plot") })
 		LayoutOptions.Add(MakeShared<FString>(L));
+	for (const TCHAR* F : { TEXT("neo_chinese_courtyard_hall"), TEXT("cantilever_view_villa"), TEXT("twin_tower_skybridge") })
+		FormPresetOptions.Add(MakeShared<FString>(F));
+	for (const TCHAR* R : { TEXT("preset_default"), TEXT("flat"), TEXT("gable"), TEXT("hip"), TEXT("hip_gable"), TEXT("shed"), TEXT("pyramid"), TEXT("dome"), TEXT("barrel_vault"), TEXT("folded_plate") })
+		RoofFormOptions.Add(MakeShared<FString>(R));
 	for (const TCHAR* Prov : { TEXT("auto"), TEXT("gemini"), TEXT("openai"), TEXT("anthropic"), TEXT("deepseek"), TEXT("qwen"), TEXT("openrouter"), TEXT("ollama"), TEXT("openai_compatible") })
 		LlmProviderOptions.Add(MakeShared<FString>(Prov));
 
@@ -44,6 +51,8 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 	SelectedTypology = TypologyOptions[2]; // u_courtyard
 	SelectedStyle = StyleOptions[0];       // neo_chinese
 	SelectedLayout = LayoutOptions[0];     // courtyard_complex
+	SelectedFormPreset = FormPresetOptions[0]; // neo_chinese_courtyard_hall
+	SelectedRoofForm = RoofFormOptions[0];     // preset_default
 	SelectedLlmProvider = LlmProviderOptions[0]; // auto
 	RefreshModelsForProvider(TEXT("auto"));
 
@@ -143,6 +152,17 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
 				[ SNew(STextBlock).Text(LOCTEXT("MasterplanLbl", "Masterplan Layout:")) ]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeCombo(LayoutOptions, SelectedLayout) ]
+			]
+
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+				[ SNew(STextBlock).Text(LOCTEXT("FormPresetLbl", "Form Recipe Preset:")) ]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)[ MakeCombo(FormPresetOptions, SelectedFormPreset) ]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+				[ SNew(STextBlock).Text(LOCTEXT("RoofFormLbl", "Roof:")) ]
+				+ SHorizontalBox::Slot().FillWidth(0.75f)[ MakeCombo(RoofFormOptions, SelectedRoofForm) ]
 			]
 
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 4)
@@ -245,6 +265,25 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 					.HAlign(HAlign_Center)
 					.Text(LOCTEXT("SolveSitePolyBtn", "Draw / Solve Site Polygon"))
 					.OnClicked_Raw(this, &SPartiArchitectPanel::OnSpawnOrSolveSitePolygonClicked)
+				]
+			]
+
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 4)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
+				[
+					SNew(SButton)
+					.HAlign(HAlign_Center)
+					.Text(LOCTEXT("CompileFormBtn", "Compile Form Recipe (9 Roofs / WP-4/5/7)"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnCompileFormRecipeClicked)
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f)
+				[
+					SNew(SButton)
+					.HAlign(HAlign_Center)
+					.Text(LOCTEXT("CycleCamBtn", "Cycle 4-View Camera (Anti-Occlusion)"))
+					.OnClicked_Raw(this, &SPartiArchitectPanel::OnCycleCameraViewClicked)
 				]
 			]
 
@@ -458,6 +497,143 @@ FReply SPartiArchitectPanel::OnGenerateClicked(bool bMasterplan)
 		bMasterplan ? *Actor->MasterplanLayout : *Actor->Typology,
 		*Actor->StyleId,
 		*Actor->BackendUrl);
+
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnCompileFormRecipeClicked()
+{
+	const FScopedTransaction Transaction(LOCTEXT("PartiCompileFormTx", "Parti Compile Form Recipe"));
+	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
+	if (!Actor)
+	{
+		StatusText = TEXT("Error: No active editor world found.");
+		return FReply::Handled();
+	}
+
+	Actor->Modify();
+	Actor->BackendUrl = BackendUrl;
+	Actor->StyleId = SelectedStyle.IsValid() ? *SelectedStyle : TEXT("neo_chinese");
+	Actor->FormPreset = SelectedFormPreset.IsValid() ? *SelectedFormPreset : TEXT("neo_chinese_courtyard_hall");
+	Actor->RoofFormOverride = SelectedRoofForm.IsValid() ? *SelectedRoofForm : TEXT("preset_default");
+	Actor->GenerateFormRecipeFromBackend();
+
+	StatusText = FString::Printf(
+		TEXT("Dispatched FormRecipe [%s | style=%s | roof=%s] -> %s/v1/form/compile"),
+		*Actor->FormPreset,
+		*Actor->StyleId,
+		*Actor->RoofFormOverride,
+		*Actor->BackendUrl);
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnCycleCameraViewClicked()
+{
+	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
+	if (!Actor || !Actor->ShellMeshComponent)
+	{
+		StatusText = TEXT("Generate a building or form recipe first before planning cameras.");
+		return FReply::Handled();
+	}
+
+	FBox Box(EForceInit::ForceInit);
+	if (UDynamicMesh* DynMesh = Actor->ShellMeshComponent->GetDynamicMesh())
+	{
+		DynMesh->ProcessMesh([&Box](const UE::Geometry::FDynamicMesh3& Mesh)
+		{
+			if (Mesh.TriangleCount() > 0)
+			{
+				const UE::Geometry::FAxisAlignedBox3d B = Mesh.GetBounds();
+				Box = FBox(FVector(B.Min.X, B.Min.Y, B.Min.Z), FVector(B.Max.X, B.Max.Y, B.Max.Z));
+			}
+		});
+	}
+	if (!Box.IsValid || Box.GetSize().GetMax() < 50.0)
+	{
+		StatusText = TEXT("No generated geometry bounds found on PartiArchitectActor — click Generate or Compile Form Recipe first.");
+		return FReply::Handled();
+	}
+
+	// Convert UE local cm (x east, y south) back to Parti plot metres (x east, y north).
+	const float MinXM = static_cast<float>(Box.Min.X / 100.0);
+	const float MaxXM = static_cast<float>(Box.Max.X / 100.0);
+	const float MinYM = static_cast<float>(-Box.Max.Y / 100.0);
+	const float MaxYM = static_cast<float>(-Box.Min.Y / 100.0);
+	const float WidthM = FMath::Max(4.0f, MaxXM - MinXM);
+	const float DepthM = FMath::Max(4.0f, MaxYM - MinYM);
+	const float HeightM = FMath::Max(3.2f, static_cast<float>(Box.Max.Z / 100.0));
+	const int32 EstFloors = FMath::Max(1, FMath::RoundToInt(HeightM / 3.4f));
+	const float FloorH = HeightM / static_cast<float>(EstFloors);
+
+	const FString VolumesJson = FString::Printf(
+		TEXT("[{\"id\":\"active_mass\",\"role\":\"main\",\"x_m\":%.2f,\"y_m\":%.2f,\"w_m\":%.2f,\"d_m\":%.2f,\"base_floor\":0,\"floors\":%d,\"floor_height_m\":%.2f}]"),
+		MinXM, MinYM, WidthM, DepthM, EstFloors, FloorH);
+
+	FString NeighborsJson;
+	if (Actor->GetWorld())
+	{
+		NeighborsJson = FPartiTerrainSampler::ScanNeighborBuildingsJson(
+			Actor->GetWorld(), Actor, Actor->GetActorLocation(),
+			FMath::Max(WidthM, MaxXM), FMath::Max(DepthM, MaxYM), 40.0f);
+	}
+
+	const int32 TargetIdx = CurrentCameraViewIndex;
+	CurrentCameraViewIndex = (CurrentCameraViewIndex + 1) % 4;
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	TWeakObjectPtr<APartiBuildingActor> WeakActor(Actor);
+
+	FPartiBackendClient::RequestCameraPlan(
+		BackendUrl,
+		VolumesJson,
+		NeighborsJson,
+		TEXT("south"),
+		FOnPartiCamerasReceived::CreateLambda([WeakSelf, WeakActor, TargetIdx](bool bOk, const TArray<FPartiCameraView>& Views, const FString& Err)
+		{
+			TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin();
+			if (!Self) return;
+			if (!bOk || Views.Num() == 0)
+			{
+				Self->StatusText = FString::Printf(TEXT("Camera plan error: %s"), *Err);
+				return;
+			}
+
+			const FPartiCameraView& View = Views[TargetIdx % Views.Num()];
+			APartiBuildingActor* Act = WeakActor.Get();
+			const FTransform ActorXf = Act ? Act->GetActorTransform() : FTransform::Identity;
+			const FVector CamLocCm = ActorXf.TransformPosition(
+				FVector(View.PositionM.X * 100.0, -View.PositionM.Y * 100.0, View.PositionM.Z * 100.0));
+			const FVector LookAtCm = ActorXf.TransformPosition(
+				FVector(View.LookAtM.X * 100.0, -View.LookAtM.Y * 100.0, View.LookAtM.Z * 100.0));
+
+			bool bMovedViewport = false;
+			if (GEditor)
+			{
+				for (FLevelEditorViewportClient* VC : GEditor->GetLevelViewportClients())
+				{
+					if (VC && VC->IsPerspective())
+					{
+						VC->SetViewLocation(CamLocCm);
+						VC->SetViewRotation((LookAtCm - CamLocCm).Rotation());
+						VC->Invalidate();
+						bMovedViewport = true;
+						break;
+					}
+				}
+			}
+
+			const FString AdjNote = View.Adjustments.Num() > 0
+				? FString::Printf(TEXT(" | avoided blocker: %s"), *FString::Join(View.Adjustments, TEXT(", ")))
+				: (View.bClear ? TEXT(" | line-of-sight clear") : FString::Printf(TEXT(" | OCCLUDED by: %s"), *FString::Join(View.OccludedBy, TEXT(", "))));
+
+			Self->StatusText = FString::Printf(
+				TEXT("Camera [%d/%d] %s (%.0fmm)%s%s"),
+				(TargetIdx % Views.Num()) + 1,
+				Views.Num(),
+				*View.Name,
+				View.FocalMm,
+				*AdjNote,
+				bMovedViewport ? TEXT("") : TEXT(" [no perspective viewport open]"));
+		}));
 
 	return FReply::Handled();
 }

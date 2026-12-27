@@ -60,6 +60,12 @@ public:
 	FString MasterplanLayout = TEXT("courtyard_complex");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
+	FString FormPreset = TEXT("neo_chinese_courtyard_hall");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
+	FString RoofFormOverride = TEXT("preset_default");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
 	int32 Seed = 0;
 
 	/** Optional Tectonic Kit DataAsset mapping KitTags & MaterialSlots to Megascans/Fab assets. */
@@ -75,6 +81,10 @@ public:
 	/** Request live generation or Re-Tectonizing from the local Python backend. */
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
 	void GenerateFromBackend();
+
+	/** Request WP-4/5/7 FormRecipe compilation (non-orthogonal volumes, 9 roofs, split-grammar facades). */
+	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
+	void GenerateFormRecipeFromBackend();
 
 	/** Request AI Architect design from a natural-language brief (ZH or EN). */
 	UFUNCTION(BlueprintCallable, Category = "Parti|Actions")

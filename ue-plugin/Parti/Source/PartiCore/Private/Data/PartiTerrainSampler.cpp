@@ -128,7 +128,7 @@ FString FPartiTerrainSampler::ScanNeighborBuildingsJson(
 			TEXT("{\"name\":\"%s\",\"min_x_m\":%.2f,\"min_y_m\":%.2f,"
 				 "\"max_x_m\":%.2f,\"max_y_m\":%.2f,\"height_m\":%.2f,"
 				 "\"base_z_m\":%.2f}"),
-			*EscapeJsonName(Actor->GetActorLabel()),
+			*EscapeJsonName(Actor->GetActorNameOrLabel()),
 			MinX, MinY, MaxX, MaxY, HeightM, BaseZ));
 	}
 	return FString::Printf(TEXT("[%s]"), *FString::Join(Entries, TEXT(",")));

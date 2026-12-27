@@ -20,6 +20,122 @@ void FPartiBackendClient::RequestSingleBuilding(
 	PostJsonAndParseScene(BackendUrl + TEXT("/v1/compile"), Payload, MoveTemp(OnComplete));
 }
 
+void FPartiBackendClient::RequestFormRecipeCompile(
+	const FString& BackendUrl,
+	const FString& PresetName,
+	const FString& StyleId,
+	const FString& RoofFormOverride,
+	FOnPartiSceneReceived OnComplete)
+{
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("preset"), PresetName);
+	if (!StyleId.IsEmpty())
+	{
+		Body->SetStringField(TEXT("style_id"), StyleId);
+	}
+	if (!RoofFormOverride.IsEmpty() && RoofFormOverride != TEXT("preset_default"))
+	{
+		Body->SetStringField(TEXT("roof_form"), RoofFormOverride);
+	}
+	FString Payload;
+	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
+	PostJsonAndParseScene(BackendUrl + TEXT("/v1/form/compile"), Payload, MoveTemp(OnComplete));
+}
+
+void FPartiBackendClient::RequestCameraPlan(
+	const FString& BackendUrl,
+	const FString& VolumesJson,
+	const FString& OptionalNeighborsJson,
+	const FString& StreetEdge,
+	FOnPartiCamerasReceived OnComplete)
+{
+	FString Payload = FString::Printf(
+		TEXT("{\"volumes\":%s,\"street_edge\":\"%s\""),
+		*VolumesJson,
+		StreetEdge.IsEmpty() ? TEXT("south") : *StreetEdge);
+	if (!OptionalNeighborsJson.IsEmpty())
+	{
+		Payload += FString::Printf(TEXT(",\"neighbors\":%s"), *OptionalNeighborsJson);
+	}
+	Payload += TEXT("}");
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = FHttpModule::Get().CreateRequest();
+	Req->SetURL(BackendUrl + TEXT("/v1/cameras/plan"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(Payload);
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		{
+			TArray<FPartiCameraView> Views;
+			if (!bOk || !Resp.IsValid())
+			{
+				Callback.ExecuteIfBound(false, Views, TEXT("Camera plan request failed to connect."));
+				return;
+			}
+			if (Resp->GetResponseCode() < 200 || Resp->GetResponseCode() >= 300)
+			{
+				Callback.ExecuteIfBound(false, Views,
+					FString::Printf(TEXT("HTTP %d: %s"), Resp->GetResponseCode(), *Resp->GetContentAsString()));
+				return;
+			}
+			TSharedPtr<FJsonObject> Root;
+			if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Resp->GetContentAsString()), Root) || !Root.IsValid())
+			{
+				Callback.ExecuteIfBound(false, Views, TEXT("Invalid camera plan JSON."));
+				return;
+			}
+			const TArray<TSharedPtr<FJsonValue>>* ViewsArr = nullptr;
+			if (Root->TryGetArrayField(TEXT("views"), ViewsArr) && ViewsArr)
+			{
+				for (const TSharedPtr<FJsonValue>& Val : *ViewsArr)
+				{
+					const TSharedPtr<FJsonObject> VObj = Val->AsObject();
+					if (!VObj.IsValid()) continue;
+					FPartiCameraView View;
+					VObj->TryGetStringField(TEXT("name"), View.Name);
+					VObj->TryGetStringField(TEXT("purpose"), View.Purpose);
+					double Focal = 35.0;
+					if (VObj->TryGetNumberField(TEXT("focal_mm"), Focal))
+					{
+						View.FocalMm = static_cast<float>(Focal);
+					}
+					VObj->TryGetBoolField(TEXT("clear"), View.bClear);
+
+					const TArray<TSharedPtr<FJsonValue>>* PosArr = nullptr;
+					if (VObj->TryGetArrayField(TEXT("position_m"), PosArr) && PosArr && PosArr->Num() == 3)
+					{
+						View.PositionM = FVector((*PosArr)[0]->AsNumber(), (*PosArr)[1]->AsNumber(), (*PosArr)[2]->AsNumber());
+					}
+					const TArray<TSharedPtr<FJsonValue>>* LookArr = nullptr;
+					if (VObj->TryGetArrayField(TEXT("look_at_m"), LookArr) && LookArr && LookArr->Num() == 3)
+					{
+						View.LookAtM = FVector((*LookArr)[0]->AsNumber(), (*LookArr)[1]->AsNumber(), (*LookArr)[2]->AsNumber());
+					}
+					const TArray<TSharedPtr<FJsonValue>>* AdjArr = nullptr;
+					if (VObj->TryGetArrayField(TEXT("adjustments"), AdjArr) && AdjArr)
+					{
+						for (const TSharedPtr<FJsonValue>& A : *AdjArr)
+						{
+							View.Adjustments.Add(A->AsString());
+						}
+					}
+					const TArray<TSharedPtr<FJsonValue>>* OccArr = nullptr;
+					if (VObj->TryGetArrayField(TEXT("occluded_by"), OccArr) && OccArr)
+					{
+						for (const TSharedPtr<FJsonValue>& O : *OccArr)
+						{
+							View.OccludedBy.Add(O->AsString());
+						}
+					}
+					Views.Add(MoveTemp(View));
+				}
+			}
+			Callback.ExecuteIfBound(Views.Num() > 0, Views, Views.Num() > 0 ? FString() : TEXT("No camera views returned."));
+		});
+	Req->ProcessRequest();
+}
+
 void FPartiBackendClient::RequestMasterplan(
 	const FString& BackendUrl,
 	const FString& Layout,

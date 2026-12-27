@@ -43,25 +43,54 @@ void APartiBuildingActor::GenerateFromBackend()
 
 	if (bMasterplanMode)
 	{
+		const float SiteW = (MasterplanLayout == TEXT("subdivision")) ? 110.0f : 48.0f;
+		const float SiteD = (MasterplanLayout == TEXT("subdivision")) ? 76.0f : 42.0f;
 		FString TerrainJson;
 		FString NeighborsJson;
 		if (bSampleWorldTerrain && GetWorld())
 		{
 			TerrainJson = FPartiTerrainSampler::SampleWorldTerrainJson(
-				GetWorld(), this, GetActorLocation(), 48.0f, 42.0f, 5);
+				GetWorld(), this, GetActorLocation(), SiteW, SiteD, 5);
 			// WP-3: 30 m neighbour scan rides the same opt-in;
 			// "[]" (scanned, none) is sent, empty (scan failed)
 			// is omitted so the backend claims nothing.
 			NeighborsJson = FPartiTerrainSampler::ScanNeighborBuildingsJson(
-				GetWorld(), this, GetActorLocation(), 48.0f, 42.0f, 30.0f);
+				GetWorld(), this, GetActorLocation(), SiteW, SiteD, 30.0f);
 		}
 		FPartiBackendClient::RequestMasterplan(
-			BackendUrl, MasterplanLayout, StyleId, 48.0f, 42.0f, Seed, MoveTemp(Handler), TerrainJson, NeighborsJson);
+			BackendUrl, MasterplanLayout, StyleId, SiteW, SiteD, Seed, MoveTemp(Handler), TerrainJson, NeighborsJson);
 	}
 	else
 	{
 		FPartiBackendClient::RequestSingleBuilding(BackendUrl, ExampleProgram, Typology, StyleId, Seed, MoveTemp(Handler));
 	}
+}
+
+void APartiBuildingActor::GenerateFormRecipeFromBackend()
+{
+	LastStatusMessage = FString::Printf(
+		TEXT("Compiling FormRecipe '%s' (style=%s, roof=%s)..."),
+		*FormPreset, *StyleId, *RoofFormOverride);
+	TWeakObjectPtr<APartiBuildingActor> WeakSelf(this);
+
+	FPartiBackendClient::RequestFormRecipeCompile(
+		BackendUrl,
+		FormPreset,
+		StyleId,
+		RoofFormOverride,
+		FOnPartiSceneReceived::CreateLambda(
+			[WeakSelf](bool bSuccess, const FPartiHybridScene& Scene, const FString& ErrorMsg)
+			{
+				APartiBuildingActor* Self = WeakSelf.Get();
+				if (!Self) return;
+				if (!bSuccess)
+				{
+					Self->LastStatusMessage = FString::Printf(TEXT("Error: %s"), *ErrorMsg);
+					UE_LOG(LogPartiCore, Error, TEXT("Parti form compile failed: %s"), *ErrorMsg);
+					return;
+				}
+				Self->ApplyHybridScene(Scene);
+			}));
 }
 
 void APartiBuildingActor::DesignFromPrompt(const FString& Prompt, const FString& SessionId)

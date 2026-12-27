@@ -17,6 +17,8 @@ public:
 
 private:
 	FReply OnGenerateClicked(bool bMasterplan);
+	FReply OnCompileFormRecipeClicked();
+	FReply OnCycleCameraViewClicked();
 	FReply OnDesignFromPromptClicked();
 	FReply OnCompareCandidatesClicked();
 	FReply OnLockCurrentStyleClicked();
@@ -34,11 +36,14 @@ private:
 	APartiBuildingActor* FindOrSpawnPartiActor();
 
 	int32 CurrentSeed = 0;
+	int32 CurrentCameraViewIndex = 0;
 
 	TArray<TSharedPtr<FString>> ProgramOptions;
 	TArray<TSharedPtr<FString>> TypologyOptions;
 	TArray<TSharedPtr<FString>> StyleOptions;
 	TArray<TSharedPtr<FString>> LayoutOptions;
+	TArray<TSharedPtr<FString>> FormPresetOptions;
+	TArray<TSharedPtr<FString>> RoofFormOptions;
 	TArray<TSharedPtr<FString>> LlmProviderOptions;
 	TArray<TSharedPtr<FString>> LlmModelOptions;
 
@@ -46,6 +51,8 @@ private:
 	TSharedPtr<FString> SelectedTypology;
 	TSharedPtr<FString> SelectedStyle;
 	TSharedPtr<FString> SelectedLayout;
+	TSharedPtr<FString> SelectedFormPreset;
+	TSharedPtr<FString> SelectedRoofForm;
 	TSharedPtr<FString> SelectedLlmProvider;
 	TSharedPtr<FString> SelectedLlmModel;
 	TSharedPtr<SComboBox<TSharedPtr<FString>>> LlmModelCombo;

@@ -1,0 +1,314 @@
+{
+  "item_5_6_neighbors": {
+    "with_3_neighbors_degradations": [
+      "stair_core_defaulted",
+      "site_overflow",
+      "site_overflow",
+      "area_shortfall",
+      "area_shortfall",
+      "area_shortfall",
+      "area_shortfall",
+      "area_shortfall",
+      "area_shortfall",
+      "adjacency_missed",
+      "capability_gap",
+      "stair_core_defaulted",
+      "site_overflow",
+      "adjacency_missed",
+      "adjacency_missed",
+      "adjacency_missed",
+      "site_overflow",
+      "area_shortfall",
+      "area_shortfall",
+      "area_shortfall",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "stair_missing",
+      "stair_missing",
+      "stair_missing",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "capability_gap",
+      "neighbor_daylight_obstruction_risk"
+    ],
+    "has_south_daylight_risk": true,
+    "empty_scan_neighbor_context": true,
+    "omitted_scan_neighbor_context_is_none": true
+  },
+  "item_8_form_styles": {
+    "classical_compile_ms": 45.67,
+    "classical_metrics": {
+      "building_count": 1,
+      "shell_count": 2,
+      "vertex_count": 3026,
+      "face_count": 3466,
+      "sweep_count": 9,
+      "instance_count": 80,
+      "instance_counts_by_role": {
+        "window_assembly": 79,
+        "door_assembly": 1
+      },
+      "courtyard_count": 0,
+      "styles_used": [
+        "classical"
+      ]
+    },
+    "classical_sweep_kinds": [
+      "cornice",
+      "plinth_trim",
+      "roof_ridge",
+      "string_course"
+    ],
+    "classical_sweep_slots": [
+      3,
+      4
+    ],
+    "neo_chinese_compile_ms": 38.21,
+    "neo_chinese_metrics": {
+      "building_count": 1,
+      "shell_count": 5,
+      "vertex_count": 1999,
+      "face_count": 2266,
+      "sweep_count": 677,
+      "instance_count": 106,
+      "instance_counts_by_role": {
+        "window_assembly": 99,
+        "door_assembly": 1,
+        "ornament_node": 6
+      },
+      "courtyard_count": 1,
+      "styles_used": [
+        "neo_chinese"
+      ]
+    },
+    "neo_chinese_sweep_kinds": [
+      "cornice",
+      "eave_bracket",
+      "lattice_screen",
+      "perimeter_gallery",
+      "plinth_trim",
+      "roof_ridge"
+    ],
+    "neo_chinese_sweep_slots": [
+      3,
+      4
+    ]
+  },
+  "item_9_13a_masterplan_6bldg": {
+    "parcel_count": 6,
+    "building_count": 6,
+    "total_compile_ms": 3346.69,
+    "vertex_count": 4730,
+    "face_count": 4698,
+    "sweep_count": 1140,
+    "instance_count": 312,
+    "shell_face_kinds": [
+      "exterior_wall",
+      "gable",
+      "partition",
+      "plaza_paving",
+      "plinth",
+      "retaining_wall",
+      "roof",
+      "site_steps",
+      "slab",
+      "terrace_platform"
+    ]
+  },
+  "item_10_roofs": {
+    "metrics": {
+      "building_count": 1,
+      "shell_count": 4,
+      "vertex_count": 1932,
+      "face_count": 2084,
+      "sweep_count": 608,
+      "instance_count": 94,
+      "instance_counts_by_role": {
+        "window_assembly": 92,
+        "ornament_node": 2
+      },
+      "courtyard_count": 0,
+      "styles_used": [
+        "neo_chinese"
+      ]
+    },
+    "sweep_kinds": [
+      "cornice",
+      "eave_bracket",
+      "lattice_screen",
+      "perimeter_gallery",
+      "roof_ridge"
+    ],
+    "degradation_count": 16
+  },
+  "item_12_cameras": {
+    "plan_ms": 1.25,
+    "views": [
+      {
+        "name": "south_eye",
+        "pos": [
+          21.785,
+          -6.785,
+          1.65
+        ],
+        "look_at": [
+          13.0,
+          2.0,
+          2.24
+        ],
+        "clear": true,
+        "adjustments": [
+          "occlusion_avoidance: rotated +30 deg around look_at to clear ['SouthBlocker']"
+        ],
+        "occluded_by": []
+      },
+      {
+        "name": "courtyard_up",
+        "pos": [
+          13.0,
+          3.5,
+          1.65
+        ],
+        "look_at": [
+          13.0,
+          11.5,
+          5.12
+        ],
+        "clear": true,
+        "adjustments": [],
+        "occluded_by": []
+      },
+      {
+        "name": "northwest_aerial",
+        "pos": [
+          -11.666,
+          36.166,
+          24.143
+        ],
+        "look_at": [
+          13.0,
+          11.5,
+          1.92
+        ],
+        "clear": true,
+        "adjustments": [],
+        "occluded_by": []
+      },
+      {
+        "name": "street",
+        "pos": [
+          -3.5,
+          -6.0,
+          1.65
+        ],
+        "look_at": [
+          13.0,
+          11.5,
+          1.6
+        ],
+        "clear": false,
+        "adjustments": [],
+        "occluded_by": [
+          "west_wing"
+        ]
+      }
+    ],
+    "degradations": [
+      {
+        "kind": "camera_occluded",
+        "element_id": "camera_street",
+        "detail": "view street is blocked by ['west_wing'] at every tried rotation (+/-15/30/45 deg); kept at the standard position and named, not silently moved further"
+      }
+    ]
+  },
+  "item_7_13b_sculpt": {
+    "http_roundtrip_ms": 85.85,
+    "response_meta": {
+      "status": "applied",
+      "applied_ops": [
+        {
+          "node_id": "west_tower",
+          "handle": "top",
+          "delta": 3.5
+        }
+      ],
+      "inverse_ops": [
+        {
+          "node_id": "west_tower",
+          "handle": "top",
+          "delta": -3.5
+        }
+      ],
+      "changed_node_ids": [
+        "west_tower"
+      ],
+      "locked_preserved": [],
+      "degradations": [
+        {
+          "kind": "capability_gap",
+          "element_id": "twin_tower_skybridge",
+          "detail": "style 'high_tech' traits not emitted by hybrid compiler: unsupported trait 'exposed trusses / tie rods'; unsupported trait 'services as facade composition'; unsupported trait 'signage mount points'; relief_depth_m 0.45 (no facade-relief geometry); panel joints module 1.5m / groove 0.02m (no panel-joint geometry); ornament_density 0.2 (no ornament-density backend)"
+        },
+        {
+          "kind": "capability_gap",
+          "element_id": "twin_tower_skybridge",
+          "detail": "style features not emitted by the form compiler yet (WP-7 facade grammar): exposed columns; facade panel joints"
+        },
+        {
+          "kind": "capability_gap",
+          "element_id": "podium",
+          "detail": "diagonal_struts not emitted on a carved solid: members would float across the court void"
+        },
+        {
+          "kind": "capability_gap",
+          "element_id": "twin_tower_skybridge:west_tower",
+          "detail": "diagonal_struts emitted on south/north facades only (48 members, bay 3.5m, 49.4 degrees, 0.18m square section is a magnitude not sized structure); east/west facades, node gussets and tie rods not emitted, no cantilever load claim"
+        },
+        {
+          "kind": "capability_gap",
+          "element_id": "twin_tower_skybridge:east_tower",
+          "detail": "diagonal_struts emitted on south/north facades only (32 members, bay 3.5m, 45 degrees, 0.18m square section is a magnitude not sized structure); east/west facades, node gussets and tie rods not emitted, no cantilever load claim"
+        },
+        {
+          "kind": "capability_gap",
+          "element_id": "twin_tower_skybridge:skybridge",
+          "detail": "diagonal_struts emitted on south/north facades only (6 members, bay 3.3333m, 48.74 degrees, 0.18m square section is a magnitude not sized structure); east/west facades, node gussets and tie rods not emitted, no cantilever load claim"
+        },
+        {
+          "kind": "capability_gap",
+          "element_id": "twin_tower_skybridge",
+          "detail": "lattice screen (horizontal_fins) emitted as flat slats on 337 opening(s) (1685 slats, declared spacing 0.45m, porosity 90%-90% is a magnitude, not an airflow/daylight simulation); profiled/turned members, operable sash behind the screen and density gradient not emitted"
+        }
+      ],
+      "notes": [],
+      "recompile_ms": 37.33
+    }
+  }
+}

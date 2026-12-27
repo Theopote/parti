@@ -206,6 +206,37 @@ struct PARTICORE_API FPartiCompileReceipt
 	TArray<FString> Warnings;
 };
 
+/** WP-10 four-view camera placement with anti-occlusion receipt. */
+USTRUCT(BlueprintType)
+struct PARTICORE_API FPartiCameraView
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Camera")
+	FString Name;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Camera")
+	FVector PositionM = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Camera")
+	FVector LookAtM = FVector::ZeroVector;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Camera")
+	float FocalMm = 35.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Camera")
+	FString Purpose;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Camera")
+	bool bClear = true;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Camera")
+	TArray<FString> Adjustments;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Camera")
+	TArray<FString> OccludedBy;
+};
+
 /**
  * User-editable DataAsset binding semantic KitTags (e.g. "window_arched",
  * "column_circular", "abstracted_dougong") and the 5 standard MaterialID

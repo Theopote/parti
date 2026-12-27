@@ -7,7 +7,8 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMesh/MeshNormals.h"
-#include "GeometryScript/MeshPrimitiveFunctions.h"
+#include "DynamicMeshEditor.h"
+#include "Generators/SweepGenerator.h"
 #include "GeometryScript/MeshUVFunctions.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UDynamicMesh.h"
@@ -16,32 +17,109 @@ using namespace UE::Geometry;
 
 namespace
 {
-	TArray<FTransform> BuildSweepFrames(const TArray<FVector>& Path, bool bClosed)
+	/** Append one ProfileSweep into TargetMesh inside a single EditMesh transaction. */
+	bool AppendProfileSweepToMesh(
+		FDynamicMesh3& TargetMesh,
+		FDynamicMeshEditor& MeshEditor,
+		const FPartiProfileSweep& Sweep,
+		int32& OutTriangles)
 	{
-		TArray<FTransform> Frames;
-		const int32 N = Path.Num();
-		if (N < 2) return Frames;
+		if (Sweep.Profile2DCm.Num() < 3)
+		{
+			return false;
+		}
+		TArray<FVector> CleanPath = Sweep.PathCm;
+		if (Sweep.bClosedPath && CleanPath.Num() >= 2 &&
+			FVector::DistSquared(CleanPath[0], CleanPath.Last()) < 0.01)
+		{
+			CleanPath.Pop();
+		}
+		const int32 MinPts = Sweep.bClosedPath ? 3 : 2;
+		const int32 N = CleanPath.Num();
+		if (N < MinPts)
+		{
+			return false;
+		}
 
-		Frames.Reserve(N + (bClosed ? 1 : 0));
+		FGeneralizedCylinderGenerator SweepGen;
+		for (const FVector2D& Pt : Sweep.Profile2DCm)
+		{
+			SweepGen.CrossSection.AppendVertex(FVector2d(Pt.X, Pt.Y));
+		}
+		if (SweepGen.CrossSection.VertexCount() < 3)
+		{
+			return false;
+		}
+		// FGeneralizedCylinderGenerator expects CCW outer profiles (like MakeCircle);
+		// normalize CW profiles (e.g. plinth_trim) so normals always face outward.
+		if (SweepGen.CrossSection.IsClockwise())
+		{
+			SweepGen.CrossSection.Reverse();
+		}
+
+		SweepGen.Path.Reserve(N);
+		SweepGen.PathFrames.Reserve(N);
 		for (int32 i = 0; i < N; ++i)
 		{
-			const FVector Curr = Path[i];
-			const FVector Next = Path[(i + 1) % N];
-			const FVector Prev = Path[(i - 1 + N) % N];
+			const FVector Curr = CleanPath[i];
+			const FVector Next = CleanPath[(i + 1) % N];
+			const FVector Prev = CleanPath[(i - 1 + N) % N];
 			FVector Dir;
-			if (!bClosed && i == 0) Dir = (Next - Curr).GetSafeNormal();
-			else if (!bClosed && i == N - 1) Dir = (Curr - Prev).GetSafeNormal();
-			else Dir = ((Next - Curr).GetSafeNormal() + (Curr - Prev).GetSafeNormal()).GetSafeNormal();
+			if (!Sweep.bClosedPath && i == 0)
+			{
+				Dir = (Next - Curr).GetSafeNormal();
+			}
+			else if (!Sweep.bClosedPath && i == N - 1)
+			{
+				Dir = (Curr - Prev).GetSafeNormal();
+			}
+			else
+			{
+				Dir = ((Next - Curr).GetSafeNormal() + (Curr - Prev).GetSafeNormal()).GetSafeNormal();
+				if (Dir.IsNearlyZero())
+				{
+					Dir = (Next - Curr).GetSafeNormal();
+				}
+			}
+			if (Dir.IsNearlyZero())
+			{
+				Dir = FVector::ForwardVector;
+			}
 
-			if (Dir.IsNearlyZero()) Dir = FVector::ForwardVector;
-			const FQuat Rot = FRotationMatrix::MakeFromZ(Dir).ToQuat();
-			Frames.Add(FTransform(Rot, Curr, FVector::OneVector));
+			// AxisX = path tangent (Dir), AxisY = Up ^ Dir (outward horizontal), AxisZ = upward.
+			const FVector UpHint = (FMath::Abs(Dir.Z) > 0.98) ? FVector(1.0, 0.0, 0.0) : FVector::UpVector;
+			const FQuaterniond Rot(FRotationMatrix::MakeFromXZ(Dir, UpHint).ToQuat());
+			const FVector3d Loc(Curr.X, Curr.Y, Curr.Z);
+			SweepGen.Path.Add(Loc);
+			SweepGen.PathFrames.Add(FFrame3d(Loc, Rot.AxisY(), Rot.AxisZ(), Rot.AxisX()));
 		}
-		if (bClosed && N >= 2)
+
+		SweepGen.bLoop = Sweep.bClosedPath;
+		SweepGen.bCapped = !Sweep.bClosedPath;
+		SweepGen.InitialFrame = SweepGen.PathFrames[0];
+		SweepGen.EnableMitering(1.5);
+		SweepGen.Generate();
+
+		FDynamicMesh3 TempSweep(&SweepGen);
+		if (TempSweep.TriangleCount() == 0)
 		{
-			Frames.Add(Frames[0]);
+			return false;
 		}
-		return Frames;
+		TempSweep.EnableAttributes();
+		TempSweep.Attributes()->EnableMaterialID();
+		if (FDynamicMeshMaterialAttribute* TempMat = TempSweep.Attributes()->GetMaterialID())
+		{
+			const int32 ClampedSlot = FMath::Clamp(Sweep.MaterialSlot, 0, 4);
+			for (int32 Tid : TempSweep.TriangleIndicesItr())
+			{
+				TempMat->SetValue(Tid, ClampedSlot);
+			}
+		}
+
+		FMeshIndexMappings Mappings;
+		MeshEditor.AppendMesh(&TempSweep, Mappings);
+		OutTriangles += TempSweep.TriangleCount();
+		return true;
 	}
 
 	/** Append an oriented box directly into FDynamicMesh3 with explicit MaterialID. */
@@ -82,40 +160,64 @@ namespace
 		}
 	}
 
-	/** Map semantic StyleDNA material names to authentic architectural linear RGB colors. */
-	FLinearColor SemanticMaterialColor(const FString& Name, int32 SlotFallback)
+	struct FSemanticMatSpec
+	{
+		FLinearColor Color;
+		float Roughness = 0.80f;
+		bool bTranslucent = false;
+	};
+
+	/** Map semantic StyleDNA material names to PBR starting parameters aligned with tectonic_kit.py. */
+	FSemanticMatSpec SemanticMaterialProps(const FString& Name, int32 SlotFallback)
 	{
 		const FString Low = Name.ToLower();
-		if (Low.Contains(TEXT("lime")) || Low.Contains(TEXT("white"))) return FLinearColor(0.84f, 0.81f, 0.75f);
-		if (Low.Contains(TEXT("stucco"))) return FLinearColor(0.76f, 0.59f, 0.42f);
-		if (Low.Contains(TEXT("terracotta"))) return FLinearColor(0.54f, 0.21f, 0.12f);
-		if (Low.Contains(TEXT("clay")) || Low.Contains(TEXT("ibushi")) || Low.Contains(TEXT("slate"))) return FLinearColor(0.14f, 0.16f, 0.19f);
-		if (Low.Contains(TEXT("standing_seam"))) return FLinearColor(0.22f, 0.25f, 0.28f);
-		if (Low.Contains(TEXT("exposed_concrete")) || Low.Contains(TEXT("polished_concrete"))) return FLinearColor(0.45f, 0.46f, 0.45f);
-		if (Low.Contains(TEXT("charred")) || Low.Contains(TEXT("dark_cedar")) || Low.Contains(TEXT("dark_timber"))) return FLinearColor(0.11f, 0.07f, 0.05f);
-		if (Low.Contains(TEXT("aged_timber")) || Low.Contains(TEXT("cedar")) || Low.Contains(TEXT("timber")) || Low.Contains(TEXT("oak")) || Low.Contains(TEXT("pine")) || Low.Contains(TEXT("hinoki"))) return FLinearColor(0.42f, 0.26f, 0.14f);
-		if (Low.Contains(TEXT("limestone")) || Low.Contains(TEXT("travertine"))) return FLinearColor(0.72f, 0.67f, 0.56f);
-		if (Low.Contains(TEXT("bronze"))) return FLinearColor(0.35f, 0.25f, 0.14f);
-		if (Low.Contains(TEXT("steel"))) return FLinearColor(0.08f, 0.09f, 0.10f);
-		if (Low.Contains(TEXT("glass"))) return FLinearColor(0.28f, 0.48f, 0.62f);
+		if (SlotFallback == 2 || Low.Contains(TEXT("glass")))
+		{
+			return { FLinearColor(0.32f, 0.52f, 0.60f, 0.34f), 0.08f, true };
+		}
+		if (Low.Contains(TEXT("lime")) || Low.Contains(TEXT("white"))) return { FLinearColor(0.84f, 0.81f, 0.75f), 0.88f, false };
+		if (Low.Contains(TEXT("stucco"))) return { FLinearColor(0.76f, 0.59f, 0.42f), 0.88f, false };
+		if (Low.Contains(TEXT("terracotta"))) return { FLinearColor(0.54f, 0.21f, 0.12f), 0.85f, false };
+		if (Low.Contains(TEXT("ibushi"))) return { FLinearColor(0.14f, 0.16f, 0.19f), 0.55f, false };
+		if (Low.Contains(TEXT("clay")) || Low.Contains(TEXT("slate"))) return { FLinearColor(0.18f, 0.20f, 0.23f), 0.82f, false };
+		if (Low.Contains(TEXT("standing_seam")) || Low.Contains(TEXT("metal"))) return { FLinearColor(0.24f, 0.27f, 0.30f), 0.45f, false };
+		if (Low.Contains(TEXT("polished_concrete")) || Low.Contains(TEXT("terrazzo"))) return { FLinearColor(0.52f, 0.52f, 0.50f), 0.38f, false };
+		if (Low.Contains(TEXT("exposed_concrete")) || Low.Contains(TEXT("board_formed")) || Low.Contains(TEXT("concrete"))) return { FLinearColor(0.45f, 0.46f, 0.45f), 0.84f, false };
+		if (Low.Contains(TEXT("charred")) || Low.Contains(TEXT("dark_cedar")) || Low.Contains(TEXT("dark_timber"))) return { FLinearColor(0.11f, 0.07f, 0.05f), 0.85f, false };
+		if (Low.Contains(TEXT("aged_timber")) || Low.Contains(TEXT("cedar")) || Low.Contains(TEXT("timber")) || Low.Contains(TEXT("oak")) || Low.Contains(TEXT("pine")) || Low.Contains(TEXT("hinoki"))) return { FLinearColor(0.42f, 0.26f, 0.14f), 0.72f, false };
+		if (Low.Contains(TEXT("travertine"))) return { FLinearColor(0.76f, 0.70f, 0.58f), 0.55f, false };
+		if (Low.Contains(TEXT("limestone")) || Low.Contains(TEXT("stone"))) return { FLinearColor(0.72f, 0.67f, 0.56f), 0.80f, false };
+		if (Low.Contains(TEXT("turquoise"))) return { FLinearColor(0.08f, 0.36f, 0.34f), 0.28f, false };
+		if (Low.Contains(TEXT("bronze"))) return { FLinearColor(0.35f, 0.25f, 0.14f), 0.35f, false };
+		if (Low.Contains(TEXT("steel"))) return { FLinearColor(0.08f, 0.09f, 0.10f), 0.48f, false };
 
 		switch (SlotFallback)
 		{
-		case 0: return FLinearColor(0.55f, 0.53f, 0.49f); // slab
-		case 1: return FLinearColor(0.80f, 0.78f, 0.74f); // wall
-		case 2: return FLinearColor(0.32f, 0.54f, 0.68f); // glass
-		case 3: return FLinearColor(0.20f, 0.22f, 0.25f); // roof
-		default: return FLinearColor(0.24f, 0.17f, 0.12f); // trim
+		case 0: return { FLinearColor(0.55f, 0.53f, 0.49f), 0.82f, false }; // slab
+		case 1: return { FLinearColor(0.80f, 0.78f, 0.74f), 0.85f, false }; // wall
+		case 2: return { FLinearColor(0.32f, 0.52f, 0.60f, 0.34f), 0.08f, true }; // glass
+		case 3: return { FLinearColor(0.20f, 0.22f, 0.25f), 0.78f, false }; // roof
+		default: return { FLinearColor(0.24f, 0.17f, 0.12f), 0.68f, false }; // trim
 		}
 	}
 
-	UMaterialInstanceDynamic* CreateTintedMaterial(UObject* Outer, UMaterialInterface* BaseMat, const FLinearColor& Color)
+	UMaterialInstanceDynamic* CreateArchitecturalMaterial(
+		UObject* Outer,
+		UMaterialInterface* OpaqueBaseMat,
+		UMaterialInterface* TranslucentBaseMat,
+		const FSemanticMatSpec& Spec)
 	{
+		UMaterialInterface* BaseMat = (Spec.bTranslucent && TranslucentBaseMat) ? TranslucentBaseMat : OpaqueBaseMat;
 		if (!BaseMat) return nullptr;
 		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(BaseMat, Outer);
 		if (MID)
 		{
-			MID->SetVectorParameterValue(TEXT("Color"), Color);
+			MID->SetVectorParameterValue(TEXT("Color"), Spec.Color);
+			MID->SetScalarParameterValue(TEXT("Roughness"), Spec.Roughness);
+			if (Spec.bTranslucent)
+			{
+				MID->SetScalarParameterValue(TEXT("Opacity"), Spec.Color.A);
+			}
 		}
 		return MID;
 	}
@@ -185,6 +287,7 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 			Inst.SemanticRole == TEXT("door_assembly") ||
 			Inst.SemanticRole == TEXT("shading_louver") ||
 			Inst.SemanticRole == TEXT("balcony_railing") ||
+			Inst.SemanticRole == TEXT("loggia_railing") ||
 			Inst.SemanticRole == TEXT("eave_bracket")))
 		{
 			ProceduralAssemblies.Add(&Inst);
@@ -196,7 +299,7 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 	}
 
 	// -----------------------------------------------------------------
-	// Channel A: Continuous Structural Shells + Procedural Architectural Assemblies
+	// Channel A + B: Continuous Structural Shells, Procedural Assemblies & Batch Profile Sweeps
 	// -----------------------------------------------------------------
 	DynMesh->EditMesh([&](FDynamicMesh3& Mesh)
 	{
@@ -289,20 +392,22 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 				}
 				++Receipt.InstancesPlaced;
 			}
-			else if (Inst->SemanticRole == TEXT("balcony_railing"))
+			else if (Inst->SemanticRole == TEXT("balcony_railing") || Inst->SemanticRole == TEXT("loggia_railing"))
 			{
-				// Front & side top handrails + posts + glass balustrade panel
+				const bool bHasSideReturns = (Inst->SemanticRole == TEXT("balcony_railing"));
+				// Front top handrail + posts + glass balustrade panel
 				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H - 3.0), FVector(W * 0.5, 3.5, 3.0), 4, Receipt.ShellTriangles);
-				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(-W * 0.5, -D * 0.5, H - 3.0), FVector(3.5, D * 0.5, 3.0), 4, Receipt.ShellTriangles);
-				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(+W * 0.5, -D * 0.5, H - 3.0), FVector(3.5, D * 0.5, 3.0), 4, Receipt.ShellTriangles);
-				// Corner posts
 				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(-W * 0.5, 0, H * 0.5), FVector(3.5, 3.5, H * 0.5), 4, Receipt.ShellTriangles);
 				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(+W * 0.5, 0, H * 0.5), FVector(3.5, 3.5, H * 0.5), 4, Receipt.ShellTriangles);
 				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H * 0.5), FVector(3.0, 3.0, H * 0.5), 4, Receipt.ShellTriangles);
-				// Glass balustrade front & sides
 				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(0, 0, H * 0.48), FVector(W * 0.5 - 4.0, 1.5, H * 0.42), 2, Receipt.ShellTriangles);
-				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(-W * 0.5, -D * 0.5, H * 0.48), FVector(1.5, D * 0.5 - 4.0, H * 0.42), 2, Receipt.ShellTriangles);
-				AppendOrientedBox(Mesh, MatAttr, Frame, FVector(+W * 0.5, -D * 0.5, H * 0.48), FVector(1.5, D * 0.5 - 4.0, H * 0.42), 2, Receipt.ShellTriangles);
+				if (bHasSideReturns)
+				{
+					AppendOrientedBox(Mesh, MatAttr, Frame, FVector(-W * 0.5, -D * 0.5, H - 3.0), FVector(3.5, D * 0.5, 3.0), 4, Receipt.ShellTriangles);
+					AppendOrientedBox(Mesh, MatAttr, Frame, FVector(+W * 0.5, -D * 0.5, H - 3.0), FVector(3.5, D * 0.5, 3.0), 4, Receipt.ShellTriangles);
+					AppendOrientedBox(Mesh, MatAttr, Frame, FVector(-W * 0.5, -D * 0.5, H * 0.48), FVector(1.5, D * 0.5 - 4.0, H * 0.42), 2, Receipt.ShellTriangles);
+					AppendOrientedBox(Mesh, MatAttr, Frame, FVector(+W * 0.5, -D * 0.5, H * 0.48), FVector(1.5, D * 0.5 - 4.0, H * 0.42), 2, Receipt.ShellTriangles);
+				}
 				++Receipt.InstancesPlaced;
 			}
 			else if (Inst->SemanticRole == TEXT("eave_bracket"))
@@ -315,32 +420,18 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 			}
 		}
 
+		// Channel B: Batch Profile Sweeps inside the same FDynamicMesh3 edit transaction
+		FDynamicMeshEditor MeshEditor(&Mesh);
+		for (const FPartiProfileSweep& Sweep : Scene.Sweeps)
+		{
+			if (AppendProfileSweepToMesh(Mesh, MeshEditor, Sweep, Receipt.ShellTriangles))
+			{
+				++Receipt.SweepsBuilt;
+			}
+		}
+
 		FMeshNormals::QuickRecomputeOverlayNormals(Mesh);
 	}, EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, false);
-
-	// -----------------------------------------------------------------
-	// Channel B: Parametric Profile Sweeps -> GeometryScript AppendSweepPolygon
-	// -----------------------------------------------------------------
-	FGeometryScriptPrimitiveOptions SweepOpts;
-	SweepOpts.PolygroupMode = EGeometryScriptPrimitivePolygroupMode::PerFace;
-	SweepOpts.bFlipOrientation = false;
-
-	for (const FPartiProfileSweep& Sweep : Scene.Sweeps)
-	{
-		if (Sweep.PathCm.Num() < 2 || Sweep.Profile2DCm.Num() < 3) continue;
-		TArray<FTransform> Frames = BuildSweepFrames(Sweep.PathCm, Sweep.bClosedPath);
-		if (Frames.Num() < 2) continue;
-
-		UGeometryScriptLibrary_MeshPrimitiveFunctions::AppendSweepPolygon(
-			DynMesh,
-			SweepOpts,
-			FTransform::Identity,
-			Sweep.Profile2DCm,
-			Frames,
-			Sweep.bClosedPath,
-			!Sweep.bClosedPath);
-		++Receipt.SweepsBuilt;
-	}
 
 	// World-scale architectural Box UVs (1m = 100cm tiling) for PBR materials
 	const FTransform UVBoxTransform(FQuat::Identity, FVector::ZeroVector, FVector(100.0, 100.0, 100.0));
@@ -363,6 +454,8 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 	}
 	UMaterialInterface* BaseShapeMat = LoadObject<UMaterialInterface>(
 		nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	UMaterialInterface* TranslucentBaseMat = LoadObject<UMaterialInterface>(
+		nullptr, TEXT("/Engine/EngineDebugMaterials/M_SimpleTranslucent.M_SimpleTranslucent"));
 
 	const FString SlotSemanticNames[5] = {
 		ActivePal.Floor, ActivePal.Wall, TEXT("glass"), ActivePal.Roof, ActivePal.Accent
@@ -382,7 +475,11 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 		}
 		if (!ChosenMat && BaseShapeMat)
 		{
-			ChosenMat = CreateTintedMaterial(OwnerActor, BaseShapeMat, SemanticMaterialColor(SlotSemanticNames[SlotIdx], SlotIdx));
+			ChosenMat = CreateArchitecturalMaterial(
+				OwnerActor,
+				BaseShapeMat,
+				TranslucentBaseMat,
+				SemanticMaterialProps(SlotSemanticNames[SlotIdx], SlotIdx));
 		}
 		ResolvedSlotMats[SlotIdx] = ChosenMat;
 		if (ChosenMat)

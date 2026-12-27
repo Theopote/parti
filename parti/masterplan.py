@@ -182,6 +182,9 @@ class MasterplanSpec:
     principal_lead_m: float = 1.5
     corridor_half_width_m: float = 3.0
     setback_height_factor: Optional[float] = None
+    # Masterplan defaults to fast shell-only massing (form & urban negative
+    # space first; interior room slicing deferred unless explicitly enabled).
+    interior_fitout: bool = False
     building_programs: list = field(default_factory=list)  # list[tuple[name, Program, typology, style_id]]
 
 
@@ -257,6 +260,7 @@ def _place_slot(
             f"auto-generated {plinth_h:.2f}m stepped plinth"))
 
     floors = prog.site.max_floors
+    rooms_in = list(prog.rooms)
     if floor_cap is not None and floors > floor_cap:
         degs.append(Degradation(
             "capability_gap", slot_id,
@@ -264,6 +268,33 @@ def _place_slot(
             f"{floors} -> {floor_cap} so the principal building "
             f"leads the skyline; program GFA shrinks accordingly"))
         floors = floor_cap
+        upper_dropped = [r.id for r in rooms_in if r.floor >= floors]
+        if upper_dropped:
+            from dataclasses import replace as _dc_replace
+            kept = [r for r in rooms_in if r.floor < floors]
+            if kept:
+                kept_ids = {r.id for r in kept}
+                rooms_in = [
+                    _dc_replace(
+                        r,
+                        adjacent_to=tuple(a for a in r.adjacent_to if a in kept_ids),
+                    )
+                    for r in kept
+                ]
+                degs[-1] = Degradation(
+                    degs[-1].kind,
+                    degs[-1].element_id,
+                    degs[-1].detail
+                    + f" (dropped upper-floor rooms: {', '.join(upper_dropped)})",
+                )
+            else:
+                rooms_in = [_dc_replace(r, floor=floors - 1) for r in rooms_in]
+                degs[-1] = Degradation(
+                    degs[-1].kind,
+                    degs[-1].element_id,
+                    degs[-1].detail
+                    + f" (remapped all rooms onto floor {floors - 1})",
+                )
     fitted_site = Site(
         width_m=round(w, 3),
         depth_m=round(d, 3),
@@ -273,12 +304,17 @@ def _place_slot(
     )
     fitted_prog = Program(
         building_type=prog.building_type,
-        rooms=list(prog.rooms),
+        rooms=rooms_in,
         site=fitted_site,
         corridor_width_m=prog.corridor_width_m,
         stair_core=prog.stair_core,
     )
-    tp = solve_typology(fitted_prog, typology=typology, seed=seed)
+    tp = solve_typology(
+        fitted_prog,
+        typology=typology,
+        seed=seed,
+        interior_fitout=spec.interior_fitout,
+    )
     return BuildingSlot(
         id=slot_id,
         name=name,
@@ -787,7 +823,8 @@ def masterplan_from_subdivision(
         terrain=None, style_family="neo_chinese",
         min_building_spacing_m=4.0, max_coverage_ratio=0.55,
         skyline_gradient=False, principal_lead_m=1.5,
-        setback_height_factor=None, seed=0) -> MasterplanResult:
+        setback_height_factor=None, interior_fitout=False,
+        seed=0) -> MasterplanResult:
     """Place one building per subdivision parcel (WP-1 -> masterplan).
 
     ``building_programs`` is the same list of
@@ -845,6 +882,7 @@ def masterplan_from_subdivision(
         skyline_gradient=skyline_gradient,
         principal_lead_m=principal_lead_m,
         setback_height_factor=setback_height_factor,
+        interior_fitout=interior_fitout,
         building_programs=list(building_programs))
 
     degs: list[Degradation] = [

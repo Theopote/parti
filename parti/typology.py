@@ -453,6 +453,7 @@ def solve_typology(
     seed: int = 0,
     strategy: str = "balanced",
     structure_params: Optional[StructureParams] = None,
+    interior_fitout: bool = True,
 ) -> TypologyPlan:
     """Solve a functional program inside an architectural massing typology."""
     if strategy not in STRATEGIES:
@@ -477,6 +478,49 @@ def solve_typology(
     volumes, courtyards, footprint, degs = generate_typology_massing(
         program.site, typology=typology, structure_module_m=module_m,
     )
+
+    if not interior_fitout:
+        shell_degs = list(degs)
+        if program.rooms:
+            shell_degs.append(Degradation(
+                "capability_gap",
+                f"typology:{typology}:interior_fitout",
+                f"interior room fit-out deferred ({len(program.rooms)} program "
+                "rooms skipped in shell-only massing mode; set "
+                "interior_fitout=True to solve interior partitions)",
+            ))
+        court_area = round(sum(c.area_m2 for c in courtyards), 3)
+        adj_pairs = {
+            tuple(sorted((r.id, a)))
+            for r in program.rooms
+            for a in r.adjacent_to
+        }
+        empty_fp = FloorPlan(rooms=[], site=program.site, degradations=shell_degs)
+        tm = TypologyMetrics(
+            typology=typology,
+            volume_count=len(volumes),
+            courtyard_count=len(courtyards),
+            footprint_area_m2=footprint.area_m2,
+            courtyard_area_m2=court_area,
+            total_gfa_m2=round(sum(v.gfa_m2 for v in volumes), 2),
+            courtyard_ratio=round(court_area / max(1.0, program.site.area_m2), 4),
+            grid_aligned_walls=0,
+            total_room_walls=0,
+            room_area_error_mean=0.0,
+            adjacency_satisfied=0,
+            adjacency_total=len(adj_pairs),
+        )
+        return TypologyPlan(
+            schema_version=DOCUMENT_SCHEMA_VERSION,
+            typology=typology,
+            site=program.site,
+            volumes=volumes,
+            courtyards=courtyards,
+            footprint=footprint,
+            floor_plan=empty_fp,
+            metrics=tm,
+            degradations=shell_degs,
+        )
 
     if typology == "bar":
         fp = solve(program, seed=seed, strategy=strategy)

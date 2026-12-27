@@ -41,12 +41,19 @@ class TestUEPluginContracts(unittest.TestCase):
     def test_particore_runtime_has_no_editor_includes(self):
         core_dir = UE_PLUGIN / "Source" / "PartiCore"
         forbidden = ("UnrealEd", "LevelEditor", "PartiEditor", "ScopedTransaction", "Editor.h")
+        forbidden_calls = ("->GetActorLabel(", "->SetActorLabel(")
         for path in list(core_dir.rglob("*.h")) + list(core_dir.rglob("*.cpp")):
             text = path.read_text(encoding="utf-8")
             for bad in forbidden:
                 self.assertNotIn(
                     f'#include "{bad}', text,
                     f"Runtime module file {path.name} must not include Editor header {bad}",
+                )
+            for call in forbidden_calls:
+                self.assertNotIn(
+                    call, text,
+                    f"Runtime module file {path.name} must not call Editor-only {call} "
+                    f"(use GetActorNameOrLabel() in PartiCore)",
                 )
 
     def test_github_ci_and_gitattributes_present(self):
@@ -57,6 +64,82 @@ class TestUEPluginContracts(unittest.TestCase):
         self.assertTrue((ROOT / ".github" / "workflows" / "ue-self-hosted-build.yml").exists())
         ga_text = (ROOT / ".gitattributes").read_text(encoding="utf-8")
         self.assertIn("eol=lf", ga_text)
+
+    def test_cpp_sweep_tangent_material_and_translucent_glass_contracts(self):
+        compiler_cpp = (
+            UE_PLUGIN / "Source" / "PartiCore" / "Private" / "Compiler"
+            / "PartiHybridCompiler.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn("MakeFromXZ", compiler_cpp)
+        self.assertNotIn("MakeFromZ(", compiler_cpp)
+        self.assertIn("Sweep.MaterialSlot", compiler_cpp)
+        self.assertIn("EnableMitering", compiler_cpp)
+        self.assertIn("M_SimpleTranslucent", compiler_cpp)
+
+    def test_cross_end_panel_form_subdivision_and_camera_wiring(self):
+        panel_cpp = (
+            UE_PLUGIN / "Source" / "PartiEditor" / "Private" / "UI"
+            / "SPartiArchitectPanel.cpp"
+        ).read_text(encoding="utf-8")
+        client_cpp = (
+            UE_PLUGIN / "Source" / "PartiCore" / "Private" / "Network"
+            / "PartiBackendClient.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn('TEXT("subdivision")', panel_cpp)
+        self.assertIn("OnCompileFormRecipeClicked", panel_cpp)
+        self.assertIn("OnCycleCameraViewClicked", panel_cpp)
+        self.assertIn('TEXT("/v1/form/compile")', client_cpp)
+        self.assertIn('TEXT("/v1/cameras/plan")', client_cpp)
+
+    def test_compiler_subpackage_and_subdivision_masterplan_route(self):
+        import time
+        from parti.examples import house, office_two_floor
+        from parti.masterplan import masterplan_from_subdivision
+        from parti.plot_polygon import PlotPolygon, solve_plot_subdivision
+        from parti.server import handle_form_compile_request, handle_masterplan_request
+
+        # 1. hybrid_compiler.py stays a thin facade over parti/compiler/
+        facade_lines = (ROOT / "parti" / "hybrid_compiler.py").read_text(encoding="utf-8").splitlines()
+        self.assertLess(len(facade_lines), 150)
+        self.assertTrue((ROOT / "parti" / "compiler" / "roofs.py").exists())
+        self.assertTrue((ROOT / "parti" / "compiler" / "facades.py").exists())
+
+        # 2. skyline_gradient capping a 2-floor program onto a 1-floor secondary parcel never crashes
+        sub = solve_plot_subdivision(PlotPolygon(
+            vertices_m=((0, 0), (110, 0), (110, 76), (0, 76)),
+            street_edge_indices=(0,),
+        ))
+        progs = [
+            ("P0", office_two_floor(), "bar", "neo_chinese"),
+            ("P1", office_two_floor(), "u_courtyard", "neo_chinese"),
+            ("P2", house(), "bar", "neo_chinese"),
+            ("P3", office_two_floor(), "bar", "neo_chinese"),
+            ("P4", office_two_floor(), "o_courtyard", "neo_chinese"),
+            ("P5", house(), "l_wing", "neo_chinese"),
+        ]
+        mp = masterplan_from_subdivision(sub, progs, skyline_gradient=True)
+        self.assertEqual(mp.metrics.building_count, 6)
+
+        # 3. /v1/masterplan layout="subdivision" builds 6 buildings in fast shell-only mode
+        t0 = time.perf_counter()
+        out = handle_masterplan_request({
+            "layout": "subdivision",
+            "style_family": "neo_chinese",
+            "skyline_gradient": True,
+        })
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        self.assertEqual(out["status"], "ok")
+        self.assertEqual(out["masterplan_metrics"]["building_count"], 6)
+        self.assertLess(elapsed_ms, 800.0)
+
+        # 4. /v1/form/compile accepts roof_form override
+        dome_out = handle_form_compile_request({
+            "preset": "neo_chinese_courtyard_hall",
+            "style_id": "classical",
+            "roof_form": "dome",
+        })
+        self.assertEqual(dome_out["status"], "ok")
+        self.assertIn("dome", dome_out["form_evaluation"]["metrics"]["roof_forms_used"])
 
 
 if __name__ == "__main__":

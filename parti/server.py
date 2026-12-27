@@ -23,7 +23,7 @@ from .backend import Backend
 from .camera_plan import plan_form_cameras
 from .critique_pipeline import CameraCaptureRef, run_architectural_critique
 from .examples import cafe, house, office, office_two_floor
-from .form_grammar import (FormNode, FormRecipe,
+from .form_grammar import (ROOF_FORMS, FormNode, FormRecipe,
                            cantilever_view_villa_recipe,
                            evaluate_form_recipe,
                            neo_chinese_courtyard_hall_recipe,
@@ -36,12 +36,12 @@ from .external_import import import_geojson, import_obj
 from .interior_fitout import fit_out_form_recipe
 from .ir import Program, Site
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
-                         solve_masterplan)
+                         masterplan_from_subdivision, solve_masterplan)
 from .plan_svg import render_typology_svg
 from .site import (NeighborBuilding, Setbacks, SiteContext,
                    assess_neighbor_context)
 from .site_strategy import derive_site_strategies
-from .plot_polygon import PlotPolygon, solve_plot_polygon
+from .plot_polygon import PlotPolygon, solve_plot_polygon, solve_plot_subdivision
 from .drawing_svg import export_drawing_pack
 from .scene_export import export_hybrid_scene_obj
 from .sculpt import SculptOp, sculpt_and_compile
@@ -368,17 +368,29 @@ def _solve_masterplan_request(body: dict):
     _reject_unknown(body, {"layout", "style_family", "site_width_m",
                            "site_depth_m", "seed", "buildings", "terrain",
                            "name", "neighbors", "neighbor_radius_m",
-                           "neighbor_min_gap_m", "north_offset_deg"},
+                           "neighbor_min_gap_m", "north_offset_deg",
+                           "plot_polygon", "skyline_gradient",
+                           "interior_fitout"},
                     "/v1/masterplan")
     layout = _str_field(body.get("layout", "courtyard_complex"), "layout")
     style_family = _str_field(body.get("style_family", "neo_chinese"),
                               "style_family")
     if style_family not in PRESETS:
         raise ValueError(f"unknown style_family {style_family!r}")
-    site_w = _num_field(body.get("site_width_m", 48.0), "site_width_m",
+    default_w = 110.0 if layout == "subdivision" else 48.0
+    default_d = 76.0 if layout == "subdivision" else 42.0
+    site_w = _num_field(body.get("site_width_m", default_w), "site_width_m",
                         positive=True)
-    site_d = _num_field(body.get("site_depth_m", 42.0), "site_depth_m",
+    site_d = _num_field(body.get("site_depth_m", default_d), "site_depth_m",
                         positive=True)
+    skyline_gradient = body.get("skyline_gradient", False)
+    if not isinstance(skyline_gradient, bool):
+        raise ValueError(
+            f"skyline_gradient must be a boolean, got {skyline_gradient!r}")
+    interior_fitout = body.get("interior_fitout", False)
+    if not isinstance(interior_fitout, bool):
+        raise ValueError(
+            f"interior_fitout must be a boolean, got {interior_fitout!r}")
     seed = _seed(body)
 
     raw_bldgs = body.get("buildings")
@@ -386,15 +398,25 @@ def _solve_masterplan_request(body: dict):
                                   or not raw_bldgs):
         raise ValueError(
             f"buildings must be a non-empty list, got {raw_bldgs!r} "
-            f"(omit the field for the default 4-building complex)")
+            f"(omit the field for the default building complex)")
     if raw_bldgs is None:
-        # Sensible 4-building default architectural complex
-        raw_bldgs = [
-            {"name": "Main Hall", "example": "office2", "typology": "u_courtyard", "style_id": style_family},
-            {"name": "West Pavilion", "example": "house", "typology": "l_wing", "style_id": style_family},
-            {"name": "East Tea House", "example": "cafe", "typology": "bar", "style_id": style_family},
-            {"name": "South Gatehouse", "example": "office", "typology": "bar", "style_id": style_family},
-        ]
+        if layout == "subdivision":
+            raw_bldgs = [
+                {"name": "NW Street Wing", "example": "house", "typology": "l_wing", "style_id": style_family},
+                {"name": "North Plaza Hall", "example": "office2", "typology": "u_courtyard", "style_id": style_family},
+                {"name": "NE Street Pavilion", "example": "cafe", "typology": "bar", "style_id": style_family},
+                {"name": "SE Street Studio", "example": "office", "typology": "bar", "style_id": style_family},
+                {"name": "South Plaza Hall", "example": "office2", "typology": "o_courtyard", "style_id": style_family},
+                {"name": "SW Street Villa", "example": "house", "typology": "l_wing", "style_id": style_family},
+            ]
+        else:
+            # Sensible 4-building default architectural complex
+            raw_bldgs = [
+                {"name": "Main Hall", "example": "office2", "typology": "u_courtyard", "style_id": style_family},
+                {"name": "West Pavilion", "example": "house", "typology": "l_wing", "style_id": style_family},
+                {"name": "East Tea House", "example": "cafe", "typology": "bar", "style_id": style_family},
+                {"name": "South Gatehouse", "example": "office", "typology": "bar", "style_id": style_family},
+            ]
 
     bldg_programs = []
     for i, entry in enumerate(raw_bldgs):
@@ -467,16 +489,71 @@ def _solve_masterplan_request(body: dict):
             "require a neighbors list (omit all four when the "
             "surroundings were not scanned)")
 
-    spec = MasterplanSpec(
-        name=_str_field(body.get("name", f"masterplan_{layout}"), "name"),
-        layout=layout,
-        site_width_m=site_w,
-        site_depth_m=site_d,
-        style_family=style_family,
-        terrain=terrain,
-        building_programs=bldg_programs,
-    )
-    mp = solve_masterplan(spec, seed=seed)
+    mp_name = _str_field(body.get("name", f"masterplan_{layout}"), "name")
+    if layout == "subdivision":
+        raw_poly = body.get("plot_polygon")
+        if raw_poly is not None:
+            if not isinstance(raw_poly, dict):
+                raise ValueError(
+                    f"plot_polygon must be an object, got {raw_poly!r}")
+            _reject_unknown(
+                raw_poly,
+                {"vertices_m", "street_edge_indices", "setbacks_m", "north_offset_deg"},
+                "plot_polygon",
+            )
+            verts_raw = _required(raw_poly, "vertices_m", "plot_polygon")
+            if not isinstance(verts_raw, list) or len(verts_raw) < 3:
+                raise ValueError("plot_polygon.vertices_m must have >= 3 vertices")
+            verts = tuple(
+                (_num_field(pt[0], f"plot_polygon.vertices_m[{k}][0]"),
+                 _num_field(pt[1], f"plot_polygon.vertices_m[{k}][1]"))
+                for k, pt in enumerate(verts_raw)
+            )
+            se_raw = raw_poly.get("street_edge_indices", [0])
+            se_idx = tuple(_int_field(idx, "street_edge_indices") for idx in se_raw)
+            sb_raw = raw_poly.get("setbacks_m", [])
+            sb_vals = tuple(_num_field(s, "setbacks_m") for s in sb_raw)
+            plot = PlotPolygon(
+                vertices_m=verts,
+                street_edge_indices=se_idx,
+                setbacks_m=sb_vals,
+                north_offset_deg=_num_field(
+                    raw_poly.get("north_offset_deg", 0.0),
+                    "plot_polygon.north_offset_deg",
+                ),
+            )
+        else:
+            plot = PlotPolygon(
+                vertices_m=((0.0, 0.0), (site_w, 0.0), (site_w, site_d), (0.0, site_d)),
+                street_edge_indices=(0,),
+            )
+        sub = solve_plot_subdivision(plot)
+        mp = masterplan_from_subdivision(
+            sub,
+            bldg_programs,
+            name=mp_name,
+            terrain=terrain,
+            style_family=style_family,
+            skyline_gradient=skyline_gradient,
+            interior_fitout=interior_fitout,
+            seed=seed,
+        )
+    else:
+        if "plot_polygon" in body:
+            raise ValueError(
+                "plot_polygon applies only to layout='subdivision'")
+        spec = MasterplanSpec(
+            name=mp_name,
+            layout=layout,
+            site_width_m=site_w,
+            site_depth_m=site_d,
+            style_family=style_family,
+            terrain=terrain,
+            skyline_gradient=skyline_gradient,
+            interior_fitout=interior_fitout,
+            building_programs=bldg_programs,
+        )
+        mp = solve_masterplan(spec, seed=seed)
     scene = compile_masterplan_hybrid(mp)
     scene_dict = scene.to_dict()
     degradations = list(scene_dict["degradations"])
@@ -585,7 +662,7 @@ def handle_form_compile_request(body: dict) -> dict:
     ``recipe`` (a full FormRecipe object) must be given; neither
     silently defaults to the other.
     """
-    _reject_unknown(body, {"preset", "recipe", "style_id"},
+    _reject_unknown(body, {"preset", "recipe", "style_id", "roof_form"},
                     "/v1/form/compile")
     has_preset = "preset" in body
     has_recipe = "recipe" in body
@@ -610,6 +687,26 @@ def handle_form_compile_request(body: dict) -> dict:
                 f"unknown style_id {style_id!r}; "
                 f"choose from {sorted(PRESETS)}")
         dna = PRESETS[style_id]
+    if "roof_form" in body and body["roof_form"] is not None:
+        rf = _str_field(body["roof_form"], "roof_form")
+        if rf not in ROOF_FORMS:
+            raise ValueError(
+                f"unknown roof_form {rf!r}; choose from {list(ROOF_FORMS)}")
+        from dataclasses import replace as _dc_replace
+        parents_with_upper = {
+            n.parent_id
+            for n in recipe.nodes
+            if not n.is_void and n.op in ("setback", "cantilever") and n.parent_id
+        }
+        updated_nodes = [
+            _dc_replace(n, roof_form=rf)
+            if (not n.is_void
+                and n.role not in ("plinth", "bridge")
+                and n.id not in parents_with_upper)
+            else n
+            for n in recipe.nodes
+        ]
+        recipe = _dc_replace(recipe, nodes=updated_nodes)
     scene = compile_form_recipe_hybrid(recipe, dna=dna)
     scene_dict = scene.to_dict()
     return {

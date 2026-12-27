@@ -7,6 +7,7 @@
 DECLARE_DELEGATE_ThreeParams(FOnPartiSceneReceived, bool /*bSuccess*/, const FPartiHybridScene& /*Scene*/, const FString& /*ErrorMessage*/);
 DECLARE_DELEGATE_TwoParams(FOnPartiTextReceived, bool /*bSuccess*/, const FString& /*SummaryText*/);
 DECLARE_DELEGATE_ThreeParams(FOnPartiEnvelopeReceived, bool /*bSuccess*/, const FPartiBuildableEnvelope& /*Envelope*/, const FString& /*ErrorMessage*/);
+DECLARE_DELEGATE_ThreeParams(FOnPartiCamerasReceived, bool /*bSuccess*/, const TArray<FPartiCameraView>& /*Views*/, const FString& /*ErrorMessage*/);
 
 /** Localhost HTTP client talking to parti.server (127.0.0.1:18765). */
 class PARTICORE_API FPartiBackendClient
@@ -20,6 +21,13 @@ public:
 		int32 Seed,
 		FOnPartiSceneReceived OnComplete);
 
+	static void RequestFormRecipeCompile(
+		const FString& BackendUrl,
+		const FString& PresetName,
+		const FString& StyleId,
+		const FString& RoofFormOverride,
+		FOnPartiSceneReceived OnComplete);
+
 	static void RequestMasterplan(
 		const FString& BackendUrl,
 		const FString& Layout,
@@ -30,6 +38,13 @@ public:
 		FOnPartiSceneReceived OnComplete,
 		const FString& OptionalTerrainJson = FString(),
 		const FString& OptionalNeighborsJson = FString());
+
+	static void RequestCameraPlan(
+		const FString& BackendUrl,
+		const FString& VolumesJson,
+		const FString& OptionalNeighborsJson,
+		const FString& StreetEdge,
+		FOnPartiCamerasReceived OnComplete);
 
 	static void RequestDesignFromPrompt(
 		const FString& BackendUrl,
