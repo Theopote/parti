@@ -33,7 +33,9 @@ from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
 from .site import SiteContext
-from .site_strategy import derive_site_strategies, strategy_brief
+from .site_strategy import (derive_site_strategies,
+                            site_strategy_disposition_receipt,
+                            strategy_brief)
 from .critique_pipeline import run_architectural_critique
 from .style import PRESETS
 from .gene_retrieval import (conflict_disposition_receipt,
@@ -259,6 +261,16 @@ class PartiDecision:
     # proposal is auto-arbitrated. None only before design()
     # fills it; every completed design carries the receipt.
     conflict_disposition: Optional[dict] = None
+    # Increment 99: per-entry disposition of the site-strategy
+    # conflict/blocked entries for this round, same three states
+    # as conflict_disposition. Checked against the entries
+    # actually supplied to the LLM (pre-LLM derivation), not the
+    # final re-derived receipt, which can differ. Proposed
+    # entries need no naming and are listed uncounted. Unnamed
+    # is no evidence faced, not proof ignored: naming is only
+    # required when leaning on a conflict / needing a blocked
+    # fact. None only before design() fills it.
+    site_strategy_disposition: Optional[dict] = None
 
 
 @dataclass
@@ -888,6 +900,10 @@ class ArchitectSession:
         _llm_consulted = False
         _llm_attempt_failed = False
         _llm_gap_texts: list = []
+        # Increment 99: entries actually supplied to the LLM
+        # (pre-LLM derivation); None when no site_context was
+        # supplied to an attempted LLM call.
+        _site_prompt_entries = None
         if decision.is_masterplan:
             if brief.use_llm:
                 degs.append(Degradation(
@@ -972,6 +988,7 @@ class ArchitectSession:
                         terrain_drop_m=brief.terrain_drop_m,
                         terrain_high_edge=brief.terrain_high_edge)
                     site_strategy_context = strategy_brief(pre)
+                    _site_prompt_entries = list(pre.strategies)
                     by_status = {
                         st: [e.id for e in pre.strategies
                              if e.status == st]
@@ -1139,6 +1156,78 @@ class ArchitectSession:
         _attach_site_strategies(brief, decision, degs,
                                 entrance_for_strategy,
                                 entrance_source)
+
+        # Increment 99: site-strategy disposition receipt. When
+        # consulted (or attempted then failed), the entries
+        # checked are the ones actually supplied to the LLM --
+        # the final receipt re-derives after compilation and can
+        # differ, and checking against it would credit/blame the
+        # planner for entries it never saw. Otherwise the final
+        # receipt's entries are enumerated as not_consulted.
+        _final_site_entries = (
+            (decision.site_strategies or {}).get("strategies", []))
+        if _llm_consulted and _site_prompt_entries is not None:
+            _site_disp_entries = _site_prompt_entries
+            _site_disp_basis = (
+                "llm_capability_gaps_checked_for_strategy_id")
+            _site_consulted = True
+        elif _llm_attempt_failed and _site_prompt_entries is not None:
+            _site_disp_entries = _site_prompt_entries
+            _site_disp_basis = (
+                "llm_call_failed_rule_fallback_"
+                "did_not_consume_site_strategies")
+            _site_consulted = False
+        elif _rollback_of is not None:
+            _site_disp_entries = _final_site_entries
+            _site_disp_basis = (
+                "rollback_rederived_llm_not_rerun_"
+                "original_disposition_not_carried")
+            _site_consulted = False
+        elif decision.is_masterplan:
+            _site_disp_entries = _final_site_entries
+            _site_disp_basis = "masterplan_llm_not_consulted"
+            _site_consulted = False
+        elif brief.site_context is None:
+            _site_disp_entries = []
+            _site_disp_basis = (
+                "no_site_context_no_strategies_supplied")
+            _site_consulted = False
+        elif _llm_attempt_failed:
+            _site_disp_entries = _final_site_entries
+            _site_disp_basis = (
+                "llm_call_failed_rule_fallback_"
+                "did_not_consume_site_strategies")
+            _site_consulted = False
+        elif not brief.prompt.strip():
+            _site_disp_entries = _final_site_entries
+            _site_disp_basis = (
+                "empty_prompt_no_strategies_supplied_to_llm")
+            _site_consulted = False
+        else:
+            _site_disp_entries = _final_site_entries
+            _site_disp_basis = "rule_planner_llm_not_consulted"
+            _site_consulted = False
+        decision.site_strategy_disposition = (
+            site_strategy_disposition_receipt(
+                _site_disp_entries, _llm_gap_texts,
+                consulted=_site_consulted,
+                basis=_site_disp_basis))
+        _site_disp_counts = (
+            decision.site_strategy_disposition["counts"])
+        if sum(_site_disp_counts.values()):
+            decision.assumptions.append(
+                f"site strategy conflict/blocked entries: "
+                f"{_site_disp_counts['addressed_by_name']} "
+                f"addressed_by_name / "
+                f"{_site_disp_counts['unresolved_not_addressed']} "
+                f"unresolved_not_addressed / "
+                f"{_site_disp_counts['not_consulted']} "
+                f"not_consulted ({_site_disp_basis}); naming a "
+                f"strategy id in capability_gaps is required "
+                f"only when leaning on a conflict side or "
+                f"needing a blocked fact, so unnamed is no "
+                f"evidence faced, not proof ignored, and no "
+                f"entry was auto-resolved")
 
         # Increment 98: conflict-proposal disposition receipt.
         # When no selection was supplied to an LLM (rule round,

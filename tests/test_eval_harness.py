@@ -402,6 +402,44 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertIn("did_not_consume",
                       g["conflict_disposition_basis"])
 
+    def test_site_disposition_fake_provider_named_vs_not(self):
+        # Probe round per case: 2 conflict + 1 blocked (inc. 96).
+        # Fake provider, no network, contract only.
+        gap = CapabilityGap(
+            GapKind.AMBIGUOUS, "地中海别墅",
+            "main_openings_s：南向开口被邻建挡，改东向")
+        r = self._run_llm_fake_mediterranean(gaps=[gap])
+        d = r["cases"][0]["dimensions"]["site_strategy"]
+        self.assertEqual(d["site_strategy_disposition_counts"], {
+            "addressed_by_name": 1,
+            "unresolved_not_addressed": 2,
+            "not_consulted": 0})
+        self.assertEqual(
+            d["site_strategy_disposition_basis"],
+            "llm_capability_gaps_checked_for_strategy_id")
+        agg = r["summary_by_dimension"]["site_strategy"]
+        self.assertEqual(
+            agg["disposition_addressed_by_name_count"], 1)
+        self.assertEqual(
+            agg["disposition_unresolved_not_addressed_count"], 2)
+        r2 = self._run_llm_fake_mediterranean()
+        d2 = r2["cases"][0]["dimensions"]["site_strategy"]
+        self.assertEqual(d2["site_strategy_disposition_counts"], {
+            "addressed_by_name": 0,
+            "unresolved_not_addressed": 3,
+            "not_consulted": 0})
+
+    def test_site_disposition_fallback_not_consulted(self):
+        r = self._run_llm_fake_mediterranean(
+            side_effect=LlmTransportError("fake provider down"))
+        d = r["cases"][0]["dimensions"]["site_strategy"]
+        self.assertEqual(d["site_strategy_disposition_counts"], {
+            "addressed_by_name": 0,
+            "unresolved_not_addressed": 0,
+            "not_consulted": 3})
+        self.assertIn("did_not_consume",
+                      d["site_strategy_disposition_basis"])
+
     def test_validation(self):
         with self.assertRaises(ValueError):
             run_eval("magic")

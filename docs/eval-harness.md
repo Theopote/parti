@@ -1,4 +1,4 @@
-# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97）
+# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97，site_strategy 处置回执增量 99）
 
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
@@ -55,7 +55,12 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   明令不得发明缺失事实、conflict 明令以 capability_gaps
   点名策略 id、入口边来源具名（探针声明 caller-stated）、
   最终回执 id 集与重算一致。`planner_recorded_site_strategy`
-  单列，rule 模式与总图轮恒 false。代价：每例共五轮
+  单列，rule 模式与总图轮恒 false。增量 99 起维度与汇总
+  另单列 conflict/blocked 处置三态计数
+  （`site_strategy_disposition_counts`，proposed 不计；
+  未点名=无面对证据非证明忽略，见 `docs/site-strategy.md`），
+  假 provider 验点名 1/未点名 2、全未点名 3、回退
+  not_consulted 3（单例探针口径，非 LLM 成绩）。代价：每例共五轮
   planner 调用，llm 模式至多五次 BYOK 调用（总图轮不咨询
   LLM，降级里具名；provenance 具名）。
 - `compile`：shell / instance / sweep 计数与是否建成。

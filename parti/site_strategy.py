@@ -29,6 +29,14 @@ the model a conflict it leans on, or a blocked fact it needs, must
 come back as a capability_gap naming the strategy id instead of a
 silent choice or an invented fact.
 
+Increment 99: ``site_strategy_disposition_receipt`` checks whether
+the planner faced each conflict/blocked entry, the same gap
+increment 98 closed for gene conflict proposals. The brief only
+requires naming when the program leans on a conflict side or needs
+a blocked fact, so an unnamed entry is recorded
+``unresolved_not_addressed`` -- no evidence it was faced, not proof
+it was ignored or that the program leaned on it.
+
 Missing input speaks instead of being papered over: neighbours not
 scanned, no view direction stated, no terrain supplied and no
 preferred orientation stated each land as a named degradation, and
@@ -187,6 +195,87 @@ def strategy_brief(result: SiteStrategyResult) -> str:
         for d in result.degradations:
             lines.append(f"- {d.kind}: {d.detail}")
     return "\n".join(lines)
+
+
+def site_strategy_disposition_receipt(entries, capability_gap_texts,
+                                      *, consulted: bool,
+                                      basis: str) -> dict:
+    """Increment 99: did the planner face each conflict/blocked entry?
+
+    ``entries`` are the entries actually supplied to the LLM when
+    consulted (the pre-LLM derivation, which can differ from the
+    final re-derived receipt), or the final receipt's entries when
+    not -- enumerated so what was not faced stays visible. A
+    conflict/blocked entry counts ``addressed_by_name`` only when
+    the LLM's capability_gaps name its strategy id verbatim, as
+    the brief and system prompt instruct. Unlike gene conflict
+    proposals (increment 98), naming is only required when the
+    program leans on a conflict side or needs a blocked entry's
+    missing fact, so ``unresolved_not_addressed`` means no evidence
+    the entry was faced -- not proof it was ignored, and not proof
+    the program leaned on it. Naming likewise is not proof the
+    side taken was sound. Proposed entries need no naming: they
+    are listed separately and never counted in the three states.
+    When the LLM was not consulted (rule planner, fallback after
+    a failed call, masterplan, rollback, no site context) every
+    conflict/blocked entry is ``not_consulted`` by name.
+    """
+    texts = [t for t in (capability_gap_texts or ()) if t]
+    rows = []
+    counts = {"addressed_by_name": 0,
+              "unresolved_not_addressed": 0,
+              "not_consulted": 0}
+    proposed_ids = []
+    seen_ids = set()
+    for entry in entries or ():
+        if isinstance(entry, dict):
+            entry_id, status = entry["id"], entry["status"]
+            category = entry.get("category")
+        else:
+            entry_id, status = entry.id, entry.status
+            category = entry.category
+        if status not in ("proposed", "conflict", "blocked"):
+            raise ValueError(
+                f"unknown strategy status {status!r} for "
+                f"{entry_id!r}; disposition not guessed")
+        if entry_id in seen_ids:
+            raise ValueError(
+                f"duplicate strategy id {entry_id!r}; naming it "
+                "in capability_gaps could not identify one entry")
+        seen_ids.add(entry_id)
+        if status == "proposed":
+            proposed_ids.append(entry_id)
+            continue
+        if not consulted:
+            disposition = "not_consulted"
+        elif any(entry_id in t for t in texts):
+            disposition = "addressed_by_name"
+        else:
+            disposition = "unresolved_not_addressed"
+        counts[disposition] += 1
+        rows.append({
+            "strategy_id": entry_id,
+            "status": status,
+            "category": category,
+            "disposition": disposition,
+        })
+    return {
+        "planner_consulted": consulted,
+        "basis": basis,
+        "entries": rows,
+        "counts": counts,
+        "proposed_ids_not_required_to_name": proposed_ids,
+        "note": ("addressed_by_name means the planner named the "
+                 "strategy id in capability_gaps; it is not proof "
+                 "the side taken was sound. Naming is required "
+                 "only when the program leans on a conflict side "
+                 "or needs a blocked entry's missing fact, so "
+                 "unresolved_not_addressed means no evidence the "
+                 "entry was faced, not proof it was ignored. "
+                 "Proposed entries need no naming and are not "
+                 "counted in the three states; nothing here is "
+                 "auto-resolved"),
+    }
 
 
 def derive_site_strategies(

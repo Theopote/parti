@@ -106,7 +106,8 @@ from .form_grammar import (FORM_OPS, NODE_ROLES, ROOF_FORMS,
                            neo_chinese_courtyard_hall_recipe,
                            twin_tower_skybridge_recipe)
 from .site_strategy import (SiteStrategyResult, StrategyEntry,
-                            derive_site_strategies)
+                            derive_site_strategies,
+                            site_strategy_disposition_receipt)
 from .sculpt import (SCULPT_HANDLES, SculptOp, SculptReceipt,
                      SculptSession, apply_sculpt_ops, sculpt_and_compile)
 from .gene_retrieval import (GeneConflictProposal, GeneMatch,

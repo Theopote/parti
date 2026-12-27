@@ -556,6 +556,17 @@ def _site_strategy_dimension(case: EvalCase, mode: str) -> dict:
     final = {e["id"]: e["status"] for e in
              (d.site_strategies or {}).get("strategies", [])}
     recorded = d.site_strategy_prompt
+    _disp_by_id = {
+        row["strategy_id"]: row["disposition"]
+        for row in (d.site_strategy_disposition or {}).get(
+            "entries", [])}
+    _site_disp_counts = {"addressed_by_name": 0,
+                         "unresolved_not_addressed": 0,
+                         "not_consulted": 0}
+    for _st in ("conflict", "blocked"):
+        for _e in by_status[_st]:
+            _site_disp_counts[_disp_by_id.get(
+                _e.id, "not_consulted")] += 1
     checks = [
         _check("all_statuses_present", True,
                all(by_status[st] for st in by_status)),
@@ -621,6 +632,14 @@ def _site_strategy_dimension(case: EvalCase, mode: str) -> dict:
         "recorded_consumed_by_fallback": (
             recorded.get("consumed_by_fallback")
             if recorded else None),
+        # Increment 99: disposition of each recomputed
+        # conflict/blocked entry from the probe decision's
+        # receipt; an entry the receipt does not enumerate
+        # counts not_consulted, never implied addressed.
+        # Proposed entries need no naming and stay uncounted.
+        "site_strategy_disposition_counts": _site_disp_counts,
+        "site_strategy_disposition_basis": (
+            (d.site_strategy_disposition or {}).get("basis")),
         "probe_round_source": d.source,
         "note": ("recomputation measures the brief separation "
                  "contract; planner_recorded_site_strategy says "
@@ -981,6 +1000,18 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     1 for c in ok
                     if c["dimensions"]["site_strategy"]
                     ["planner_recorded_site_strategy"]),
+                "disposition_addressed_by_name_count": sum(
+                    c["dimensions"]["site_strategy"].get(
+                        "site_strategy_disposition_counts", {}).get(
+                        "addressed_by_name", 0) for c in ok),
+                "disposition_unresolved_not_addressed_count": sum(
+                    c["dimensions"]["site_strategy"].get(
+                        "site_strategy_disposition_counts", {}).get(
+                        "unresolved_not_addressed", 0) for c in ok),
+                "disposition_not_consulted_count": sum(
+                    c["dimensions"]["site_strategy"].get(
+                        "site_strategy_disposition_counts", {}).get(
+                        "not_consulted", 0) for c in ok),
                 "invariant_matched_count": sum(
                     c["dimensions"]["site_strategy"]
                     ["matched_count"] for c in ok),
