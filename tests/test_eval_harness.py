@@ -58,10 +58,22 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertEqual(agg["expected_gene_matched_count"], 2)
         self.assertEqual(agg["auto_arbitrated_count"], 0)
         # Finding, pinned as reported not tuned away: the generic
-        # machiya prompt retrieves zero intent matches (all six
-        # coverage fallback) because its terms are style-generic.
+        # machiya prompt retrieves zero *direct* intent matches
+        # because its terms are style-generic. Increment 93:
+        # its use word 咖啡馆 recovers two commercial genes via
+        # the declared program lexicon, counted separately as
+        # program_match -- zero direct stays zero, coverage
+        # fallback drops from 6 to 0.
         self.assertEqual(agg["zero_intent_match_cases"],
                          ["kyoto-machiya-cafe"])
+        self.assertEqual(agg["program_match_count"], 2)
+        self.assertEqual(agg["coverage_fallback_count"], 0)
+        kyoto = next(c for c in r["cases"]
+                     if c["case_id"] == "kyoto-machiya-cafe")
+        kg = kyoto["dimensions"]["gene_selection"]
+        self.assertEqual(kg["program_match_count"], 2)
+        self.assertEqual(
+            kg["program_expansions"][0]["program_word"], "咖啡馆")
         self.assertLess(agg["brief_chars"],
                         agg["full_set_brief_chars"])
         for c in r["cases"]:

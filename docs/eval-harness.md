@@ -13,7 +13,10 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
 - `gene_expression`：风格基因 expressed / partial / gap 分列计数
   （gap 是引擎能力缺口，不是 planner 错误）。
 - `gene_selection`（增量 90）：意图基因检索子集——入选理由分列
-  （intent_match / dimension_coverage / coverage_fallback）、
+  （intent_match / program_match（增量 93 声明用途词扩展）/
+  dimension_coverage / coverage_fallback），
+  `program_match_count` 与 `program_expansions` 单列、
+  `zero_intent_match_cases` 只数直命中、
   未入选计数、冲突提案按类计数（恒 unresolved、auto_arbitrated
   须为 0）、子集 brief 字符 vs 全量 brief 字符、意图文本本身
   点名的基因是否入选（期望不从检索输出回填）。检索由 harness
@@ -59,3 +62,10 @@ coverage_fallback 6）、意图点名基因 2/2 入选、冲突提案 10
 ——「京都町家咖啡馆」词面全是风格通用词被过滤，六席全为
 coverage_fallback；通用简报拿不到相关性排序，如实报出不调参
 掩盖。同义词漏检等词面边界见 gene-retrieval.md。
+
+增量 93 复跑（同集同模式）：入选 48（intent_match 30 /
+program_match 2 / dimension_coverage 16 / coverage_fallback 0）、
+冲突提案 10、brief 合计 27094 vs 全量 42117。kyoto 例直命中
+仍为 0（继续具名），用途词扩展找回 mise_no_ma 与
+unagi_nedoko 两席 program_match。判据与防误报设计见
+gene-retrieval.md「用途词扩展」。

@@ -24,10 +24,23 @@ not semantic understanding and does not claim to be:
   uncovered, so a roof-heavy brief still carries one
   spatial/material/ornament voice; deferred picks backfill any
   slots coverage did not need;
-* if the intent matches nothing, the selection is coverage-only
-  (first gene per dimension) and says so -- it never dresses an
-  arbitrary subset up as relevance, and never falls back to
-  stuffing the full set in silently;
+* program words are a declared signal class (increment 93): a
+  brief like 京都町家咖啡馆 names a style (generic, dropped) and
+  a use (咖啡馆), and no gene prose says 咖啡 -- the commercial
+  genes say 商业/营业/店铺 instead. A small declared lexicon
+  maps program words to the canonical use terms gene prose
+  actually uses; hits through it are labelled ``program_match``
+  with ``word→term`` provenance, never merged into direct
+  ``intent_match``. Canonical terms pass the same generic filter,
+  and taboo tension is computed from direct terms only, so an
+  expansion cannot manufacture a conflict. The lexicon is a
+  classification claim, kept small and named in every receipt it
+  touches; uses it does not cover (lodging, schools, ...) get no
+  expansion rather than a guessed one;
+* if the intent matches nothing, direct or program-expanded, the
+  selection is coverage-only (first gene per dimension) and says
+  so -- it never dresses an arbitrary subset up as relevance,
+  and never falls back to stuffing the full set in silently;
 * genes not selected are named in the brief and the receipt, so
   the AI knows what knowledge was withheld and can ask for it.
 
@@ -51,9 +64,14 @@ Borrowed practice, critically: retrieval-augmented generation's
 "retrieve then reason" split is adopted, but embedding similarity
 is rejected for now -- it would need a provider/key, its scores
 are not inspectable term-by-term, and Parti's honesty bar wants
-the receipt to show *which words* pulled a gene in. Lexical
-retrieval's known weakness (synonyms miss) is named in every
-receipt instead of hidden.
+the receipt to show *which words* pulled a gene in. The program
+lexicon borrows query expansion from classical IR, restricted to
+declared program categories aligned with architect_agent's
+_PROGRAM_KEYWORDS (cafe/office) plus retail/museum -- free
+synonym expansion is rejected: every mapping is a claim a reader
+can dispute line by line. Lexical retrieval's remaining weakness
+(synonyms outside the lexicon miss) is named in every receipt
+instead of hidden.
 """
 from __future__ import annotations
 
@@ -67,6 +85,23 @@ from .style_genes import STYLE_GENE_SETS, gene_brief, genes_for_style
 _STOP_CHARS = set("的了与和及或是在为把被让使对从到也都就而之其这那一个")
 _CJK = re.compile(r"[一-鿿]+")
 _LATIN = re.compile(r"[a-z][a-z0-9_]{2,}")
+
+# Declared program lexicon (increment 93): (program words in the
+# intent, canonical use terms gene prose uses, category). A row
+# fires on the first of its words found in the intent. Canonical
+# terms are scored like direct terms but labelled program_match
+# with word→term provenance; they still pass the generic filter.
+PROGRAM_EXPANSIONS = (
+    (("咖啡馆", "茶馆", "茶室", "餐厅", "饭馆", "餐吧", "酒吧",
+      "cafe", "coffee", "restaurant"),
+     ("商业", "营业", "店铺"), "commercial_hospitality"),
+    (("商店", "零售", "商场", "店铺", "shop", "store"),
+     ("商业", "店铺", "营业"), "commercial_retail"),
+    (("办公室", "办公楼", "写字楼", "office"),
+     ("办公", "工作室"), "office"),
+    (("美术馆", "博物馆", "museum", "gallery"),
+     ("美术馆",), "museum"),
+)
 
 
 def intent_terms(intent: str) -> tuple:
@@ -94,8 +129,9 @@ class GeneMatch:
     gene_id: str
     score: int
     matched_terms: tuple
-    reason: str  # intent_match | dimension_coverage |
-    #              coverage_fallback | declared_conflict
+    reason: str  # intent_match | program_match |
+    #              dimension_coverage | coverage_fallback |
+    #              declared_conflict
 
     def to_dict(self) -> dict:
         return {"gene_id": self.gene_id, "score": self.score,
@@ -128,6 +164,8 @@ class GeneSelection:
     intent: str
     terms: tuple
     generic_terms: tuple
+    expansions: tuple        # dicts: program_word, category,
+    #                          canonical_terms, dropped_generic_terms
     selected: tuple          # StyleGene, gene-set order
     matches: tuple           # GeneMatch, gene-set order
     not_selected_ids: tuple
@@ -142,6 +180,8 @@ class GeneSelection:
             "intent": self.intent,
             "terms": list(self.terms),
             "generic_terms": list(self.generic_terms),
+            "program_expansions": [dict(e)
+                                   for e in self.expansions],
             "selected_ids": [g.id for g in self.selected],
             "matches": [m.to_dict() for m in self.matches],
             "not_selected_ids": list(self.not_selected_ids),
@@ -151,8 +191,10 @@ class GeneSelection:
             "method": "lexical_bigram_retrieval",
             "not_claimed": (
                 "lexical matching is not semantic understanding; "
-                "synonyms can miss, and a taboo-tension hit is a "
-                "signal to surface, not proof of conflict"),
+                "program expansion is a declared lexicon, not "
+                "inference, synonyms outside it can miss, and a "
+                "taboo-tension hit is a signal to surface, not "
+                "proof of conflict"),
         }
 
 
@@ -170,6 +212,58 @@ def _score(gene, terms) -> tuple:
             score += max(hits)
             matched.append(term)
     return score, tuple(matched)
+
+
+def _is_generic(genes, term) -> bool:
+    """In over half the set and in no gene name: identifies the
+    style, not this intent's focus."""
+    return (sum(1 for g in genes if _score(g, (term,))[0] > 0)
+            > len(genes) // 2
+            and not any(term in g.name_zh or term in g.id
+                        for g in genes))
+
+
+def _program_expansions(intent, genes, direct_terms=()):
+    """(receipts, kept) for declared program words in the intent.
+
+    ``kept`` is ((canonical_term, program_word), ...) deduplicated
+    in lexicon order. Generic canonical terms are dropped and
+    named in the receipt instead of scoring; canonical terms the
+    intent already hits directly (the term itself, or all its
+    bigrams, among ``direct_terms``) are not scored twice and are
+    named as already-direct.
+    """
+    low = (intent or "").lower()
+    direct = set(direct_terms)
+    receipts = []
+    kept = []
+    seen = set()
+    for words, canonical, category in PROGRAM_EXPANSIONS:
+        word = next((w for w in words if w in low), None)
+        if word is None:
+            continue
+        dropped = tuple(t for t in canonical
+                        if _is_generic(genes, t))
+        already = tuple(
+            t for t in canonical if t not in dropped and (
+                t in direct or (len(t) > 2 and all(
+                    t[i:i + 2] in direct
+                    for i in range(len(t) - 1)))))
+        receipts.append({
+            "program_word": word,
+            "category": category,
+            "canonical_terms": [t for t in canonical
+                                if t not in dropped
+                                and t not in already],
+            "dropped_generic_terms": list(dropped),
+            "already_direct_terms": list(already),
+        })
+        for term in canonical:
+            if (term not in dropped and term not in already
+                    and term not in seen):
+                seen.add(term)
+                kept.append((term, word))
+    return tuple(receipts), tuple(kept)
 
 
 def select_genes_for_intent(style_id: str, intent: str,
@@ -214,15 +308,30 @@ def select_genes_for_intent(style_id: str, intent: str,
         declared.append((a, b, str(detail)))
 
     all_terms = intent_terms(intent)
-    # Generic-term filter: a term in over half the set identifies
-    # the style, not this intent's focus.
-    generic = tuple(
-        t for t in all_terms
-        if sum(1 for g in genes if _score(g, (t,))[0] > 0)
-        > len(genes) // 2
-        and not any(t in g.name_zh or t in g.id for g in genes))
+    generic = tuple(t for t in all_terms if _is_generic(genes, t))
     terms = tuple(t for t in all_terms if t not in generic)
-    scored = {g.id: _score(g, terms) for g in genes}
+    expansions, kept_canonical = _program_expansions(
+        intent, genes, direct_terms=terms)
+    # Direct and program-expanded scores stay separate so the
+    # reason can say which signal pulled a gene in; a gene with
+    # both is intent_match (direct dominates), program-only is
+    # program_match. Matched terms carry word→term provenance.
+    direct = {g.id: _score(g, terms) for g in genes}
+    program = {}
+    for g in genes:
+        p_score, p_matched = _score(
+            g, tuple(t for t, _w in kept_canonical))
+        provenance = {t: w for t, w in kept_canonical}
+        program[g.id] = (p_score, tuple(
+            f"{provenance[t]}→{t}" for t in p_matched))
+    scored = {g.id: (direct[g.id][0] + program[g.id][0],
+                     direct[g.id][1] + program[g.id][1])
+              for g in genes}
+
+    def relevance_reason(gene_id):
+        return ("intent_match" if direct[gene_id][0] > 0
+                else "program_match")
+
     order = {g.id: i for i, g in enumerate(genes)}
     reasons = {}
 
@@ -238,7 +347,7 @@ def select_genes_for_intent(style_id: str, intent: str,
         uncovered = [d for d in DIMENSIONS if d not in covered
                      and any(x.dimension == d for x in genes)]
         if max_genes - len(reasons) - 1 >= len(uncovered):
-            reasons[g.id] = "intent_match"
+            reasons[g.id] = relevance_reason(g.id)
         else:
             deferred.append(g)
 
@@ -248,6 +357,23 @@ def select_genes_for_intent(style_id: str, intent: str,
             f"generic intent terms dropped from scoring "
             f"(present in over half the gene set): "
             f"{list(generic)}")
+    for e in expansions:
+        note = (f"program word {e['program_word']!r} expanded "
+                f"via declared lexicon ({e['category']}) to "
+                f"{e['canonical_terms']}; hits through it are "
+                f"program_match, not direct intent_match")
+        if e["dropped_generic_terms"]:
+            note += (f"; generic canonical terms dropped: "
+                     f"{e['dropped_generic_terms']}")
+        if e["already_direct_terms"]:
+            note += (f"; already direct, not scored twice: "
+                     f"{e['already_direct_terms']}")
+        notes.append(note)
+    if kept_canonical and not any(program[g.id][0] > 0
+                                  for g in genes):
+        notes.append(
+            "program expansion matched no gene in this set; "
+            "the use is named but no gene prose covers it")
     if not relevance:
         # Coverage-only: first gene of each dimension, named as a
         # fallback rather than relevance.
@@ -259,9 +385,10 @@ def select_genes_for_intent(style_id: str, intent: str,
             if first is not None:
                 reasons[first.id] = "coverage_fallback"
         notes.append(
-            "intent matched no gene terms; selection is "
-            "dimension-coverage fallback only, not relevance -- "
-            "the full set was not stuffed in silently")
+            "intent matched no gene terms, direct or "
+            "program-expanded; selection is dimension-coverage "
+            "fallback only, not relevance -- the full set was "
+            "not stuffed in silently")
     elif len(reasons) < max_genes:
         covered = {by_id[gid].dimension for gid in reasons}
         for dim in DIMENSIONS:
@@ -279,7 +406,7 @@ def select_genes_for_intent(style_id: str, intent: str,
         for g in deferred:
             if len(reasons) >= max_genes:
                 break
-            reasons[g.id] = "intent_match"
+            reasons[g.id] = relevance_reason(g.id)
 
     # Declared conflicts force-include both genes, past the cap.
     for a, b, _detail in declared:
@@ -314,6 +441,8 @@ def select_genes_for_intent(style_id: str, intent: str,
              "hybrid_with_stated_reason", "ask_user")))
     for g in selected:
         for taboo in g.taboos:
+            # Direct terms only: an expanded canonical term must
+            # not manufacture taboo tension the brief never said.
             hit = tuple(t for t in terms if t in taboo)
             # Three distinct terms (or one long Latin word)
             # before calling it tension: boundary bigrams make
@@ -378,7 +507,8 @@ def select_genes_for_intent(style_id: str, intent: str,
     return GeneSelection(
         style_id=style_id, gene_set=STYLE_GENE_SETS[style_id],
         intent=intent or "", terms=terms,
-        generic_terms=generic, selected=selected,
+        generic_terms=generic, expansions=expansions,
+        selected=selected,
         matches=matches, not_selected_ids=not_selected,
         conflicts=tuple(conflicts), notes=tuple(notes),
         brief=brief)

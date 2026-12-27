@@ -7,6 +7,15 @@ and never auto-arbitrated, declared conflicts force-included past
 the cap, unknown declared ids refused, no-gene style returns None
 (never borrowed genes), architect decision record carries the
 selection, and the server handler's validation.
+
+Increment 93 adds declared program-word expansion: 京都町家咖啡馆
+(style name generic + use word no gene prose repeats) recovers
+its commercial genes as program_match with word→term provenance,
+never as direct intent_match; canonical terms pass the generic
+filter, already-direct terms are not scored twice, expansion
+alone cannot manufacture taboo tension, and a program word whose
+canonical terms no gene covers is named while the selection
+stays coverage fallback.
 """
 import unittest
 from unittest import mock
@@ -128,6 +137,92 @@ class TestConflictProposals(unittest.TestCase):
                 "neo_chinese", "院落",
                 declared_conflicts=[("ridge_ornament",
                                      "ridge_ornament", "x")])
+
+
+class TestProgramExpansion(unittest.TestCase):
+    def test_kyoto_cafe_recovers_use_signal_labelled(self):
+        s = select_genes_for_intent("kyoto_machiya", "京都町家咖啡馆")
+        # Style name still generic-dropped; no direct matches.
+        self.assertIn("町家", s.generic_terms)
+        match = {m.gene_id: m for m in s.matches}
+        self.assertEqual(match["mise_no_ma"].reason,
+                         "program_match")
+        self.assertIn("咖啡馆→商业",
+                      match["mise_no_ma"].matched_terms)
+        self.assertEqual(match["unagi_nedoko"].reason,
+                         "program_match")
+        self.assertFalse(any(m.reason == "intent_match"
+                             for m in s.matches))
+        self.assertFalse(any(m.reason == "coverage_fallback"
+                             for m in s.matches))
+        self.assertEqual({g.dimension for g in s.selected},
+                         set(DIMENSIONS))
+        (exp,) = s.expansions
+        self.assertEqual(exp["program_word"], "咖啡馆")
+        self.assertEqual(exp["category"],
+                         "commercial_hospitality")
+        self.assertEqual(s.to_dict()["program_expansions"],
+                         [exp])
+        self.assertIn("咖啡馆→商业", s.brief)
+        # Expansion alone manufactures no taboo tension.
+        self.assertFalse(any(c.kind == "taboo_tension"
+                             for c in s.conflicts))
+
+    def test_direct_match_dominates_program(self):
+        s = select_genes_for_intent(
+            "kyoto_machiya", "町家咖啡馆，格子立面单向隐私")
+        match = {m.gene_id: m for m in s.matches}
+        self.assertEqual(match["koshi_lattice"].reason,
+                         "intent_match")
+
+    def test_already_direct_canonical_not_scored_twice(self):
+        s = select_genes_for_intent("high_tech", "高技派办公楼")
+        (exp,) = s.expansions
+        self.assertEqual(exp["already_direct_terms"], ["办公"])
+        self.assertEqual(exp["canonical_terms"], ["工作室"])
+        for m in s.matches:
+            self.assertNotIn("办公楼→办公", m.matched_terms)
+        # Latin program word expands where bigrams cannot.
+        s2 = select_genes_for_intent("ando_concrete",
+                                     "ando museum")
+        match = {m.gene_id: m for m in s2.matches}
+        self.assertEqual(match["enclosed_courtyard_void"].reason,
+                         "program_match")
+        self.assertIn(
+            "museum→美术馆",
+            match["enclosed_courtyard_void"].matched_terms)
+
+    def test_program_word_no_gene_covers_named_fallback(self):
+        # Neo-chinese prose never says 商业/营业/店铺: the use is
+        # named, no relevance is invented for it.
+        s = select_genes_for_intent("neo_chinese", "咖啡馆")
+        self.assertEqual(len(s.expansions), 1)
+        self.assertTrue(all(m.reason == "coverage_fallback"
+                            for m in s.matches))
+        self.assertTrue(any("matched no gene" in n
+                            for n in s.notes))
+
+    def test_generic_canonical_term_dropped_named(self):
+        from types import SimpleNamespace
+
+        from parti.gene_retrieval import _program_expansions
+
+        def fake(gid, principle):
+            return SimpleNamespace(
+                id=gid, name_zh=gid, principle=principle,
+                ai_use="", guidance=(), taboos=(), variants=())
+
+        genes = [fake(f"g{i}", "商业临街") for i in range(3)] + \
+            [fake("g3", "庭院")]
+        receipts, kept = _program_expansions("咖啡馆", genes)
+        self.assertEqual(receipts[0]["dropped_generic_terms"],
+                         ["商业"])
+        self.assertNotIn("商业", [t for t, _w in kept])
+
+    def test_no_program_word_no_expansion(self):
+        s = select_genes_for_intent("classical", "xyzzy plugh")
+        self.assertEqual(s.expansions, ())
+        self.assertEqual(s.to_dict()["program_expansions"], [])
 
 
 class TestWiring(unittest.TestCase):

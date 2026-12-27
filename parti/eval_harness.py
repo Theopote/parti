@@ -167,6 +167,13 @@ def _gene_selection_dimension(case: EvalCase, decision) -> dict:
         "not_selected_count": len(selection.not_selected_ids),
         "selection_reason_counts": reason_counts,
         "intent_match_count": reason_counts.get("intent_match", 0),
+        # Program-expanded hits counted separately: a case can
+        # have zero direct intent matches yet recover its use
+        # signal through the declared lexicon (kyoto cafe).
+        "program_match_count": reason_counts.get(
+            "program_match", 0),
+        "program_expansions": [dict(e)
+                               for e in selection.expansions],
         "coverage_fallback_count": reason_counts.get(
             "coverage_fallback", 0),
         "conflict_proposal_count": len(selection.conflicts),
@@ -367,9 +374,15 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                 "intent_match_count": sum(
                     c["dimensions"]["gene_selection"].get(
                         "intent_match_count", 0) for c in ok),
+                "program_match_count": sum(
+                    c["dimensions"]["gene_selection"].get(
+                        "program_match_count", 0) for c in ok),
                 "coverage_fallback_count": sum(
                     c["dimensions"]["gene_selection"].get(
                         "coverage_fallback_count", 0) for c in ok),
+                # Direct intent matches only; program_match_count
+                # above says whether the use signal was recovered
+                # through the declared lexicon instead.
                 "zero_intent_match_cases": [
                     c["case_id"] for c in ok
                     if c["dimensions"]["gene_selection"]["available"]
