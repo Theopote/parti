@@ -254,8 +254,18 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
             r = s.design(DesignBrief(
                 prompt="京都町家住宅", use_llm=True,
                 site_width_m=14.0, site_depth_m=12.0, max_floors=1))
-        self.assertIn("koshi_lattice", captured["style_context"])
+        # Increment 89 changed this assertion's meaning: the
+        # prompt now carries the intent-retrieved subset, not the
+        # whole set. For the generic prompt 京都町家住宅 koshi is
+        # withheld -- but named as withheld in the brief and on
+        # the decision record, never dropped silently. (An intent
+        # naming 格子/隐私 pulls koshi in; see
+        # tests/test_gene_retrieval.py.)
+        self.assertIn("未入选", captured["style_context"])
+        self.assertIn("koshi_lattice",
+                      r.decision.gene_selection["not_selected_ids"])
         self.assertTrue(any("style genes: kyoto_machiya" in a
+                            and "intent-retrieved subset" in a
                             for a in r.decision.assumptions))
         # Style without genes: named, and no context sent.
         captured.clear()

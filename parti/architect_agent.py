@@ -35,7 +35,8 @@ from .site import SiteContext
 from .site_strategy import derive_site_strategies
 from .critique_pipeline import run_architectural_critique
 from .style import PRESETS
-from .style_genes import STYLE_GENE_SETS, gene_brief_for_style, genes_for_style
+from .gene_retrieval import select_genes_for_intent
+from .style_genes import STYLE_GENE_SETS, genes_for_style
 from .typology import TYPOLOGIES, solve_typology
 
 MAX_SNAPSHOTS = 50
@@ -214,6 +215,11 @@ class PartiDecision:
     # (named in assumptions only then if other site facts were
     # given without a context to attach them to).
     site_strategies: Optional[dict] = None
+    # Increment 89: the intent-scoped gene subset actually put in
+    # the LLM prompt (selected/not-selected/conflict proposals),
+    # so withheld gene knowledge is on the record. None when the
+    # LLM was not consulted or the style has no gene set.
+    gene_selection: Optional[dict] = None
 
 
 @dataclass
@@ -814,15 +820,27 @@ class ArchitectSession:
                 # without a gene set say so instead of borrowing
                 # another style's. Recorded either way so the
                 # decision shows what the AI architect consulted.
-                gene_ctx = gene_brief_for_style(decision.style_id)
-                if gene_ctx is not None:
-                    style_context, gene_count, gene_set = gene_ctx
+                # Increment 89: retrieve the intent-relevant gene
+                # subset instead of stuffing the whole set; the
+                # brief names withheld genes and any conflict
+                # proposals, which are never auto-arbitrated.
+                selection = select_genes_for_intent(
+                    decision.style_id, brief.prompt)
+                if selection is not None:
+                    style_context = selection.brief
+                    decision.gene_selection = selection.to_dict()
                     decision.assumptions.append(
-                        f"style genes: {gene_set} gene brief "
-                        f"({gene_count} genes, {len(style_context)} "
-                        f"chars) supplied to the LLM prompt as "
-                        f"design knowledge for style "
-                        f"{decision.style_id!r}")
+                        f"style genes: {selection.gene_set} "
+                        f"intent-retrieved subset "
+                        f"({len(selection.selected)} of "
+                        f"{len(selection.selected) + len(selection.not_selected_ids)} "
+                        f"genes, {len(style_context)} chars) "
+                        f"supplied to the LLM prompt for style "
+                        f"{decision.style_id!r}; not selected: "
+                        f"{list(selection.not_selected_ids)}; "
+                        f"{len(selection.conflicts)} conflict "
+                        f"proposal(s) left unresolved for explicit "
+                        f"choice")
                 else:
                     style_context = None
                     decision.assumptions.append(

@@ -45,6 +45,7 @@ from .site_strategy import derive_site_strategies
 from .plot_polygon import PlotPolygon, solve_plot_polygon, solve_plot_subdivision
 from .drawing_svg import export_drawing_pack
 from .eval_harness import FIXED_INTENT_SET, run_eval
+from .gene_retrieval import select_genes_for_intent
 from .scene_export import export_hybrid_scene_obj
 from .sculpt import SculptOp, sculpt_and_compile
 from .style import PRESETS
@@ -384,6 +385,53 @@ def handle_eval_request(body: dict) -> dict:
                              f"known: {sorted(by_id)}")
         cases = [by_id[c] for c in case_ids]
     return run_eval(mode=mode, cases=cases)
+
+
+def handle_gene_select_request(body: dict) -> dict:
+    """Pure function backing POST /v1/genes/select (increment 89):
+    style + intent -> intent-retrieved gene subset with matched
+    terms, withheld genes named, and conflict proposals left
+    unresolved. A style with no gene set returns selected=null
+    with the reason named, never another style's genes."""
+    route = "/v1/genes/select"
+    _reject_unknown(body, {"style_id", "intent", "max_genes",
+                           "max_chars", "declared_conflicts"},
+                    route)
+    if body.get("style_id") is None:
+        raise ValueError(f"{route}: missing required field "
+                         f"'style_id'")
+    style_id = _str_field(body["style_id"], "style_id")
+    if style_id not in PRESETS:
+        raise ValueError(f"unknown style_id {style_id!r}; "
+                         f"known: {sorted(PRESETS)}")
+    intent = _str_field(body.get("intent", ""), "intent")
+    max_genes = body.get("max_genes", 6)
+    if not isinstance(max_genes, int) or isinstance(max_genes, bool):
+        raise ValueError("max_genes must be an integer")
+    max_chars = body.get("max_chars", 4000)
+    if not isinstance(max_chars, int) or isinstance(max_chars, bool):
+        raise ValueError("max_chars must be an integer")
+    declared = body.get("declared_conflicts", [])
+    if not isinstance(declared, list) or not all(
+            isinstance(d, dict) for d in declared):
+        raise ValueError(
+            "declared_conflicts must be a list of "
+            "{gene_a, gene_b, detail} objects")
+    triples = []
+    for d in declared:
+        _reject_unknown(d, {"gene_a", "gene_b", "detail"},
+                        route + " declared_conflicts[]")
+        triples.append((_str_field(d.get("gene_a"), "gene_a"),
+                        _str_field(d.get("gene_b"), "gene_b"),
+                        _str_field(d.get("detail", ""), "detail")))
+    selection = select_genes_for_intent(
+        style_id, intent, max_genes=max_genes,
+        max_chars=max_chars, declared_conflicts=triples)
+    if selection is None:
+        return {"status": "ok", "selection": None,
+                "reason": f"style {style_id!r} has no gene set "
+                          f"yet; no other style's genes borrowed"}
+    return {"status": "ok", "selection": selection.to_dict()}
 
 
 def _solve_masterplan_request(body: dict):
@@ -1216,6 +1264,9 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     self._send_json(200, backend.handle(body))
                 elif route == "/v1/eval/run":
                     self._send_json(200, handle_eval_request(body))
+                elif route == "/v1/genes/select":
+                    self._send_json(
+                        200, handle_gene_select_request(body))
                 elif route == "/v1/site/strategy":
                     self._send_json(
                         200, handle_site_strategy_request(body))

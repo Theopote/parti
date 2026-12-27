@@ -109,6 +109,9 @@ from .site_strategy import (SiteStrategyResult, StrategyEntry,
                             derive_site_strategies)
 from .sculpt import (SCULPT_HANDLES, SculptOp, SculptReceipt,
                      SculptSession, apply_sculpt_ops, sculpt_and_compile)
+from .gene_retrieval import (GeneConflictProposal, GeneMatch,
+                             GeneSelection, intent_terms,
+                             select_genes_for_intent)
 
 __all__ = [
     "BuildingPlan", "Degradation", "Facade", "FloorPlan", "Massing",
@@ -131,6 +134,8 @@ __all__ = [
     "STYLE_GENE_SETS", "StyleGene", "gene_brief",
     "gene_brief_for_style", "genes_for_style",
     "genes_for_dimension", "preset_gene_report", "validate_genes",
+    "GeneConflictProposal", "GeneMatch", "GeneSelection",
+    "intent_terms", "select_genes_for_intent",
     "Column", "Core", "EnvelopeSegment", "Level", "RoofZone",
     "SemanticAnchor", "SemanticSkeleton", "SiteSemantics",
     "SkeletonRequests", "Slab", "SpatialZone", "derive_skeleton",
