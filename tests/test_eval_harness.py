@@ -6,12 +6,15 @@ key is blocked by name, and intent mismatches are reported by field
 instead of being tuned away.
 """
 import os
+import types
 import unittest
 from unittest import mock
 
 import parti.architect_agent as agent
 from parti.eval_harness import (FIXED_INTENT_SET, EvalCase,
+                                _gene_expression_dimension,
                                 _site_strategy_dimension, run_eval)
+from parti.gene_expression import partial_gene_expression_receipt
 from parti.examples import house
 from parti.llm import (CapabilityGap, GapKind,
                        LlmTransportError)
@@ -79,6 +82,64 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertTrue(first["honesty"]["source_matched"])
         self.assertFalse(first["honesty"]["silent_fallback_detected"])
         self.assertTrue(first["compile"]["built"])
+
+    def test_gene_expression_partial_emission_states(self):
+        # Increment 102: the dimension consumes the
+        # increment-101 per-design receipt. Three states sum
+        # to the static partial count per case and in the
+        # summary; ids match counts; the recorded receipt
+        # equals a recomputation from the compiled scene.
+        r = run_eval("rule", cases=FIXED_INTENT_SET[:2])
+        agg = r["summary_by_dimension"]["gene_expression"]
+        self.assertEqual(
+            agg["partial_emitted_count"]
+            + agg["partial_not_emitted_count"]
+            + agg["partial_no_scene_signal_count"],
+            agg["partial_count"])
+        self.assertEqual(agg["cases_with_receipt_mismatch"], [])
+        for c in r["cases"]:
+            g = c["dimensions"]["gene_expression"]
+            self.assertTrue(g["receipt_matches_recomputed"])
+            self.assertEqual(
+                g["partial_emitted_count"]
+                + g["partial_not_emitted_count"]
+                + g["partial_no_scene_signal_count"],
+                g["partial_count"])
+            self.assertEqual(len(g["partial_emitted_ids"]),
+                             g["partial_emitted_count"])
+            self.assertEqual(len(g["partial_not_emitted_ids"]),
+                             g["partial_not_emitted_count"])
+            self.assertEqual(
+                len(g["partial_no_scene_signal_ids"]),
+                g["partial_no_scene_signal_count"])
+            # Emitted is scene presence, never planner credit.
+            self.assertIn("does not credit the planner",
+                          g["note"])
+
+    def test_gene_expression_tampered_receipt_named_mismatch(self):
+        # A receipt that disagrees with the scene (or is
+        # missing) must read as mismatch, never implied
+        # matching.
+        scene = types.SimpleNamespace(sweeps=[], instances=[],
+                                      shells=[])
+        honest = partial_gene_expression_receipt("plain", scene)
+        decision = types.SimpleNamespace(
+            style_id="plain", gene_audit={},
+            partial_gene_expression=honest)
+        result = types.SimpleNamespace(decision=decision,
+                                       scene=scene,
+                                       degradations=[])
+        self.assertTrue(_gene_expression_dimension(result)
+                        ["receipt_matches_recomputed"])
+        decision.partial_gene_expression = dict(
+            honest, counts={"emitted": 1, "not_emitted": 0,
+                            "no_scene_signal": 0})
+        self.assertFalse(_gene_expression_dimension(result)
+                         ["receipt_matches_recomputed"])
+        decision.partial_gene_expression = None
+        dim = _gene_expression_dimension(result)
+        self.assertFalse(dim["receipt_matches_recomputed"])
+        self.assertEqual(dim["partial_emitted_count"], 0)
 
     def test_gene_selection_dimension_rule_mode(self):
         r = run_eval("rule")

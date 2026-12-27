@@ -1,4 +1,4 @@
-# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97，site_strategy 处置回执增量 99，partial 焦点处置回执增量 100）
+# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97，site_strategy 处置回执增量 99，partial 焦点处置回执增量 100，gene_expression 逐设计发射三态增量 102）
 
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
@@ -11,7 +11,17 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
 - `honesty`：来源标注是否与模式一致、LLM 模式下是否静默回退
   rule planner、assumptions / capability_gaps / degradations 计数。
 - `gene_expression`：风格基因 expressed / partial / gap 分列计数
-  （gap 是引擎能力缺口，不是 planner 错误）。
+  （gap 是引擎能力缺口，不是 planner 错误）。增量 102 起另消费
+  增量 101 的逐设计回执 `decision.partial_gene_expression`：
+  partial 基因按本设计编译场景分列
+  `partial_emitted_count` / `partial_not_emitted_count` /
+  `partial_no_scene_signal_count`（+逐态 id 清单，汇总三态分列、
+  `cases_with_receipt_mismatch` 点名），harness 从场景重算回执
+  核计数与逐基因状态/计数一致（降级提及文本不参与比对——
+  planner 可在回执建成后追加无关降级）。**emitted 只证基因
+  已表达部分在场、发射是预设/类型驱动，不记规划者深化之功**，
+  两种模式同口径；no_scene_signal 无逐设计测量，只能靠专用
+  自报通道（候选 p）。
 - `gene_selection`（增量 90）：意图基因检索子集——入选理由分列
   （intent_match / program_match（增量 93 声明用途词扩展）/
   dimension_coverage / coverage_fallback），
@@ -162,3 +172,15 @@ basis/not_claimed+blocked 不自动解决的契约，不证明 LLM
 须 capability_gap 点名、缺失事实不发明）——待 BYOK key
 跑 llm 模式实测。探针事实是 harness 声明、不是任何真实
 场地；总图例探针地块与决策场地不一致具名不缩放。
+
+## gene_expression 发射三态首跑（2026-12-27，rule 模式，8 例）
+
+partial 62 = emitted 17 / not_emitted 0 / no_scene_signal 45，
+回执与场景重算 8/8 一致。两个如实发现：其一，not_emitted
+全集为 0——已注册信号的基因在风格选定后总会发射（预设
+驱动），本维度当前区分不出「规划者深化」与「预设自带」，
+emitted 不可读作 planner 成绩；其二，no_scene_signal 占
+45/62 为主体，逐设计测量覆盖仍是少数，专用自报通道
+（候选 p）才是大头。另 modern-office 与 high-tech 两例
+风格未识别落 chinese（既有发现），其 emitted 4+4 计入
+中式基因，不掩盖。

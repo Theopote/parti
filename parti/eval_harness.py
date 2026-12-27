@@ -5,7 +5,9 @@ deterministic checks listed separately per dimension -- intent match,
 stated-constraint match, honesty/provenance, style-gene expression,
 style-gene retrieval (increment 90), iteration context
 (increment 94), candidate selection carry (increment 95),
-site strategy (increment 96), compile outcome. Dimensions
+site strategy (increment 96), per-design partial-gene emission
+states inside gene_expression (increment 102), compile outcome.
+Dimensions
 are never merged into one score: a
 planner that matches style but silently falls back, or compiles
 cleanly while ignoring the brief, must stay visible as exactly that.
@@ -68,6 +70,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from .architect_agent import ArchitectSession, DesignBrief, llm_configured
+from .gene_expression import partial_gene_expression_receipt
 from .gene_retrieval import select_genes_for_intent
 from .iteration_context import iteration_brief
 from .site import NeighborBuilding, Setbacks, SiteContext
@@ -664,6 +667,75 @@ def _site_strategy_dimension(case: EvalCase, mode: str) -> dict:
     return dim
 
 
+def _gene_expression_dimension(result) -> dict:
+    """Static gene audit counts plus per-design emission states.
+
+    Increment 102: consume the increment-101
+    ``decision.partial_gene_expression`` receipt. The audit's
+    expressed/partial/gap counts are the gene set's static
+    capability classification; the receipt measures this design:
+    which partial genes emitted their registered artefact into
+    the compiled scene, which did not, and which have no scene
+    signal at all. The harness recomputes the receipt from the
+    scene and compares counts and per-gene status/count rows
+    (degradation mentions excluded: the planner may append
+    unrelated degradations after the receipt is built, and a
+    mention list is evidence text, not a status). Emission is
+    preset/typology driven: emitted evidences presence of the
+    gene's emitted part only and does not credit the planner
+    with deepening the gene, in either mode.
+    """
+    d = result.decision
+    audit = d.gene_audit or {}
+    recorded = d.partial_gene_expression
+    recomputed = partial_gene_expression_receipt(
+        d.style_id, result.scene, result.degradations)
+    rows = (recorded or {}).get("genes", [])
+    ids_by_status = {
+        status: [r["gene_id"] for r in rows
+                 if r.get("status") == status]
+        for status in ("emitted", "not_emitted",
+                       "no_scene_signal")}
+    counts = (recorded or {}).get("counts", {})
+    return {
+        "gene_set": audit.get("gene_set"),
+        "expressed_count": len(audit.get("expressed", [])),
+        "partial_count": len(audit.get("partial", [])),
+        "gap_count": len(audit.get("gap", [])),
+        # Per-design partial-gene emission (increment 101
+        # receipt), three states listed separately, never
+        # merged into the static counts above.
+        "partial_emitted_count": counts.get("emitted", 0),
+        "partial_not_emitted_count": counts.get("not_emitted", 0),
+        "partial_no_scene_signal_count": counts.get(
+            "no_scene_signal", 0),
+        "partial_emitted_ids": ids_by_status["emitted"],
+        "partial_not_emitted_ids": ids_by_status["not_emitted"],
+        "partial_no_scene_signal_ids": ids_by_status[
+            "no_scene_signal"],
+        # Receipt present and identical to a recomputation
+        # from this case's compiled scene; a missing receipt
+        # is False by name, never implied matching.
+        "receipt_matches_recomputed": bool(recorded) and (
+            recorded.get("counts") == recomputed["counts"]
+            and [(r.get("gene_id"), r.get("status"),
+                  r.get("count")) for r in rows]
+            == [(r["gene_id"], r["status"], r["count"])
+                for r in recomputed["genes"]]),
+        "note": ("static expressed/partial/gap counts listed "
+                 "separately; gap genes are engine capability "
+                 "gaps, not planner errors; partial emission "
+                 "states measure this design's compiled scene "
+                 "only -- emitted is preset/typology driven "
+                 "and does not credit the planner with "
+                 "deepening the gene, no_scene_signal genes "
+                 "have no per-design measurement"
+                 if audit.get("gene_set") else
+                 "no gene set for this style; nothing borrowed "
+                 "from another style"),
+    }
+
+
 def _score_case(case: EvalCase, mode: str) -> dict:
     brief = DesignBrief(prompt=case.prompt, use_llm=(mode == "llm"),
                         **case.brief_kwargs)
@@ -697,7 +769,6 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                 _check(name, case.brief_kwargs[name], actual))
 
     expected_source = "llm_planner" if mode == "llm" else "rule_planner"
-    audit = d.gene_audit or {}
     scene = result.scene
     return {
         "case_id": case.case_id,
@@ -716,17 +787,7 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                 "capability_gap_count": len(d.capability_gaps),
                 "degradation_count": len(result.degradations),
             },
-            "gene_expression": {
-                "gene_set": audit.get("gene_set"),
-                "expressed_count": len(audit.get("expressed", [])),
-                "partial_count": len(audit.get("partial", [])),
-                "gap_count": len(audit.get("gap", [])),
-                "note": ("counts listed separately; gap genes are "
-                         "engine capability gaps, not planner errors"
-                         if audit.get("gene_set") else
-                         "no gene set for this style; nothing borrowed "
-                         "from another style"),
-            },
+            "gene_expression": _gene_expression_dimension(result),
             "gene_selection": _gene_selection_dimension(case, d),
             "iteration_context": _iteration_context_dimension(
                 case, result, second),
@@ -863,6 +924,24 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                 "gap_count": sum(
                     c["dimensions"]["gene_expression"]["gap_count"]
                     for c in ok),
+                # Increment 102 per-design partial emission,
+                # three states separate: emitted is scene
+                # presence, not planner deepening credit, and
+                # never merges with the static counts above.
+                "partial_emitted_count": sum(
+                    c["dimensions"]["gene_expression"]
+                    ["partial_emitted_count"] for c in ok),
+                "partial_not_emitted_count": sum(
+                    c["dimensions"]["gene_expression"]
+                    ["partial_not_emitted_count"] for c in ok),
+                "partial_no_scene_signal_count": sum(
+                    c["dimensions"]["gene_expression"]
+                    ["partial_no_scene_signal_count"]
+                    for c in ok),
+                "cases_with_receipt_mismatch": [
+                    c["case_id"] for c in ok
+                    if not c["dimensions"]["gene_expression"]
+                    ["receipt_matches_recomputed"]],
             },
             "gene_selection": {
                 "cases_with_selection": sum(
