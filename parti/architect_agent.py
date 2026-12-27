@@ -1060,6 +1060,18 @@ class ArchitectSession:
                     degs.append(Degradation(
                         "capability_gap", "llm_planner",
                         f"LLM planning unavailable ({exc}); fell back to deterministic rule_planner"))
+                    if decision.gene_selection is not None:
+                        # Same honesty as the other prompt
+                        # receipts (increment 97): the gene subset
+                        # reached the attempted LLM call only; the
+                        # fallback did not consume it.
+                        decision.gene_selection[
+                            "consumed_by_fallback"] = False
+                        decision.assumptions.append(
+                            "style genes: subset was supplied to "
+                            "the attempted LLM call only; the "
+                            "rule-planner fallback did not "
+                            "consume it")
                     if decision.site_strategy_prompt is not None:
                         # The brief reached the attempted LLM call
                         # only; the fallback did not consume it.

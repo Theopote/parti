@@ -175,6 +175,9 @@ def _gene_selection_dimension(case: EvalCase, decision) -> dict:
             "reason": (f"style {basis_style!r} has no gene set; "
                        "nothing borrowed from another style"),
             "planner_recorded_selection": bool(recorded),
+            "recorded_consumed_by_fallback": (
+                recorded.get("consumed_by_fallback")
+                if recorded else None),
         })
         return dim
     selected_ids = [g.id for g in selection.selected]
@@ -221,6 +224,9 @@ def _gene_selection_dimension(case: EvalCase, decision) -> dict:
         "planner_recorded_selection": bool(recorded),
         "recorded_matches_recomputed": (
             recorded.get("selected_ids") == selected_ids
+            if recorded else None),
+        "recorded_consumed_by_fallback": (
+            recorded.get("consumed_by_fallback")
             if recorded else None),
         "note": ("harness recomputation measures retrieval for the "
                  "intent; planner_recorded_selection says whether "
@@ -846,6 +852,14 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                 "full_set_brief_chars": sum(
                     c["dimensions"]["gene_selection"].get(
                         "full_set_brief_chars") or 0 for c in ok),
+                # Parallel to the other three prompt-supply
+                # dimensions (increment 97): rule mode is 0,
+                # llm mode counts cases whose planner recorded
+                # consulting the subset.
+                "planner_recorded_cases": sum(
+                    1 for c in ok
+                    if c["dimensions"]["gene_selection"]
+                    ["planner_recorded_selection"]),
             },
             "iteration_context": {
                 "cases_with_history": sum(

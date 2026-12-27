@@ -1,4 +1,4 @@
-# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96）
+# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97）
 
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
@@ -68,6 +68,20 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   无 key 时整单 `blocked` 并点名原因，一例不跑——绝不把 rule
   planner 的分数贴 LLM 标签。中途回退 rule 的个例在 honesty
   维度点名 `silent_fallback_detected`。
+- 增量 97：四维度（gene_selection / iteration_context /
+  candidate_selection / site_strategy）的 llm 记录分支
+  （`planner_recorded_*`、`recorded_matches_recomputed`、
+  `recorded_consumed_by_fallback`）此前只在 rule 模式验过恒
+  false，现以假 provider（mock `translate_description`、假
+  env 只满足 `llm_configured()`、不触网）跑单例 llm 子集
+  首测：成功时四维度记录存在且与重算一致、五轮调用的
+  style/site/iteration 简报供给格局钉住；假 provider 抛
+  transport 错误时 `silent_fallback_detected` 点名、四维度
+  `recorded_consumed_by_fallback=false`（简报只到尝试调用、
+  rule 回退未消费；gene_selection 此前漏标本轮补齐，
+  其汇总亦补 `planner_recorded_cases` 与另三维度对齐）。
+  **假 provider 结果不是 LLM 成绩、不进基准基线数字**；
+  LLM 是否真按简报推理仍待 Navi BYOK key 实测。
 - 每例独立 `ArchitectSession`，上一例的 proposal context 不污染
   下一例。单例异常隔离为 `status: error`，不拖垮整轮。
 - 不声称：美学质量（不看渲染图）、rule 模式下的 LLM 推理质量、

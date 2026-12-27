@@ -9,9 +9,30 @@ import os
 import unittest
 from unittest import mock
 
+import parti.architect_agent as agent
 from parti.eval_harness import (FIXED_INTENT_SET, EvalCase,
                                 _site_strategy_dimension, run_eval)
+from parti.examples import house
+from parti.llm import LlmTransportError
 from parti.server import handle_eval_request
+
+# Increment 97: fake-provider contract for the llm recorded
+# branches. The env values below only satisfy llm_configured();
+# translate_description is mocked, so no network and no real
+# provider is touched. These runs prove the recording contract
+# only -- they are NOT LLM results and must never enter the
+# benchmark baseline numbers.
+_FAKE_LLM_ENV = {
+    "PARTI_LLM_BASE_URL": "https://fake.invalid",
+    "PARTI_LLM_API_KEY": "fake-not-a-key",
+    "PARTI_LLM_MODEL": "fake-model",
+}
+_RECORDED_DIMS = (
+    ("gene_selection", "planner_recorded_selection"),
+    ("iteration_context", "planner_recorded_iteration_context"),
+    ("candidate_selection", "planner_recorded_candidate_context"),
+    ("site_strategy", "planner_recorded_site_strategy"),
+)
 
 
 def _keys(obj):
@@ -233,6 +254,80 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertEqual(r["cases"], [])
         self.assertIn("PARTI_LLM_API_KEY", r["blocked_reason"])
         self.assertNotIn("summary_by_dimension", r)
+
+    def _run_llm_fake_provider(self, side_effect=None):
+        calls = []
+
+        def fake(prompt, style_context=None,
+                 site_strategy_context=None,
+                 iteration_context=None):
+            calls.append({
+                "style": bool(style_context),
+                "site": bool(site_strategy_context),
+                "iteration": bool(iteration_context)})
+            if side_effect is not None:
+                raise side_effect
+            return house(), []
+
+        with mock.patch.dict(os.environ, _FAKE_LLM_ENV), \
+                mock.patch.object(agent, "translate_description",
+                                  fake):
+            result = run_eval("llm",
+                              cases=[FIXED_INTENT_SET[0]])
+        return result, calls
+
+    def test_llm_recorded_branches_fake_provider(self):
+        # First exercise of the llm recorded branches (until now
+        # only rule-mode恒 false was pinned). One-case subset:
+        # eval cost is real, and a fake provider proves the
+        # contract, not LLM quality.
+        r, calls = self._run_llm_fake_provider()
+        self.assertEqual(r["status"], "ok")
+        # Five rounds reach the (fake) provider: style subset
+        # every round, iteration brief rounds 2-4, site brief
+        # only the site probe round.
+        self.assertEqual(len(calls), 5)
+        self.assertTrue(all(c["style"] for c in calls))
+        self.assertEqual([c["site"] for c in calls],
+                         [False, False, False, False, True])
+        self.assertEqual([c["iteration"] for c in calls],
+                         [False, True, True, True, False])
+        case = r["cases"][0]
+        honesty = case["dimensions"]["honesty"]
+        self.assertTrue(honesty["source_matched"])
+        self.assertFalse(honesty["silent_fallback_detected"])
+        for dim, flag in _RECORDED_DIMS:
+            d = case["dimensions"][dim]
+            self.assertTrue(d[flag], dim)
+            self.assertTrue(d["recorded_matches_recomputed"], dim)
+            # No fallback happened; nothing claims consumption
+            # either way.
+            self.assertIsNone(
+                d["recorded_consumed_by_fallback"], dim)
+            self.assertEqual(
+                r["summary_by_dimension"][dim]
+                ["planner_recorded_cases"], 1, dim)
+
+    def test_llm_fallback_fake_provider_named_not_consumed(self):
+        r, calls = self._run_llm_fake_provider(
+            side_effect=LlmTransportError("fake provider down"))
+        self.assertEqual(len(calls), 5)
+        case = r["cases"][0]
+        honesty = case["dimensions"]["honesty"]
+        self.assertFalse(honesty["source_matched"])
+        self.assertTrue(honesty["silent_fallback_detected"])
+        self.assertEqual(
+            r["summary_by_dimension"]["honesty"]
+            ["silent_fallback_cases"], [case["case_id"]])
+        for dim, flag in _RECORDED_DIMS:
+            d = case["dimensions"][dim]
+            # The briefs were supplied to the attempted call and
+            # recorded, but the rule fallback did not consume
+            # them -- named False, never silently implied used.
+            self.assertTrue(d[flag], dim)
+            self.assertTrue(d["recorded_matches_recomputed"], dim)
+            self.assertIs(
+                d["recorded_consumed_by_fallback"], False, dim)
 
     def test_validation(self):
         with self.assertRaises(ValueError):
