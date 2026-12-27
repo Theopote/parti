@@ -9,7 +9,8 @@ import os
 import unittest
 from unittest import mock
 
-from parti.eval_harness import FIXED_INTENT_SET, EvalCase, run_eval
+from parti.eval_harness import (FIXED_INTENT_SET, EvalCase,
+                                _site_strategy_dimension, run_eval)
 from parti.server import handle_eval_request
 
 
@@ -41,13 +42,15 @@ class EvalHarnessTests(unittest.TestCase):
                        "ranking", "grade"):
             self.assertNotIn(banned, set(_keys(r)))
         # Increment 94 adds iteration_context, increment 95
-        # candidate_selection; the set grows by exactly those
-        # dimensions, nothing merged or dropped.
+        # candidate_selection, increment 96 site_strategy; the
+        # set grows by exactly those dimensions, nothing merged
+        # or dropped.
         self.assertEqual(set(r["summary_by_dimension"]),
                          {"intent", "constraints", "honesty",
                           "gene_expression", "gene_selection",
                           "iteration_context",
-                          "candidate_selection", "compile"})
+                          "candidate_selection", "site_strategy",
+                          "compile"})
         first = r["cases"][0]["dimensions"]
         self.assertEqual(first["intent"]["mismatches"], [])
         self.assertEqual(first["constraints"]["matched_count"], 3)
@@ -121,10 +124,10 @@ class EvalHarnessTests(unittest.TestCase):
                              "actual_style_mirrors_llm_path")
             self.assertIn("no fixture injected",
                           d["history_source"])
-        # Increment 95: the candidate probe adds two more
-        # rounds; provenance names the honest total instead of
-        # the old two-call figure.
-        self.assertIn("up to four BYOK calls per case",
+        # Increments 95/96: candidate + site probes add rounds;
+        # provenance names the honest total instead of the old
+        # two-call figure.
+        self.assertIn("up to five BYOK calls per case",
                       r["provenance"]["candidate_probe_per_case"])
         self.assertIn("not an architect preference",
                       r["provenance"]["candidate_probe_per_case"])
@@ -152,6 +155,45 @@ class EvalHarnessTests(unittest.TestCase):
             self.assertFalse(
                 d["planner_recorded_candidate_context"])
             self.assertIsNone(d["recorded_matches_recomputed"])
+        # Site strategy (increment 96), same full run: probe
+        # facts are harness declarations, all three statuses
+        # occur and stay separate in the brief, blocked is not
+        # auto-resolved, rule mode records no prompt supply.
+        site = r["summary_by_dimension"]["site_strategy"]
+        self.assertEqual(site["cases_with_site_probe"], 8)
+        self.assertEqual(site["cases_with_mismatch"], [])
+        self.assertEqual(site["invariant_checked_count"], 56)
+        self.assertEqual(site["invariant_matched_count"], 56)
+        self.assertEqual(
+            (site["proposed_count"], site["conflict_count"],
+             site["blocked_count"]), (32, 16, 8))
+        self.assertEqual(site["planner_recorded_cases"], 0)
+        self.assertIn("not the user's site",
+                      r["provenance"]["site_probe_per_case"])
+        for c in r["cases"]:
+            d = c["dimensions"]["site_strategy"]
+            self.assertTrue(d["available"])
+            self.assertIn("not the user's site",
+                          d["probe_facts_basis"])
+            self.assertEqual(
+                d["strategy_ids_by_status"]["blocked"],
+                ["terrain_stepped_section"])
+            self.assertIn("borrow_view_s_blocked",
+                          d["strategy_ids_by_status"]["conflict"])
+            self.assertFalse(d["planner_recorded_site_strategy"])
+            self.assertIsNone(d["recorded_matches_recomputed"])
+
+    def test_site_strategy_probe_facts_named_not_user_site(self):
+        # Fast single-case pin (increment 96): probe facts are
+        # harness declarations, blocked stays blocked, and rule
+        # mode records no prompt supply to claim otherwise.
+        d = _site_strategy_dimension(FIXED_INTENT_SET[0], "rule")
+        self.assertEqual(d["mismatches"], [])
+        self.assertIn("not the user's site", d["probe_facts_basis"])
+        self.assertEqual(d["entrance_source"],
+                         "caller-stated (probe declaration)")
+        self.assertFalse(d["planner_recorded_site_strategy"])
+        self.assertIsNone(d["recorded_matches_recomputed"])
 
     def test_gene_selection_mismatch_and_no_gene_set_named(self):
         withheld = EvalCase(

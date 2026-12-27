@@ -1,4 +1,4 @@
-# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95）
+# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96）
 
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
@@ -43,9 +43,21 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   `carried_from_session`+源版本、选定策略/轴向/偏离与逐个
   落选理由进重算简报、评估指标扣下不进简报、回执字符一致。
   `planner_recorded_candidate_context` 单列，rule 模式恒
-  false。代价：每例共四轮 planner 调用，llm 模式至多四次
-  BYOK 调用（总图轮不咨询 LLM，降级里具名；provenance
-  具名）。
+  false。代价见 site_strategy 条的合计。
+- `site_strategy`（增量 96）：每例独立探针 session 跑一轮
+  **harness 具名声明的探针场地事实**（20x16 地块、南临街、
+  声明的 S 景观/偏好朝向、南侧高邻建、1.2m 高差但高边未
+  声明——特意使 proposed/conflict/blocked 三类都出现；
+  明说不是用户场地，不在声明外发明景观/朝向）。harness
+  按增量 91 LLM 路径同口径确定性重算策略简报，逐项核：
+  三类都出现、简报分节与条目状态一致、每条 basis+
+  not_claimed 进简报、blocked 在最终回执仍 blocked 且简报
+  明令不得发明缺失事实、conflict 明令以 capability_gaps
+  点名策略 id、入口边来源具名（探针声明 caller-stated）、
+  最终回执 id 集与重算一致。`planner_recorded_site_strategy`
+  单列，rule 模式与总图轮恒 false。代价：每例共五轮
+  planner 调用，llm 模式至多五次 BYOK 调用（总图轮不咨询
+  LLM，降级里具名；provenance 具名）。
 - `compile`：shell / instance / sweep 计数与是否建成。
 
 ## 模式与诚实边界
@@ -112,3 +124,14 @@ gene-retrieval.md「用途词扩展」。
 20290 字符，planner 记录 0。这只证明携带+裁剪契约，
 不证明 LLM 会尊重携带的选定而不漂移回落选策略——
 待 BYOK key 跑 llm 模式实测。
+
+## site_strategy 首跑（2026-12-27，rule 模式，8 例）
+
+8/8 例探针轮完成，不变量 56/56（每例 7 项），proposed 32 /
+conflict 16 / blocked 8（每例 4/2/1，探针事实同构如实），
+简报合计 40296 字符，planner 记录 0。这只证明简报分节+
+basis/not_claimed+blocked 不自动解决的契约，不证明 LLM
+拿到简报后真会按 conflict/blocked 纪律推理（靠冲突一侧
+须 capability_gap 点名、缺失事实不发明）——待 BYOK key
+跑 llm 模式实测。探针事实是 harness 声明、不是任何真实
+场地；总图例探针地块与决策场地不一致具名不缩放。

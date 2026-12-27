@@ -5,7 +5,7 @@ deterministic checks listed separately per dimension -- intent match,
 stated-constraint match, honesty/provenance, style-gene expression,
 style-gene retrieval (increment 90), iteration context
 (increment 94), candidate selection carry (increment 95),
-compile outcome. Dimensions
+site strategy (increment 96), compile outcome. Dimensions
 are never merged into one score: a
 planner that matches style but silently falls back, or compiles
 cleanly while ignoring the brief, must stay visible as exactly that.
@@ -47,8 +47,15 @@ that session, checking the selection is carried by name -- axes,
 departures and non-selection reasons in the recomputed brief,
 evaluation metrics withheld, origin recorded as carried rather
 than a fresh choice. The probe selection is a contract exercise,
-not an architect preference and not a ranking. Extra rounds mean
-llm mode makes up to four BYOK calls per case (masterplan rounds
+not an architect preference and not a ranking. The
+site_strategy dimension runs one more probe round per case with
+harness-declared probe site facts (named as probe declarations,
+never as the user's site; no view or orientation claim beyond
+what the probe explicitly states), recomputing the strategy
+brief and checking proposed/conflict/blocked stay separate with
+basis and not_claimed, blocked entries are not auto-resolved,
+and the entrance-edge source is named. Extra rounds mean llm
+mode makes up to five BYOK calls per case (masterplan rounds
 do not consult the LLM, named in their degradations).
 Expectations are
 derived from the intent text itself, not fitted to current planner
@@ -63,6 +70,8 @@ from typing import Optional
 from .architect_agent import ArchitectSession, DesignBrief, llm_configured
 from .gene_retrieval import select_genes_for_intent
 from .iteration_context import iteration_brief
+from .site import NeighborBuilding, Setbacks, SiteContext
+from .site_strategy import derive_site_strategies, strategy_brief
 from .style_genes import gene_brief_for_style
 
 EVAL_SET_VERSION = "intent-set-v1"
@@ -455,6 +464,142 @@ def _candidate_selection_dimension(case: EvalCase, mode: str) -> dict:
     return dim
 
 
+def _site_strategy_dimension(case: EvalCase, mode: str) -> dict:
+    """Probe site round in its own session (increment 96).
+
+    The site facts are harness-declared probe declarations, named
+    as such in the receipt: a 20x16 plot, south street, a stated
+    S view/preference, a tall south neighbour, and a 1.2 m terrain
+    drop with no high edge stated -- chosen so proposed, conflict
+    and blocked entries all occur and the separation contract is
+    actually exercised. They are not the user's site, and no
+    landscape or orientation claim is made beyond the stated
+    probe facts. The brief is recomputed deterministically exactly
+    as the LLM path builds it (increment 91).
+    """
+    ctx = SiteContext(
+        20, 16,
+        setbacks=Setbacks(south=4, north=1, east=1, west=1),
+        street_edges=("south",),
+        preferred_main_orientation="S", max_coverage=0.5)
+    neighbors = [NeighborBuilding(
+        "ProbeSouthTower", 5, -20, 15, -6, 30)]
+    probe_kwargs = {
+        "site_context": ctx, "site_neighbors": neighbors,
+        "entrance_edge": "south", "view_compass": "S",
+        "terrain_drop_m": 1.2, "terrain_high_edge": None}
+    kwargs = dict(case.brief_kwargs)
+    if case.expected_masterplan is not True:
+        # Align the decision site with the probe plot; a
+        # masterplan case keeps its own site size (the probe
+        # plot is too small to subdivide) and the plot/decision
+        # mismatch is named in assumptions, never rescaled.
+        kwargs.update({"site_width_m": 20.0,
+                       "site_depth_m": 16.0})
+    session = ArchitectSession(f"eval-{case.case_id}-site-probe")
+    result = session.design(DesignBrief(
+        prompt=case.prompt, use_llm=(mode == "llm"),
+        **kwargs, **probe_kwargs))
+    d = result.decision
+    recomputed = derive_site_strategies(ctx, neighbors=neighbors,
+                                        entrance_edge="south",
+                                        view_compass="S",
+                                        terrain_drop_m=1.2)
+    brief_text = strategy_brief(recomputed)
+    by_status = {st: [e for e in recomputed.strategies
+                      if e.status == st]
+                 for st in ("proposed", "conflict", "blocked")}
+    # Parse the brief's status sections: each entry id must sit
+    # under its own status header, in proposed/conflict/blocked
+    # order -- separation in the data is not enough if the prompt
+    # rendering mixes them.
+    sections, current = {}, None
+    for line in brief_text.splitlines():
+        for st in by_status:
+            if line == f"{st.upper()} ({len(by_status[st])}):":
+                current = st
+                sections[st] = []
+        if current and line.startswith("- ["):
+            sections[current].append(
+                line.split("]", 1)[0][3:])
+    final = {e["id"]: e["status"] for e in
+             (d.site_strategies or {}).get("strategies", [])}
+    recorded = d.site_strategy_prompt
+    checks = [
+        _check("all_statuses_present", True,
+               all(by_status[st] for st in by_status)),
+        _check("brief_sections_separate_by_status", True,
+               list(sections) == ["proposed", "conflict",
+                                  "blocked"]
+               and all(sections[st]
+                       == [e.id for e in by_status[st]]
+                       for st in by_status)),
+        _check("basis_and_not_claimed_in_brief", True,
+               all(e.basis and e.not_claimed
+                   and all(b["detail"] in brief_text
+                           for b in e.basis)
+                   and all(n in brief_text
+                           for n in e.not_claimed)
+                   for e in recomputed.strategies)),
+        _check("blocked_not_auto_resolved", True,
+               all(final.get(e.id) == "blocked"
+                   for e in by_status["blocked"])
+               and "instead of inventing the fact" in brief_text),
+        _check("conflict_instruction_named", True,
+               "capability_gaps" in brief_text
+               and "naming that strategy id" in brief_text),
+        _check("entrance_source_named", True,
+               any("entrance edge 'south'" in a
+                   for a in d.assumptions)
+               and (recorded is None
+                    or recorded.get("entrance_source")
+                    == "caller-stated")),
+        _check("final_receipt_matches_recomputed_ids", True,
+               set(final) == {e.id
+                              for e in recomputed.strategies}),
+    ]
+    dim = _dimension(checks)
+    dim.update({
+        "available": True,
+        "probe_facts_basis": (
+            "harness-declared probe site facts (20x16 plot, "
+            "south street, stated S view/preference, tall south "
+            "probe neighbour, 1.2 m terrain drop with high edge "
+            "unstated) chosen to exercise proposed/conflict/"
+            "blocked separation; not the user's site, and no "
+            "landscape or orientation claim beyond the stated "
+            "probe facts"),
+        "strategy_ids_by_status": {
+            st: [e.id for e in by_status[st]] for st in by_status},
+        "proposed_count": len(by_status["proposed"]),
+        "conflict_count": len(by_status["conflict"]),
+        "blocked_count": len(by_status["blocked"]),
+        "degradation_kinds": [x.kind
+                              for x in recomputed.degradations],
+        "entrance_edge": "south",
+        "entrance_source": "caller-stated (probe declaration)",
+        "brief_chars": len(brief_text),
+        "selection_source": "harness_recomputed_for_eval",
+        "planner_recorded_site_strategy": bool(recorded),
+        "recorded_matches_recomputed": (
+            recorded.get("chars") == len(brief_text)
+            and recorded.get("strategy_ids_by_status") == {
+                st: [e.id for e in by_status[st]]
+                for st in by_status}
+            if recorded else None),
+        "recorded_consumed_by_fallback": (
+            recorded.get("consumed_by_fallback")
+            if recorded else None),
+        "probe_round_source": d.source,
+        "note": ("recomputation measures the brief separation "
+                 "contract; planner_recorded_site_strategy says "
+                 "whether the planner itself supplied it to an "
+                 "LLM prompt (LLM path only; rule mode and "
+                 "masterplan rounds never record it)"),
+    })
+    return dim
+
+
 def _score_case(case: EvalCase, mode: str) -> dict:
     brief = DesignBrief(prompt=case.prompt, use_llm=(mode == "llm"),
                         **case.brief_kwargs)
@@ -523,6 +668,7 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                 case, result, second),
             "candidate_selection": _candidate_selection_dimension(
                 case, mode),
+            "site_strategy": _site_strategy_dimension(case, mode),
             "compile": {
                 "shell_count": len(scene.shells),
                 "instance_count": len(scene.instances),
@@ -573,9 +719,18 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "then a following round checking the selection is "
             "carried by name; probe selection is not an "
             "architect preference or a ranking; llm mode makes "
-            "up to four BYOK calls per case in total "
-            "(masterplan rounds do not consult the LLM, named "
-            "in their degradations)"),
+            "up to five BYOK calls per case in total including "
+            "the site probe round (masterplan rounds do not "
+            "consult the LLM, named in their degradations)"),
+        "site_probe_per_case": (
+            "own probe session with harness-declared probe site "
+            "facts (not the user's site; stated S view/preference "
+            "and tall south probe neighbour are probe "
+            "declarations, terrain high edge left unstated so a "
+            "blocked entry occurs), checking proposed/conflict/"
+            "blocked separation, basis + not_claimed in the "
+            "brief, blocked not auto-resolved, and entrance-edge "
+            "source named"),
         "scoring": ("deterministic checks per dimension, listed "
                     "separately; no merged score by design"),
     }
@@ -751,6 +906,38 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     if c["dimensions"]["candidate_selection"]
                     ["mismatches"]],
             },
+            "site_strategy": {
+                "cases_with_site_probe": sum(
+                    1 for c in ok
+                    if c["dimensions"]["site_strategy"]
+                    ["available"]),
+                "proposed_count": sum(
+                    c["dimensions"]["site_strategy"].get(
+                        "proposed_count", 0) for c in ok),
+                "conflict_count": sum(
+                    c["dimensions"]["site_strategy"].get(
+                        "conflict_count", 0) for c in ok),
+                "blocked_count": sum(
+                    c["dimensions"]["site_strategy"].get(
+                        "blocked_count", 0) for c in ok),
+                "brief_chars": sum(
+                    c["dimensions"]["site_strategy"].get(
+                        "brief_chars", 0) for c in ok),
+                "planner_recorded_cases": sum(
+                    1 for c in ok
+                    if c["dimensions"]["site_strategy"]
+                    ["planner_recorded_site_strategy"]),
+                "invariant_matched_count": sum(
+                    c["dimensions"]["site_strategy"]
+                    ["matched_count"] for c in ok),
+                "invariant_checked_count": sum(
+                    c["dimensions"]["site_strategy"]
+                    ["checked_count"] for c in ok),
+                "cases_with_mismatch": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["site_strategy"]
+                    ["mismatches"]],
+            },
             "compile": {
                 "built_cases": sum(
                     1 for c in ok
@@ -769,6 +956,12 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "whether an LLM actually deepens partial genes when "
             "given the iteration brief (needs BYOK key run; the "
             "dimension checks the trimming contract only)",
+            "whether an LLM actually reasons with site "
+            "strategies -- leaning on a conflict side only with "
+            "a named capability_gap, never inventing a blocked "
+            "fact (needs BYOK key run; the dimension checks the "
+            "brief separation contract on harness-declared "
+            "probe site facts only)",
             "whether an LLM respects a carried candidate "
             "selection instead of drifting to a non-selected "
             "strategy (needs BYOK key run; the dimension checks "
