@@ -1,4 +1,4 @@
-# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97，site_strategy 处置回执增量 99）
+# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97，site_strategy 处置回执增量 99，partial 焦点处置回执增量 100）
 
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
@@ -33,7 +33,15 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   具名、expressed id 不进简报、回执字符数与简报一致。
   `planner_recorded_iteration_context` 单列——rule 模式恒为
   false，重算不冒充 planner 已咨询；LLM 模式记录存在时与重算
-  比对，回退未消费单列。
+  比对，回退未消费单列。增量 100 加 partial 焦点处置计数
+  （`partial_focus_disposition_counts`+basis，汇总三态分列）：
+  与冲突提案/场地策略回执相反，partial 基因在
+  capability_gaps 点名是「未能深化/倚靠缺失部分」信号
+  （简报明令深化成功者不进 capability_gaps），咨询后未点名
+  记 `unnamed_no_evidence`——基因 capability 是基因集静态
+  分类、非逐设计测量，深化与忽略不可区分，不冒充已深化；
+  rule 模式回执未裁剪枚举上一轮 partial 为 not_consulted，
+  总数可大于重算裁剪后的焦点数，basis 具名。
 - `candidate_selection`（增量 95）：每例独立探针 session 跑真实
   选定流程——`design_candidates` 固定探针候选
   `cand_b_spatial_alternative` 选定、**不给选定理由**（harness

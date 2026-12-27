@@ -314,7 +314,11 @@ def build_messages(description: str,
         system += (
             "\nIteration context for this session follows "
             "below. Treat the partial genes as this round's "
-            "design focus, never fake a gap gene (name its id "
+            "design focus: name a partial gene id in "
+            "capability_gaps only if you cannot deepen it or "
+            "the program leans on its missing part (a partial "
+            "gene you did deepen does not belong there), "
+            "never fake a gap gene (name its id "
             "in capability_gaps if the program leans on it), "
             "and do not silently switch to a non-selected "
             "candidate's strategy.\n\n"

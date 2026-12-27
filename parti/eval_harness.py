@@ -350,6 +350,20 @@ def _iteration_context_dimension(case: EvalCase, first, second) -> dict:
             recorded.get("consumed_by_fallback")
             if recorded else None),
         "second_round_source": d2.source,
+        # Increment 100: partial-focus disposition from the
+        # second decision's receipt. Naming in capability_gaps
+        # is the not-deepened signal here; unnamed is
+        # deepened-or-ignored indistinguishable (static gene
+        # capability), never credited as deepened. In rule
+        # mode the receipt enumerates the previous audit's
+        # partial genes untrimmed as not_consulted, so its
+        # total can exceed the recomputed trimmed
+        # partial_focus_count -- the basis says which.
+        "partial_focus_disposition_counts": (
+            (d2.partial_focus_disposition or {}).get(
+                "counts", {})),
+        "partial_focus_disposition_basis": (
+            (d2.partial_focus_disposition or {}).get("basis")),
         "note": ("recomputation measures the trimming contract; "
                  "planner_recorded_iteration_context says whether "
                  "the planner itself supplied it to an LLM prompt "
@@ -941,6 +955,20 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     1 for c in ok
                     if c["dimensions"]["iteration_context"]
                     ["planner_recorded_iteration_context"]),
+                "partial_focus_named_in_capability_gaps_count":
+                    sum(c["dimensions"]["iteration_context"].get(
+                        "partial_focus_disposition_counts", {}
+                        ).get("named_in_capability_gaps", 0)
+                        for c in ok),
+                "partial_focus_unnamed_no_evidence_count": sum(
+                    c["dimensions"]["iteration_context"].get(
+                        "partial_focus_disposition_counts", {}
+                        ).get("unnamed_no_evidence", 0)
+                    for c in ok),
+                "partial_focus_not_consulted_count": sum(
+                    c["dimensions"]["iteration_context"].get(
+                        "partial_focus_disposition_counts", {}
+                        ).get("not_consulted", 0) for c in ok),
                 "invariant_matched_count": sum(
                     c["dimensions"]["iteration_context"]
                     ["matched_count"] for c in ok),

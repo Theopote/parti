@@ -31,6 +31,24 @@ This module renders both into one intent-trimmed brief:
 The receipt returned alongside the brief records exactly what
 was supplied and what was withheld, mirroring
 ``site_strategy_prompt`` (increment 91).
+
+Increment 100 adds ``partial_focus_disposition_receipt``. Its
+semantics differ from the conflict-proposal (98) and
+site-strategy (99) receipts, and the difference is the point:
+a successfully deepened partial gene must NOT be named in
+``capability_gaps`` -- that channel records what could not be
+expressed, so naming there means the planner leaned on the
+gene's missing part or could not deepen it. The gene audit
+cannot settle the rest either: ``capability`` is a static
+classification of the gene set (``parti.critique_pipeline``
+lists genes by it), not a measurement of this design, so a
+partial gene never transitions to expressed within a style.
+Consulted-but-unnamed is therefore recorded as
+``unnamed_no_evidence`` -- deepened or ignored, the system
+cannot distinguish, and the receipt says so instead of
+crediting a deepening nobody verified. Resolving that
+ambiguity needs a design-dependent gene-expression check or a
+dedicated self-report channel; neither exists yet.
 """
 from __future__ import annotations
 
@@ -132,7 +150,11 @@ def iteration_brief(proposal_context: Optional[dict],
                 f"the decision record).")
             lines.append(
                 "PARTIAL genes to deepen this round "
-                f"({len(focus)}): {focus or 'none'}")
+                f"({len(focus)}): {focus or 'none'}. Name a "
+                "partial gene id in capability_gaps only if you "
+                "cannot deepen it or the program leans on its "
+                "missing part; a partial gene you did deepen "
+                "does not belong in capability_gaps.")
             if withheld:
                 lines.append(
                     "Partial genes withheld from this round's "
@@ -237,3 +259,86 @@ def iteration_brief(proposal_context: Optional[dict],
     brief = "\n".join(lines)
     receipt["chars"] = len(brief)
     return brief, receipt
+
+
+def partial_focus_disposition_receipt(focus_ids, capability_gap_texts,
+                                      *, consulted: bool, basis: str,
+                                      withheld_ids=(),
+                                      not_applied_ids=(),
+                                      gap_ids=()) -> dict:
+    """Increment 100: what evidence exists per partial focus gene?
+
+    ``focus_ids`` are the partial genes actually supplied to the
+    LLM as this round's focus when consulted (the trimmed
+    ``partial_focus_ids`` of the iteration receipt), or the
+    previous audit's partial genes enumerated when not -- so
+    what was not faced stays visible. Three states, never
+    merged:
+
+    * ``named_in_capability_gaps`` -- the LLM named the gene id
+      in capability_gaps, which the brief instructs only when
+      it cannot deepen the gene or the program leans on its
+      missing part. Evidence the gene was faced and reported
+      as not fully deepened; the opposite signal from the
+      conflict receipts, where naming is the success state.
+    * ``unnamed_no_evidence`` -- consulted but unnamed. This
+      may mean the gene was deepened (correctly absent from
+      capability_gaps) or ignored; the gene audit cannot
+      distinguish because capability is a static gene-set
+      classification, not a per-design measurement. Recorded
+      as no evidence, never credited as deepened.
+    * ``not_consulted`` -- rule planner, fallback after a
+      failed call, masterplan, rollback, empty prompt, or no
+      previous audit; named by ``basis``.
+
+    Partial genes withheld by the intent subset, partial genes
+    of a previous style not applied, and gap genes are listed
+    separately and never counted in the three states.
+    """
+    texts = [t for t in (capability_gap_texts or ()) if t]
+    rows = []
+    counts = {"named_in_capability_gaps": 0,
+              "unnamed_no_evidence": 0,
+              "not_consulted": 0}
+    seen = set()
+    for gene_id in focus_ids or ():
+        if not isinstance(gene_id, str) or not gene_id:
+            raise ValueError(
+                f"partial focus gene id must be a non-empty "
+                f"string, got {gene_id!r}")
+        if gene_id in seen:
+            raise ValueError(
+                f"duplicate partial focus gene id {gene_id!r}; "
+                "naming it in capability_gaps could not "
+                "identify one focus entry")
+        seen.add(gene_id)
+        if not consulted:
+            disposition = "not_consulted"
+        elif any(gene_id in t for t in texts):
+            disposition = "named_in_capability_gaps"
+        else:
+            disposition = "unnamed_no_evidence"
+        counts[disposition] += 1
+        rows.append({"gene_id": gene_id,
+                     "disposition": disposition})
+    return {
+        "planner_consulted": consulted,
+        "basis": basis,
+        "genes": rows,
+        "counts": counts,
+        "partial_withheld_ids_not_counted": list(withheld_ids),
+        "partial_not_applied_ids_not_counted": list(
+            not_applied_ids),
+        "gap_ids_not_counted": list(gap_ids),
+        "note": ("named_in_capability_gaps means the planner "
+                 "reported it could not deepen the gene or "
+                 "leaned on its missing part -- not a "
+                 "deepening success. unnamed_no_evidence "
+                 "means deepened-or-ignored cannot be "
+                 "distinguished: gene capability is a static "
+                 "gene-set classification, not a per-design "
+                 "measurement, so no deepening is credited "
+                 "without evidence. Withheld, not-applied and "
+                 "gap genes are listed uncounted; nothing "
+                 "here is auto-resolved"),
+    }

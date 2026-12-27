@@ -40,7 +40,8 @@ from .critique_pipeline import run_architectural_critique
 from .style import PRESETS
 from .gene_retrieval import (conflict_disposition_receipt,
                              select_genes_for_intent)
-from .iteration_context import iteration_brief
+from .iteration_context import (iteration_brief,
+                                partial_focus_disposition_receipt)
 from .style_genes import STYLE_GENE_SETS, genes_for_style
 from .typology import TYPOLOGIES, solve_typology
 
@@ -271,6 +272,18 @@ class PartiDecision:
     # required when leaning on a conflict / needing a blocked
     # fact. None only before design() fills it.
     site_strategy_disposition: Optional[dict] = None
+    # Increment 100: per-gene disposition of the previous
+    # audit's partial focus genes. Unlike the two receipts
+    # above, naming in capability_gaps is the not-deepened
+    # signal (the brief instructs it only when the planner
+    # cannot deepen the gene or leans on its missing part),
+    # and consulted-but-unnamed is unnamed_no_evidence:
+    # deepened-or-ignored cannot be distinguished because
+    # gene capability is a static gene-set classification,
+    # not a per-design measurement. Withheld / not-applied /
+    # gap genes listed uncounted. None only before design()
+    # fills it; every completed design carries the receipt.
+    partial_focus_disposition: Optional[dict] = None
 
 
 @dataclass
@@ -1277,6 +1290,96 @@ class ArchitectSession:
                 f"capability_gaps is not proof the choice was "
                 f"sound, and no proposal was auto-arbitrated")
 
+        # Increment 100: partial-focus disposition receipt.
+        # When the iteration brief reached an LLM call (or an
+        # attempted one), the focus checked is the trimmed set
+        # actually supplied; otherwise the previous audit's
+        # partial genes are enumerated untrimmed as
+        # not_consulted (no subset trimming was performed for a
+        # prompt that never happened), and a previous style's
+        # partial genes are listed not-applied, never counted.
+        _ctx = decision.proposal_context
+        _receipt_pc = ((decision.iteration_context_prompt or {})
+                       .get("proposal_context"))
+        if _ctx is None:
+            _pf_focus, _pf_withheld = [], []
+            _pf_not_applied, _pf_gap = [], []
+            _pf_consulted = False
+            _pf_basis = ("no_previous_gene_audit_"
+                         "no_partial_focus")
+        elif _receipt_pc is not None and (
+                _llm_consulted or _llm_attempt_failed):
+            _pf_focus = _receipt_pc["partial_focus_ids"]
+            _pf_gap = _receipt_pc["gap_ids"]
+            if _receipt_pc["applied"]:
+                _pf_withheld = _receipt_pc[
+                    "partial_withheld_ids"]
+                _pf_not_applied = []
+            else:
+                _pf_withheld = []
+                _pf_not_applied = _receipt_pc[
+                    "partial_withheld_ids"]
+            _pf_consulted = _llm_consulted
+            if _llm_consulted and _receipt_pc["applied"]:
+                _pf_basis = ("llm_capability_gaps_checked_"
+                             "for_partial_gene_id")
+            elif _llm_consulted:
+                _pf_basis = ("llm_consulted_previous_audit_"
+                             "style_mismatch_not_applied")
+            else:
+                _pf_basis = ("llm_call_failed_rule_fallback_"
+                             "did_not_consume_iteration_context")
+        else:
+            _pf_gap = _ctx["gap_ids"]
+            _pf_withheld = []
+            if _ctx["style_id"] == decision.style_id:
+                _pf_focus = _ctx["partial_ids"]
+                _pf_not_applied = []
+                _pf_suffix = ""
+            else:
+                _pf_focus = []
+                _pf_not_applied = _ctx["partial_ids"]
+                _pf_suffix = ("_previous_audit_style_"
+                              "mismatch_not_applied")
+            _pf_consulted = False
+            if _rollback_of is not None:
+                _pf_basis = ("rollback_rederived_llm_not_"
+                             "rerun_original_disposition_not_"
+                             "carried" + _pf_suffix)
+            elif decision.is_masterplan:
+                _pf_basis = ("masterplan_llm_not_consulted"
+                             + _pf_suffix)
+            elif not brief.prompt.strip():
+                _pf_basis = ("empty_prompt_no_iteration_"
+                             "context_supplied_to_llm"
+                             + _pf_suffix)
+            else:
+                _pf_basis = ("rule_planner_llm_not_consulted"
+                             + _pf_suffix)
+        decision.partial_focus_disposition = (
+            partial_focus_disposition_receipt(
+                _pf_focus, _llm_gap_texts,
+                consulted=_pf_consulted, basis=_pf_basis,
+                withheld_ids=_pf_withheld,
+                not_applied_ids=_pf_not_applied,
+                gap_ids=_pf_gap))
+        _pf_counts = decision.partial_focus_disposition["counts"]
+        if sum(_pf_counts.values()):
+            decision.assumptions.append(
+                f"partial focus genes: "
+                f"{_pf_counts['named_in_capability_gaps']} "
+                f"named_in_capability_gaps / "
+                f"{_pf_counts['unnamed_no_evidence']} "
+                f"unnamed_no_evidence / "
+                f"{_pf_counts['not_consulted']} not_consulted "
+                f"({_pf_basis}); naming a partial gene in "
+                f"capability_gaps reports it could not be "
+                f"deepened or the program leans on its missing "
+                f"part, and unnamed is deepened-or-ignored "
+                f"indistinguishable (gene capability is a "
+                f"static gene-set classification), so no "
+                f"deepening is credited without evidence")
+
         # Gene self-audit closed loop (increment 84): every design
         # is critiqued against its style's culture genes and the
         # result lands in the decision record (snapshot + log) and
@@ -1388,6 +1491,8 @@ class ArchitectSession:
             "site_strategy_prompt": decision.site_strategy_prompt,
             "iteration_context_prompt":
                 decision.iteration_context_prompt,
+            "partial_focus_disposition":
+                decision.partial_focus_disposition,
         })
         return DesignResult(
             session_id=self.session_id,

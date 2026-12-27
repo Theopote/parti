@@ -317,6 +317,21 @@ class EvalHarnessTests(unittest.TestCase):
             self.assertEqual(
                 r["summary_by_dimension"][dim]
                 ["planner_recorded_cases"], 1, dim)
+        # Increment 100: fake provider names no partial gene,
+        # so every focus gene is unnamed_no_evidence --
+        # deepened-or-ignored indistinguishable, never
+        # credited as deepened.
+        it = case["dimensions"]["iteration_context"]
+        self.assertEqual(
+            it["partial_focus_disposition_counts"], {
+                "named_in_capability_gaps": 0,
+                "unnamed_no_evidence":
+                    it["partial_focus_count"],
+                "not_consulted": 0})
+        self.assertEqual(
+            r["summary_by_dimension"]["iteration_context"]
+            ["partial_focus_unnamed_no_evidence_count"],
+            it["partial_focus_count"])
 
     def test_llm_fallback_fake_provider_named_not_consumed(self):
         r, calls = self._run_llm_fake_provider(
@@ -338,6 +353,14 @@ class EvalHarnessTests(unittest.TestCase):
             self.assertTrue(d["recorded_matches_recomputed"], dim)
             self.assertIs(
                 d["recorded_consumed_by_fallback"], False, dim)
+        # Increment 100: fallback never consumed the iteration
+        # brief, so the supplied focus genes are not_consulted.
+        it = case["dimensions"]["iteration_context"]
+        self.assertEqual(
+            it["partial_focus_disposition_counts"]
+            ["not_consulted"], it["partial_focus_count"])
+        self.assertIn("did_not_consume_iteration_context",
+                      it["partial_focus_disposition_basis"])
 
     def _run_llm_fake_mediterranean(self, gaps=None,
                                     side_effect=None):

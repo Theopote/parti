@@ -13,8 +13,10 @@ from unittest import mock
 import parti.architect_agent as agent
 from parti.architect_agent import ArchitectSession, DesignBrief
 from parti.examples import house
-from parti.iteration_context import iteration_brief
-from parti.llm import LlmConfigError, build_messages
+from parti.iteration_context import (iteration_brief,
+                                     partial_focus_disposition_receipt)
+from parti.llm import (CapabilityGap, GapKind, LlmConfigError,
+                       build_messages)
 
 CTX = {
     "source_version": 3,
@@ -301,6 +303,128 @@ class TestCandidateSelectionCarry(unittest.TestCase):
             rb.decision.candidate_comparison_source)
         r = s.design(DesignBrief(prompt="住宅", use_llm=False))
         self.assertIsNone(r.decision.candidate_comparison)
+
+
+class TestPartialFocusDisposition(unittest.TestCase):
+    """Increment 100: naming is the not-deepened signal here,
+    and unnamed is deepened-or-ignored indistinguishable --
+    gene capability is a static gene-set classification, so
+    no deepening is credited without evidence."""
+
+    def test_receipt_three_states_and_uncounted_lists(self):
+        r = partial_focus_disposition_receipt(
+            ["roof_ridge", "lattice_screen"],
+            ["cannot deepen roof_ridge this round"],
+            consulted=True, basis="b",
+            withheld_ids=["w1"], not_applied_ids=["n1"],
+            gap_ids=["dougong_full"])
+        self.assertEqual(r["counts"], {
+            "named_in_capability_gaps": 1,
+            "unnamed_no_evidence": 1,
+            "not_consulted": 0})
+        self.assertEqual(
+            r["partial_withheld_ids_not_counted"], ["w1"])
+        self.assertEqual(
+            r["partial_not_applied_ids_not_counted"], ["n1"])
+        self.assertEqual(r["gap_ids_not_counted"],
+                         ["dougong_full"])
+        self.assertIn("static", r["note"])
+        r2 = partial_focus_disposition_receipt(
+            ["roof_ridge"], ["roof_ridge"],
+            consulted=False, basis="rule")
+        self.assertEqual(r2["counts"]["not_consulted"], 1)
+        with self.assertRaises(ValueError):
+            partial_focus_disposition_receipt(
+                ["a", "a"], [], consulted=True, basis="b")
+
+    def _session_with_partial(self):
+        s = ArchitectSession("t100")
+        r1 = s.design(DesignBrief(prompt="新中式合院住宅",
+                                  use_llm=False))
+        partial = [g["id"] for g in
+                   r1.decision.gene_audit["partial"]]
+        self.assertTrue(partial)
+        # First round: no previous audit, empty receipt named.
+        d1 = r1.decision.partial_focus_disposition
+        self.assertEqual(sum(d1["counts"].values()), 0)
+        self.assertEqual(
+            d1["basis"],
+            "no_previous_gene_audit_no_partial_focus")
+        return s, partial
+
+    def test_llm_unnamed_is_no_evidence_not_deepened(self):
+        s, partial = self._session_with_partial()
+        def fake(prompt, style_context=None,
+                 site_strategy_context=None,
+                 iteration_context=None):
+            self.assertIn("does not belong in capability_gaps",
+                          iteration_context)
+            return house(), []
+        with mock.patch.object(agent, "translate_description",
+                               fake):
+            r2 = s.design(DesignBrief(
+                prompt="新中式合院住宅再深化", use_llm=True))
+        d = r2.decision.partial_focus_disposition
+        focus = r2.decision.iteration_context_prompt[
+            "proposal_context"]["partial_focus_ids"]
+        self.assertEqual(d["counts"]["unnamed_no_evidence"],
+                         len(focus))
+        self.assertEqual(
+            d["counts"]["named_in_capability_gaps"], 0)
+        self.assertEqual(
+            sorted(d["partial_withheld_ids_not_counted"]
+                   + focus), sorted(partial))
+        log = [e for e in s.design_log
+               if e["event"] == "design"][-1]
+        self.assertEqual(log["partial_focus_disposition"], d)
+
+    def test_llm_naming_partial_is_not_deepened_signal(self):
+        s, partial = self._session_with_partial()
+        gaps = [CapabilityGap(
+            GapKind.UNSUPPORTED_FEATURE, "深化",
+            f"cannot deepen {gid} this round")
+            for gid in partial]
+        def fake(prompt, style_context=None,
+                 site_strategy_context=None,
+                 iteration_context=None):
+            return house(), gaps
+        with mock.patch.object(agent, "translate_description",
+                               fake):
+            r2 = s.design(DesignBrief(
+                prompt="新中式合院住宅再深化", use_llm=True))
+        d = r2.decision.partial_focus_disposition
+        focus = r2.decision.iteration_context_prompt[
+            "proposal_context"]["partial_focus_ids"]
+        self.assertEqual(
+            d["counts"]["named_in_capability_gaps"], len(focus))
+        self.assertEqual(d["counts"]["unnamed_no_evidence"], 0)
+
+    def test_rule_and_fallback_not_consulted(self):
+        s, partial = self._session_with_partial()
+        r2 = s.design(DesignBrief(prompt="新中式合院住宅再深化",
+                                  use_llm=False))
+        d = r2.decision.partial_focus_disposition
+        # Rule round enumerates the previous partial genes
+        # untrimmed: no prompt trimming ever happened.
+        self.assertEqual(d["counts"]["not_consulted"],
+                         len(partial))
+        self.assertEqual(
+            d["basis"], "rule_planner_llm_not_consulted")
+        def fake(prompt, style_context=None,
+                 site_strategy_context=None,
+                 iteration_context=None):
+            raise LlmConfigError("no key")
+        with mock.patch.object(agent, "translate_description",
+                               fake):
+            r3 = s.design(DesignBrief(
+                prompt="新中式合院住宅再深化", use_llm=True))
+        d3 = r3.decision.partial_focus_disposition
+        focus = r3.decision.iteration_context_prompt[
+            "proposal_context"]["partial_focus_ids"]
+        self.assertEqual(d3["counts"]["not_consulted"],
+                         len(focus))
+        self.assertIn("did_not_consume_iteration_context",
+                      d3["basis"])
 
 
 if __name__ == "__main__":
