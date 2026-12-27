@@ -60,8 +60,19 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 		FormPresetOptions.Add(MakeShared<FString>(F));
 	for (const TCHAR* R : { TEXT("preset_default"), TEXT("flat"), TEXT("gable"), TEXT("hip"), TEXT("hip_gable"), TEXT("shed"), TEXT("pyramid"), TEXT("dome"), TEXT("barrel_vault"), TEXT("folded_plate") })
 		RoofFormOptions.Add(MakeShared<FString>(R));
-	for (const TCHAR* Prov : { TEXT("auto"), TEXT("gemini"), TEXT("openai"), TEXT("anthropic"), TEXT("deepseek"), TEXT("qwen"), TEXT("openrouter"), TEXT("ollama"), TEXT("openai_compatible") })
+	for (const TCHAR* Prov : { TEXT("auto"), TEXT("deepseek"), TEXT("gemini"), TEXT("openai"), TEXT("anthropic"), TEXT("qwen"), TEXT("openrouter"), TEXT("ollama"), TEXT("openai_compatible") })
 		LlmProviderOptions.Add(MakeShared<FString>(Prov));
+	for (const TCHAR* UrlOpt : {
+		TEXT("https://api.deepseek.com/v1"),
+		TEXT("https://generativelanguage.googleapis.com/v1beta/openai"),
+		TEXT("https://api.openai.com/v1"),
+		TEXT("https://api.anthropic.com/v1"),
+		TEXT("https://dashscope.aliyuncs.com/compatible-mode/v1"),
+		TEXT("https://openrouter.ai/api/v1"),
+		TEXT("http://127.0.0.1:11434/v1"),
+		TEXT("custom")
+	})
+		LlmBaseUrlOptions.Add(MakeShared<FString>(UrlOpt));
 
 	SelectedProgram = ProgramOptions[0];
 	SelectedTypology = TypologyOptions[2];      // u_courtyard
@@ -70,6 +81,7 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 	SelectedFormPreset = FormPresetOptions[0];  // neo_chinese_courtyard_hall
 	SelectedRoofForm = RoofFormOptions[0];      // preset_default
 	SelectedLlmProvider = LlmProviderOptions[0]; // auto
+	SelectedLlmBaseUrlOption = LlmBaseUrlOptions[0];
 	RefreshModelsForProvider(TEXT("auto"));
 
 	auto MakeCombo = [](const TArray<TSharedPtr<FString>>& Options, TSharedPtr<FString>& SelectedRef)
@@ -459,16 +471,17 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 							[
 								SNew(SEditableTextBox)
 								.IsPassword(true)
-								.HintText_Lambda([this]() { return L(TEXT("Paste API key (auto-detects Gemini / OpenAI / Claude / OpenRouter)"), TEXT("粘贴 API Key（自动识别 Gemini / OpenAI / Claude / OpenRouter）")); })
+								.HintText_Lambda([this]() { return L(TEXT("Paste API key (auto-detects DeepSeek / Gemini / OpenAI / Claude / OpenRouter)"), TEXT("粘贴 API Key（自动识别 DeepSeek / Gemini / OpenAI / Claude / OpenRouter）")); })
 								.OnTextChanged_Lambda([this](const FText& NewText)
 								{
 									LlmApiKey = NewText.ToString().TrimStartAndEnd();
-									if (SelectedLlmProvider.IsValid() && *SelectedLlmProvider == TEXT("auto"))
+									const FString Detected = DetectProviderFromApiKey(LlmApiKey);
+									if (!Detected.IsEmpty())
 									{
-										if (LlmApiKey.StartsWith(TEXT("AIza"))) RefreshModelsForProvider(TEXT("gemini"));
-										else if (LlmApiKey.StartsWith(TEXT("sk-ant-"))) RefreshModelsForProvider(TEXT("anthropic"));
-										else if (LlmApiKey.StartsWith(TEXT("sk-or-v1-"))) RefreshModelsForProvider(TEXT("openrouter"));
-										else if (LlmApiKey.StartsWith(TEXT("sk-"))) RefreshModelsForProvider(TEXT("openai"));
+										SelectProviderByName(Detected);
+										StatusText = bUseChinese
+											? FString::Printf(TEXT("已根据 API Key 自动识别供应商为 [%s] 并匹配接口地址（如为通义千问请手动选 qwen）。点击“测试连接”即可自动保存并测通。"), *Detected)
+											: FString::Printf(TEXT("Auto-detected provider [%s] and matched endpoint URL from API key. Click 'Test Connection' to save & verify."), *Detected);
 									}
 								})
 							]
@@ -481,7 +494,7 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Provider:"), TEXT("供应商:")); }) ]
 							+ SHorizontalBox::Slot().FillWidth(1.0f)
 							[
-								SNew(SComboBox<TSharedPtr<FString>>)
+								SAssignNew(LlmProviderCombo, SComboBox<TSharedPtr<FString>>)
 								.OptionsSource(&LlmProviderOptions)
 								.InitiallySelectedItem(SelectedLlmProvider)
 								.OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
@@ -538,13 +551,65 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 						[
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
-							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Base URL:"), TEXT("接口地址:")); }) ]
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Endpoint:"), TEXT("接口地址:")); }) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								SAssignNew(LlmBaseUrlCombo, SComboBox<TSharedPtr<FString>>)
+								.OptionsSource(&LlmBaseUrlOptions)
+								.InitiallySelectedItem(SelectedLlmBaseUrlOption)
+								.OnGenerateWidget_Lambda([this](TSharedPtr<FString> Item)
+								{
+									if (Item.IsValid() && *Item == TEXT("custom"))
+									{
+										return SNew(STextBlock).Text(L(TEXT("Custom URL (Relay / Local)..."), TEXT("自定义中转 / 本地地址...")));
+									}
+									return SNew(STextBlock).Text(FText::FromString(*Item));
+								})
+								.OnSelectionChanged_Lambda([this](TSharedPtr<FString> NewVal, ESelectInfo::Type)
+								{
+									if (!NewVal.IsValid()) return;
+									SelectedLlmBaseUrlOption = NewVal;
+									if (*NewVal == TEXT("custom"))
+									{
+										bCustomBaseUrlMode = true;
+										SelectProviderByName(TEXT("openai_compatible"));
+										return;
+									}
+									bCustomBaseUrlMode = false;
+									LlmBaseUrl = *NewVal;
+									if (LlmBaseUrl.Contains(TEXT("deepseek.com"))) SelectProviderByName(TEXT("deepseek"));
+									else if (LlmBaseUrl.Contains(TEXT("googleapis.com"))) SelectProviderByName(TEXT("gemini"));
+									else if (LlmBaseUrl.Contains(TEXT("anthropic.com"))) SelectProviderByName(TEXT("anthropic"));
+									else if (LlmBaseUrl.Contains(TEXT("dashscope.aliyuncs.com"))) SelectProviderByName(TEXT("qwen"));
+									else if (LlmBaseUrl.Contains(TEXT("openrouter.ai"))) SelectProviderByName(TEXT("openrouter"));
+									else if (LlmBaseUrl.Contains(TEXT("11434"))) SelectProviderByName(TEXT("ollama"));
+									else if (LlmBaseUrl.Contains(TEXT("api.openai.com"))) SelectProviderByName(TEXT("openai"));
+								})
+								[
+									SNew(STextBlock).Text_Lambda([this]()
+									{
+										if (bCustomBaseUrlMode)
+										{
+											return L(TEXT("Custom URL (Relay / Local)..."), TEXT("自定义中转 / 本地地址..."));
+										}
+										return FText::FromString(LlmBaseUrl.IsEmpty() ? TEXT("(Auto from Provider)") : LlmBaseUrl);
+									})
+								]
+							]
+						]
+
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)
+						[
+							SNew(SHorizontalBox)
+							.Visibility_Lambda([this]() { return bCustomBaseUrlMode ? EVisibility::Visible : EVisibility::Collapsed; })
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Custom URL:"), TEXT("自定义地址:")); }) ]
 							+ SHorizontalBox::Slot().FillWidth(1.0f)
 							[
 								SNew(SEditableTextBox)
-								.HintText_Lambda([this]() { return L(TEXT("Auto-filled for named providers; edit only for custom relays"), TEXT("常用供应商自动填充；仅中转站或本地 Ollama 需手填")); })
+								.HintText_Lambda([this]() { return L(TEXT("e.g. https://your-relay.com/v1"), TEXT("例如：https://your-relay.com/v1")); })
 								.Text_Lambda([this]() { return FText::FromString(LlmBaseUrl); })
-								.OnTextChanged_Lambda([this](const FText& NewText) { LlmBaseUrl = NewText.ToString(); })
+								.OnTextChanged_Lambda([this](const FText& NewText) { LlmBaseUrl = NewText.ToString().TrimStartAndEnd(); })
 							]
 						]
 
@@ -1116,20 +1181,125 @@ FReply SPartiArchitectPanel::OnApplyLlmSettingsClicked(bool bClear)
 
 FReply SPartiArchitectPanel::OnTestLlmConnectionClicked()
 {
+	const FString Prov = SelectedLlmProvider.IsValid() ? *SelectedLlmProvider : TEXT("auto");
+	const FString UrlToSend = (bCustomBaseUrlMode || Prov == TEXT("openai_compatible") || Prov == TEXT("ollama")) ? LlmBaseUrl : FString();
 	StatusText = bUseChinese
-		? TEXT("正在向上游大模型发起真实连通性测试（最多等待 15 秒）...")
-		: TEXT("Sending live probe to configured LLM provider (up to 15s)...");
+		? TEXT("正在应用当前配置并向上游大模型发起真实连通性测试（最多等待 15 秒）...")
+		: TEXT("Applying current settings and sending live probe to LLM provider (up to 15s)...");
 	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
-	FPartiLlmSettingsClient::RequestTestLlm(
-		BackendUrl, bUseChinese,
-		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
-		{
-			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
+	const FString SavedBackendUrl = BackendUrl;
+	const bool bZh = bUseChinese;
+
+	// Auto-apply current UI fields first so users never test stale saved settings
+	if (!LlmApiKey.IsEmpty())
+	{
+		FPartiLlmSettingsClient::RequestConfigureLlm(
+			SavedBackendUrl, Prov, UrlToSend, LlmModel, LlmApiKey, false, bZh,
+			FOnPartiTextReceived::CreateLambda([WeakSelf, SavedBackendUrl, bZh](bool bApplied, const FString& ApplyMsg)
 			{
-				Self->StatusText = Msg;
-			}
-		}));
+				TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin();
+				if (!Self) return;
+				if (!bApplied)
+				{
+					Self->StatusText = ApplyMsg;
+					return;
+				}
+				FPartiLlmSettingsClient::RequestTestLlm(
+					SavedBackendUrl, bZh,
+					FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
+					{
+						if (TSharedPtr<SPartiArchitectPanel> S2 = WeakSelf.Pin())
+						{
+							S2->StatusText = Msg;
+						}
+					}));
+			}));
+	}
+	else
+	{
+		FPartiLlmSettingsClient::RequestTestLlm(
+			SavedBackendUrl, bZh,
+			FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
+			{
+				if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
+				{
+					Self->StatusText = Msg;
+				}
+			}));
+	}
 	return FReply::Handled();
+}
+
+FString SPartiArchitectPanel::DetectProviderFromApiKey(const FString& Key) const
+{
+	if (Key.StartsWith(TEXT("AIza"))) return TEXT("gemini");
+	if (Key.StartsWith(TEXT("sk-ant-"))) return TEXT("anthropic");
+	if (Key.StartsWith(TEXT("sk-or-v1-"))) return TEXT("openrouter");
+	if (Key.StartsWith(TEXT("sk-proj-"))) return TEXT("openai");
+	if (Key.StartsWith(TEXT("sk-")) && Key.Len() == 35)
+	{
+		bool bAllHex = true;
+		for (int32 i = 3; i < Key.Len(); ++i)
+		{
+			if (!FChar::IsHexDigit(Key[i]))
+			{
+				bAllHex = false;
+				break;
+			}
+		}
+		if (bAllHex) return TEXT("deepseek");
+	}
+	if (Key.StartsWith(TEXT("sk-")) && Key.Len() > 35) return TEXT("openai");
+	return FString();
+}
+
+void SPartiArchitectPanel::SelectProviderByName(const FString& ProviderName)
+{
+	if (SelectedLlmProvider.IsValid() && *SelectedLlmProvider == ProviderName)
+	{
+		return;
+	}
+	for (const TSharedPtr<FString>& Opt : LlmProviderOptions)
+	{
+		if (Opt.IsValid() && *Opt == ProviderName)
+		{
+			SelectedLlmProvider = Opt;
+			if (LlmProviderCombo.IsValid())
+			{
+				LlmProviderCombo->SetSelectedItem(Opt);
+			}
+			RefreshModelsForProvider(ProviderName);
+			return;
+		}
+	}
+}
+
+void SPartiArchitectPanel::SelectBaseUrlForProvider(const FString& ProviderName)
+{
+	if (ProviderName == TEXT("openai_compatible"))
+	{
+		bCustomBaseUrlMode = true;
+		for (const TSharedPtr<FString>& Opt : LlmBaseUrlOptions)
+		{
+			if (Opt.IsValid() && *Opt == TEXT("custom"))
+			{
+				SelectedLlmBaseUrlOption = Opt;
+				if (LlmBaseUrlCombo.IsValid()) LlmBaseUrlCombo->SetSelectedItem(Opt);
+				break;
+			}
+		}
+		return;
+	}
+	bCustomBaseUrlMode = false;
+	for (const TSharedPtr<FString>& Opt : LlmBaseUrlOptions)
+	{
+		if (Opt.IsValid() && *Opt == LlmBaseUrl)
+		{
+			SelectedLlmBaseUrlOption = Opt;
+			if (LlmBaseUrlCombo.IsValid()) LlmBaseUrlCombo->SetSelectedItem(Opt);
+			return;
+		}
+	}
 }
 
 void SPartiArchitectPanel::RefreshModelsForProvider(const FString& ProviderName)
@@ -1174,9 +1344,11 @@ void SPartiArchitectPanel::RefreshModelsForProvider(const FString& ProviderName)
 	else
 	{
 		LlmBaseUrl = (ProviderName == TEXT("auto")) ? FString() : TEXT("https://api.openai.com/v1");
-		for (const TCHAR* M : { TEXT("gpt-4o-mini"), TEXT("gpt-4o"), TEXT("gemini-2.5-flash"), TEXT("deepseek-chat") })
+		for (const TCHAR* M : { TEXT("gpt-4o-mini"), TEXT("gpt-4o"), TEXT("deepseek-chat"), TEXT("gemini-2.5-flash") })
 			LlmModelOptions.Add(MakeShared<FString>(M));
 	}
+
+	SelectBaseUrlForProvider(ProviderName);
 
 	if (LlmModelOptions.Num() > 0)
 	{

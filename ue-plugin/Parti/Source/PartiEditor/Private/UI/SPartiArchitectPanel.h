@@ -37,10 +37,14 @@ private:
 	FReply OnTestLlmConnectionClicked();
 	FReply OnBakeNaniteClicked();
 	void RefreshModelsForProvider(const FString& ProviderName);
+	void SelectProviderByName(const FString& ProviderName);
+	void SelectBaseUrlForProvider(const FString& ProviderName);
+	FString DetectProviderFromApiKey(const FString& Key) const;
 	APartiBuildingActor* FindOrSpawnPartiActor();
 	FVector ComputeViewportPlacementPoint(UWorld* World) const;
 
 	bool bUseChinese = true;
+	bool bCustomBaseUrlMode = false;
 	int32 CurrentSeed = 0;
 	int32 CurrentCameraViewIndex = 0;
 
@@ -52,6 +56,7 @@ private:
 	TArray<TSharedPtr<FString>> RoofFormOptions;
 	TArray<TSharedPtr<FString>> LlmProviderOptions;
 	TArray<TSharedPtr<FString>> LlmModelOptions;
+	TArray<TSharedPtr<FString>> LlmBaseUrlOptions;
 
 	TSharedPtr<FString> SelectedProgram;
 	TSharedPtr<FString> SelectedTypology;
@@ -61,7 +66,10 @@ private:
 	TSharedPtr<FString> SelectedRoofForm;
 	TSharedPtr<FString> SelectedLlmProvider;
 	TSharedPtr<FString> SelectedLlmModel;
+	TSharedPtr<FString> SelectedLlmBaseUrlOption;
+	TSharedPtr<SComboBox<TSharedPtr<FString>>> LlmProviderCombo;
 	TSharedPtr<SComboBox<TSharedPtr<FString>>> LlmModelCombo;
+	TSharedPtr<SComboBox<TSharedPtr<FString>>> LlmBaseUrlCombo;
 
 	FString BackendUrl = TEXT("http://127.0.0.1:18765");
 	FString DesignPrompt = TEXT("24x20米南向新中式两层合院别墅");

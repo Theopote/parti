@@ -56,7 +56,7 @@ _STRICT_NAMED_PROVIDERS = {"gemini", "anthropic", "openai", "deepseek", "qwen", 
 
 
 def detect_provider_from_key(api_key: str) -> str:
-    """Best-effort provider detection from standard API key prefixes."""
+    """Best-effort provider detection from standard API key prefixes/shapes."""
     k = (api_key or "").strip()
     if k.startswith("AIza"):
         return "gemini"
@@ -64,7 +64,12 @@ def detect_provider_from_key(api_key: str) -> str:
         return "anthropic"
     if k.startswith("sk-or-v1-"):
         return "openrouter"
-    if k.startswith("sk-proj-") or k.startswith("sk-"):
+    if k.startswith("sk-proj-"):
+        return "openai"
+    # DeepSeek (and DashScope Qwen) keys are sk- + 32 lowercase hex chars
+    if re.fullmatch(r"sk-[0-9a-fA-F]{32}", k):
+        return "deepseek"
+    if k.startswith("sk-"):
         return "openai"
     return "openai_compatible"
 

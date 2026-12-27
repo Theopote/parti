@@ -1,0 +1,140 @@
+Running AutomationTool...
+Using bundled DotNet SDK version: 10.0 win-x64
+Starting AutomationTool...
+Parsing command line: BuildPlugin -Plugin=D:\development\parti\ue-plugin\Parti\Parti.uplugin -Package=D:\development\parti\Saved\PartiPluginBuild -TargetPlatforms=Win64 -Rocket
+Initializing script modules...
+Total script module initialization time: 0.18 s.
+Using C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe
+Executing commands...
+Copying 28 file(s) using max 64 thread(s)
+Reading plugin from D:\development\parti\Saved\PartiPluginBuild\HostProject\Plugins\Parti\Parti.uplugin...
+Building plugin for host platforms: Win64
+Running: C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\ThirdParty\DotNet\10.0\win-x64\dotnet.exe "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" UnrealEditor Win64 Development -Project="D:\development\parti\Saved\PartiPluginBuild\HostProject\HostProject.uproject" -plugin="D:\development\parti\Saved\PartiPluginBuild\HostProject\Plugins\Parti\Parti.uplugin" -noubtmakefiles -manifest="D:\development\parti\Saved\PartiPluginBuild\HostProject\Saved\Manifest-UnrealEditor-Win64-Development.xml" -nohotreload -log="C:\Users\navib\AppData\Roaming\Unreal Engine\AutomationTool\Logs\C+Program+Files+Epic+Games+UE_5.8\UBA-UnrealEditor-Win64-Development.txt"
+Log file: C:\Users\navib\AppData\Roaming\Unreal Engine\AutomationTool\Logs\C+Program+Files+Epic+Games+UE_5.8\UBA-UnrealEditor-Win64-Development.txt
+Determining max actions to execute in parallel (16 physical cores, 24 logical cores)
+  Executing up to 16 processes, one per physical core
+UbaServer - Listening on 0.0.0.0:1345
+Creating makefile for UnrealEditor (no existing makefile)
+UHT compiled-in object format Default
+Writing manifest to D:\development\parti\Saved\PartiPluginBuild\HostProject\Saved\Manifest-UnrealEditor-Win64-Development.xml
+Building UnrealEditor...
+===== Toolchain Information =====
+Using ISPC compiler (C:\Program Files\Epic Games\UE_5.8\Engine\Source\ThirdParty\Intel\ISPC\bin\Windows\ispc.exe)
+  Intel(r) Implicit SPMD Program Compiler (Intel(r) ISPC), 1.24.0 (build commit  @ 20250404, LLVM 18.1.2)
+Using Visual Studio 14.44.35230 toolchain (C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207) and Windows 10.0.26100.0 SDK (C:\Program Files (x86)\Windows Kits\10).
+[Adaptive Build] Excluded from PartiEditor unity file: PartiEditorModule.cpp, PartiViewportCapturer.cpp, PartiLlmSettingsClient.cpp, SPartiArchitectPanel.cpp
+[Adaptive Build] Excluded from PartiCore unity file: PartiCoreModule.cpp, PartiBuildingActor.cpp, PartiSiteBoundaryActor.cpp, PartiHybridCompiler.cpp, PartiHybridParser.cpp, PartiTerrainSampler.cpp, PartiBackendClient.cpp
+===== End Toolchain Information =====
+Using Unreal Build Accelerator local executor to run 21 action(s)
+  CPU 16 physical cores, 24 logical cores
+  Memory 63.82 GB physical, 34.28 GB/67.82 GB committed
+  UBA Storage capacity 40 GB
+[1/21] Compile Resource [x64] Default.rc2
+[2/21] Compile Resource [x64] Default.rc2
+[3/21] Compile [x64] SharedPCH.UnrealEd.Cpp20.cpp
+[4/21] Compile [x64] PartiCoreModule.cpp
+[5/21] Compile [x64] Module.PartiCore.cpp
+[6/21] Compile [x64] PartiSiteBoundaryActor.cpp
+[7/21] Compile [x64] PartiHybridParser.cpp
+[8/21] Compile [x64] PartiBackendClient.cpp
+[9/21] Compile [x64] PartiTerrainSampler.cpp
+[10/21] Compile [x64] Module.PartiEditor.cpp
+[11/21] Compile [x64] PartiViewportCapturer.cpp
+[12/21] Compile [x64] PartiEditorModule.cpp
+[13/21] Compile [x64] PartiLlmSettingsClient.cpp
+[14/21] Compile [x64] PartiBuildingActor.cpp
+[15/21] Compile [x64] PartiHybridCompiler.cpp
+[16/21] Link [x64] UnrealEditor-PartiCore.lib
+  ���ڴ����� D:/development/parti/Saved/PartiPluginBuild/HostProject/Plugins/Parti/Intermediate/Build/Win64/x64/UnrealEditor/Development/PartiCore/UnrealEditor-PartiCore.lib �Ͷ��� D:/development/parti/Saved/PartiPluginBuild/HostProject/Plugins/Parti/Intermediate/Build/Win64/x64/UnrealEditor/Development/PartiCore/UnrealEditor-PartiCore.exp
+[17/21] Link [x64] UnrealEditor-PartiCore.dll
+[18/21] Compile [x64] SPartiArchitectPanel.cpp
+[19/21] Link [x64] UnrealEditor-PartiEditor.lib
+  ���ڴ����� D:/development/parti/Saved/PartiPluginBuild/HostProject/Plugins/Parti/Intermediate/Build/Win64/x64/UnrealEditor/Development/PartiEditor/UnrealEditor-PartiEditor.lib �Ͷ��� D:/development/parti/Saved/PartiPluginBuild/HostProject/Plugins/Parti/Intermediate/Build/Win64/x64/UnrealEditor/Development/PartiEditor/UnrealEditor-PartiEditor.exp
+[20/21] Link [x64] UnrealEditor-PartiEditor.dll
+[21/21] WriteMetadata UnrealEditor.target [NoUba]
+
+Total time in Unreal Build Accelerator local executor: 50.04 seconds
+Output binary: C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe
+
+Result: Succeeded
+Total execution time: 55.89 seconds
+Trace written to file C:\Users\navib\AppData\Local\UnrealBuildTool\Trace.uba with size 14.2kb
+Took 56.30s to run dotnet.exe, ExitCode=0
+Building plugin for target platforms: Win64
+Running: C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\ThirdParty\DotNet\10.0\win-x64\dotnet.exe "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" UnrealGame Win64 Development -Project="D:\development\parti\Saved\PartiPluginBuild\HostProject\HostProject.uproject" -plugin="D:\development\parti\Saved\PartiPluginBuild\HostProject\Plugins\Parti\Parti.uplugin" -noubtmakefiles -manifest="D:\development\parti\Saved\PartiPluginBuild\HostProject\Saved\Manifest-UnrealGame-Win64-Development.xml" -nohotreload -log="C:\Users\navib\AppData\Roaming\Unreal Engine\AutomationTool\Logs\C+Program+Files+Epic+Games+UE_5.8\UBA-UnrealGame-Win64-Development.txt"
+Log file: C:\Users\navib\AppData\Roaming\Unreal Engine\AutomationTool\Logs\C+Program+Files+Epic+Games+UE_5.8\UBA-UnrealGame-Win64-Development.txt
+Determining max actions to execute in parallel (16 physical cores, 24 logical cores)
+  Executing up to 16 processes, one per physical core
+UbaServer - Listening on 0.0.0.0:1345
+Creating makefile for UnrealGame (no existing makefile)
+UHT compiled-in object format Default
+Writing manifest to D:\development\parti\Saved\PartiPluginBuild\HostProject\Saved\Manifest-UnrealGame-Win64-Development.xml
+Building UnrealGame...
+===== Toolchain Information =====
+Using ISPC compiler (C:\Program Files\Epic Games\UE_5.8\Engine\Source\ThirdParty\Intel\ISPC\bin\Windows\ispc.exe)
+  Intel(r) Implicit SPMD Program Compiler (Intel(r) ISPC), 1.24.0 (build commit  @ 20250404, LLVM 18.1.2)
+Using Visual Studio 14.44.35230 toolchain (C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207) and Windows 10.0.26100.0 SDK (C:\Program Files (x86)\Windows Kits\10).
+[Adaptive Build] Excluded from PartiCore unity file: PartiCoreModule.cpp, PartiBuildingActor.cpp, PartiSiteBoundaryActor.cpp, PartiHybridCompiler.cpp, PartiHybridParser.cpp, PartiTerrainSampler.cpp, PartiBackendClient.cpp
+===== End Toolchain Information =====
+Using Unreal Build Accelerator local executor to run 8 action(s)
+  CPU 16 physical cores, 24 logical cores
+  Memory 63.82 GB physical, 33.81 GB/67.82 GB committed
+  UBA Storage capacity 40 GB
+[1/8] Compile [x64] PartiCoreModule.cpp
+[2/8] Compile [x64] PartiTerrainSampler.cpp
+[3/8] Compile [x64] PartiSiteBoundaryActor.cpp
+[4/8] Compile [x64] PartiHybridParser.cpp
+[5/8] Compile [x64] PartiBackendClient.cpp
+[6/8] Compile [x64] Module.PartiCore.cpp
+[7/8] Compile [x64] PartiBuildingActor.cpp
+[8/8] Compile [x64] PartiHybridCompiler.cpp
+
+Total time in Unreal Build Accelerator local executor: 11.04 seconds
+Output binary: C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealGame.exe
+
+Result: Succeeded
+Total execution time: 13.06 seconds
+Trace written to file C:\Users\navib\AppData\Local\UnrealBuildTool\Trace.uba with size 7.2kb
+Took 13.23s to run dotnet.exe, ExitCode=0
+Running: C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\ThirdParty\DotNet\10.0\win-x64\dotnet.exe "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" UnrealGame Win64 Shipping -Project="D:\development\parti\Saved\PartiPluginBuild\HostProject\HostProject.uproject" -plugin="D:\development\parti\Saved\PartiPluginBuild\HostProject\Plugins\Parti\Parti.uplugin" -noubtmakefiles -manifest="D:\development\parti\Saved\PartiPluginBuild\HostProject\Saved\Manifest-UnrealGame-Win64-Shipping.xml" -nohotreload -log="C:\Users\navib\AppData\Roaming\Unreal Engine\AutomationTool\Logs\C+Program+Files+Epic+Games+UE_5.8\UBA-UnrealGame-Win64-Shipping.txt"
+Log file: C:\Users\navib\AppData\Roaming\Unreal Engine\AutomationTool\Logs\C+Program+Files+Epic+Games+UE_5.8\UBA-UnrealGame-Win64-Shipping.txt
+Determining max actions to execute in parallel (16 physical cores, 24 logical cores)
+  Executing up to 16 processes, one per physical core
+UbaServer - Listening on 0.0.0.0:1345
+Creating makefile for UnrealGame (no existing makefile)
+Writing manifest to D:\development\parti\Saved\PartiPluginBuild\HostProject\Saved\Manifest-UnrealGame-Win64-Shipping.xml
+Building UnrealGame...
+===== Toolchain Information =====
+Using ISPC compiler (C:\Program Files\Epic Games\UE_5.8\Engine\Source\ThirdParty\Intel\ISPC\bin\Windows\ispc.exe)
+  Intel(r) Implicit SPMD Program Compiler (Intel(r) ISPC), 1.24.0 (build commit  @ 20250404, LLVM 18.1.2)
+Using Visual Studio 14.44.35230 toolchain (C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207) and Windows 10.0.26100.0 SDK (C:\Program Files (x86)\Windows Kits\10).
+[Adaptive Build] Excluded from PartiCore unity file: PartiCoreModule.cpp, PartiBuildingActor.cpp, PartiSiteBoundaryActor.cpp, PartiHybridCompiler.cpp, PartiHybridParser.cpp, PartiTerrainSampler.cpp, PartiBackendClient.cpp
+===== End Toolchain Information =====
+Using Unreal Build Accelerator local executor to run 8 action(s)
+  CPU 16 physical cores, 24 logical cores
+  Memory 63.82 GB physical, 33.28 GB/67.82 GB committed
+  UBA Storage capacity 40 GB
+[1/8] Compile [x64] PartiCoreModule.cpp
+[2/8] Compile [x64] PartiTerrainSampler.cpp
+[3/8] Compile [x64] PartiSiteBoundaryActor.cpp
+[4/8] Compile [x64] Module.PartiCore.cpp
+[5/8] Compile [x64] PartiHybridParser.cpp
+[6/8] Compile [x64] PartiBackendClient.cpp
+[7/8] Compile [x64] PartiBuildingActor.cpp
+[8/8] Compile [x64] PartiHybridCompiler.cpp
+
+Total time in Unreal Build Accelerator local executor: 9.40 seconds
+Output binary: C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealGame-Win64-Shipping.exe
+
+Result: Succeeded
+Total execution time: 10.65 seconds
+Trace written to file C:\Users\navib\AppData\Local\UnrealBuildTool\Trace.uba with size 7.1kb
+Took 10.80s to run dotnet.exe, ExitCode=0
+Reading filter rules from D:\development\parti\Saved\PartiPluginBuild\HostProject\Plugins\Parti\Config\FilterPlugin.ini
+Loading FilterPluginWin64.ini
+BUILD SUCCESSFUL
+AutomationTool executed for 0h 1m 21s
+AutomationTool exiting with ExitCode=0 (Success)
+Running: C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\RunUAT.bat BuildPlugin -Plugin=D:\development\parti\ue-plugin\Parti\Parti.uplugin -Package=D:\development\parti\Saved\PartiPluginBuild -TargetPlatforms=Win64 -Rocket
+Updated C:\Users\navib\OneDrive\文档\Unreal Projects\我的项目\我的项目.uproject
+Synced prebuilt Parti plugin -> C:\Users\navib\OneDrive\文档\Unreal Projects\我的项目\Plugins\Parti
