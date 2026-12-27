@@ -987,6 +987,51 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     )
                     res = sess.design(brief)
                     self._send_json(200, {"status": "ok", **res.to_dict()})
+                elif route == "/v1/design/candidates":
+                    # Increment 85: 2-3 strategy candidates for one
+                    # brief. No selected_candidate_id -> comparison
+                    # only, nothing built, no auto-selection. With
+                    # one -> that candidate is designed and the
+                    # comparison lands in its decision record.
+                    _reject_unknown(body, {"session_id", "prompt",
+                                           "site_width_m", "site_depth_m",
+                                           "max_floors", "style_id",
+                                           "preferred_style", "typology",
+                                           "preferred_typology",
+                                           "is_masterplan",
+                                           "masterplan_layout", "seed",
+                                           "count",
+                                           "selected_candidate_id",
+                                           "selection_reason"},
+                                    route)
+                    sess = _get_session(_session_id(body))
+                    brief = DesignBrief(
+                        prompt=_str_field(body.get("prompt") or "", "prompt"),
+                        site_width_m=body.get("site_width_m"),
+                        site_depth_m=body.get("site_depth_m"),
+                        max_floors=body.get("max_floors"),
+                        preferred_style=body.get("style_id") or body.get("preferred_style"),
+                        preferred_typology=body.get("typology") or body.get("preferred_typology"),
+                        is_masterplan=body.get("is_masterplan"),
+                        masterplan_layout=body.get("masterplan_layout"),
+                        seed=_seed(body),
+                        use_llm=False,
+                    )
+                    selected = body.get("selected_candidate_id")
+                    if selected is not None:
+                        _str_field(selected, "selected_candidate_id")
+                    out = sess.design_candidates(
+                        brief,
+                        count=_int_field(body.get("count", 3), "count"),
+                        selected_candidate_id=selected,
+                        selection_reason=_str_field(
+                            body.get("selection_reason", ""),
+                            "selection_reason"))
+                    payload = {"status": out["status"],
+                               "comparison": out["comparison"]}
+                    if out["result"] is not None:
+                        payload.update(out["result"].to_dict())
+                    self._send_json(200, payload)
                 elif route == "/v1/session/lock":
                     _reject_unknown(body, {"session_id", "element_id", "kind",
                                            "pinned_value", "reason"}, route)

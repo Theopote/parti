@@ -116,3 +116,4 @@
 
 ### AI 建筑师推理层深化（WP 队列之后，Navi 2026-12-27 定夺）
 * **状态（2026-12-27 增量 84）**：候选 a 基因自评闭环已落地——每次 `ArchitectSession.design()` 编译后跑 critique 基因自评，`gene_audit`（expressed/partial/gap 分列不合成总分）与确认门提案进决策记录（快照+design_log），上一版审计蒸馏为下一轮 `proposal_context`（partial 为可行动焦点、gap 无提案、换风格旧审计不套用明说、masterplan 只审 Main Hall 类型明说），点名 gap 基因的提案被守卫扣下具名。边界：确定性能力表自评不看渲染图、partial 未逐条映射几何证据、proposal_context 未注入 LLM 提示词。详见 `docs/gene-audit-loop.md`。
+* **状态（2026-12-27 增量 85）**：候选 b 多候选 parti 推理已落地——`ArchitectSession.design_candidates()` + `POST /v1/design/candidates`，同一意图 2–3 个真不同策略（brief_faithful/spatial_alternative/compact_contrast，轴含 typology/masterplan layout/solver 策略/风格基因集），方案层评估分列不合成总分、不自动选定；锁定硬约束、偏离 brief 声明值标注探索项；选定后走 design() 编译，选定理由（未给明说不编）与逐候选落选理由进 `decision.candidate_comparison` 决策记录。边界：确定性策略组合非 LLM 自由推理、方案层评估不含渲染与编译降级全集。详见 `docs/design-candidates.md`。

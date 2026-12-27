@@ -21,7 +21,7 @@ from __future__ import annotations
 import math
 import os
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Optional
 
 from .examples import cafe, house, office, office_two_floor
@@ -33,7 +33,7 @@ from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
 from .critique_pipeline import run_architectural_critique
 from .style import PRESETS
-from .style_genes import gene_brief_for_style
+from .style_genes import STYLE_GENE_SETS, gene_brief_for_style, genes_for_style
 from .typology import TYPOLOGIES, solve_typology
 
 MAX_SNAPSHOTS = 50
@@ -185,6 +185,12 @@ class PartiDecision:
     # are carried as named capability gaps, never as fix offers).
     # None on a session's first design.
     proposal_context: Optional[dict] = None
+    # Increment 85: when this design was selected from
+    # design_candidates(), the full comparison (every candidate's
+    # axes and separately-listed evaluation, the selection reason
+    # as given, and why each other candidate was not selected).
+    # Never a merged ranking; None for a direct design() call.
+    candidate_comparison: Optional[dict] = None
 
 
 @dataclass
@@ -487,6 +493,101 @@ def plan_from_brief(
     )
 
 
+# --- Increment 85: multi-candidate parti reasoning -------------------
+# One brief, 2-3 genuinely different strategies. Candidates differ on
+# named axes (typology / masterplan layout / solver strategy / style
+# gene set), are evaluated side by side with metrics listed
+# separately, and are NEVER merged into a ranking or auto-selected:
+# selection is the architect's explicit act, recorded with its
+# reason and with why each other candidate was not selected.
+# Locks are hard constraints on every candidate; departing from a
+# brief-stated (unlocked) value is allowed only as a labelled
+# exploration, named in that candidate's departures.
+
+_TYPOLOGY_ALTERNATIVES = {
+    "bar": ("l_wing", "u_courtyard"),
+    "l_wing": ("u_courtyard", "bar"),
+    "u_courtyard": ("o_courtyard", "bar"),
+    "o_courtyard": ("u_courtyard", "l_wing"),
+    "podium_tower": ("stepped_terrace", "bar"),
+    "stepped_terrace": ("podium_tower", "l_wing"),
+}
+
+_LAYOUT_ALTERNATIVES = {
+    "courtyard_complex": ("street_block", "hillside_cluster"),
+    "street_block": ("courtyard_complex", "hillside_cluster"),
+    "hillside_cluster": ("courtyard_complex", "street_block"),
+    "single_plot": ("courtyard_complex", "street_block"),
+}
+
+# Contrasting gene sets for the exploratory candidate, used only
+# when the brief did not state a style (a stated style is the
+# architect's call; silently swapping it would misrepresent the
+# brief, so the candidate then keeps the style and says so).
+_STYLE_CONTRAST = {
+    "neo_chinese": "kyoto_machiya", "kyoto_machiya": "neo_chinese",
+    "classical": "ando_concrete", "ando_concrete": "classical",
+    "mediterranean_villa": "nordic_timber",
+    "nordic_timber": "mediterranean_villa",
+    "high_tech": "brutalist_monolith",
+    "brutalist_monolith": "high_tech",
+    "islamic_courtyard": "mediterranean_villa",
+    "gothic_stone": "classical",
+    "southeast_asian_tropical": "kyoto_machiya",
+    "art_deco_tower": "high_tech",
+    "plain": "neo_chinese",
+}
+
+
+def _example_program(decision: PartiDecision) -> Program:
+    """Example program re-sited on the decision site (shared by
+    design() and candidate evaluation so both measure the same
+    program the scene would be built from)."""
+    examples = {"house": house, "cafe": cafe, "office": office,
+                "office2": office_two_floor}
+    base = examples[decision.example_program]()
+    return Program(
+        building_type=base.building_type,
+        rooms=list(base.rooms),
+        site=Site(width_m=decision.site_width_m,
+                  depth_m=decision.site_depth_m,
+                  entrance_edge=base.site.entrance_edge,
+                  max_floors=decision.max_floors,
+                  floor_height_m=base.site.floor_height_m),
+        corridor_width_m=base.corridor_width_m,
+        stair_core=base.stair_core,
+    )
+
+
+def _masterplan_spec(decision: PartiDecision) -> MasterplanSpec:
+    return MasterplanSpec(
+        name=f"parti_{decision.masterplan_layout}_{decision.style_id}",
+        layout=decision.masterplan_layout,
+        site_width_m=decision.site_width_m,
+        site_depth_m=decision.site_depth_m,
+        style_family=decision.style_id,
+        building_programs=[
+            ("Main Hall", office_two_floor(), decision.typology,
+             decision.style_id),
+            ("West Pavilion", house(), "l_wing", decision.style_id),
+            ("East Tea House", cafe(), "bar", decision.style_id),
+            ("South Gatehouse", office(), "bar", decision.style_id),
+        ],
+    )
+
+
+def _gene_summary(style_id: str) -> dict:
+    genes = genes_for_style(style_id)
+    if genes is None:
+        return {"style_id": style_id, "gene_set": None,
+                "note": "no gene set for this style; none borrowed"}
+    out = {"style_id": style_id,
+           "gene_set": STYLE_GENE_SETS[style_id]}
+    for cap in ("expressed", "partial", "gap"):
+        out[f"{cap}_ids"] = [g.id for g in genes if g.capability == cap]
+    return out
+
+
 class ArchitectSession:
     """Stateful co-design session with snapshots, locking, and rollback."""
 
@@ -522,10 +623,22 @@ class ArchitectSession:
         return removed
 
     def design(self, brief: DesignBrief,
-               _rollback_of: Optional[DesignSnapshot] = None) -> DesignResult:
+               _rollback_of: Optional[DesignSnapshot] = None,
+               _candidate_comparison: Optional[dict] = None,
+               _solver_strategy: str = "balanced") -> DesignResult:
         decision = plan_from_brief(brief, locks=self.locks)
-        examples = {"house": house, "cafe": cafe, "office": office, "office2": office_two_floor}
         degs: list[Degradation] = []
+        if _candidate_comparison is not None:
+            decision.candidate_comparison = _candidate_comparison
+            sel = _candidate_comparison["selected_candidate_id"]
+            decision.assumptions.append(
+                f"candidate selection: architect selected {sel!r} "
+                f"from {len(_candidate_comparison['candidates'])} "
+                f"candidates; selection reason "
+                f"{_candidate_comparison['selection_reason']!r} "
+                f"({_candidate_comparison['selection_reason_source']}); "
+                f"full comparison and non-selection reasons are in "
+                f"decision.candidate_comparison")
 
         # Carry the previous version's gene audit into this round
         # as proposal context (increment 84): partial genes are
@@ -584,19 +697,7 @@ class ArchitectSession:
                 f"max_floors: decision value {decision.max_floors} not "
                 "applied to masterplan buildings (each example program "
                 "keeps its own floor cap)")
-            spec = MasterplanSpec(
-                name=f"parti_{decision.masterplan_layout}_{decision.style_id}",
-                layout=decision.masterplan_layout,
-                site_width_m=decision.site_width_m,
-                site_depth_m=decision.site_depth_m,
-                style_family=decision.style_id,
-                building_programs=[
-                    ("Main Hall", office_two_floor(), decision.typology, decision.style_id),
-                    ("West Pavilion", house(), "l_wing", decision.style_id),
-                    ("East Tea House", cafe(), "bar", decision.style_id),
-                    ("South Gatehouse", office(), "bar", decision.style_id),
-                ],
-            )
+            spec = _masterplan_spec(decision)
             mp = solve_masterplan(spec, seed=brief.seed)
             scene = compile_masterplan_hybrid(mp)
             degs.extend(scene.degradations)
@@ -663,29 +764,17 @@ class ArchitectSession:
                         f"LLM planning unavailable ({exc}); fell back to deterministic rule_planner"))
 
             if prog is None:
-                base_prog = examples[decision.example_program]()
-                site = Site(
-                    width_m=decision.site_width_m,
-                    depth_m=decision.site_depth_m,
-                    entrance_edge=base_prog.site.entrance_edge,
-                    max_floors=decision.max_floors,
-                    floor_height_m=base_prog.site.floor_height_m,
-                )
-                prog = Program(
-                    building_type=base_prog.building_type,
-                    rooms=list(base_prog.rooms),
-                    site=site,
-                    corridor_width_m=base_prog.corridor_width_m,
-                    stair_core=base_prog.stair_core,
-                )
+                prog = _example_program(decision)
                 decision.assumptions.append(
                     f"program: rooms, entrance edge "
-                    f"({base_prog.site.entrance_edge}), floor height "
-                    f"({base_prog.site.floor_height_m:g}m), corridor width "
+                    f"({prog.site.entrance_edge}), floor height "
+                    f"({prog.site.floor_height_m:g}m), corridor width "
                     f"and stair core inherited from the "
                     f"{decision.example_program!r} example program; only "
                     "site size and floor cap come from the brief")
-            tp = solve_typology(prog, typology=decision.typology, seed=brief.seed)
+            tp = solve_typology(prog, typology=decision.typology,
+                                seed=brief.seed,
+                                strategy=_solver_strategy)
             scene = compile_typology_hybrid(
                 tp, dna=PRESETS[decision.style_id],
                 scene_name=f"parti_{decision.typology}_{decision.style_id}",
@@ -778,6 +867,7 @@ class ArchitectSession:
             "critique_proposal_ids": [p["id"] for p in
                                       decision.critique_proposals],
             "proposal_context": decision.proposal_context,
+            "candidate_comparison": decision.candidate_comparison,
         })
         return DesignResult(
             session_id=self.session_id,
@@ -786,6 +876,203 @@ class ArchitectSession:
             scene=scene,
             degradations=degs,
         )
+
+    def design_candidates(self, brief: DesignBrief, count: int = 3,
+                          selected_candidate_id: Optional[str] = None,
+                          selection_reason: str = "") -> dict:
+        """2-3 strategy candidates for one brief (increment 85).
+
+        Without ``selected_candidate_id`` nothing is built and no
+        version is created: the comparison is returned for the
+        architect to choose from, and the system does not pick a
+        winner (evaluations are listed separately, never merged).
+        With a selection, that candidate goes through design()
+        and the whole comparison -- selection reason as given
+        plus a factual non-selection reason per other candidate --
+        lands in the decision record. Candidates are evaluated
+        at plan level (typology/masterplan solve + gene summary)
+        on the rule-planner example program; the LLM is not
+        consulted for candidate generation, named in the result.
+        """
+        if isinstance(count, bool) or count not in (2, 3):
+            raise ValueError(
+                f"candidate count must be 2 or 3, got {count!r}")
+        base = plan_from_brief(brief, locks=self.locks)
+        text = brief.prompt or ""
+        style_stated = (
+            (brief.preferred_style in PRESETS)
+            or _match_first_opt(text, _STYLE_KEYWORDS) is not None
+            or "style_id" in self.locks)
+        typology_locked = "typology" in self.locks
+        typ_alts = _TYPOLOGY_ALTERNATIVES.get(
+            base.typology, ("bar", "l_wing"))
+        layout_alts = _LAYOUT_ALTERNATIVES.get(
+            base.masterplan_layout,
+            ("courtyard_complex", "street_block"))
+        contrast_style = (base.style_id if style_stated else
+                          _STYLE_CONTRAST.get(base.style_id,
+                                              base.style_id))
+        specs = [
+            ("cand_a_brief_faithful", "brief_faithful",
+             base.typology, base.style_id, base.masterplan_layout,
+             "balanced",
+             "the brief as resolved by the planner, balanced "
+             "solver strategy"),
+            ("cand_b_spatial_alternative", "spatial_alternative",
+             base.typology if typology_locked else typ_alts[0],
+             base.style_id,
+             layout_alts[0] if base.is_masterplan
+             else base.masterplan_layout,
+             "daylight",
+             "different spatial organisation "
+             + ("(masterplan layout) " if base.is_masterplan
+                else "(typology) ")
+             + "with daylight-first room ordering"),
+            ("cand_c_compact_contrast", "compact_contrast",
+             base.typology if typology_locked else typ_alts[1],
+             contrast_style,
+             layout_alts[1] if base.is_masterplan
+             else base.masterplan_layout,
+             "compact",
+             "compact ordering"
+             + ("; style kept because the brief stated it"
+                if style_stated else
+                "; contrasting style gene set, exploratory "
+                "because the brief stated no style")),
+        ][:count]
+
+        candidates = []
+        for cid, strategy_name, typ, style, layout, solver, why in specs:
+            cand_decision = replace(
+                base, typology=typ, style_id=style,
+                masterplan_layout=layout)
+            if base.is_masterplan:
+                mp = solve_masterplan(_masterplan_spec(cand_decision),
+                                      seed=brief.seed)
+                metrics, cand_degs = asdict(mp.metrics), mp.degradations
+            else:
+                tp = solve_typology(_example_program(cand_decision),
+                                    typology=typ, seed=brief.seed,
+                                    strategy=solver)
+                metrics, cand_degs = asdict(tp.metrics), tp.degradations
+            axes = {"typology": typ, "style_id": style,
+                    "masterplan_layout": layout if base.is_masterplan
+                    else None,
+                    "solver_strategy": None if base.is_masterplan
+                    else solver}
+            departures = []
+            for axis, value, base_value in (
+                    ("typology", typ, base.typology),
+                    ("style_id", style, base.style_id),
+                    ("masterplan_layout", layout,
+                     base.masterplan_layout)):
+                if value != base_value and (
+                        axis != "masterplan_layout"
+                        or base.is_masterplan):
+                    departures.append(
+                        f"{axis}: explores {value!r} instead of "
+                        f"brief-resolved {base_value!r}; selectable "
+                        f"only by explicit architect selection")
+            candidates.append({
+                "candidate_id": cid,
+                "strategy": strategy_name,
+                "rationale": why,
+                "axes": axes,
+                "departures_from_brief": departures,
+                "lock_compliance": [
+                    f"lock {eid}={lock.pinned_value!r} honoured"
+                    for eid, lock in self.locks.items()
+                    if (eid == "typology" and typ == lock.pinned_value)
+                    or (eid == "style_id"
+                        and style == lock.pinned_value)],
+                # Listed separately on purpose: no merged ranking
+                # is computed anywhere in this comparison.
+                "evaluation": {
+                    "metrics": metrics,
+                    "degradation_count": len(cand_degs),
+                    "degradation_kinds": sorted(
+                        {d.kind for d in cand_degs}),
+                    "gene_summary": _gene_summary(style),
+                },
+                "notes": [],
+            })
+        # Honest distinctness: axes differ by construction, but a
+        # strategy change can still land on identical measured
+        # outcomes -- say so instead of implying a proven
+        # geometric difference.
+        for i, cand in enumerate(candidates):
+            for other in candidates[:i]:
+                if (cand["evaluation"]["metrics"]
+                        == other["evaluation"]["metrics"]
+                        and cand["evaluation"]["degradation_kinds"]
+                        == other["evaluation"]["degradation_kinds"]):
+                    cand["notes"].append(
+                        f"measured evaluation identical to "
+                        f"{other['candidate_id']!r}; the axis "
+                        f"difference did not change the measured "
+                        f"outcome on this brief")
+
+        comparison = {
+            "prompt": brief.prompt,
+            "is_masterplan": base.is_masterplan,
+            "candidates": candidates,
+            "selected_candidate_id": selected_candidate_id,
+            "selection_reason": selection_reason or None,
+            "selection_reason_source": (
+                "architect" if selection_reason else
+                "not_provided"),
+            "non_selection_reasons": {},
+            "evaluation_basis": (
+                "plan-level solve on the rule-planner example "
+                "program plus style gene summary; LLM not "
+                "consulted for candidate generation; metrics "
+                "listed separately, no merged ranking computed, "
+                "no candidate auto-selected"),
+        }
+        if selected_candidate_id is None:
+            self.design_log.append({
+                "event": "candidates_proposed",
+                "candidate_ids": [c["candidate_id"]
+                                  for c in candidates],
+                "selected_candidate_id": None,
+            })
+            return {"status": "awaiting_architect_selection",
+                    "comparison": comparison, "result": None}
+
+        chosen = next((c for c in candidates
+                       if c["candidate_id"] == selected_candidate_id),
+                      None)
+        if chosen is None:
+            raise ValueError(
+                f"unknown selected_candidate_id "
+                f"{selected_candidate_id!r}; choose from "
+                f"{[c['candidate_id'] for c in candidates]}")
+        for cand in candidates:
+            if cand["candidate_id"] == selected_candidate_id:
+                continue
+            ev = cand["evaluation"]
+            comparison["non_selection_reasons"][
+                cand["candidate_id"]] = (
+                f"not selected by the architect; strategy "
+                f"{cand['strategy']!r} axes {cand['axes']}, "
+                f"degradations {ev['degradation_count']} "
+                f"({ev['degradation_kinds']}), departures "
+                f"{cand['departures_from_brief'] or 'none'}; "
+                f"recorded from the comparison, not a system "
+                f"ranking")
+        variant = replace(
+            brief,
+            preferred_typology=chosen["axes"]["typology"],
+            preferred_style=chosen["axes"]["style_id"],
+            masterplan_layout=(chosen["axes"]["masterplan_layout"]
+                               or brief.masterplan_layout),
+            is_masterplan=base.is_masterplan)
+        result = self.design(
+            variant, _candidate_comparison=comparison,
+            _solver_strategy=chosen["axes"]["solver_strategy"]
+            or "balanced")
+        return {"status": "selected", "comparison": comparison,
+                "result": result}
 
     def version_status(self, target_version: int) -> str:
         """'available' | 'evicted' | 'unknown' — a failed rollback must
