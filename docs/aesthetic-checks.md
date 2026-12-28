@@ -73,3 +73,29 @@ fails anything. Next adoption items from the same evaluation
 PenaltyCode vocabulary, StyleDNA `max_materials`/
 `preferred_entry_cue`, entry readability) remain queued
 separately.
+
+## L1-L4 labels and PenaltyCode vocabulary (increment 125)
+
+Second adoption item, in `parti/aesthetic_taxonomy.py`. The
+external L1 construction truth / L2 formal grammar / L3 material
+& light / L4 context & atmosphere layers are adopted as
+presentation labels only: each critique dimension and each of the
+four checks above carries exactly one primary layer (secondary
+aspects named, never counted, so grouping cannot double-count a
+finding), member statuses stay verbatim, and there is no layer
+status, score, pass/fail or gate -- the external "L1 as hard
+gate" reading is rejected by name. Critique reports carry the
+grouping as `dimension_layers`; check rows carry `layer` and
+`penalty_code`.
+
+The external PenaltyCode six codes (FLOATING_ELEMENT,
+MISSING_CLOSURE, FLAT_FACADE, MATERIAL_OVERLOAD, WEAK_ENTRY,
+UV_SCALE) are adopted as a naming vocabulary with definitions
+and honest coverage status, without the deduction values,
+weights or weighted-score arithmetic that came with them.
+FLAT_FACADE and MATERIAL_OVERLOAD are partially covered by the
+measurements above, FLOATING_ELEMENT partially by multibox
+support ratios; MISSING_CLOSURE, WEAK_ENTRY and UV_SCALE are
+`not_yet_checked_named` -- listing a code does not imply the
+check exists. Their closing items (coping/base existence, entry
+readability, UV module comparison) remain queued separately.

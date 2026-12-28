@@ -34,6 +34,7 @@ import re
 from collections import defaultdict
 from statistics import median
 
+from .aesthetic_taxonomy import AESTHETIC_CHECK_LAYERS, LAYERS
 from .compile import MATERIAL_SLOTS
 
 AESTHETIC_CHECKS_SCHEMA = "parti-aesthetic-checks-v1"
@@ -664,6 +665,14 @@ def aesthetic_checks_receipt(scene, thresholds=None,
             checks["ground_floor_height_ratio"] = _check(
                 "within_declared_threshold", round(ratio, 4),
                 ratio_basis, limit)
+
+    # Increment 125: L1-L4 label + PenaltyCode name per check
+    # (presentation/naming only; no layer roll-up, no deduction).
+    for check_name, row in checks.items():
+        label = AESTHETIC_CHECK_LAYERS[check_name]
+        row["layer"] = label["layer"]
+        row["layer_id"] = LAYERS[label["layer"]]["id"]
+        row["penalty_code"] = label["penalty_code"]
 
     return {
         "schema": AESTHETIC_CHECKS_SCHEMA,

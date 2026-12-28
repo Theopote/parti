@@ -25,12 +25,17 @@ Implements Parti's architectural critique discipline:
    ``switch_style`` nor ``adjust_seed`` can close, so offering one
    would be a fake fix. Design-choice findings keep their
    confirmation-gated proposals; capability findings stay named.
+6. **L1-L4 Labels, Not Gates** (increment 125): dimensions carry
+   one primary L1-L4 presentation label each
+   (``parti.aesthetic_taxonomy``); the external hard-gate reading
+   and any layer roll-up status/score are rejected by name.
 """
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from typing import Optional
 
+from .aesthetic_taxonomy import group_dimensions_by_layer
 from .ir import DOCUMENT_SCHEMA_VERSION
 from .style import PRESETS
 from .style_genes import STYLE_GENE_SETS, genes_for_style
@@ -104,6 +109,12 @@ class CritiqueReport:
     # gene_set=None when the style has no gene set. None only when
     # the style_id itself is unknown (nothing was audited).
     gene_audit: Optional[dict] = None
+    # Increment 125: L1-L4 presentation labels grouping the five
+    # dimensions (exactly one primary layer each, member
+    # statuses verbatim, no layer status/score/gate).  Filled by
+    # run_architectural_critique; None only for hand-built reports
+    # that never went through it.
+    dimension_layers: Optional[dict] = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -348,4 +359,5 @@ def run_architectural_critique(
         proposals=proposals,
         degradation_notes=notes,
         gene_audit=gene_audit,
+        dimension_layers=group_dimensions_by_layer(dims),
     )
