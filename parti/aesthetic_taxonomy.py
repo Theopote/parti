@@ -124,6 +124,9 @@ AESTHETIC_CHECK_LAYERS = {
     "entry_readability": {
         "layer": "L4", "penalty_code": "WEAK_ENTRY",
     },
+    "uv_module_scale": {
+        "layer": "L3", "penalty_code": "UV_SCALE",
+    },
 }
 
 # Coverage status is the honest part: a code whose check does not
@@ -199,11 +202,20 @@ PENALTY_CODES = {
         "layer": "L3",
         "definition": ("texture/UV scale inconsistent with the "
                        "real-world material module"),
-        "coverage": "not_yet_checked_named",
-        "coverage_basis": ("parti.uv derives UVs for the compiled "
-                           "layer; derivation is not a scale "
-                           "check and no module-size comparison "
-                           "exists"),
+        "coverage": "partially_covered_named",
+        "coverage_basis": ("increment 128 measures the declared "
+                           "triplanar tile module per "
+                           "tectonic-kit binding (same semantic "
+                           "at two tile sizes named "
+                           "inconsistent; caller-declared "
+                           "uv_tile_range_m warns by name); "
+                           "tile values are declared starting "
+                           "parameters not yet applied by a UE "
+                           "master material, Parti holds no "
+                           "real-world module truth, and "
+                           "parti.uv world-metre derivation "
+                           "for the compiled layer is a "
+                           "separate path not re-measured"),
     },
 }
 

@@ -23,6 +23,16 @@ the existing evaluation did not have:
   concrete or high-tech facade is a style decision, so absence
   warns only when a caller declares require_top_closure /
   require_base_closure.
+- UV module scale (increment 128, fifth adoption item): the
+  declared triplanar tile module per tectonic-kit binding,
+  checked for internal consistency (same semantic material,
+  same tile) and, only when a caller declares uv_tile_range_m,
+  against that range.  This closes the UV_SCALE naming gap
+  from increment 125 -- Parti has no real-world module truth
+  to compare against and invents none: the tile values are
+  declared starting parameters (requested, not yet applied by
+  a UE master material), so the check measures declared-module
+  consistency, not rendered texel density.
 
 Calibration status is part of every receipt: the external numbers
 (15-20 m homogeneous facade, >= 3 depth planes, 70/20/10 material
@@ -85,7 +95,7 @@ _THRESHOLD_KEYS = ("max_homogeneous_run_m", "min_depth_planes",
                    "material_share_tolerance",
                    "min_ground_floor_ratio",
                    "require_top_closure", "require_base_closure",
-                   "require_entry_cue")
+                   "require_entry_cue", "uv_tile_range_m")
 
 
 def _validate_scene(scene) -> None:
@@ -160,6 +170,21 @@ def _validate_thresholds(thresholds) -> dict:
         raise ValueError(
             "material_share_tolerance without "
             "material_share_targets declares nothing")
+    if "uv_tile_range_m" in thresholds:
+        value = thresholds["uv_tile_range_m"]
+        if not isinstance(value, (list, tuple)) \
+                or len(value) != 2 or any(
+                    isinstance(v, bool)
+                    or not isinstance(v, (int, float))
+                    or not math.isfinite(v) or v <= 0
+                    for v in value) or value[0] > value[1]:
+            raise ValueError(
+                "threshold uv_tile_range_m must be "
+                "[min_m, max_m] with 0 < min_m <= max_m, got "
+                f"{value!r}; Parti invents no default tile "
+                "range")
+        out["uv_tile_range_m"] = [float(value[0]),
+                                  float(value[1])]
     for key in ("require_top_closure", "require_base_closure",
                 "require_entry_cue"):
         if key in thresholds:
@@ -757,9 +782,151 @@ def _entry_readability(scene):
     return value, basis, without_cue, no_door
 
 
+def _uv_module_scale(scene):
+    """Declared triplanar tile modules from the scene's kits.
+
+    Returns (value, basis, outside_range_candidates) where value
+    is None when the scene carries no tectonic kits (hand-built
+    scenes) -- named not measurable, never guessed.  Malformed
+    kit data is a named ValueError: a tile module that cannot be
+    read must not silently drop out of the measurement.
+    Transparent bindings (glass) and unknown-semantic fallback
+    bindings are listed by name and excluded from the module
+    statistics: a glass tile is not a texture module, and a
+    fallback tile is a neutral placeholder, not a material
+    decision.
+    """
+    kits = getattr(scene, "tectonic_kits", None)
+    if kits is None or kits == {}:
+        return None, {
+            "reason": ("scene carries no tectonic_kits, so no "
+                       "declared triplanar tile module exists "
+                       "to measure; hand-built scenes name this "
+                       "instead of guessing a module"),
+        }, []
+    if not isinstance(kits, dict):
+        raise ValueError(
+            "scene.tectonic_kits must be a dict of style_id -> "
+            f"kit, got {type(kits).__name__}")
+    rows = []
+    for style_id in sorted(kits):
+        kit = kits[style_id]
+        if not isinstance(kit, dict) \
+                or not isinstance(kit.get("bindings"), list):
+            raise ValueError(
+                f"tectonic kit {style_id!r} must be a dict "
+                "with a bindings list to measure UV module "
+                "scale")
+        for binding in kit["bindings"]:
+            if not isinstance(binding, dict):
+                raise ValueError(
+                    f"tectonic kit {style_id!r} binding must "
+                    f"be a dict, got {type(binding).__name__}")
+            slot_name = binding.get("slot_name")
+            semantic = binding.get("semantic")
+            tile = binding.get("triplanar_tile_m")
+            if not isinstance(slot_name, str) or not slot_name \
+                    or not isinstance(semantic, str) \
+                    or not semantic:
+                raise ValueError(
+                    f"tectonic kit {style_id!r} binding needs "
+                    "non-empty slot_name and semantic to name "
+                    f"its tile module, got {binding!r}")
+            if isinstance(tile, bool) \
+                    or not isinstance(tile, (int, float)) \
+                    or not math.isfinite(tile) or tile <= 0:
+                raise ValueError(
+                    f"tectonic kit {style_id!r} binding "
+                    f"{slot_name}/{semantic} triplanar_tile_m "
+                    f"must be a positive finite number, got "
+                    f"{tile!r}")
+            rows.append({
+                "style_id": style_id,
+                "slot_name": slot_name,
+                "semantic": semantic,
+                "triplanar_tile_m": round(float(tile), 4),
+                "source": binding.get("source"),
+                "transparent": bool(
+                    binding.get("transparent", False)),
+            })
+    measured = [r for r in rows if not r["transparent"]
+                and r["source"] != "unknown_semantic_fallback"]
+    fallback_named = [
+        f"{r['style_id']}:{r['slot_name']}/{r['semantic']}"
+        for r in rows
+        if r["source"] == "unknown_semantic_fallback"]
+    transparent_named = [
+        f"{r['style_id']}:{r['slot_name']}/{r['semantic']}"
+        for r in rows if r["transparent"]
+        and r["source"] != "unknown_semantic_fallback"]
+    by_semantic = defaultdict(list)
+    for row in measured:
+        by_semantic[row["semantic"]].append(row)
+    inconsistent = []
+    for semantic in sorted(by_semantic):
+        tiles = sorted({r["triplanar_tile_m"]
+                        for r in by_semantic[semantic]})
+        if len(tiles) > 1:
+            inconsistent.append({
+                "semantic": semantic,
+                "triplanar_tile_m_values": tiles,
+                "bindings": [
+                    f"{r['style_id']}:{r['slot_name']}"
+                    for r in by_semantic[semantic]],
+            })
+    basis = {
+        "definition": ("declared triplanar tile module "
+                       "(triplanar_tile_m, the world-space "
+                       "texture repeat in metres) per "
+                       "tectonic-kit binding; the same semantic "
+                       "material bound at different tile sizes "
+                       "in one scene is named inconsistent"),
+        "declared_not_applied_named": (
+            "tile values are declared PBR starting parameters "
+            "requested by the kit; no UE master material "
+            "applies them yet (increment 120), so this "
+            "measures declared-module consistency, not "
+            "rendered texel density"),
+        "no_real_world_module_truth_named": (
+            "Parti holds no surveyed real-world module size "
+            "per semantic material and invents none; a tile "
+            "is judged only against internal consistency and "
+            "a caller-declared uv_tile_range_m"),
+        "compiled_layer_uv_not_measured_named": (
+            "parti.uv derives world-metre UVs for the "
+            "CompiledGeometry layer by construction; that "
+            "separate path is not re-measured here"),
+        "bindings": rows,
+        "inconsistent_semantics": inconsistent,
+        "fallback_bindings_excluded_named": fallback_named,
+        "transparent_bindings_excluded_named":
+            transparent_named,
+    }
+    if not measured:
+        basis["reason"] = (
+            "every kit binding is transparent or an "
+            "unknown-semantic fallback, so no declared "
+            "material module exists to measure")
+        return None, basis, []
+    tiles = [r["triplanar_tile_m"] for r in measured]
+    value = {
+        "kits_measured": len(kits),
+        "bindings_measured": len(measured),
+        "tile_m_min": min(tiles),
+        "tile_m_max": max(tiles),
+        "tile_m_ratio_max_over_min": round(
+            max(tiles) / min(tiles), 4),
+        "inconsistent_semantics_named": [
+            row["semantic"] for row in inconsistent],
+        "fallback_bindings_named": fallback_named,
+        "transparent_bindings_excluded": len(transparent_named),
+    }
+    return value, basis, measured
+
+
 def aesthetic_checks_receipt(scene, thresholds=None,
                              floor_heights_m=None) -> dict:
-    """Six deterministic facade measurements for one scene.
+    """Seven deterministic facade measurements for one scene.
 
     ``thresholds`` is opt-in: without it every check is
     ``measured_only_no_threshold_declared``.  With it, a check
@@ -1100,6 +1267,49 @@ def aesthetic_checks_receipt(scene, thresholds=None,
                 "within_declared_threshold", entry_value,
                 entry_basis, {"require_entry_cue": True})
 
+    # 7. UV module scale (increment 128).
+    uv_value, uv_basis, uv_measured = _uv_module_scale(scene)
+    uv_range = declared.get("uv_tile_range_m")
+    if uv_value is None:
+        if uv_range is not None:
+            uv_basis["declared_range_not_applied_named"] = (
+                f"declared uv_tile_range_m {uv_range} could "
+                "not be applied: no declared material module "
+                "was measurable")
+        checks["uv_module_scale"] = _check(
+            "not_measurable_named", None, uv_basis)
+    elif uv_range is None:
+        checks["uv_module_scale"] = _check(
+            "measured_only_no_threshold_declared",
+            uv_value, uv_basis)
+    else:
+        outside = [
+            r for r in uv_measured
+            if not uv_range[0] <= r["triplanar_tile_m"]
+            <= uv_range[1]]
+        if outside:
+            warning = (
+                "uv_module_scale: declared tile module "
+                "outside the declared range "
+                f"[{uv_range[0]:.2f}, {uv_range[1]:.2f}]m: "
+                + ", ".join(
+                    f"{r['style_id']}:{r['slot_name']}/"
+                    f"{r['semantic']} "
+                    f"{r['triplanar_tile_m']:.2f}m"
+                    for r in outside)
+                + " (named warning against the declared "
+                "range, not a gate; Parti holds no "
+                "real-world module truth of its own)")
+            warnings.append(warning)
+            checks["uv_module_scale"] = _check(
+                "named_warning_outside_declared_uv_tile_range",
+                uv_value, uv_basis,
+                {"uv_tile_range_m": uv_range}, warning)
+        else:
+            checks["uv_module_scale"] = _check(
+                "within_declared_threshold", uv_value,
+                uv_basis, {"uv_tile_range_m": uv_range})
+
     # Increment 125: L1-L4 label + PenaltyCode name per check
     # (presentation/naming only; no layer roll-up, no deduction).
     for check_name, row in checks.items():
@@ -1173,6 +1383,8 @@ def preset_aesthetic_distribution() -> dict:
                 checks["facade_closure"]["value"],
             "entry_readability":
                 checks["entry_readability"]["value"],
+            "uv_module_scale":
+                checks["uv_module_scale"]["value"],
         }
 
     def summary(key):
@@ -1262,6 +1474,29 @@ def preset_aesthetic_distribution() -> dict:
            if cueless else
            "; every preset door carries at least one named "
            "cue category"))
+
+    uv_rows = {sid: row["uv_module_scale"]
+               for sid, row in rows.items()
+               if row["uv_module_scale"]}
+    if uv_rows:
+        tile_mins = [r["tile_m_min"] for r in uv_rows.values()]
+        tile_maxs = [r["tile_m_max"] for r in uv_rows.values()]
+        inconsistent_presets = sorted(
+            sid for sid, r in uv_rows.items()
+            if r["inconsistent_semantics_named"])
+        findings.append(
+            f"declared UV tile modules on this baseline: "
+            f"per-preset opaque binding tiles span "
+            f"{min(tile_mins):.2f}-{max(tile_maxs):.2f}m "
+            f"across {len(uv_rows)} presets (declared "
+            "starting parameters, not applied by a UE master "
+            "material yet, and no real-world module truth is "
+            "claimed)"
+            + (f"; presets binding one semantic at two tile "
+               f"sizes: {', '.join(inconsistent_presets)}"
+               if inconsistent_presets else
+               "; no preset binds one semantic material at "
+               "two tile sizes"))
 
     return {
         "schema": AESTHETIC_DISTRIBUTION_SCHEMA,

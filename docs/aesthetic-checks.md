@@ -7,7 +7,7 @@ score, a pass threshold and automatic patch iteration — all
 rejected by name, as in increments 5/8. What was adapted is four
 deterministic measurements the existing evaluation did not have,
 implemented in `parti/aesthetic_checks.py` (entry cue
-existence added increment 127):
+existence added increment 127, UV module scale increment 128):
 
 | Check | Measurement |
 |---|---|
@@ -16,6 +16,7 @@ existence added increment 127):
 | `facade_material_share` | Facade area share by material slot: visible shell facade cells (exterior_wall/plinth/parapet/gable) + kit-instance frontal area + sweep area approximated as path length × profile height. Slot shares, not semantic-material shares; approximations named in the basis. |
 | `facade_closure` (increment 126) | Per building, top closure = cornice sweep or parapet face reaching the upper half of the exterior-wall z range; base closure = plinth face or plinth_trim sweep starting in the lower half. Wrong-half evidence is named misplaced and does not count; roof/gable form is listed separately and never satisfies top closure by itself. Existence only — absence warns only against declared `require_top_closure`/`require_base_closure`, since a plinth-less facade can be a style decision. |
 | `entry_readability` (increment 127) | Per entrance door (`kit_tag=door_entrance` only; interior doors never count), which named cue categories are present: wider than the median window of the same building, entrance light, canopy/porch or steps within 3 m in plan, door-surround trim sweep sharing the door semantic id, ≥2 columns within 4 m, door centre inset > 0.3 m from the exterior-wall bbox (recess; balcony/roof/plinth protrusion excluded from that bbox), gallery/eave sweep within 3 m. Categories are listed, never summed; cue presence is not readability from the approach (approach path, sightlines, signage, leaf contrast named as not measured). Absence warns only against declared `require_entry_cue`; a building with no entrance door is named, not guessed. |
+| `uv_module_scale` (increment 128) | Declared triplanar tile module (`triplanar_tile_m`, world-space texture repeat in metres) per tectonic-kit binding in the scene: per-binding list, opaque non-fallback min/max/ratio, and the same semantic material bound at two tile sizes in one scene named inconsistent. Transparent (glass) and unknown-semantic fallback bindings are named and excluded from the statistics — a glass tile is not a texture module and a fallback tile is a placeholder, not a decision. Warns only against a caller-declared `uv_tile_range_m`; Parti holds no real-world module truth and invents none. Tile values are declared starting parameters not yet applied by a UE master material, so this measures declared-module consistency, not rendered texel density; `parti.uv` world-metre derivation for the CompiledGeometry layer is a separate path, named as not re-measured. Scenes without tectonic kits report `not_measurable_named`. |
 | `ground_floor_height_ratio` | Ground floor height over the median upper floor height, from caller-declared `floor_heights_m` or per-floor exterior-wall semantic tokens. Scenes without either (form-compiler scenes, single storey) report `not_measurable_named`, never a guessed ratio. |
 
 Visibility: shell walls are boxes, so every pier/sill box carries
@@ -73,6 +74,12 @@ receipt's `calibration_findings`:
 - Facade closure: top closure present for 13/13 presets, base
   closure for 10/13 (absent: ando_concrete, high_tech, plain —
   plinth-less styles the check names but does not judge).
+- Declared UV tile modules span 0.90–3.00 m across presets
+  (opaque bindings; islamic_courtyard's 0.9 m glazed tile is
+  the minimum, several presets declare a 3.0 m wall render).
+  No preset binds one semantic material at two tile sizes.
+  Declared starting parameters only — nothing applies them in
+  UE yet, and no real-world module line is set from this.
 - Primary-wall slot share ranges 0.399–0.747 across presets
   (glass 0.086–0.255, trim 0.042–0.357). The external 70/20/10
   split sits inside the observed range for some presets and far
@@ -81,10 +88,10 @@ receipt's `calibration_findings`:
 
 No threshold is set by this distribution and no preset passes or
 fails anything. Next adoption items from the same evaluation
-(L1–L4 dimension labels, deterministic-first VLM gating,
-PenaltyCode vocabulary, StyleDNA `max_materials`/
+(deterministic-first VLM gating, StyleDNA `max_materials`/
 `preferred_entry_cue`) remain queued separately; entry
-readability landed as increment 127.
+readability landed as increment 127 and UV module scale as
+increment 128.
 
 ## L1-L4 labels and PenaltyCode vocabulary (increment 125)
 
@@ -106,9 +113,10 @@ UV_SCALE) are adopted as a naming vocabulary with definitions
 and honest coverage status, without the deduction values,
 weights or weighted-score arithmetic that came with them.
 FLAT_FACADE, MATERIAL_OVERLOAD, (since increment 126)
-MISSING_CLOSURE and (since increment 127) WEAK_ENTRY are
-partially covered by the measurements above, FLOATING_ELEMENT
-partially by multibox support ratios; UV_SCALE remains
-`not_yet_checked_named` -- listing a code does not imply the
-check exists. Its closing item (UV module comparison) remains
-queued separately, as does StyleDNA `preferred_entry_cue`.
+MISSING_CLOSURE, (since increment 127) WEAK_ENTRY and (since
+increment 128) UV_SCALE are partially covered by the
+measurements above, FLOATING_ELEMENT partially by multibox
+support ratios. No code remains `not_yet_checked_named`, and
+none claims full coverage -- each coverage basis names what
+its check does not see. StyleDNA `preferred_entry_cue`
+remains queued separately.

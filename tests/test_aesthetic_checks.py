@@ -94,10 +94,14 @@ class TestMeasurements(unittest.TestCase):
         # wall-box back face is not a depth plane.
         self.assertEqual(
             checks["facade_depth_planes"]["value"], 2)
-        for row in checks.values():
-            self.assertEqual(
-                row["status"],
-                "measured_only_no_threshold_declared")
+        for name, row in checks.items():
+            # Increment 128: the hand-built scene carries no
+            # tectonic kits, so uv_module_scale is named not
+            # measurable instead of measured-only.
+            expected = ("not_measurable_named"
+                        if name == "uv_module_scale" else
+                        "measured_only_no_threshold_declared")
+            self.assertEqual(row["status"], expected, name)
         self.assertEqual(receipt["warnings"], [])
         self.assertIn("uncalibrated",
                       receipt["calibration_status"])
@@ -217,8 +221,14 @@ class TestDeclaredThresholds(unittest.TestCase):
                         "min_depth_planes": 2,
                         "min_ground_floor_ratio": 1.0},
             floor_heights_m=[3.0, 3.0])
-        for row in receipt["checks"].values():
-            if row["status"] != "measured_only_no_threshold_declared":
+        for name, row in receipt["checks"].items():
+            # Increment 128: uv_module_scale is named not
+            # measurable on this kit-less hand-built scene.
+            if name == "uv_module_scale":
+                self.assertEqual(row["status"],
+                                 "not_measurable_named")
+            elif row["status"] != \
+                    "measured_only_no_threshold_declared":
                 self.assertEqual(row["status"],
                                  "within_declared_threshold")
         self.assertEqual(receipt["warnings"], [])
@@ -519,6 +529,122 @@ class TestEntryReadability(unittest.TestCase):
         findings = " ".join(dist["calibration_findings"])
         self.assertIn("no named cue", findings)
         self.assertIn("ando_concrete", findings)
+
+
+def _kit(bindings):
+    return {"kit_id": "tectonic_t", "style_id": "t",
+            "bindings": bindings, "degradations": []}
+
+
+def _binding(slot_name, semantic, tile, source="preset_palette",
+             transparent=False):
+    return {"slot_name": slot_name, "semantic": semantic,
+            "triplanar_tile_m": tile, "source": source,
+            "transparent": transparent}
+
+
+class TestUvModuleScale(unittest.TestCase):
+    """Increment 128: declared tile module check, UV_SCALE."""
+
+    def test_no_kits_named_not_measurable(self):
+        row = aesthetic_checks_receipt(_south_wall())["checks"][
+            "uv_module_scale"]
+        self.assertEqual(row["status"], "not_measurable_named")
+        self.assertIsNone(row["value"])
+        self.assertEqual(row["layer"], "L3")
+        self.assertEqual(row["penalty_code"], "UV_SCALE")
+        self.assertIn("no tectonic_kits", row["basis"]["reason"])
+
+    def test_modules_measured_inconsistency_named(self):
+        scene = _south_wall()
+        scene.tectonic_kits = {
+            "a": _kit([_binding("primary_wall", "limestone", 2.0),
+                       _binding("trim", "limestone", 1.2),
+                       _binding("glass", "glass", 3.0,
+                                source="kit_glass",
+                                transparent=True),
+                       _binding("accent", "mystery", 2.0,
+                                source="unknown_semantic_"
+                                       "fallback")]),
+        }
+        row = aesthetic_checks_receipt(scene)["checks"][
+            "uv_module_scale"]
+        self.assertEqual(row["status"],
+                         "measured_only_no_threshold_declared")
+        value = row["value"]
+        self.assertEqual(value["bindings_measured"], 2)
+        self.assertEqual(value["tile_m_min"], 1.2)
+        self.assertEqual(value["tile_m_max"], 2.0)
+        self.assertEqual(value["inconsistent_semantics_named"],
+                         ["limestone"])
+        self.assertEqual(value["fallback_bindings_named"],
+                         ["a:accent/mystery"])
+        self.assertEqual(value["transparent_bindings_excluded"],
+                         1)
+        self.assertIn("not rendered texel density",
+                      row["basis"]
+                      ["declared_not_applied_named"])
+
+    def test_declared_range_warns_by_name_only(self):
+        scene = _south_wall()
+        scene.tectonic_kits = {"a": _kit([
+            _binding("primary_wall", "render_white", 3.0),
+            _binding("trim", "oak", 1.8)])}
+        receipt = aesthetic_checks_receipt(
+            scene, thresholds={"uv_tile_range_m": [1.0, 2.0]})
+        row = receipt["checks"]["uv_module_scale"]
+        self.assertEqual(
+            row["status"],
+            "named_warning_outside_declared_uv_tile_range")
+        self.assertIn("a:primary_wall/render_white 3.00m",
+                      row["warning"])
+        self.assertIn("not a gate", row["warning"])
+        ok = aesthetic_checks_receipt(
+            scene, thresholds={"uv_tile_range_m": [1.0, 3.0]})
+        self.assertEqual(ok["checks"]["uv_module_scale"]
+                         ["status"], "within_declared_threshold")
+
+    def test_bad_range_and_bad_kit_named_errors(self):
+        scene = _south_wall()
+        for bad in ([2.0, 1.0], [0, 2.0], [1.0], "wide",
+                    [1.0, float("inf")]):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                aesthetic_checks_receipt(
+                    scene, thresholds={"uv_tile_range_m": bad})
+        scene.tectonic_kits = {"a": _kit([
+            _binding("primary_wall", "oak", -1.0)])}
+        with self.assertRaises(ValueError) as ctx:
+            aesthetic_checks_receipt(scene)
+        self.assertIn("primary_wall/oak", str(ctx.exception))
+        scene.tectonic_kits = {"a": {"bindings": "nope"}}
+        with self.assertRaises(ValueError):
+            aesthetic_checks_receipt(scene)
+
+    def test_range_declared_but_unmeasurable_named(self):
+        row = aesthetic_checks_receipt(
+            _south_wall(),
+            thresholds={"uv_tile_range_m": [1.0, 2.0]}
+        )["checks"]["uv_module_scale"]
+        self.assertEqual(row["status"], "not_measurable_named")
+        self.assertIn("could not be applied",
+                      row["basis"]
+                      ["declared_range_not_applied_named"])
+
+    def test_distribution_reports_declared_tiles(self):
+        dist = preset_aesthetic_distribution()
+        for sid, row in dist["presets"].items():
+            uv = row["uv_module_scale"]
+            self.assertIsNotNone(uv, sid)
+            self.assertEqual(
+                uv["inconsistent_semantics_named"], [], sid)
+            self.assertGreaterEqual(uv["tile_m_min"], 0.9, sid)
+            self.assertLessEqual(uv["tile_m_max"], 3.0, sid)
+        self.assertEqual(
+            dist["presets"]["islamic_courtyard"]
+            ["uv_module_scale"]["tile_m_min"], 0.9)
+        findings = " ".join(dist["calibration_findings"])
+        self.assertIn("declared UV tile modules", findings)
+        self.assertIn("no preset binds one semantic", findings)
 
 
 if __name__ == "__main__":
