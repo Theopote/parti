@@ -29,6 +29,7 @@ import time
 from dataclasses import asdict, dataclass, field, replace
 
 from .form_grammar import FormNode, FormRecipe, evaluate_form_recipe
+from .geometry import to_ue_cm
 from .hybrid_compiler import compile_form_recipe_hybrid
 from .ir import Degradation
 
@@ -65,6 +66,136 @@ HANDLE_AXES = {
 _FACE_DIM_FIELD = {"top": "h_m", "east": "w_m", "west": "w_m",
                    "north": "d_m", "south": "d_m"}
 
+# Increment 122 (WP-6 EdMode, second step): where each handle sits and
+# which way a positive drag moves, in recipe space (x east, y north,
+# z up; node x_m/y_m is the unrotated min corner, rotation CCW about
+# the footprint centre -- the compiler's convention). The viewport
+# must not re-derive this: west/south positive deltas move the face
+# outward along -x/-y (see _drag), face anchors rotate with the
+# node, move_* anchors share the node centre and translate in recipe
+# axes regardless of node rotation, and rotate is angular about the
+# footprint centre, anchored at the east face centre so its radius
+# is w_m/2. UE mirrors y (geometry.to_ue_cm), so the manifest also
+# carries anchor_ue_cm / drag_direction_ue pre-converted; the C++
+# side adds only the actor transform.
+_LOCAL_ANCHOR = {  # handle -> (x, y, z) selector on the unrotated box
+    "top": ("cx", "cy", "top"),
+    "east": ("x1", "cy", "zm"),
+    "west": ("x0", "cy", "zm"),
+    "north": ("cx", "y1", "zm"),
+    "south": ("cx", "y0", "zm"),
+    "move_x": ("cx", "cy", "zm"),
+    "move_y": ("cx", "cy", "zm"),
+    "move_z": ("cx", "cy", "zm"),
+    "rotate": ("x1", "cy", "top"),
+}
+_LOCAL_DIRECTION = {  # unit vector a positive delta moves along
+    "top": (0.0, 0.0, 1.0),
+    "east": (1.0, 0.0, 0.0),
+    "west": (-1.0, 0.0, 0.0),
+    "north": (0.0, 1.0, 0.0),
+    "south": (0.0, -1.0, 0.0),
+    "move_x": (1.0, 0.0, 0.0),
+    "move_y": (0.0, 1.0, 0.0),
+    "move_z": (0.0, 0.0, 1.0),
+    # Tangent at the east anchor for a positive (CCW) rotation.
+    "rotate": (0.0, 1.0, 0.0),
+}
+# Handles whose anchor/direction rotate with the node. move_* drags
+# translate x_m/y_m/z_m in recipe axes, so they do not.
+_ROTATES_WITH_NODE = ("top", "east", "west", "north", "south",
+                      "rotate")
+
+
+def _check_handle(handle: str) -> None:
+    if handle not in SCULPT_HANDLES:
+        raise ValueError(f"unknown sculpt handle {handle!r} "
+                         f"(allowed: {SCULPT_HANDLES})")
+
+
+def _rotate_xy(x: float, y: float, deg: float,
+               pivot: tuple) -> tuple:
+    if not deg:
+        return x, y
+    rad = math.radians(deg)
+    cos_r, sin_r = math.cos(rad), math.sin(rad)
+    dx, dy = x - pivot[0], y - pivot[1]
+    return (pivot[0] + dx * cos_r - dy * sin_r,
+            pivot[1] + dx * sin_r + dy * cos_r)
+
+
+def handle_anchor_m(node: FormNode, handle: str) -> tuple:
+    """Recipe-space point where the viewport draws this handle."""
+    _check_handle(handle)
+    cx, cy = node.x_m + node.w_m / 2.0, node.y_m + node.d_m / 2.0
+    sel = {"x0": node.x_m, "x1": node.x_m + node.w_m, "cx": cx,
+           "y0": node.y_m, "y1": node.y_m + node.d_m, "cy": cy,
+           "zm": node.z_m + node.h_m / 2.0,
+           "top": node.z_m + node.h_m}
+    sx, sy, sz = _LOCAL_ANCHOR[handle]
+    x, y = sel[sx], sel[sy]
+    if handle in _ROTATES_WITH_NODE:
+        x, y = _rotate_xy(x, y, node.rotation_deg, (cx, cy))
+    return (round(x, 6), round(y, 6), round(sel[sz], 6))
+
+
+def handle_drag_direction(node: FormNode, handle: str) -> tuple:
+    """Unit recipe-space vector a positive delta moves along.
+
+    For rotate this is the tangent at the anchor; the delta itself
+    is angular (degrees), see drag_delta_from_points.
+    """
+    _check_handle(handle)
+    dx, dy, dz = _LOCAL_DIRECTION[handle]
+    if handle in _ROTATES_WITH_NODE and node.rotation_deg:
+        dx, dy = _rotate_xy(dx, dy, node.rotation_deg, (0.0, 0.0))
+    return (round(dx, 6), round(dy, 6), round(dz, 6))
+
+
+def _check_point(name: str, point) -> tuple:
+    try:
+        vals = tuple(point)
+    except TypeError:
+        raise ValueError(f"{name} must be a 3-sequence, "
+                         f"got {point!r}") from None
+    if len(vals) != 3 or any(
+            isinstance(v, bool) or not isinstance(v, (int, float))
+            or not math.isfinite(v) for v in vals):
+        raise ValueError(f"{name} must be 3 finite numbers, "
+                         f"got {point!r}")
+    return tuple(float(v) for v in vals)
+
+
+def drag_delta_from_points(node: FormNode, handle: str,
+                           start_m, current_m) -> float:
+    """The delta a viewport drag from start to current means.
+
+    Linear handles project the drag vector onto the handle's drag
+    direction (sideways mouse motion does not leak into the delta);
+    rotate returns the signed CCW angle about the footprint centre
+    in degrees. A rotate drag starting or ending on the pivot has
+    no defined angle and is refused by name, never read as zero.
+    """
+    _check_handle(handle)
+    start = _check_point("start_m", start_m)
+    current = _check_point("current_m", current_m)
+    if handle == "rotate":
+        pivot = (node.x_m + node.w_m / 2.0,
+                 node.y_m + node.d_m / 2.0)
+        a = (start[0] - pivot[0], start[1] - pivot[1])
+        b = (current[0] - pivot[0], current[1] - pivot[1])
+        if math.hypot(*a) < 1e-9 or math.hypot(*b) < 1e-9:
+            raise ValueError(
+                f"rotate drag on node {node.id!r} passes through "
+                "the footprint centre; angle undefined, drag "
+                "refused rather than read as zero")
+        cross = a[0] * b[1] - a[1] * b[0]
+        dot = a[0] * b[0] + a[1] * b[1]
+        return round(math.degrees(math.atan2(cross, dot)), 6)
+    direction = handle_drag_direction(node, handle)
+    return round(sum((current[i] - start[i]) * direction[i]
+                     for i in range(3)), 6)
+
 
 def sculpt_handle_manifest(recipe: FormRecipe,
                            locked_node_ids=()) -> dict:
@@ -96,6 +227,8 @@ def sculpt_handle_manifest(recipe: FormRecipe,
         handles = []
         for handle in SCULPT_HANDLES:
             axis, field_name, unit = HANDLE_AXES[handle]
+            anchor = handle_anchor_m(node, handle)
+            direction = handle_drag_direction(node, handle)
             entry = {
                 "handle": handle,
                 "axis": axis,
@@ -104,7 +237,26 @@ def sculpt_handle_manifest(recipe: FormRecipe,
                 "frame": ("local" if node.rotation_deg and handle in
                           ("east", "west", "north", "south")
                           else "recipe"),
+                # Increment 122: draw/drag geometry, pre-converted
+                # for UE so the EdMode never re-derives sign or
+                # mirror conventions. anchor is recipe metres;
+                # anchor_ue_cm is the same point in UE cm before
+                # the actor transform.
+                "drag_kind": ("angular" if handle == "rotate"
+                              else "linear"),
+                "anchor_m": {"x_m": anchor[0], "y_m": anchor[1],
+                             "z_m": anchor[2]},
+                "anchor_ue_cm": list(to_ue_cm(*anchor)),
+                "drag_direction": list(direction),
+                "drag_direction_ue": [direction[0], -direction[1],
+                                      direction[2]],
             }
+            if handle == "rotate":
+                entry["pivot_m"] = {
+                    "x_m": round(node.x_m + node.w_m / 2.0, 6),
+                    "y_m": round(node.y_m + node.d_m / 2.0, 6),
+                }
+                entry["radius_m"] = round(node.w_m / 2.0, 6)
             if handle in _FACE_DIM_FIELD:
                 entry["min_delta"] = round(
                     MIN_DIM_M - getattr(node, _FACE_DIM_FIELD[handle]),
@@ -134,6 +286,12 @@ def sculpt_handle_manifest(recipe: FormRecipe,
             "refused by name and the recipe stays untouched",
             "min_delta is viewport information, not a clamp; a "
             "collapsing drag is rejected by name, never shortened",
+            "anchor_m/drag_direction are recipe space (x east, "
+            "y north, z up); anchor_ue_cm/drag_direction_ue are "
+            "pre-mirrored for UE (y south, cm) before the actor "
+            "transform -- the viewport must not convert again",
+            "west/south positive deltas move the face outward "
+            "along -x/-y; rotate is angular about pivot_m",
         ],
     }
 

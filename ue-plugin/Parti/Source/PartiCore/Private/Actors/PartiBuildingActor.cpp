@@ -82,7 +82,8 @@ void APartiBuildingActor::GenerateFormRecipeFromBackend()
 		RoofFormOverride,
 		FOnPartiFormCompileReceived::CreateLambda(
 			[WeakSelf](bool bSuccess, const FPartiHybridScene& Scene,
-				const FString& RecipeJson, const FString& ErrorMsg)
+				const FString& RecipeJson, const FString& HandlesJson,
+				const FString& ErrorMsg)
 			{
 				APartiBuildingActor* Self = WeakSelf.Get();
 				if (!Self) return;
@@ -96,6 +97,14 @@ void APartiBuildingActor::GenerateFormRecipeFromBackend()
 				// WP-6: keep the exact compiled recipe for sculpting;
 				// an older backend without it is named, not papered over.
 				Self->LastFormRecipeJson = RecipeJson;
+				Self->LastSculptHandlesJson = HandlesJson;
+				if (HandlesJson.IsEmpty())
+				{
+					Self->LastStatusMessage += TEXT(
+						"\n(sculpt: backend returned no sculpt_handles; "
+						"EdMode handle anchors unavailable until "
+						"backend updates)");
+				}
 				if (RecipeJson.IsEmpty())
 				{
 					Self->LastStatusMessage += TEXT(
@@ -131,7 +140,8 @@ void APartiBuildingActor::SculptFormNode()
 		static_cast<double>(SculptSnapM),
 		FOnPartiSculptReceived::CreateLambda(
 			[WeakSelf](bool bSuccess, const FString& Status,
-				const FString& RecipeJson, const FPartiHybridScene& Scene,
+				const FString& RecipeJson, const FString& HandlesJson,
+				const FPartiHybridScene& Scene,
 				const FString& Message)
 			{
 				APartiBuildingActor* Self = WeakSelf.Get();
@@ -156,6 +166,10 @@ void APartiBuildingActor::SculptFormNode()
 				if (!RecipeJson.IsEmpty())
 				{
 					Self->LastFormRecipeJson = RecipeJson;
+				}
+				if (!HandlesJson.IsEmpty())
+				{
+					Self->LastSculptHandlesJson = HandlesJson;
 				}
 				Self->LastStatusMessage = FString::Printf(
 					TEXT("Sculpt applied.\n%s\n%s"),

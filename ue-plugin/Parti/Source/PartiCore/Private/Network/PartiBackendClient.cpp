@@ -106,13 +106,13 @@ void FPartiBackendClient::RequestFormRecipeCompile(
 			FPartiHybridScene Scene;
 			if (!bConnected || !Response.IsValid())
 			{
-				Callback.ExecuteIfBound(false, Scene, FString(),
+				Callback.ExecuteIfBound(false, Scene, FString(), FString(),
 					TEXT("Failed to reach local Parti backend (start via: python -m parti --serve)."));
 				return;
 			}
 			if (Response->GetResponseCode() < 200 || Response->GetResponseCode() >= 300)
 			{
-				Callback.ExecuteIfBound(false, Scene, FString(),
+				Callback.ExecuteIfBound(false, Scene, FString(), FString(),
 					FString::Printf(TEXT("Backend HTTP %d: %s"),
 						Response->GetResponseCode(), *Response->GetContentAsString()));
 				return;
@@ -120,7 +120,7 @@ void FPartiBackendClient::RequestFormRecipeCompile(
 			TArray<FString> Errors;
 			if (!FPartiHybridParser::ParseSceneJson(Response->GetContentAsString(), Scene, Errors))
 			{
-				Callback.ExecuteIfBound(false, Scene, FString(),
+				Callback.ExecuteIfBound(false, Scene, FString(), FString(),
 					FString::Join(Errors, TEXT("; ")));
 				return;
 			}
@@ -131,7 +131,9 @@ void FPartiBackendClient::RequestFormRecipeCompile(
 			FJsonSerializer::Deserialize(
 				TJsonReaderFactory<>::Create(Response->GetContentAsString()), Root);
 			Callback.ExecuteIfBound(true, Scene,
-				ExtractObjectFieldJson(Root, TEXT("recipe")), FString());
+				ExtractObjectFieldJson(Root, TEXT("recipe")),
+				ExtractObjectFieldJson(Root, TEXT("sculpt_handles")),
+				FString());
 		});
 	Req->ProcessRequest();
 }
@@ -154,7 +156,7 @@ void FPartiBackendClient::RequestFormSculpt(
 		|| !RecipeObj.IsValid())
 	{
 		FPartiHybridScene Empty;
-		OnComplete.ExecuteIfBound(false, FString(), FString(), Empty,
+		OnComplete.ExecuteIfBound(false, FString(), FString(), FString(), Empty,
 			TEXT("Stored FormRecipe JSON is missing or malformed; "
 				 "compile a FormRecipe first, then sculpt."));
 		return;
@@ -189,13 +191,13 @@ void FPartiBackendClient::RequestFormSculpt(
 			FPartiHybridScene Scene;
 			if (!bConnected || !Response.IsValid())
 			{
-				Callback.ExecuteIfBound(false, FString(), FString(), Scene,
+				Callback.ExecuteIfBound(false, FString(), FString(), FString(), Scene,
 					TEXT("Failed to reach local Parti backend (start via: python -m parti --serve)."));
 				return;
 			}
 			if (Response->GetResponseCode() < 200 || Response->GetResponseCode() >= 300)
 			{
-				Callback.ExecuteIfBound(false, FString(), FString(), Scene,
+				Callback.ExecuteIfBound(false, FString(), FString(), FString(), Scene,
 					FString::Printf(TEXT("Backend HTTP %d: %s"),
 						Response->GetResponseCode(), *Response->GetContentAsString()));
 				return;
@@ -205,7 +207,7 @@ void FPartiBackendClient::RequestFormSculpt(
 					TJsonReaderFactory<>::Create(Response->GetContentAsString()), Root)
 				|| !Root.IsValid())
 			{
-				Callback.ExecuteIfBound(false, FString(), FString(), Scene,
+				Callback.ExecuteIfBound(false, FString(), FString(), FString(), Scene,
 					TEXT("Invalid sculpt receipt JSON."));
 				return;
 			}
@@ -240,21 +242,23 @@ void FPartiBackendClient::RequestFormSculpt(
 			const FString Message = FString::Join(Lines, TEXT("\n"));
 			const FString NewRecipeJson =
 				ExtractObjectFieldJson(Root, TEXT("recipe"));
+			const FString NewHandlesJson =
+				ExtractObjectFieldJson(Root, TEXT("sculpt_handles"));
 			if (Status != TEXT("applied"))
 			{
 				// rejected/noop: scene is null by contract; do not parse
 				// or apply anything, hand back the untouched recipe.
-				Callback.ExecuteIfBound(true, Status, NewRecipeJson, Scene, Message);
+				Callback.ExecuteIfBound(true, Status, NewRecipeJson, NewHandlesJson, Scene, Message);
 				return;
 			}
 			TArray<FString> Errors;
 			if (!FPartiHybridParser::ParseSceneJson(Response->GetContentAsString(), Scene, Errors))
 			{
-				Callback.ExecuteIfBound(false, Status, NewRecipeJson, Scene,
+				Callback.ExecuteIfBound(false, Status, NewRecipeJson, NewHandlesJson, Scene,
 					FString::Join(Errors, TEXT("; ")));
 				return;
 			}
-			Callback.ExecuteIfBound(true, Status, NewRecipeJson, Scene, Message);
+			Callback.ExecuteIfBound(true, Status, NewRecipeJson, NewHandlesJson, Scene, Message);
 		});
 	Req->ProcessRequest();
 }

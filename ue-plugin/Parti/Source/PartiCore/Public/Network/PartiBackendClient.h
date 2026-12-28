@@ -11,13 +11,16 @@ DECLARE_DELEGATE_ThreeParams(FOnPartiEnvelopeReceived, bool /*bSuccess*/, const 
 DECLARE_DELEGATE_ThreeParams(FOnPartiCamerasReceived, bool /*bSuccess*/, const TArray<FPartiCameraView>& /*Views*/, const FString& /*ErrorMessage*/);
 /** WP-6 form compile: scene plus the exact compiled recipe JSON (empty
  *  when an older backend did not return one -- named, not invented). */
-DECLARE_DELEGATE_FourParams(FOnPartiFormCompileReceived, bool /*bSuccess*/, const FPartiHybridScene& /*Scene*/, const FString& /*RecipeJson*/, const FString& /*ErrorMessage*/);
+DECLARE_DELEGATE_FiveParams(FOnPartiFormCompileReceived, bool /*bSuccess*/, const FPartiHybridScene& /*Scene*/, const FString& /*RecipeJson*/, const FString& /*HandlesJson*/, const FString& /*ErrorMessage*/);
 /** WP-6 sculpt round trip: bSuccess is transport+parse only; Status is
  *  the backend receipt status (applied/rejected/noop). A rejected or
+ *  HandlesJson is the sculpt_handles manifest for the recipe the
+ *  caller now holds (anchors pre-converted to UE cm by the backend;
+ *  empty from an older backend, named by the caller). A rejected or
  *  noop batch carries no scene and the untouched recipe -- the caller
  *  must not apply the scene unless Status == "applied". Message joins
  *  the receipt notes and degradation details verbatim. */
-DECLARE_DELEGATE_FiveParams(FOnPartiSculptReceived, bool /*bSuccess*/, const FString& /*Status*/, const FString& /*RecipeJson*/, const FPartiHybridScene& /*Scene*/, const FString& /*Message*/);
+DECLARE_DELEGATE_SixParams(FOnPartiSculptReceived, bool /*bSuccess*/, const FString& /*Status*/, const FString& /*RecipeJson*/, const FString& /*HandlesJson*/, const FPartiHybridScene& /*Scene*/, const FString& /*Message*/);
 
 /** Localhost HTTP client talking to parti.server (127.0.0.1:18765). */
 class PARTICORE_API FPartiBackendClient

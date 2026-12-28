@@ -84,6 +84,13 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Sculpt")
 	FString LastFormRecipeJson;
 
+	/** WP-6: sculpt_handles manifest JSON for LastFormRecipeJson
+	 *  (per node/handle anchor_ue_cm + drag_direction_ue, converted
+	 *  by the backend). The Parti Sculpt EdMode draws these anchors;
+	 *  empty when an older backend returned no sculpt_handles. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Sculpt")
+	FString LastSculptHandlesJson;
+
 	/** WP-6 drag target: node id from the sculpt_handles manifest. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Sculpt")
 	FString SculptNodeId;
@@ -113,8 +120,8 @@ public:
 	 *  to LastFormRecipeJson via POST /v1/form/sculpt. Applied drags
 	 *  refresh the scene and the stored recipe; rejected/noop drags
 	 *  leave both untouched and name the reason in LastStatusMessage.
-	 *  Viewport EdMode handles are the next WP-6 step; this is the
-	 *  callable round trip they will drive. */
+	 *  The Parti Sculpt EdMode draws the manifest anchors; viewport
+	 *  drag input driving this round trip is the next WP-6 step. */
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
 	void SculptFormNode();
 

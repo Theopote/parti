@@ -95,3 +95,34 @@ Python sculpt 契约（增量 63）也没有 UE 消费端。本增量：
 边界：C++ 未在此编译、未进 UE 真机；视口 EdMode 手柄拖拽
 （WP-6 验收本体）仍未做，本增量是它要驱动的往返通道；
 红线拐点拖拽不在契约内；LLM 真跑待 BYOK key。
+
+## 增量 122：WP-6 EdMode 手柄锚点（第二步）
+
+增量 121 的清单只有 bounds 与手柄名，视口画手柄仍须自己推导
+锚点位置、拖拽正方向（west/south 正 delta 沿 -x/-y 向外）、
+节点旋转与 UE y 镜像——四处都容易静默画反。本增量把几何
+收回 Python 契约：
+
+- `handle_anchor_m(node, handle)` / `handle_drag_direction`：
+  配方空间（x 东/y 北/z 上）锚点与正 delta 单位方向；面锚点
+  随节点旋转（绕 footprint 中心 CCW，编译器口径），move_*
+  锚点为节点中心、方向恒配方轴，rotate 锚东面中心、方向为
+  切线。测试钉住：apply +delta 后锚点恰沿方向移动 delta。
+- manifest 每手柄新增 `drag_kind`（linear/angular）、
+  `anchor_m`、`drag_direction` 及预转换的 `anchor_ue_cm` /
+  `drag_direction_ue`（cm、y 南镜像，后端转换、C++ 只加
+  Actor transform）；rotate 另带 `pivot_m`/`radius_m`。
+- `drag_delta_from_points(node, handle, start, current)`：
+  鼠标拖拽向量→delta 的投影（线性投影到拖拽方向、横向
+  运动不漏入；rotate 为绕中心有符号 CCW 角度，过中心具名
+  拒绝不读作零）。
+- UE：compile/sculpt 委托新增 HandlesJson，Actor 存
+  `LastSculptHandlesJson`（旧后端无 sculpt_handles 具名）；
+  `FPartiSculptEdMode` 注册进编辑器模式，Render 画选中
+  Actor 的锚点 + 50cm 正方向刻度（锁定红、void 品红、
+  实体青，锁定不隐藏）。
+
+边界：C++ 未在此编译、未进 UE 真机；EdMode 本步只渲染
+锚点，鼠标拖拽输入（点选锚点→drag_delta→SculptFormNode
+往返）是 WP-6 下一步，模式内已明说；锚点是否落在面上
+待 Navi UE 5.8.4 真机看；LLM 真跑待 BYOK key。

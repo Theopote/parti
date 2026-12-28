@@ -111,7 +111,9 @@ from .site_strategy import (SiteStrategyResult, StrategyEntry,
                             derive_site_strategies,
                             site_strategy_disposition_receipt)
 from .sculpt import (SCULPT_HANDLES, SculptOp, SculptReceipt,
-                     SculptSession, apply_sculpt_ops, sculpt_and_compile,
+                     SculptSession, apply_sculpt_ops,
+                     drag_delta_from_points, handle_anchor_m,
+                     handle_drag_direction, sculpt_and_compile,
                      sculpt_handle_manifest)
 from .gene_retrieval import (GeneConflictProposal, GeneMatch,
                              GeneSelection, intent_terms,
