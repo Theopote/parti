@@ -45,7 +45,12 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   增量 107 起显式 `daylight(room:<id>)=true/false` 陈述另
   与输出程序 `needs_daylight` 声明表核对、五态分列
   （verified 只证声明相符、不证求解后真有采光，逐例+
-  汇总不符陈述清单），证据其余文本与程序是否属实仍不核
+  汇总不符陈述清单）；增量 108 起显式
+  `area(room:<id>)=<m2>` 陈述另与输出程序
+  `target_area_m2` 声明表核对、五态分列（容差
+  max(0.05㎡, 声明值 0.5%) 事前写死，verified 只证声明
+  在容差内相符、不证求解后真有该面积，逐例+汇总不符
+  陈述清单），证据其余文本与程序是否属实仍不核
   （not_claimed 具名）。
 - `gene_selection`（增量 90）：意图基因检索子集——入选理由分列
   （intent_match / program_match（增量 93 声明用途词扩展）/
@@ -278,3 +283,23 @@ no_daylight_citation 只计数不算失败（证据可倚靠面积/
 邻接）。边界：verified 只证 `needs_daylight` 声明相符，
 不证求解后布局真有采光、不记深化之功，面积等其余证据
 文本未核，LLM 是否按语法陈述待 BYOK key 真跑。
+
+## 证据面积陈述核对（增量 108，2026-12-28）
+
+候选 u：program_evidence 的面积陈述定为显式语法
+`area(room:<id>)=<m2>`（系统提示同步明令，须与自己输出
+该房间 `target_area_m2` 一致），回执以 LLM 输出程序的
+声明表核对，容差口径事前写死 max(0.05㎡, 声明值
+0.5%)，维度分列 `self_report_evidence_area_check_counts`
+（verified / mismatched_area_cited / unknown_room_cited /
+no_area_citation / program_unavailable）与 verified /
+不符基因、不符陈述（连同声明值与所用容差）及未知房间
+id 清单，汇总同口径；harness 以回执记录的声明表+证据
+文本重算逐报告核对，篡改具名 mismatch。假 provider
+探针：供给内 partial 报真面积 area(room:living)=28 记
+verified，gap 报假面积 area(room:bath)=12（bath 声明
+6）记 mismatched_area_cited 且陈述点名，自报分类不变。
+no_area_citation 只计数不算失败（证据可倚靠邻接/采光）。
+边界：verified 只证 `target_area_m2` 声明在容差内相符，
+不证求解后布局真给该房间该面积、不记深化之功，证据
+其余文本未核，LLM 是否按语法陈述待 BYOK key 真跑。

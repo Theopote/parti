@@ -316,12 +316,16 @@ Rules:
   actually declares in adjacent_to (either direction); and state
   every daylight fact you rely on explicitly as
   daylight(room:<id>)=true or daylight(room:<id>)=false, matching
-  that room's needs_daylight in your own output; entrance edge
+  that room's needs_daylight in your own output; and state every
+  area you rely on explicitly as area(room:<id>)=<m2>, matching
+  that room's target_area_m2 in your own output (checked within
+  max 0.05 m2 / 0.5% restatement tolerance); entrance edge
   and site values may be stated alongside.
   Evidence without a room:<id> citation, citing a room not in
   your output, claiming an adjacency your output does not
-  declare, or stating a daylight value your output does not
-  declare for that room, is named unverifiable.
+  declare, stating a daylight value your output does not
+  declare for that room, or stating an area your output does
+  not declare for that room, is named unverifiable.
   Never report a gap gene, a gene that
   was not supplied, or geometry/materials/preset behaviour you do not
   control. Reporting a deepening does not remove the capability_gaps

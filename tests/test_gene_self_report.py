@@ -14,6 +14,12 @@ daylight-statement cross-check: explicit
 ``daylight(room:<id>)=true/false`` statements checked
 against the output program's declared ``needs_daylight``
 map, counted separately again, never rewriting the status.
+Increment 108 (candidate u) adds the evidence
+area-statement cross-check: explicit
+``area(room:<id>)=<m2>`` statements checked against the
+output program's declared ``target_area_m2`` map within
+the predeclared tolerance max(0.05 m2, 0.5% of declared),
+counted separately again, never rewriting the status.
 
 Candidate p of the AI-architect reasoning line. Increment 101
 found 68 of 87 partial genes have no compiled-scene emission
@@ -38,6 +44,7 @@ from parti.examples import house
 from parti.gene_expression import (
     gene_deepening_self_report_receipt,
     program_evidence_adjacency_check,
+    program_evidence_area_check,
     program_evidence_daylight_check,
     program_evidence_room_check)
 from parti.llm import (GeneDeepeningReport, ProgramParseError,
@@ -669,6 +676,189 @@ class TestEvidenceDaylightCheck(unittest.TestCase):
         self.assertTrue(any(
             "evidence daylight statements checked separately"
             in a for a in result.decision.assumptions))
+
+
+class TestEvidenceAreaCheck(unittest.TestCase):
+    AREAS = {"entry": 6, "living": 28, "kitchen": 12,
+             "bed_main": 16, "bath": 6}
+    ROOMS = ["entry", "living", "kitchen", "bed_main", "bath"]
+
+    def test_check_statuses_and_tolerance_named(self):
+        # Declared area restated verifies (m2 suffix optional);
+        # the same statement repeated is one citation.
+        verified = program_evidence_area_check(
+            "area(room:living)=28m2 and again "
+            "area(room:living) = 28, area(room:bath)=6.04",
+            self.AREAS, self.ROOMS)
+        self.assertEqual(verified["status"], "verified")
+        self.assertEqual(verified["cited_statements"], [
+            {"room_id": "living", "area_m2": 28.0},
+            {"room_id": "bath", "area_m2": 6.04}])
+        self.assertEqual(verified["tolerance"],
+                         {"abs_m2": 0.05, "rel": 0.005})
+        # Predeclared tolerance max(0.05, 0.5%): living 28 ->
+        # 0.14, so 28.14 verifies and 28.2 does not; bath 6 ->
+        # 0.05 floor, so 6.06 does not. Boundary is the
+        # tolerance written before any LLM run, not fitted.
+        self.assertEqual(
+            program_evidence_area_check(
+                "area(room:living)=28.14",
+                self.AREAS, self.ROOMS)["status"], "verified")
+        mismatched = program_evidence_area_check(
+            "area(room:living)=40", self.AREAS, self.ROOMS)
+        self.assertEqual(mismatched["status"],
+                         "mismatched_area_cited")
+        self.assertEqual(mismatched["mismatched_statements"], [
+            {"room_id": "living", "area_m2": 40.0,
+             "declared_target_area_m2": 28.0,
+             "tolerance_m2": 0.14}])
+        self.assertEqual(
+            program_evidence_area_check(
+                "area(room:bath)=6.06",
+                self.AREAS, self.ROOMS)["status"],
+            "mismatched_area_cited")
+        # Citing the same room at two areas farther apart
+        # than tolerance must mismatch once.
+        self.assertEqual(
+            program_evidence_area_check(
+                "area(room:living)=28 area(room:living)=40",
+                self.AREAS, self.ROOMS)["status"],
+            "mismatched_area_cited")
+        unknown = program_evidence_area_check(
+            "area(room:sky_garden)=20", self.AREAS, self.ROOMS)
+        self.assertEqual(unknown["status"],
+                         "unknown_room_cited")
+        self.assertEqual(unknown["unknown_room_ids"],
+                         ["sky_garden"])
+        # No area statement is counted, not failed: evidence
+        # may rest on adjacency/daylight instead. Free text
+        # claiming an area without the syntax is the same
+        # unparseable state, named as such.
+        self.assertEqual(
+            program_evidence_area_check(
+                "adjacent(room:living,room:kitchen) big hall",
+                self.AREAS, self.ROOMS)["status"],
+            "no_area_citation")
+        self.assertEqual(
+            program_evidence_area_check(
+                "living 40m2", self.AREAS, self.ROOMS)["status"],
+            "no_area_citation")
+        self.assertEqual(
+            program_evidence_area_check(
+                "area(room:living)=28", None, None)["status"],
+            "program_unavailable")
+
+    def test_receipt_counts_check_separately_status_kept(self):
+        def rep(gid, evidence):
+            return GeneDeepeningReport(
+                gene_id=gid, deepening="deepened",
+                program_evidence=evidence)
+        receipt = gene_deepening_self_report_receipt(
+            "neo_chinese",
+            [rep("roof_hierarchy",
+                 "area(room:living)=28 hall"),
+             rep("corridor_gallery",
+                 "area(room:bath)=12 gallery"),
+             rep("axis_courtyard", "room:living axis, no "
+                                   "area statement")],
+            consulted=True, basis="test",
+            supplied_partial_ids=["roof_hierarchy",
+                                  "corridor_gallery",
+                                  "axis_courtyard"],
+            program_room_ids=self.ROOMS,
+            program_areas=self.AREAS)
+        self.assertEqual(
+            {r["gene_id"]: r["status"]
+             for r in receipt["reports"]},
+            {"roof_hierarchy": "self_reported",
+             "corridor_gallery": "self_reported",
+             "axis_courtyard": "self_reported"})
+        self.assertEqual(
+            receipt["evidence_area_check_counts"], {
+                "verified": 1,
+                "mismatched_area_cited": 1,
+                "unknown_room_cited": 0,
+                "no_area_citation": 1,
+                "program_unavailable": 0})
+        self.assertEqual(receipt["evidence_room_check_counts"]
+                         ["verified"], 3)
+        self.assertEqual(receipt["program_areas"],
+                         {k: float(v)
+                          for k, v in self.AREAS.items()})
+        gene_row = [r for r in receipt["genes"]
+                    if r["gene_id"] == "corridor_gallery"][0]
+        self.assertEqual(
+            gene_row["evidence_area_check"]
+            ["mismatched_statements"],
+            [{"room_id": "bath", "area_m2": 12.0,
+              "declared_target_area_m2": 6.0,
+              "tolerance_m2": 0.05}])
+        self.assertIn("target_area_m2 declaration matches",
+                      receipt["note"])
+        # Malformed declared map refused by name (bool,
+        # non-positive, non-finite, program-external room).
+        for bad in ({"living": True}, {"living": 0},
+                    {"living": -3}, {"living": float("inf")},
+                    {"living": "28"}, {"sky_garden": 20}):
+            with self.assertRaises(ValueError):
+                gene_deepening_self_report_receipt(
+                    "neo_chinese", [], consulted=True,
+                    basis="test", program_room_ids=self.ROOMS,
+                    program_areas=bad)
+
+    def test_fake_provider_true_and_false_area_named(self):
+        # Fake provider (house program: living 28, bath 6):
+        # credited claim stating the declared area, one
+        # stating double bath's. False-area claim keeps
+        # self_reported and gains a named degradation.
+        session = ArchitectSession()
+        translation = ProgramTranslation(
+            program=house(), capability_gaps=[],
+            gene_deepening_reports=(
+                GeneDeepeningReport(
+                    gene_id="roof_hierarchy",
+                    deepening="main hall raised",
+                    program_evidence=(
+                        "area(room:living)=28 raised hall")),
+                GeneDeepeningReport(
+                    gene_id="corridor_gallery",
+                    deepening="gallery around court",
+                    program_evidence=(
+                        "area(room:bath)=12 gallery"))))
+        with mock.patch.object(
+                agent, "translate_description",
+                return_value=translation):
+            result = session.design(DesignBrief(
+                prompt="中式合院住宅", use_llm=True))
+        receipt = result.decision.gene_deepening_self_report
+        self.assertEqual(receipt["program_areas"]["living"],
+                         28.0)
+        self.assertEqual(receipt["program_areas"]["bath"], 6.0)
+        checks = {r["gene_id"]: r["evidence_area_check"]
+                  for r in receipt["reports"]}
+        self.assertEqual(checks["roof_hierarchy"]["status"],
+                         "verified")
+        self.assertEqual(receipt["counts"]["self_reported"], 2)
+        self.assertEqual(checks["corridor_gallery"]["status"],
+                         "mismatched_area_cited")
+        self.assertEqual(
+            checks["corridor_gallery"]
+            ["mismatched_statements"],
+            [{"room_id": "bath", "area_m2": 12.0,
+              "declared_target_area_m2": 6.0,
+              "tolerance_m2": 0.05}])
+        self.assertTrue(any(
+            "corridor_gallery" in d.detail
+            and "mismatched_area_cited" in d.detail
+            for d in result.degradations))
+        self.assertFalse(any(
+            "roof_hierarchy" in d.detail
+            and "area" in d.detail
+            for d in result.degradations))
+        self.assertTrue(any(
+            "evidence area statements checked separately"
+            in a for a in result.decision.assumptions))
+
 
 
 if __name__ == "__main__":

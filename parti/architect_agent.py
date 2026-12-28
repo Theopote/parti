@@ -953,6 +953,10 @@ class ArchitectSession:
         # needs_daylight map, for the evidence
         # daylight-statement check.
         _llm_program_daylight = None
+        # Increment 108: that program's declared
+        # target_area_m2 map, for the evidence
+        # area-statement check.
+        _llm_program_areas = None
         # Increment 99: entries actually supplied to the LLM
         # (pre-LLM derivation); None when no site_context was
         # supplied to an attempted LLM call.
@@ -1140,6 +1144,9 @@ class ArchitectSession:
                         for r in llm_prog.rooms}
                     _llm_program_daylight = {
                         r.id: r.needs_daylight
+                        for r in llm_prog.rooms}
+                    _llm_program_areas = {
+                        r.id: r.target_area_m2
                         for r in llm_prog.rooms}
                     decision.source = "llm_planner"
                     _llm_consulted = True
@@ -1536,6 +1543,9 @@ class ArchitectSession:
                     if _llm_consulted else None),
                 program_daylight=(
                     _llm_program_daylight
+                    if _llm_consulted else None),
+                program_areas=(
+                    _llm_program_areas
                     if _llm_consulted else None)))
         _sr = decision.gene_deepening_self_report
         _sr_counts = _sr["counts"]
@@ -1620,6 +1630,35 @@ class ArchitectSession:
                     f"{_day.get('unknown_room_ids')}); "
                     f"claim recorded as self_reported, "
                     f"daylight evidence not verified"))
+            # Increment 108: a credited claim stating an
+            # area the output program does not declare for
+            # that room (within the predeclared tolerance),
+            # or naming a room it does not have, or citing
+            # one while no program could be named, is named
+            # the same way. no_area_citation is NOT
+            # degraded: evidence may rest on adjacency/
+            # daylight instead of area.
+            _area = _row.get("evidence_area_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _area.get("status") in (
+                        "mismatched_area_cited",
+                        "unknown_room_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence area "
+                    f"check {_area['status']}: cited statements "
+                    f"{_area.get('cited_statements')} against "
+                    f"output program declared target_area_m2 "
+                    f"{_sr.get('program_areas')} "
+                    f"(mismatched "
+                    f"{_area.get('mismatched_statements')}, "
+                    f"unknown rooms "
+                    f"{_area.get('unknown_room_ids')}, "
+                    f"tolerance {_area.get('tolerance')}); "
+                    f"claim recorded as self_reported, "
+                    f"area evidence not verified"))
         if _sr_counts["partial_total"] or _sr_counts[
                 "invalid_reports"]:
             decision.assumptions.append(
@@ -1646,7 +1685,12 @@ class ArchitectSession:
                 f"statements checked separately: "
                 f"{_sr['evidence_daylight_check_counts']}, "
                 f"a verified statement proving only the "
-                f"needs_daylight declaration, crediting no "
+                f"needs_daylight declaration; evidence area "
+                f"statements checked separately: "
+                f"{_sr['evidence_area_check_counts']}, "
+                f"a verified statement proving only the "
+                f"target_area_m2 declaration within the "
+                f"predeclared tolerance, crediting no "
                 f"deepening), and no gene "
                 f"capability, disposition or emission state "
                 f"was upgraded")
