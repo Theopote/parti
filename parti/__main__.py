@@ -169,7 +169,23 @@ def main(argv=None) -> None:
                              "reason for --demo-select (omit: "
                              "recorded not_provided, never "
                              "invented)")
+    parser.add_argument("--aesthetic-distribution",
+                        action="store_true",
+                        help="measure the four deterministic "
+                             "facade aesthetic checks (homogeneous "
+                             "run, depth planes, material share, "
+                             "ground-floor ratio) on all 13 style "
+                             "presets over one declared baseline; "
+                             "calibration data only, no threshold "
+                             "is set and nothing passes or fails")
     args = parser.parse_args(argv)
+
+    if args.aesthetic_distribution:
+        from .aesthetic_checks import (
+            preset_aesthetic_distribution)
+        print(json.dumps(preset_aesthetic_distribution(),
+                         ensure_ascii=False, indent=2))
+        return
 
     if args.demo_script is not None:
         from .demo_script import (build_demo_script,

@@ -1,0 +1,295 @@
+"""Increment 124: deterministic facade aesthetic checks.
+
+External claims (15-20m homogeneous facade, >=3 depth planes,
+70/20/10 material share, ground floor >=1.15x) are uncalibrated:
+no default thresholds, named warnings only against declared
+limits, no merged score, and a 13-preset distribution as
+calibration data instead of an adopted line.
+"""
+import unittest
+
+from parti.aesthetic_checks import (aesthetic_checks_receipt,
+                                    preset_aesthetic_distribution)
+from parti.compiler.types import (HybridCompileMetrics,
+                                  HybridCompiledScene, KitInstance,
+                                  ProfileSweep, ShellFace, ShellMesh)
+from parti.style import PRESETS
+
+
+def _face(kind, semantic, slot, pts):
+    # Test points are listed CCW seen from inside the building;
+    # the compiler emits outward-wound rings, so reverse here.
+    return (kind, semantic, slot, list(reversed(pts)))
+
+
+def _scene(face_specs, instances=(), sweeps=()):
+    vertices = []
+    index = {}
+    faces = []
+    for kind, semantic, slot, pts in face_specs:
+        ids = []
+        for pt in pts:
+            key = tuple(pt)
+            if key not in index:
+                index[key] = len(vertices)
+                vertices.append(list(pt))
+            ids.append(index[key])
+        faces.append(ShellFace(kind, semantic, slot, ids))
+    shell = ShellMesh(id="b:shell", building_id="b",
+                      style_id="plain", vertices_cm=vertices,
+                      faces=faces)
+    return HybridCompiledScene(
+        schema_version="2", frame="ue_cm:x_east,y_south,z_up",
+        units="cm", scene_name="t", shells=[shell],
+        sweeps=list(sweeps), instances=list(instances),
+        material_palettes={},
+        metrics=HybridCompileMetrics(
+            building_count=1, shell_count=1,
+            vertex_count=len(vertices), face_count=len(faces),
+            sweep_count=len(sweeps),
+            instance_count=len(instances),
+            instance_counts_by_role={}, courtyard_count=0,
+            styles_used=["plain"]))
+
+
+def _south_wall():
+    """20m south wall (normal +y at y=1000cm) with a 4m-wide,
+    3m-high recessed opening whose back plane sits at y=800cm,
+    plus the wall-box back face at y=970cm that must own no
+    visible cells."""
+    return _scene([
+        _face("exterior_wall", "main:south:f0:pier_0", 1,
+              [(0, 1000, 0), (800, 1000, 0), (800, 1000, 600),
+               (0, 1000, 600)]),
+        _face("exterior_wall", "main:south:f0:pier_1", 1,
+              [(1200, 1000, 0), (2000, 1000, 0),
+               (2000, 1000, 600), (1200, 1000, 600)]),
+        _face("exterior_wall", "main:south:f1:head_0", 1,
+              [(800, 1000, 300), (1200, 1000, 300),
+               (1200, 1000, 600), (800, 1000, 600)]),
+        _face("exterior_wall", "main:south:f0:loggia_back", 1,
+              [(800, 800, 0), (1200, 800, 0), (1200, 800, 300),
+               (800, 800, 300)]),
+        # Wall-box back face, normal -y, pointing into the
+        # building: excluded as interior-facing.
+        _face("exterior_wall", "main:south:f0:pier_0", 1,
+              [(2000, 970, 0), (0, 970, 0), (0, 970, 600),
+               (2000, 970, 600)]),
+        # North wall, normal -y at y=0.
+        _face("exterior_wall", "main:north:f0:pier_0", 1,
+              [(2000, 0, 0), (0, 0, 0), (0, 0, 600),
+               (2000, 0, 600)]),
+    ])
+
+
+class TestMeasurements(unittest.TestCase):
+    def test_run_planes_and_covered_back_face(self):
+        receipt = aesthetic_checks_receipt(_south_wall())
+        checks = receipt["checks"]
+        # Head cell covers the opening projection: run is the
+        # full 20m front plane, openings do not break it.
+        self.assertEqual(
+            checks["homogeneous_facade_run_m"]["value"], 20.0)
+        # Front plane + recessed loggia back; the covered
+        # wall-box back face is not a depth plane.
+        self.assertEqual(
+            checks["facade_depth_planes"]["value"], 2)
+        for row in checks.values():
+            self.assertEqual(
+                row["status"],
+                "measured_only_no_threshold_declared")
+        self.assertEqual(receipt["warnings"], [])
+        self.assertIn("uncalibrated",
+                      receipt["calibration_status"])
+        self.assertIn("overall score",
+                      receipt["source"]["rejected"])
+
+    def test_material_share_counts_instances_and_sweeps(self):
+        scene = _south_wall()
+        scene.instances.append(KitInstance(
+            id="w0", building_id="b",
+            semantic_role="window_assembly",
+            kit_tag="window_standard", style_id="plain",
+            material_slot=2, location_cm=[1000, 900, 150],
+            rotation_deg=[0, 0, 0],
+            target_bounds_cm=[400, 10, 300],
+            semantic_id="main:south:f0:opening_0"))
+        scene.instances.append(KitInstance(
+            id="d0", building_id="b",
+            semantic_role="door_assembly",
+            kit_tag="door_entrance", style_id="plain",
+            material_slot=4, location_cm=[100, 900, 100],
+            rotation_deg=[0, 0, 0],
+            target_bounds_cm=[95, 12, 215],
+            semantic_id="wc:interior_door_n"))
+        scene.sweeps.append(ProfileSweep(
+            id="c0", building_id="b", kind="cornice",
+            semantic_id="main:cornice", material_slot=4,
+            path_cm=[[0, 1000, 600], [2000, 1000, 600]],
+            profile_2d_cm=[[0, 0], [30, 0], [30, 30], [0, 30]]))
+        receipt = aesthetic_checks_receipt(scene)
+        share = receipt["checks"]["facade_material_share"]
+        # Visible wall: south front+loggia back 120m2 plus
+        # north wall 120m2; glass instance 12m2, cornice sweep
+        # 20m x 0.3m = 6m2; interior door excluded.
+        self.assertAlmostEqual(
+            share["value"]["primary_wall"], 240 / 258, places=3)
+        self.assertAlmostEqual(
+            share["value"]["glass"], 12 / 258, places=3)
+        self.assertAlmostEqual(
+            share["value"]["trim"], 6 / 258, places=3)
+        self.assertEqual(
+            share["basis"]["interior_door_instances_excluded"], 1)
+
+    def test_ground_ratio_from_floor_tokens(self):
+        scene = _scene([
+            _face("exterior_wall", "main:south:f0:pier", 1,
+                  [(0, 1000, 0), (1000, 1000, 0),
+                   (1000, 1000, 360), (0, 1000, 360)]),
+            _face("exterior_wall", "main:south:f1:pier", 1,
+                  [(0, 1000, 360), (1000, 1000, 360),
+                   (1000, 1000, 660), (0, 1000, 660)]),
+            _face("exterior_wall", "main:south:f2:pier", 1,
+                  [(0, 1000, 660), (1000, 1000, 660),
+                   (1000, 1000, 960), (0, 1000, 960)]),
+        ])
+        receipt = aesthetic_checks_receipt(scene)
+        row = receipt["checks"]["ground_floor_height_ratio"]
+        self.assertAlmostEqual(row["value"], 1.2)
+        self.assertEqual(
+            row["basis"]["source"],
+            "exterior_wall_floor_semantic_tokens")
+
+    def test_ground_ratio_declared_and_not_measurable(self):
+        receipt = aesthetic_checks_receipt(
+            _south_wall(), floor_heights_m=[3.6, 3.0, 3.0])
+        self.assertAlmostEqual(
+            receipt["checks"]["ground_floor_height_ratio"]
+            ["value"], 1.2)
+        # Form-compiler style semantics carry no floor tokens.
+        scene = _scene([
+            _face("exterior_wall", "hall:wall_south", 1,
+                  [(0, 1000, 0), (1000, 1000, 0),
+                   (1000, 1000, 300), (0, 1000, 300)])])
+        row = aesthetic_checks_receipt(scene)["checks"][
+            "ground_floor_height_ratio"]
+        self.assertEqual(row["status"], "not_measurable_named")
+        self.assertIsNone(row["value"])
+        with self.assertRaises(ValueError):
+            aesthetic_checks_receipt(
+                _south_wall(), floor_heights_m=[3.0])
+
+
+class TestDeclaredThresholds(unittest.TestCase):
+    def test_warnings_are_named_never_gates(self):
+        receipt = aesthetic_checks_receipt(
+            _south_wall(),
+            thresholds={
+                "max_homogeneous_run_m": 15.0,
+                "min_depth_planes": 3,
+                "material_share_targets": {"primary_wall": 0.7},
+                "material_share_tolerance": 0.05,
+                "min_ground_floor_ratio": 1.15,
+            },
+            floor_heights_m=[3.0, 3.0])
+        checks = receipt["checks"]
+        self.assertEqual(
+            checks["homogeneous_facade_run_m"]["status"],
+            "named_warning_over_declared_threshold")
+        self.assertEqual(
+            checks["facade_depth_planes"]["status"],
+            "named_warning_under_declared_threshold")
+        self.assertEqual(
+            checks["facade_material_share"]["status"],
+            "named_warning_outside_declared_targets")
+        self.assertEqual(
+            checks["ground_floor_height_ratio"]["status"],
+            "named_warning_under_declared_threshold")
+        self.assertEqual(len(receipt["warnings"]), 4)
+        for warning in receipt["warnings"]:
+            self.assertIn("not a gate", warning)
+            self.assertIn("uncalibrated", warning)
+
+    def test_within_declared_thresholds(self):
+        receipt = aesthetic_checks_receipt(
+            _south_wall(),
+            thresholds={"max_homogeneous_run_m": 25.0,
+                        "min_depth_planes": 2,
+                        "min_ground_floor_ratio": 1.0},
+            floor_heights_m=[3.0, 3.0])
+        for row in receipt["checks"].values():
+            if row["status"] != "measured_only_no_threshold_declared":
+                self.assertEqual(row["status"],
+                                 "within_declared_threshold")
+        self.assertEqual(receipt["warnings"], [])
+
+    def test_bad_thresholds_refused_by_name(self):
+        for bad in ({"max_run": 15.0},
+                    {"max_homogeneous_run_m": -1},
+                    {"min_depth_planes": 0},
+                    {"material_share_targets":
+                     {"primary_wall": 0.7}},
+                    {"material_share_tolerance": 0.05},
+                    {"material_share_targets": {"marble": 0.7},
+                     "material_share_tolerance": 0.05}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                aesthetic_checks_receipt(_south_wall(),
+                                         thresholds=bad)
+
+    def test_no_score_or_pass_keys_anywhere(self):
+        receipt = aesthetic_checks_receipt(_south_wall())
+
+        def keys(node):
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    yield key
+                    yield from keys(value)
+            elif isinstance(node, list):
+                for value in node:
+                    yield from keys(value)
+
+        banned = {"score", "overall_score", "passed", "pass",
+                  "fail", "grade", "deduction"}
+        self.assertFalse(banned & set(keys(receipt)))
+
+    def test_malformed_scene_refused(self):
+        with self.assertRaises(ValueError):
+            aesthetic_checks_receipt(object())
+        scene = _scene([])
+        receipt = aesthetic_checks_receipt(scene)
+        self.assertEqual(
+            receipt["checks"]["homogeneous_facade_run_m"]
+            ["status"], "not_measurable_named")
+
+
+class TestPresetDistribution(unittest.TestCase):
+    def test_thirteen_presets_measured_no_line_set(self):
+        dist = preset_aesthetic_distribution()
+        self.assertEqual(sorted(dist["presets"]), sorted(PRESETS))
+        self.assertEqual(len(dist["presets"]), 13)
+        summary = dist["summary"]
+        # Observed on the declared baseline (14m bar, two 3.0m
+        # floors): run saturates at facade length and the
+        # ground-floor ratio is style-invariant; depth planes
+        # and material share are the style-varying measures.
+        self.assertEqual(
+            summary["homogeneous_facade_run_m"]["median"], 14.0)
+        self.assertEqual(
+            summary["ground_floor_height_ratio"]["median"], 1.0)
+        self.assertEqual(
+            summary["facade_depth_planes"]["max"], 3)
+        self.assertEqual(
+            dist["presets"]["mediterranean_villa"]
+            ["facade_depth_planes"], 3)
+        wall = summary["facade_material_share_by_slot"][
+            "primary_wall"]
+        self.assertLess(wall["min"], 0.7)
+        self.assertGreater(wall["max"], 0.7)
+        findings = " ".join(dist["calibration_findings"])
+        self.assertIn("saturates", findings)
+        self.assertIn("cannot calibrate", findings)
+        self.assertIn("no_line_set", dist["calibration_status"])
+
+
+if __name__ == "__main__":
+    unittest.main()

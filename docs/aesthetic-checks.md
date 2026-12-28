@@ -1,0 +1,75 @@
+# Deterministic facade aesthetic checks (increment 124)
+
+Source: eight external aesthetic files forwarded by Navi on
+2026-12-28, critically evaluated before adoption (Mlin reviewed
+the adoption list). The external chain centred on an overall
+score, a pass threshold and automatic patch iteration — all
+rejected by name, as in increments 5/8. What was adapted is four
+deterministic measurements the existing evaluation did not have,
+implemented in `parti/aesthetic_checks.py`:
+
+| Check | Measurement |
+|---|---|
+| `homogeneous_facade_run_m` | Longest merged tangent projection of visible exterior-wall cells sharing building, direction, plane and material slot. Openings do not break the run (sill/head cells cover the projection); sweeps/instances articulation does not break it either — both named in the receipt basis. |
+| `facade_depth_planes` | Visible exterior-wall planes per building and facade direction (richest direction reported). A plane counts only with visible area ≥ 2 m² and frontage ≥ 1 m — a measurement convention against reveal/arch slivers, not an aesthetic line. |
+| `facade_material_share` | Facade area share by material slot: visible shell facade cells (exterior_wall/plinth/parapet/gable) + kit-instance frontal area + sweep area approximated as path length × profile height. Slot shares, not semantic-material shares; approximations named in the basis. |
+| `ground_floor_height_ratio` | Ground floor height over the median upper floor height, from caller-declared `floor_heights_m` or per-floor exterior-wall semantic tokens. Scenes without either (form-compiler scenes, single storey) report `not_measurable_named`, never a guessed ratio. |
+
+Visibility: shell walls are boxes, so every pier/sill box carries
+a back face inside the wall. Per building and direction, the
+tangent/z breakpoint grid is owned by the outermost vertical
+facade face covering each cell; faces whose normal points toward
+their building's bounding-box centre are excluded as
+interior-facing and counted in the receipt. Recessed planes
+(loggia backs, entry reveals) stay visible through their
+openings. Non-rectangular faces enter by bounding rectangle.
+
+## Calibration discipline
+
+The external numbers — homogeneous facade ≤ 15–20 m, depth
+planes ≥ 3, material share 70/20/10, ground floor ≥ 1.15× — are
+**uncalibrated claims**, recorded in every receipt's `source`
+block. They are not Parti thresholds:
+
+- No default thresholds. Without caller-declared `thresholds`,
+  every check is `measured_only_no_threshold_declared`.
+- Declared thresholds are opt-in (same discipline as massing
+  limits). Exceeding one produces a named warning
+  (`named_warning_*`), never a failure, a deduction or a score.
+- There is no merged score, pass/fail or automatic patch
+  anywhere in the receipt.
+
+## 13-preset distribution (calibration data)
+
+`preset_aesthetic_distribution()` — CLI:
+`python -m parti --aesthetic-distribution` — measures all 13
+style presets compiled over one declared baseline (two-floor
+office example, bar typology, seed 0; identical massing, style
+compilation only). First run findings, also computed into the
+receipt's `calibration_findings`:
+
+- Homogeneous run is 14.0 m for every preset — the full facade
+  length. The measurement saturates at massing length, so no
+  line can be calibrated from presets alone; a longer/more
+  varied massing set is needed before any run limit means
+  anything.
+- Ground-floor ratio is 1.0 for every preset: floor heights
+  come from the program/typology, not the style. Preset
+  distribution cannot calibrate this check.
+- Depth planes vary by preset (1–3, median 1): most presets
+  compile a single visible wall plane per direction on this
+  massing; recessed-loggia presets (mediterranean_villa,
+  islamic_courtyard) reach 3. The external ≥ 3 claim would warn
+  on most of the current catalogue.
+- Primary-wall slot share ranges 0.399–0.747 across presets
+  (glass 0.086–0.255, trim 0.042–0.357). The external 70/20/10
+  split sits inside the observed range for some presets and far
+  outside for trim-heavy ones; adopting it as a line would need
+  a style-by-style decision, not a global threshold.
+
+No threshold is set by this distribution and no preset passes or
+fails anything. Next adoption items from the same evaluation
+(L1–L4 dimension labels, deterministic-first VLM gating,
+PenaltyCode vocabulary, StyleDNA `max_materials`/
+`preferred_entry_cue`, entry readability) remain queued
+separately.

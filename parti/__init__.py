@@ -116,6 +116,10 @@ from .sculpt import (SCULPT_HANDLES, SculptDrag, SculptOp,
                      handle_drag_direction, pick_sculpt_handle,
                      ray_drag_delta, sculpt_and_compile,
                      sculpt_handle_manifest)
+from .aesthetic_checks import (AESTHETIC_CHECKS_SCHEMA,
+                               AESTHETIC_DISTRIBUTION_SCHEMA,
+                               aesthetic_checks_receipt,
+                               preset_aesthetic_distribution)
 from .gene_retrieval import (GeneConflictProposal, GeneMatch,
                              GeneSelection, intent_terms,
                              select_genes_for_intent)
@@ -212,4 +216,6 @@ __all__ = [
     "Bay", "CantileverSpec", "StructureColumn", "StructureMetrics",
     "StructureParams", "StructureResult", "choose_bay_count",
     "evaluate_structure",
+    "AESTHETIC_CHECKS_SCHEMA", "AESTHETIC_DISTRIBUTION_SCHEMA",
+    "aesthetic_checks_receipt", "preset_aesthetic_distribution",
 ]
