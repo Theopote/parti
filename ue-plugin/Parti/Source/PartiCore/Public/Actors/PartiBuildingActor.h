@@ -78,6 +78,29 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Receipt")
 	FString LastStatusMessage;
 
+	/** WP-6: exact FormRecipe JSON from the last form compile / sculpt
+	 *  response, sent back verbatim on the next drag. Empty until a
+	 *  FormRecipe compile succeeds (named in the status, not invented). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Sculpt")
+	FString LastFormRecipeJson;
+
+	/** WP-6 drag target: node id from the sculpt_handles manifest. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Sculpt")
+	FString SculptNodeId;
+
+	/** WP-6 drag handle: top/east/west/north/south/move_x/move_y/move_z/rotate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Sculpt")
+	FString SculptHandle = TEXT("top");
+
+	/** WP-6 drag amount: metres, or degrees for rotate. Never clamped
+	 *  locally; a collapsing/locked drag is refused by name. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Sculpt")
+	float SculptDelta = 1.0f;
+
+	/** WP-6 snap grid in metres (0 = no snap); snapping is reported. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Sculpt")
+	float SculptSnapM = 0.0f;
+
 	/** Request live generation or Re-Tectonizing from the local Python backend. */
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
 	void GenerateFromBackend();
@@ -85,6 +108,15 @@ public:
 	/** Request WP-4/5/7 FormRecipe compilation (non-orthogonal volumes, 9 roofs, split-grammar facades). */
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
 	void GenerateFormRecipeFromBackend();
+
+	/** WP-6: apply one sculpt drag (SculptNodeId/SculptHandle/SculptDelta)
+	 *  to LastFormRecipeJson via POST /v1/form/sculpt. Applied drags
+	 *  refresh the scene and the stored recipe; rejected/noop drags
+	 *  leave both untouched and name the reason in LastStatusMessage.
+	 *  Viewport EdMode handles are the next WP-6 step; this is the
+	 *  callable round trip they will drive. */
+	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
+	void SculptFormNode();
 
 	/** Request AI Architect design from a natural-language brief (ZH or EN). */
 	UFUNCTION(BlueprintCallable, Category = "Parti|Actions")

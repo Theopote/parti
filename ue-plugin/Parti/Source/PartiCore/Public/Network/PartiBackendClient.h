@@ -9,6 +9,15 @@ DECLARE_DELEGATE_ThreeParams(FOnPartiSceneReceived, bool /*bSuccess*/, const FPa
 DECLARE_DELEGATE_TwoParams(FOnPartiTextReceived, bool /*bSuccess*/, const FString& /*SummaryText*/);
 DECLARE_DELEGATE_ThreeParams(FOnPartiEnvelopeReceived, bool /*bSuccess*/, const FPartiBuildableEnvelope& /*Envelope*/, const FString& /*ErrorMessage*/);
 DECLARE_DELEGATE_ThreeParams(FOnPartiCamerasReceived, bool /*bSuccess*/, const TArray<FPartiCameraView>& /*Views*/, const FString& /*ErrorMessage*/);
+/** WP-6 form compile: scene plus the exact compiled recipe JSON (empty
+ *  when an older backend did not return one -- named, not invented). */
+DECLARE_DELEGATE_FourParams(FOnPartiFormCompileReceived, bool /*bSuccess*/, const FPartiHybridScene& /*Scene*/, const FString& /*RecipeJson*/, const FString& /*ErrorMessage*/);
+/** WP-6 sculpt round trip: bSuccess is transport+parse only; Status is
+ *  the backend receipt status (applied/rejected/noop). A rejected or
+ *  noop batch carries no scene and the untouched recipe -- the caller
+ *  must not apply the scene unless Status == "applied". Message joins
+ *  the receipt notes and degradation details verbatim. */
+DECLARE_DELEGATE_FiveParams(FOnPartiSculptReceived, bool /*bSuccess*/, const FString& /*Status*/, const FString& /*RecipeJson*/, const FPartiHybridScene& /*Scene*/, const FString& /*Message*/);
 
 /** Localhost HTTP client talking to parti.server (127.0.0.1:18765). */
 class PARTICORE_API FPartiBackendClient
@@ -29,7 +38,22 @@ public:
 		const FString& PresetName,
 		const FString& StyleId,
 		const FString& RoofFormOverride,
-		FOnPartiSceneReceived OnComplete);
+		FOnPartiFormCompileReceived OnComplete);
+
+	/** WP-6: one face/move/rotate drag on a recipe node via
+	 *  POST /v1/form/sculpt. RecipeJson is the recipe object returned
+	 *  by the last form compile / sculpt response, sent back verbatim;
+	 *  the backend owns all drag semantics (locks, collapse rejection,
+	 *  snap) -- this client never clamps or pre-validates the delta. */
+	static void RequestFormSculpt(
+		const FString& BackendUrl,
+		const FString& RecipeJson,
+		const FString& NodeId,
+		const FString& Handle,
+		double Delta,
+		const TArray<FString>& LockedNodeIds,
+		double SnapM,
+		FOnPartiSculptReceived OnComplete);
 
 	static void RequestMasterplan(
 		const FString& BackendUrl,

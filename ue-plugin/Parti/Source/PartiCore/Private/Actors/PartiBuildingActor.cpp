@@ -80,8 +80,9 @@ void APartiBuildingActor::GenerateFormRecipeFromBackend()
 		FormPreset,
 		StyleId,
 		RoofFormOverride,
-		FOnPartiSceneReceived::CreateLambda(
-			[WeakSelf](bool bSuccess, const FPartiHybridScene& Scene, const FString& ErrorMsg)
+		FOnPartiFormCompileReceived::CreateLambda(
+			[WeakSelf](bool bSuccess, const FPartiHybridScene& Scene,
+				const FString& RecipeJson, const FString& ErrorMsg)
 			{
 				APartiBuildingActor* Self = WeakSelf.Get();
 				if (!Self) return;
@@ -92,6 +93,73 @@ void APartiBuildingActor::GenerateFormRecipeFromBackend()
 					return;
 				}
 				Self->ApplyHybridScene(Scene);
+				// WP-6: keep the exact compiled recipe for sculpting;
+				// an older backend without it is named, not papered over.
+				Self->LastFormRecipeJson = RecipeJson;
+				if (RecipeJson.IsEmpty())
+				{
+					Self->LastStatusMessage += TEXT(
+						"\n(sculpt: backend returned no recipe; "
+						"WP-6 drag unavailable until backend updates)");
+				}
+			}));
+}
+
+void APartiBuildingActor::SculptFormNode()
+{
+	if (LastFormRecipeJson.IsEmpty())
+	{
+		LastStatusMessage = TEXT(
+			"Sculpt unavailable: no FormRecipe compiled yet "
+			"(run GenerateFormRecipeFromBackend first).");
+		return;
+	}
+	if (SculptNodeId.IsEmpty() || SculptHandle.IsEmpty())
+	{
+		LastStatusMessage = TEXT(
+			"Sculpt unavailable: set SculptNodeId and SculptHandle "
+			"(node ids come from the sculpt_handles manifest).");
+		return;
+	}
+	LastStatusMessage = FString::Printf(
+		TEXT("Sculpting %s.%s by %+.3f..."), *SculptNodeId, *SculptHandle,
+		SculptDelta);
+	TWeakObjectPtr<APartiBuildingActor> WeakSelf(this);
+	FPartiBackendClient::RequestFormSculpt(
+		BackendUrl, LastFormRecipeJson, SculptNodeId, SculptHandle,
+		static_cast<double>(SculptDelta), TArray<FString>(),
+		static_cast<double>(SculptSnapM),
+		FOnPartiSculptReceived::CreateLambda(
+			[WeakSelf](bool bSuccess, const FString& Status,
+				const FString& RecipeJson, const FPartiHybridScene& Scene,
+				const FString& Message)
+			{
+				APartiBuildingActor* Self = WeakSelf.Get();
+				if (!Self) return;
+				if (!bSuccess)
+				{
+					Self->LastStatusMessage = FString::Printf(
+						TEXT("Sculpt error: %s"), *Message);
+					UE_LOG(LogPartiCore, Error, TEXT("Parti sculpt failed: %s"), *Message);
+					return;
+				}
+				if (Status != TEXT("applied"))
+				{
+					// rejected/noop: scene and stored recipe stay as
+					// they were; the receipt says why, verbatim.
+					Self->LastStatusMessage = FString::Printf(
+						TEXT("Sculpt %s (scene unchanged):\n%s"),
+						*Status, *Message);
+					return;
+				}
+				Self->ApplyHybridScene(Scene);
+				if (!RecipeJson.IsEmpty())
+				{
+					Self->LastFormRecipeJson = RecipeJson;
+				}
+				Self->LastStatusMessage = FString::Printf(
+					TEXT("Sculpt applied.\n%s\n%s"),
+					*Self->LastStatusMessage, *Message);
 			}));
 }
 

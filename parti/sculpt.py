@@ -44,6 +44,99 @@ SCULPT_HANDLES = (
 MIN_DIM_M = 0.3          # below this a mass stops being a mass
 RECOMPILE_BUDGET_MS = 1000.0   # roadmap WP-6 acceptance: < 1s
 
+# Handle -> (axis the drag moves along in the node's local frame, the
+# node field whose current value the viewport should display, unit).
+# Face handles grow/shrink one dimension; move_* translate; rotate is
+# degrees about the footprint centre. This table is the single source
+# the UE EdMode/panel reads (via sculpt_handle_manifest) so the C++
+# side never re-derives drag semantics on its own.
+HANDLE_AXES = {
+    "top": ("z", "h_m", "m"),
+    "east": ("x", "w_m", "m"),
+    "west": ("x", "w_m", "m"),
+    "north": ("y", "d_m", "m"),
+    "south": ("y", "d_m", "m"),
+    "move_x": ("x", "x_m", "m"),
+    "move_y": ("y", "y_m", "m"),
+    "move_z": ("z", "z_m", "m"),
+    "rotate": ("rotation", "rotation_deg", "deg"),
+}
+
+_FACE_DIM_FIELD = {"top": "h_m", "east": "w_m", "west": "w_m",
+                   "north": "d_m", "south": "d_m"}
+
+
+def sculpt_handle_manifest(recipe: FormRecipe,
+                           locked_node_ids=()) -> dict:
+    """What the viewport may drag, per node, with current values.
+
+    Increment 121 (WP-6 UE wiring, first step): the form-compile and
+    sculpt responses carry this manifest plus the recipe itself, so
+    the UE side can present handles for exactly the recipe it just
+    compiled instead of guessing node ids. Locked nodes are listed
+    with ``locked: true`` -- their handles are shown but a drag is
+    refused by name in apply_sculpt_ops, never silently ignored.
+    Void (carve) nodes are sculptable like solids (resizing a court
+    void is a real design move) and flagged ``is_void`` so the
+    viewport can draw them differently. ``min_delta`` on a face
+    handle is the most negative drag before the dimension would
+    collapse below MIN_DIM_M; it is information for the viewport,
+    not a clamp -- apply_sculpt_ops still rejects by name.
+    """
+    errs = recipe.validate()
+    if errs:
+        raise ValueError("invalid FormRecipe: " + "; ".join(errs))
+    locked = set(locked_node_ids)
+    unknown_locked = sorted(locked - {n.id for n in recipe.nodes})
+    if unknown_locked:
+        raise ValueError(f"locked_node_ids not in recipe: "
+                         f"{unknown_locked}")
+    nodes = []
+    for node in recipe.nodes:
+        handles = []
+        for handle in SCULPT_HANDLES:
+            axis, field_name, unit = HANDLE_AXES[handle]
+            entry = {
+                "handle": handle,
+                "axis": axis,
+                "unit": unit,
+                "current_value": getattr(node, field_name),
+                "frame": ("local" if node.rotation_deg and handle in
+                          ("east", "west", "north", "south")
+                          else "recipe"),
+            }
+            if handle in _FACE_DIM_FIELD:
+                entry["min_delta"] = round(
+                    MIN_DIM_M - getattr(node, _FACE_DIM_FIELD[handle]),
+                    6)
+            handles.append(entry)
+        nodes.append({
+            "node_id": node.id,
+            "op": node.op,
+            "role": node.role,
+            "is_void": node.is_void,
+            "locked": node.id in locked,
+            "bounds_m": {
+                "x_m": node.x_m, "y_m": node.y_m, "z_m": node.z_m,
+                "w_m": node.w_m, "d_m": node.d_m, "h_m": node.h_m,
+                "rotation_deg": node.rotation_deg,
+            },
+            "handles": handles,
+        })
+    return {
+        "schema": "parti-sculpt-handles-v1",
+        "recipe_name": recipe.name,
+        "min_dim_m": MIN_DIM_M,
+        "locked_node_ids": sorted(locked),
+        "nodes": nodes,
+        "notes": [
+            "locked nodes are listed, not hidden: dragging one is "
+            "refused by name and the recipe stays untouched",
+            "min_delta is viewport information, not a clamp; a "
+            "collapsing drag is rejected by name, never shortened",
+        ],
+    }
+
 
 @dataclass(frozen=True)
 class SculptOp:
@@ -241,6 +334,11 @@ def sculpt_and_compile(recipe: FormRecipe, ops: list,
     """
     receipt = apply_sculpt_ops(recipe, ops, locked_node_ids, snap_m)
     out = receipt.to_dict()
+    # Handles for the recipe the caller now holds (new recipe when
+    # applied, untouched input when rejected/noop) so the viewport
+    # redraws handles from the same response it applies.
+    out["sculpt_handles"] = sculpt_handle_manifest(
+        receipt.recipe, locked_node_ids)
     if receipt.status != "applied":
         out["scene"] = None
         out["recompile_ms"] = None

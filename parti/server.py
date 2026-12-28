@@ -47,7 +47,7 @@ from .drawing_svg import export_drawing_pack
 from .eval_harness import FIXED_INTENT_SET, run_eval
 from .gene_retrieval import select_genes_for_intent
 from .scene_export import export_hybrid_scene_obj
-from .sculpt import SculptOp, sculpt_and_compile
+from .sculpt import SculptOp, sculpt_and_compile, sculpt_handle_manifest
 from .style import PRESETS
 from .tools import _dna_to_dict
 from .typology import (TYPOLOGIES, CourtyardVoid, MassingVolume,
@@ -789,6 +789,13 @@ def handle_form_compile_request(body: dict) -> dict:
         "degradation_count": len(scene_dict["degradations"]),
         "degradations": scene_dict["degradations"],
         "scene": scene_dict,
+        # WP-6 (increment 121): return the exact recipe that was
+        # compiled (preset resolved, roof override applied) plus its
+        # sculpt handle manifest, so the UE viewport can drag the
+        # mass it is looking at via POST /v1/form/sculpt instead of
+        # re-deriving node ids. Older clients ignore both fields.
+        "recipe": recipe.to_dict(),
+        "sculpt_handles": sculpt_handle_manifest(recipe),
     }
 
 

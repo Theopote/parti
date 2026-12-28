@@ -61,6 +61,7 @@
 * **涉及文件**：`PartiEditor/Private/EdMode/`、`SPartiArchitectPanel.cpp`。
 * **验收标准**：用户在 UE 视口拖拽体块高度或红线拐点后，1 秒内完成局部重编译，原有已锁定元素不被覆盖。
   * **状态（2026-12-26 增量 63）**：Python 侧契约 v0 落地——`parti/sculpt.py` 面手柄推拉（top/east/west/north/south 对面固定、move_*/rotate，退台深度/悬挑方向即 setback/cantilever 节点面拖，旋转节点面为本地坐标系并具名）+ 原子批次（锁定节点/未知节点/尺寸塌缩 <0.3m 整批具名拒绝、配方不动、不静默钳制；超限高/悬挑比照常应用并由评估降级具名）+ snap 具名 + 逆操作回执（Ctrl+Z 无需服务端会话）+ `SculptSession` undo/redo 栈语义（版本单调、redo 清除具名、空栈具名 noop）+ `POST /v1/form/sculpt` 无状态往返（新配方+逆操作+重编译场景+实测毫秒，超 1s 预算具名）。借鉴 SketchUp Push/Pull 面语义（采纳）/UE gizmo 事务（改造为逆操作）/静默钳制（拒绝）。边界：UE EdMode 手柄与视口拖拽未做、未编译验证，验收标准真机部分未达成；红线拐点拖拽（地块多边形）不在本契约内。
+  * **状态（2026-12-28 增量 121）**：UE 接入第一步——form compile/sculpt 响应回带实际配方 + `sculpt_handles` 手柄清单（逐节点 bounds/locked/is_void/九手柄 axis·unit·current_value·min_delta，锁定列出不隐藏、min_delta 非钳制）；UE `RequestFormSculpt` 往返 + Actor `LastFormRecipeJson`/`SculptFormNode()`，rejected/noop 不应用场景、回执具名，无配方具名不可用。边界：C++ 未编译未进真机，EdMode 视口手柄拖拽（验收本体）仍未做。
 
 ---
 

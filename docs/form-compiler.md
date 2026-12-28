@@ -71,3 +71,27 @@ profile sweep 沿举折+起翘曲线落到檐角实点，Y 轴正脊此前
 带建筑语义的类型化 op；拒绝通用布尔内核（v0 用精确盒减法覆盖
 轴对齐 carve，其余具名），拒绝把未建屋顶/未发射风格特征静默
 替换为近似物。
+
+## 增量 121：WP-6 推拉接进 UE（第一步）
+
+此前 form compile 响应不回配方，UE 视口无从推拉眼前体块；
+Python sculpt 契约（增量 63）也没有 UE 消费端。本增量：
+
+- `sculpt_handle_manifest(recipe, locked)`：逐节点 bounds、
+  locked/is_void 标记、九手柄 axis/unit/current_value，面手柄
+  带 min_delta（塌缩下限，仅供视口显示、不是钳制，塌缩拖拽
+  仍具名拒绝）。锁定节点列出不隐藏，拖它具名拒绝。
+- `POST /v1/form/compile` 响应新增 `recipe`（实际编译的配方，
+  preset 已解析、roof override 已应用）与 `sculpt_handles`；
+  `POST /v1/form/sculpt` 响应新增新配方的 `sculpt_handles`
+  （拒绝/空操作时为未动配方的清单）。
+- UE：`FPartiBackendClient::RequestFormSculpt` +
+  `FOnPartiSculptReceived`（transport 成功与 receipt status
+  分开；rejected/noop 不解析不应用场景、回执原文进状态）；
+  Actor 存 `LastFormRecipeJson`，`SculptFormNode()`（CallInEditor）
+  以 SculptNodeId/Handle/Delta/Snap 发一拖，applied 才刷新场景
+  与存档配方；无配方/旧后端无 recipe 字段均具名。
+
+边界：C++ 未在此编译、未进 UE 真机；视口 EdMode 手柄拖拽
+（WP-6 验收本体）仍未做，本增量是它要驱动的往返通道；
+红线拐点拖拽不在契约内；LLM 真跑待 BYOK key。

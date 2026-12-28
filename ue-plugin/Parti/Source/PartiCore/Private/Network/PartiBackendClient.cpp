@@ -56,12 +56,31 @@ void FPartiBackendClient::RequestSingleBuilding(
 	PostJsonAndParseScene(BackendUrl + TEXT("/v1/compile"), Payload, MoveTemp(OnComplete));
 }
 
+namespace
+{
+	/** Re-serialize a nested JSON object field verbatim (recipe echo). */
+	FString ExtractObjectFieldJson(const TSharedPtr<FJsonObject>& Root,
+		const TCHAR* Field)
+	{
+		const TSharedPtr<FJsonObject>* Obj = nullptr;
+		if (!Root.IsValid() || !Root->TryGetObjectField(Field, Obj)
+			|| !Obj || !Obj->IsValid())
+		{
+			return FString();
+		}
+		FString Out;
+		FJsonSerializer::Serialize(Obj->ToSharedRef(),
+			TJsonWriterFactory<>::Create(&Out));
+		return Out;
+	}
+}
+
 void FPartiBackendClient::RequestFormRecipeCompile(
 	const FString& BackendUrl,
 	const FString& PresetName,
 	const FString& StyleId,
 	const FString& RoofFormOverride,
-	FOnPartiSceneReceived OnComplete)
+	FOnPartiFormCompileReceived OnComplete)
 {
 	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
 	Body->SetStringField(TEXT("preset"), PresetName);
@@ -75,7 +94,169 @@ void FPartiBackendClient::RequestFormRecipeCompile(
 	}
 	FString Payload;
 	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
-	PostJsonAndParseScene(BackendUrl + TEXT("/v1/form/compile"), Payload, MoveTemp(OnComplete));
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req =
+		CreateLocalAwareRequest(BackendUrl + TEXT("/v1/form/compile"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(Payload);
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
+		{
+			FPartiHybridScene Scene;
+			if (!bConnected || !Response.IsValid())
+			{
+				Callback.ExecuteIfBound(false, Scene, FString(),
+					TEXT("Failed to reach local Parti backend (start via: python -m parti --serve)."));
+				return;
+			}
+			if (Response->GetResponseCode() < 200 || Response->GetResponseCode() >= 300)
+			{
+				Callback.ExecuteIfBound(false, Scene, FString(),
+					FString::Printf(TEXT("Backend HTTP %d: %s"),
+						Response->GetResponseCode(), *Response->GetContentAsString()));
+				return;
+			}
+			TArray<FString> Errors;
+			if (!FPartiHybridParser::ParseSceneJson(Response->GetContentAsString(), Scene, Errors))
+			{
+				Callback.ExecuteIfBound(false, Scene, FString(),
+					FString::Join(Errors, TEXT("; ")));
+				return;
+			}
+			// WP-6: keep the exact compiled recipe so the viewport can
+			// sculpt what it is looking at. An older backend without
+			// the field yields an empty RecipeJson, named by the caller.
+			TSharedPtr<FJsonObject> Root;
+			FJsonSerializer::Deserialize(
+				TJsonReaderFactory<>::Create(Response->GetContentAsString()), Root);
+			Callback.ExecuteIfBound(true, Scene,
+				ExtractObjectFieldJson(Root, TEXT("recipe")), FString());
+		});
+	Req->ProcessRequest();
+}
+
+void FPartiBackendClient::RequestFormSculpt(
+	const FString& BackendUrl,
+	const FString& RecipeJson,
+	const FString& NodeId,
+	const FString& Handle,
+	double Delta,
+	const TArray<FString>& LockedNodeIds,
+	double SnapM,
+	FOnPartiSculptReceived OnComplete)
+{
+	// Parse the stored recipe back into an object; a malformed stored
+	// recipe is a named local failure, never a silent empty drag.
+	TSharedPtr<FJsonObject> RecipeObj;
+	if (!FJsonSerializer::Deserialize(
+			TJsonReaderFactory<>::Create(RecipeJson), RecipeObj)
+		|| !RecipeObj.IsValid())
+	{
+		FPartiHybridScene Empty;
+		OnComplete.ExecuteIfBound(false, FString(), FString(), Empty,
+			TEXT("Stored FormRecipe JSON is missing or malformed; "
+				 "compile a FormRecipe first, then sculpt."));
+		return;
+	}
+	TSharedRef<FJsonObject> Op = MakeShared<FJsonObject>();
+	Op->SetStringField(TEXT("node_id"), NodeId);
+	Op->SetStringField(TEXT("handle"), Handle);
+	Op->SetNumberField(TEXT("delta"), Delta);
+	TArray<TSharedPtr<FJsonValue>> Ops;
+	Ops.Add(MakeShared<FJsonValueObject>(Op));
+	TArray<TSharedPtr<FJsonValue>> Locked;
+	for (const FString& Id : LockedNodeIds)
+	{
+		Locked.Add(MakeShared<FJsonValueString>(Id));
+	}
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetObjectField(TEXT("recipe"), RecipeObj);
+	Body->SetArrayField(TEXT("ops"), Ops);
+	Body->SetArrayField(TEXT("locked_node_ids"), Locked);
+	Body->SetNumberField(TEXT("snap_m"), SnapM);
+	FString Payload;
+	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req =
+		CreateLocalAwareRequest(BackendUrl + TEXT("/v1/form/sculpt"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(Payload);
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
+		{
+			FPartiHybridScene Scene;
+			if (!bConnected || !Response.IsValid())
+			{
+				Callback.ExecuteIfBound(false, FString(), FString(), Scene,
+					TEXT("Failed to reach local Parti backend (start via: python -m parti --serve)."));
+				return;
+			}
+			if (Response->GetResponseCode() < 200 || Response->GetResponseCode() >= 300)
+			{
+				Callback.ExecuteIfBound(false, FString(), FString(), Scene,
+					FString::Printf(TEXT("Backend HTTP %d: %s"),
+						Response->GetResponseCode(), *Response->GetContentAsString()));
+				return;
+			}
+			TSharedPtr<FJsonObject> Root;
+			if (!FJsonSerializer::Deserialize(
+					TJsonReaderFactory<>::Create(Response->GetContentAsString()), Root)
+				|| !Root.IsValid())
+			{
+				Callback.ExecuteIfBound(false, FString(), FString(), Scene,
+					TEXT("Invalid sculpt receipt JSON."));
+				return;
+			}
+			FString Status;
+			Root->TryGetStringField(TEXT("status"), Status);
+			// Receipt notes + degradation details, verbatim: a rejected
+			// drag (locked node, collapsing dimension) must say why.
+			TArray<FString> Lines;
+			const TArray<TSharedPtr<FJsonValue>>* Notes = nullptr;
+			if (Root->TryGetArrayField(TEXT("notes"), Notes) && Notes)
+			{
+				for (const TSharedPtr<FJsonValue>& N : *Notes)
+				{
+					Lines.Add(N->AsString());
+				}
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Degs = nullptr;
+			if (Root->TryGetArrayField(TEXT("degradations"), Degs) && Degs)
+			{
+				for (const TSharedPtr<FJsonValue>& D : *Degs)
+				{
+					const TSharedPtr<FJsonObject> DObj = D->AsObject();
+					if (DObj.IsValid())
+					{
+						Lines.Add(FString::Printf(TEXT("[%s] %s: %s"),
+							*DObj->GetStringField(TEXT("kind")),
+							*DObj->GetStringField(TEXT("element_id")),
+							*DObj->GetStringField(TEXT("detail"))));
+					}
+				}
+			}
+			const FString Message = FString::Join(Lines, TEXT("\n"));
+			const FString NewRecipeJson =
+				ExtractObjectFieldJson(Root, TEXT("recipe"));
+			if (Status != TEXT("applied"))
+			{
+				// rejected/noop: scene is null by contract; do not parse
+				// or apply anything, hand back the untouched recipe.
+				Callback.ExecuteIfBound(true, Status, NewRecipeJson, Scene, Message);
+				return;
+			}
+			TArray<FString> Errors;
+			if (!FPartiHybridParser::ParseSceneJson(Response->GetContentAsString(), Scene, Errors))
+			{
+				Callback.ExecuteIfBound(false, Status, NewRecipeJson, Scene,
+					FString::Join(Errors, TEXT("; ")));
+				return;
+			}
+			Callback.ExecuteIfBound(true, Status, NewRecipeJson, Scene, Message);
+		});
+	Req->ProcessRequest();
 }
 
 void FPartiBackendClient::RequestCameraPlan(
