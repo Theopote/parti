@@ -1,4 +1,4 @@
-# BYOK LLM 真跑 runbook（增量 113）
+# BYOK LLM 真跑 runbook（增量 113–114）
 
 Navi 2026-12-28 改向 Mlin 建议：BYOK llm 真跑准备第一。真跑本身等
 Navi 提供 key；本页是 key 到位前就绪的入口、封顶、失败分类与留档
@@ -17,6 +17,18 @@ export PARTI_LLM_API_KEY=...    # Navi 的 BYOK key，只进环境
 export PARTI_LLM_MODEL=...
 # 可选：export PARTI_LLM_PROVIDER=openai_compatible|gemini|anthropic
 python -m parti --byok-eval-run --byok-max-calls 40 > byok-archive.json
+
+# 3) 显式子集 + 费用封顶 + 留档落盘（增量 114；子集封顶按子集重算，
+#    未知 case id 具名拒绝；archive-out 拒绝覆盖已有文件，真跑前先查）
+python -m parti --byok-eval-plan \
+  --byok-case-ids neo-chinese-courtyard-house,kyoto-machiya-cafe \
+  --byok-max-calls 10 --byok-max-cost 1 \
+  --byok-cost-per-call 0.05 --byok-currency USD
+python -m parti --byok-eval-run \
+  --byok-case-ids neo-chinese-courtyard-house,kyoto-machiya-cafe \
+  --byok-max-calls 10 --byok-max-cost 1 \
+  --byok-cost-per-call 0.05 --byok-currency USD \
+  --byok-archive-out byok-archive-subset.json
 ```
 
 `--byok-eval-run` 在就绪或封顶任一不 ready 时只打印 blocked 回执
@@ -30,12 +42,15 @@ python -m parti --byok-eval-run --byok-max-calls 40 > byok-archive.json
   轮、候选探针轮、场地探针轮；总图轮不咨询 LLM），最坏 40 次。
 - `--byok-max-calls` 必须显式声明且 ≥ 最坏次数；低于最坏值整单
   blocked——**不静默截断用例集去凑封顶**，要少跑就显式选子集
-  （`POST /v1/eval/run` 的 `case_ids`）并按子集重算封顶。
+  （CLI `--byok-case-ids` 或 `POST /v1/eval/run` 的 `case_ids`）
+  并按子集重算封顶；子集结果只覆盖所选例，留档 `case_selection`
+  具名，不冒充全集。
 - 费用：Parti 不知道任何供应商定价，不编造。费用封顶只有在同时
   声明单次调用费用上限与币种时才可核（`plan_byok_eval` 的
   `max_cost` + `declared_cost_per_call` + `currency`）；只声明
   总费用上限会被具名 `unverifiable` 并 blocked。只靠调用次数
-  封顶时，费用状态如实记 `not_declared`。
+  封顶时，费用状态如实记 `not_declared`。CLI 对应
+  `--byok-max-cost` / `--byok-cost-per-call` / `--byok-currency`。
 
 ## 失败模式分类（四类 + 两类具名兜底）
 
@@ -57,6 +72,10 @@ python -m parti --byok-eval-run --byok-max-calls 40 > byok-archive.json
   把 `provenance.mode != "llm"` 的结果归档为 BYOK 结果。
 - 维度汇总原样带入、分列不合成；失败类计数与维度分开。
 - 就绪（ready）只证配置形状完整，不证端点接受 key/模型；blocked
-  留档只证没跑过任何一例。
+  留档与真跑留档同 schema（`build_blocked_byok_archive`），
+  `cases` 为空、失败计数全零、标签明说没跑过任何一例，可在 key
+  到位前先落盘核对形状；就绪+封顶双 ready 时拒绝生成 blocked
+  留档。`--byok-archive-out` 拒绝覆盖已有文件，且在任何调用
+  花费之前先查。
 - 真跑结果出来前，LLM 是否按简报推理、是否按自报证据语法陈述，
   一律未证实；假 provider 探针只证记录契约，不是 LLM 成绩。

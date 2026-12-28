@@ -121,28 +121,94 @@ def main(argv=None) -> None:
                         help="declared call cap for --byok-eval-plan/"
                              "--byok-eval-run (worst case is 5 calls "
                              "per fixed intent-set case)")
+    parser.add_argument("--byok-case-ids", default=None,
+                        metavar="ID,ID",
+                        help="explicit comma-separated eval case "
+                             "subset for --byok-eval-plan/"
+                             "--byok-eval-run; caps are recomputed "
+                             "for the subset, unknown ids refused "
+                             "by name (omit for the whole fixed "
+                             "intent set)")
+    parser.add_argument("--byok-max-cost", type=float, default=None,
+                        metavar="AMOUNT",
+                        help="declared total cost cap; checkable "
+                             "only together with "
+                             "--byok-cost-per-call and "
+                             "--byok-currency (Parti invents no "
+                             "provider pricing)")
+    parser.add_argument("--byok-cost-per-call", type=float,
+                        default=None, metavar="AMOUNT",
+                        help="caller-declared per-call cost ceiling "
+                             "for the --byok-max-cost check")
+    parser.add_argument("--byok-currency", default=None,
+                        metavar="CODE",
+                        help="currency code for --byok-max-cost / "
+                             "--byok-cost-per-call, e.g. USD")
+    parser.add_argument("--byok-archive-out", default=None,
+                        metavar="PATH",
+                        help="also write the --byok-eval-run "
+                             "archive (real or blocked, same "
+                             "schema) to PATH; refuses to "
+                             "overwrite an existing file")
     args = parser.parse_args(argv)
 
     if args.byok_eval_plan or args.byok_eval_run:
-        from .byok_eval import (build_byok_archive, byok_readiness,
-                                plan_byok_eval)
+        from .byok_eval import (build_blocked_byok_archive,
+                                build_byok_archive, byok_readiness,
+                                plan_byok_eval, select_byok_cases)
         from .eval_harness import FIXED_INTENT_SET, run_eval
         readiness = byok_readiness()
-        plan = plan_byok_eval(len(FIXED_INTENT_SET),
-                              max_calls=args.byok_max_calls)
-        if not args.byok_eval_run:
-            print(json.dumps({"readiness": readiness, "plan": plan},
-                             ensure_ascii=False, indent=2))
-            return
-        if readiness["status"] != "ready" or plan["status"] != "ready":
+        requested = (None if args.byok_case_ids is None else
+                     args.byok_case_ids.split(","))
+        try:
+            selected, selection = select_byok_cases(
+                FIXED_INTENT_SET, requested)
+            plan = plan_byok_eval(
+                len(selected), max_calls=args.byok_max_calls,
+                max_cost=args.byok_max_cost,
+                declared_cost_per_call=args.byok_cost_per_call,
+                currency=args.byok_currency,
+                case_ids=selection["selected_case_ids"])
+        except ValueError as exc:
             print(json.dumps(
                 {"status": "blocked", "readiness": readiness,
-                 "plan": plan,
-                 "note": "no case was run; the rule planner was not "
-                         "scored under an LLM label"},
+                 "blocked_reason": str(exc),
+                 "note": "no case was run; the rule planner was "
+                         "not scored under an LLM label"},
                 ensure_ascii=False, indent=2))
             return
-        archive = build_byok_archive(run_eval("llm"), readiness, plan)
+        if not args.byok_eval_run:
+            print(json.dumps({"readiness": readiness, "plan": plan,
+                              "case_selection": selection},
+                             ensure_ascii=False, indent=2))
+            return
+        if args.byok_archive_out:
+            import os
+            if os.path.exists(args.byok_archive_out):
+                # Refuse before any call is spent, never after.
+                print(json.dumps(
+                    {"status": "blocked",
+                     "blocked_reason": (
+                         "archive path already exists, refusing "
+                         f"to overwrite: {args.byok_archive_out}"),
+                     "archive_not_written": True,
+                     "note": "no case was run"},
+                    ensure_ascii=False, indent=2))
+                return
+        if readiness["status"] != "ready" or plan["status"] != "ready":
+            archive = build_blocked_byok_archive(
+                readiness, plan, selection=selection)
+        else:
+            archive = build_byok_archive(
+                run_eval("llm", cases=selected), readiness, plan,
+                selection=selection)
+        if args.byok_archive_out:
+            with open(args.byok_archive_out, "x",
+                      encoding="utf-8") as fh:
+                json.dump(archive, fh, ensure_ascii=False, indent=2)
+                fh.write("\n")
+            archive = dict(archive,
+                           archive_written_to=args.byok_archive_out)
         print(json.dumps(archive, ensure_ascii=False, indent=2))
         return
 

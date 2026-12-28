@@ -1,17 +1,22 @@
-"""Increment 113: BYOK llm eval readiness / failure taxonomy /
-budget plan / archive format. No network, no real key: fake env
-values only, and every receipt is checked to carry no key material.
+"""Increments 113-114: BYOK llm eval readiness / failure taxonomy /
+budget plan / archive format / explicit case subset / blocked
+archive. No network, no real key: fake env values only, and every
+receipt is checked to carry no key material.
 """
 import io
 import json
 import os
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
 from parti.byok_eval import (ARCHIVE_SCHEMA, MAX_CALLS_PER_CASE,
+                             build_blocked_byok_archive,
                              build_byok_archive, byok_readiness,
-                             classify_llm_failure, plan_byok_eval)
+                             classify_llm_failure, plan_byok_eval,
+                             select_byok_cases)
+from parti.eval_harness import FIXED_INTENT_SET
 from parti.llm import LlmConfigError, LlmTransportError, \
     ProgramParseError
 
@@ -190,6 +195,123 @@ class TestCliEntry(unittest.TestCase):
                 self.assertEqual(readiness["status"], "blocked")
                 self.assertIn("PARTI_LLM_API_KEY",
                               readiness["missing_env"])
+
+
+class TestCaseSubset(unittest.TestCase):
+    def test_subset_fixed_order_and_cap_recomputed(self):
+        selected, receipt = select_byok_cases(
+            FIXED_INTENT_SET,
+            ["kyoto-machiya-cafe", "neo-chinese-courtyard-house"])
+        self.assertEqual(receipt["selection"], "explicit_subset")
+        self.assertEqual(receipt["selected_case_ids"],
+                         ["neo-chinese-courtyard-house",
+                          "kyoto-machiya-cafe"])
+        plan = plan_byok_eval(
+            len(selected), max_calls=10, max_cost=1.0,
+            declared_cost_per_call=0.05, currency="USD",
+            case_ids=receipt["selected_case_ids"])
+        self.assertEqual(plan["status"], "ready")
+        self.assertEqual(plan["worst_case_calls"], 10)
+        self.assertAlmostEqual(plan["worst_case_cost"], 0.5)
+        self.assertEqual(plan["case_ids"],
+                         receipt["selected_case_ids"])
+
+    def test_all_selection_named_not_silent(self):
+        selected, receipt = select_byok_cases(FIXED_INTENT_SET)
+        self.assertEqual(len(selected), len(FIXED_INTENT_SET))
+        self.assertEqual(receipt["selection"],
+                         "all_fixed_intent_set")
+
+    def test_unknown_duplicate_empty_refused_by_name(self):
+        for requested in (["no-such-case"], ["kyoto-machiya-cafe",
+                                              "kyoto-machiya-cafe"],
+                          [], [""]):
+            with self.subTest(requested=requested):
+                with self.assertRaises(ValueError):
+                    select_byok_cases(FIXED_INTENT_SET, requested)
+        with self.assertRaises(ValueError) as ctx:
+            select_byok_cases(FIXED_INTENT_SET, ["no-such-case"])
+        self.assertIn("no-such-case", str(ctx.exception))
+        self.assertIn("kyoto-machiya-cafe", str(ctx.exception))
+
+    def test_plan_case_ids_must_match_count(self):
+        with self.assertRaises(ValueError):
+            plan_byok_eval(2, max_calls=10, case_ids=["only-one"])
+
+
+class TestBlockedArchive(unittest.TestCase):
+    def test_blocked_archive_same_schema_no_cases_no_score(self):
+        readiness = byok_readiness({})
+        plan = plan_byok_eval(2, max_calls=10,
+                              case_ids=["a-case", "b-case"])
+        archive = build_blocked_byok_archive(readiness, plan,
+                                             env={})
+        self.assertEqual(archive["schema"], ARCHIVE_SCHEMA)
+        self.assertEqual(archive["eval_status"], "blocked")
+        self.assertEqual(archive["cases"], [])
+        self.assertIsNone(archive["summary_by_dimension"])
+        self.assertTrue(all(
+            v == 0 for v in archive["failure_class_counts"].values()))
+        self.assertIn("no case was run", archive["label"])
+        self.assertTrue(archive["blocked_reasons"])
+
+    def test_ready_state_refused_as_blocked_archive(self):
+        with self.assertRaises(ValueError):
+            build_blocked_byok_archive(
+                byok_readiness(dict(READY_ENV)),
+                plan_byok_eval(8, max_calls=40),
+                env=dict(READY_ENV))
+
+
+class TestCliSubsetAndArchiveOut(unittest.TestCase):
+    def _run_cli(self, argv):
+        from parti.__main__ import main
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with redirect_stdout(out):
+                main(argv)
+        return json.loads(out.getvalue())
+
+    def test_cli_subset_cost_params_in_plan(self):
+        payload = self._run_cli([
+            "--byok-eval-plan",
+            "--byok-case-ids",
+            "kyoto-machiya-cafe,neo-chinese-courtyard-house",
+            "--byok-max-calls", "10", "--byok-max-cost", "1",
+            "--byok-cost-per-call", "0.05",
+            "--byok-currency", "USD"])
+        self.assertEqual(payload["plan"]["status"], "ready")
+        self.assertEqual(payload["plan"]["worst_case_calls"], 10)
+        self.assertEqual(payload["case_selection"]["selection"],
+                         "explicit_subset")
+        self.assertEqual(payload["readiness"]["status"], "blocked")
+
+    def test_cli_unknown_case_blocked_named(self):
+        payload = self._run_cli([
+            "--byok-eval-run", "--byok-case-ids", "no-such-case",
+            "--byok-max-calls", "5"])
+        self.assertEqual(payload["status"], "blocked")
+        self.assertIn("no-such-case", payload["blocked_reason"])
+
+    def test_cli_blocked_archive_written_and_no_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "blocked-archive.json")
+            payload = self._run_cli([
+                "--byok-eval-run", "--byok-max-calls", "40",
+                "--byok-archive-out", path])
+            self.assertEqual(payload["eval_status"], "blocked")
+            self.assertEqual(payload["archive_written_to"], path)
+            with open(path, encoding="utf-8") as fh:
+                on_disk = json.load(fh)
+            self.assertEqual(on_disk["schema"], ARCHIVE_SCHEMA)
+            self.assertEqual(on_disk["cases"], [])
+            again = self._run_cli([
+                "--byok-eval-run", "--byok-max-calls", "40",
+                "--byok-archive-out", path])
+            self.assertEqual(again["status"], "blocked")
+            self.assertTrue(again["archive_not_written"])
+            self.assertIn("refusing to overwrite",
+                          again["blocked_reason"])
 
 
 if __name__ == "__main__":

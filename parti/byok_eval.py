@@ -1,5 +1,5 @@
 """BYOK LLM eval readiness, failure taxonomy, budget plan and archive
-format (increment 113).
+format (increments 113-114).
 
 Navi redirected the queue on 2026-12-28 to Mlin's suggestion: prepare
 the real BYOK ``llm`` eval run first. The run itself waits for Navi's
@@ -25,6 +25,12 @@ instead of improvised:
   knows no provider pricing, so a cost cap is only checkable when
   the caller also declares a per-call cost ceiling; otherwise the
   cost side is named ``unverifiable`` rather than invented.
+- :func:`select_byok_cases` -- explicit case-subset selection
+  (increment 114): unknown/duplicate/empty ids refused by name,
+  the cap is recomputed for the subset actually selected, and a
+  blocked run archives in the same shape as a real one
+  (:func:`build_blocked_byok_archive`) so the on-disk form can be
+  checked before any key is spent.
 - :func:`build_byok_archive` -- the archive shape for a real run:
   schema-versioned, labelled as a BYOK LLM result that must stay
   separate from the rule baseline (dimensions listed separately,
@@ -198,8 +204,59 @@ def _positive_number(value, name):
     return value
 
 
+def select_byok_cases(available_cases, requested_ids=None):
+    """Resolve an explicit case subset against the fixed intent set.
+
+    ``requested_ids=None`` selects every available case (named as
+    such in the receipt, not a silent default). A requested subset
+    must be non-empty, duplicate-free and drawn from the available
+    ids -- unknown ids are refused by name with the available list,
+    never dropped. Selected cases keep fixed-intent-set order
+    regardless of request order, so two runs naming the same subset
+    in different orders archive identically.
+    """
+    available = list(available_cases)
+    available_ids = [c.case_id for c in available]
+    if len(set(available_ids)) != len(available_ids):
+        raise ValueError(f"duplicate available case ids: "
+                         f"{available_ids}")
+    if requested_ids is None:
+        return available, {
+            "selection": "all_fixed_intent_set",
+            "selected_case_ids": available_ids,
+            "available_case_ids": available_ids,
+            "note": ("no subset declared; the whole fixed intent "
+                     "set is selected and the cap must cover it"),
+        }
+    requested = [str(i).strip() for i in requested_ids]
+    if not requested or any(not i for i in requested):
+        raise ValueError("case subset selection is empty; declare "
+                         "at least one case id or omit the subset "
+                         "to select the whole fixed intent set")
+    if len(set(requested)) != len(requested):
+        raise ValueError(f"duplicate requested case ids: {requested}")
+    unknown = [i for i in requested if i not in available_ids]
+    if unknown:
+        raise ValueError(
+            f"unknown eval case ids {unknown}; available ids are "
+            f"{available_ids}; unknown ids are refused by name, "
+            "never dropped silently")
+    wanted = set(requested)
+    selected = [c for c in available if c.case_id in wanted]
+    return selected, {
+        "selection": "explicit_subset",
+        "selected_case_ids": [c.case_id for c in selected],
+        "available_case_ids": available_ids,
+        "note": ("explicit subset in fixed-intent-set order; the "
+                 "call/cost cap is computed for this subset only, "
+                 "and results cover these cases only -- not the "
+                 "whole fixed intent set"),
+    }
+
+
 def plan_byok_eval(case_count, max_calls=None, max_cost=None,
-                   declared_cost_per_call=None, currency=None) -> dict:
+                   declared_cost_per_call=None, currency=None,
+                   case_ids=None) -> dict:
     """Declare the call/cost caps for a real BYOK eval run.
 
     ``max_calls`` must be declared explicitly and cover the worst
@@ -213,9 +270,19 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
             or not isinstance(case_count, int) or case_count <= 0):
         raise ValueError(f"case_count must be a positive int, "
                          f"got {case_count!r}")
+    if case_ids is not None:
+        case_ids = list(case_ids)
+        if (len(case_ids) != case_count
+                or len(set(case_ids)) != len(case_ids)
+                or any(not isinstance(i, str) or not i.strip()
+                       for i in case_ids)):
+            raise ValueError(
+                f"case_ids must be {case_count} unique non-empty "
+                f"ids matching case_count, got {case_ids!r}")
     worst = MAX_CALLS_PER_CASE * case_count
     plan = {
         "case_count": case_count,
+        "case_ids": case_ids,
         "max_calls_per_case": MAX_CALLS_PER_CASE,
         "worst_case_calls": worst,
         "max_calls_declared": max_calls,
@@ -277,7 +344,7 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
 
 
 def build_byok_archive(result, readiness, plan, env=None,
-                       recorded_at=None) -> dict:
+                       recorded_at=None, selection=None) -> dict:
     """Shape a real BYOK eval result for archiving, refusing mislabels.
 
     The result must carry ``provenance.mode == 'llm'``; a rule-mode
@@ -321,6 +388,7 @@ def build_byok_archive(result, readiness, plan, env=None,
                                else "not recorded"),
         "readiness": readiness,
         "budget_plan": plan,
+        "case_selection": selection,
         "eval_status": result.get("status"),
         "provenance": provenance,
         "failure_class_counts": counts,
@@ -331,4 +399,65 @@ def build_byok_archive(result, readiness, plan, env=None,
                      "blocked archive proves only that no case ran, "
                      "and readiness never proved the endpoint "
                      "accepts the key"),
+    }
+
+
+def build_blocked_byok_archive(readiness, plan, selection=None,
+                               env=None, recorded_at=None) -> dict:
+    """Archive shape for a run that never ran, same schema as a real
+    archive so the on-disk form is checkable before a key exists.
+
+    Refused when readiness and plan are both ready -- that state
+    must either run or be named something else, never archived as
+    blocked. ``cases`` is empty and every failure count is zero by
+    construction: a blocked archive proves only that no case ran,
+    and its provenance label says so, so it can never be read as an
+    LLM result or mixed with the rule baseline.
+    """
+    if (readiness.get("status") == "ready"
+            and plan.get("status") == "ready"):
+        raise ValueError(
+            "refusing blocked archive: readiness and budget plan "
+            "are both ready; run the eval or name why not -- a "
+            "ready state is never archived as blocked")
+    env = os.environ if env is None else env
+    key = (env.get("PARTI_LLM_API_KEY", "") or "")
+    payload = json.dumps({"readiness": readiness, "plan": plan,
+                          "selection": selection},
+                         ensure_ascii=False)
+    if key and key in payload:
+        raise ValueError(
+            "refusing to archive: payload contains the configured "
+            "PARTI_LLM_API_KEY value; keys never enter an archive")
+    reasons = []
+    if readiness.get("blocked_reason"):
+        reasons.append(readiness["blocked_reason"])
+    reasons.extend(plan.get("blocked_reasons") or [])
+    return {
+        "schema": ARCHIVE_SCHEMA,
+        "label": ("BLOCKED BYOK LLM eval -- no case was run; not an "
+                  "LLM result and not the rule baseline"),
+        "recorded_at": recorded_at,
+        "recorded_at_source": ("caller-supplied" if recorded_at
+                               else "not recorded"),
+        "readiness": readiness,
+        "budget_plan": plan,
+        "case_selection": selection,
+        "eval_status": "blocked",
+        "blocked_reasons": reasons,
+        "provenance": {
+            "mode": "llm",
+            "planner_label": ("BYOK LLM planner (PARTI_LLM_*) -- "
+                              "blocked before any case ran"),
+            "cases_run": 0,
+        },
+        "failure_class_counts": {category: 0
+                                 for category in FAILURE_CATEGORIES},
+        "discipline_silent_fallback_cases": [],
+        "summary_by_dimension": None,
+        "cases": [],
+        "boundary": ("blocked archive proves only that no case "
+                     "ran; it carries no LLM score and no rule "
+                     "score, and readiness never proved the "
+                     "endpoint accepts the key"),
     }
