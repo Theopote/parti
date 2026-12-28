@@ -3,8 +3,13 @@ import unittest
 
 from parti.examples import house
 from parti.ir import BuildingPlan
+from parti.compiler.types import (HybridCompileMetrics,
+                                  HybridCompiledScene, ShellFace,
+                                  ShellMesh)
 from parti.review import (check_oscillation, estimate_review_cost,
-                          parse_critique, plan_cameras)
+                          parse_critique, plan_cameras,
+                          visual_review_gate)
+from parti.style import StyleDNA
 from parti.solver import solve
 
 
@@ -107,6 +112,121 @@ class TestCritiqueSchema(unittest.TestCase):
         self.assertEqual(check_oscillation(history, [
             {"tool": "patch_style_dna", "target": "eave",
              "direction": 1}]), [])
+
+
+def _gate_scene():
+    """One 20m south wall, no kits: run measures 20m, kit checks
+    are named not-measurable (same shape as test_aesthetic_checks)."""
+    pts = [(0, 1000, 0), (2000, 1000, 0), (2000, 1000, 600),
+           (0, 1000, 600)]
+    shell = ShellMesh(
+        id="b:shell", building_id="b", style_id="plain",
+        vertices_cm=[list(pt) for pt in pts],
+        faces=[ShellFace("exterior_wall", "main:south:f0:pier_0",
+                         1, [3, 2, 1, 0])])
+    return HybridCompiledScene(
+        schema_version="2", frame="ue_cm:x_east,y_south,z_up",
+        units="cm", scene_name="t", shells=[shell], sweeps=[],
+        instances=[], material_palettes={},
+        metrics=HybridCompileMetrics(
+            building_count=1, shell_count=1, vertex_count=4,
+            face_count=1, sweep_count=0, instance_count=0,
+            instance_counts_by_role={}, courtyard_count=0,
+            styles_used=["plain"]))
+
+
+class TestVisualReviewGate(unittest.TestCase):
+    """Increment 130: deterministic checks before VLM spend."""
+
+    def test_nothing_declared_measures_and_clears(self):
+        gate = visual_review_gate(_gate_scene())
+        self.assertEqual(gate["decision"], "clear_for_vlm")
+        self.assertEqual(gate["vision_calls_planned"], 8)
+        self.assertEqual(gate["vision_calls_saved_by_gate"], 0)
+        self.assertEqual(gate["thresholds_applied"], {})
+        self.assertEqual(gate["deterministic_warnings"], [])
+        # Not-measurable is named, never a block.
+        self.assertIn("uv_module_scale",
+                      gate["not_measurable_named"])
+        self.assertNotIn("overall_score", gate)
+
+    def test_declared_breach_blocks_and_saves_calls(self):
+        gate = visual_review_gate(
+            _gate_scene(),
+            thresholds={"max_homogeneous_run_m": 15.0})
+        self.assertEqual(
+            gate["decision"],
+            "blocked_deterministic_warnings_named")
+        self.assertEqual(gate["vision_calls_planned"], 0)
+        self.assertEqual(gate["vision_calls_saved_by_gate"], 8)
+        self.assertEqual(
+            gate["threshold_provenance"]
+            ["max_homogeneous_run_m"], "caller_declared")
+        self.assertTrue(any("homogeneous_facade_run" in w
+                            for w in
+                            gate["deterministic_warnings"]))
+
+    def test_override_is_named_not_silent(self):
+        gate = visual_review_gate(
+            _gate_scene(),
+            thresholds={"max_homogeneous_run_m": 15.0},
+            proceed_despite_warnings=True)
+        self.assertEqual(gate["decision"],
+                         "clear_with_named_override")
+        self.assertTrue(gate["override"]["applied"])
+        self.assertEqual(gate["vision_calls_planned"], 8)
+        self.assertTrue(gate["deterministic_warnings"])
+
+    def test_call_cap_blocks_without_trimming(self):
+        gate = visual_review_gate(_gate_scene(),
+                                  max_vision_calls=4)
+        self.assertEqual(gate["decision"],
+                         "blocked_vision_call_cap")
+        self.assertEqual(gate["vision_calls_planned"], 0)
+        self.assertEqual(
+            gate["vision_cost_estimate"]["vision_calls"], 8)
+
+    def test_both_blocks_named_warnings_first(self):
+        gate = visual_review_gate(
+            _gate_scene(),
+            thresholds={"max_homogeneous_run_m": 15.0},
+            max_vision_calls=4)
+        self.assertEqual(
+            gate["blocking_reasons"],
+            ["deterministic_warnings_named",
+             "vision_call_cap_exceeded"])
+        self.assertEqual(
+            gate["decision"],
+            "blocked_deterministic_warnings_named")
+
+    def test_style_declared_line_and_caller_override(self):
+        dna = StyleDNA(id="plain", name="Plain", max_materials=2)
+        gate = visual_review_gate(_gate_scene(), style_dna=dna)
+        self.assertEqual(gate["thresholds_applied"],
+                         {"max_materials": 2})
+        self.assertEqual(
+            gate["threshold_provenance"]["max_materials"],
+            "style_declared:plain")
+        self.assertEqual(gate["style_unset_named"],
+                         ["preferred_entry_cue"])
+        gate = visual_review_gate(
+            _gate_scene(), style_dna=dna,
+            thresholds={"max_materials": 5})
+        self.assertEqual(gate["thresholds_applied"]
+                         ["max_materials"], 5)
+        self.assertEqual(
+            gate["threshold_provenance"]["max_materials"],
+            "caller_declared")
+
+    def test_bad_inputs_named(self):
+        scene = _gate_scene()
+        for kwargs in ({"views": 0}, {"rounds": True},
+                       {"max_vision_calls": 0},
+                       {"proceed_despite_warnings": "yes"},
+                       {"thresholds": [("x", 1)]},
+                       {"rounds": 99}):
+            with self.assertRaises(ValueError, msg=str(kwargs)):
+                visual_review_gate(scene, **kwargs)
 
 
 if __name__ == "__main__":

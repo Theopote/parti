@@ -192,3 +192,29 @@ expressed 为 0 时 `needs_attention`，全 expressed 才 `strong`。
 的基因表达差异要等几何层能逐基因检测后才谈得上。
 测试 tests/test_critique_pipeline.py（17 个，旧 strong 断言
 按设计翻转为 acceptable 并注明归因）。
+
+## 增量 130：确定性先行 VLM 门控（2026-12-28）
+
+外部美学文件采纳清单第 2 条落地为 `visual_review_gate`
+（`parti/review.py`，schema `parti-visual-review-gate-v1`）：BYOK
+视觉评审花钱之前先跑确定性立面检查（增量 124–129），已具名的
+硬伤不再烧 VLM 调用去重新发现。采纳的是**顺序与花费决定**，
+拒绝原链的自动 patch、服务端重算总分与未校准硬门槛。
+
+- 阈值只来自调用方声明或 StyleDNA 声明字段（`max_materials`/
+  `preferred_entry_cue`，逐键 provenance 具名，调用方同键覆盖）；
+  什么都没声明则只测量、放行，不发明一条线来拦。
+- 有具名警告默认 `blocked_deterministic_warnings_named`：
+  `vision_calls_planned: 0` 并明说省下几次调用；调用方显式
+  `proceed_despite_warnings=True` 才放行且 override 记录在案，
+  警告仍逐条列出，不静默。
+- `max_vision_calls` 封顶超限具名 `blocked_vision_call_cap`，
+  不静默裁剪机位/轮次；两因并存时 blocking_reasons 双列、
+  警告优先。轮次上限沿用 `estimate_review_cost` 的 MAX_ROUNDS。
+- 不可测检查具名列入 `not_measurable_named` 且永不拦截：
+  没有测量不等于测出了硬伤。
+- 边界：门控只排花费顺序，警告是对声明线的偏离、不是美学
+  真值；本函数不调用任何视觉模型、不发设计等级、不自动
+  patch。VLM 真评审仍等 BYOK 视觉模型真跑（采纳清单 defer），
+  届时先过本门控；分维度评级锚点（采纳第 6 条）为余项。
+  测试 `tests/test_review.py` 新增 7 个，旧断言零改。

@@ -34,9 +34,11 @@ from .style_genes import (CHINESE_GENES, GENE_SETS,
                           gene_brief_for_style, genes_for_dimension,
                           genes_for_style, preset_gene_report,
                           validate_genes)
-from .review import (MAX_ROUNDS, RUBRIC_DIMENSIONS, CameraPlan,
+from .review import (MAX_ROUNDS, RUBRIC_DIMENSIONS,
+                     VISUAL_REVIEW_GATE_SCHEMA, CameraPlan,
                      CameraView, CritiqueReceipt, check_oscillation,
-                     estimate_review_cost, parse_critique, plan_cameras)
+                     estimate_review_cost, parse_critique, plan_cameras,
+                     visual_review_gate)
 from .selection import (SelectionContext, SnapshotNode,
                         SnapshotTimeline, package_selection)
 from .tools import (PATCHABLE_PATHS, TOOLS, ToolReceipt, ToolSession,
@@ -220,4 +222,5 @@ __all__ = [
     "AESTHETIC_CHECKS_SCHEMA", "AESTHETIC_DISTRIBUTION_SCHEMA",
     "aesthetic_checks_receipt", "preset_aesthetic_distribution",
     "style_declared_thresholds",
+    "VISUAL_REVIEW_GATE_SCHEMA", "visual_review_gate",
 ]

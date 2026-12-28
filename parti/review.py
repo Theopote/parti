@@ -558,3 +558,151 @@ def choose_interior_zone(candidates: list):
             f"{score(chosen)}); no daylight-high zone available — "
             "daylight evidence from this view is weaker"))
     return chosen, degradations
+
+
+# --- Deterministic-first visual review gate (increment 130) -------
+# Adopted item 2 of the 2026-12-28 external aesthetic files
+# evaluation: run the deterministic facade checks BEFORE spending
+# BYOK vision calls, so a flaw a measurement already names does not
+# burn VLM money to rediscover.  Adapted, not adopted as proposed:
+# the source chain was L1 failure -> fast automatic patch -> VLM ->
+# server-recomputed score -> iterate.  Parti rejects the automatic
+# patch, the merged score and the uncalibrated hard gate (see
+# parti.aesthetic_checks); what survives is only the ORDER and the
+# spend decision, returned as a receipt for the caller.  Warnings
+# exist solely against lines the caller or the StyleDNA declared --
+# with nothing declared the gate measures and clears, it does not
+# invent a line to block on.  A not-measurable check is named and
+# does not block: absence of measurement is not a measured flaw.
+# The caller may explicitly proceed despite warnings; the override
+# is recorded by name, never silent.  This function calls no vision
+# model and executes no patch.
+
+VISUAL_REVIEW_GATE_SCHEMA = "parti-visual-review-gate-v1"
+
+
+def visual_review_gate(scene, thresholds=None, style_dna=None,
+                       views: int = 4, images_per_view: int = 2,
+                       rounds: int = 1, max_vision_calls=None,
+                       proceed_despite_warnings: bool = False,
+                       floor_heights_m=None) -> dict:
+    """Decide whether BYOK vision review may spend calls yet.
+
+    Returns a receipt whose ``decision`` is one of
+    ``clear_for_vlm``, ``clear_with_named_override``,
+    ``blocked_deterministic_warnings_named`` or
+    ``blocked_vision_call_cap``.  Blocked receipts state
+    ``vision_calls_planned: 0`` and the calls saved; clear
+    receipts carry the ``estimate_review_cost`` count.  No merged
+    score, no pass/fail on the design: the gate orders spend, it
+    does not grade architecture.
+    """
+    from .aesthetic_checks import (aesthetic_checks_receipt,
+                                   style_declared_thresholds)
+    for name, value in (("views", views),
+                        ("images_per_view", images_per_view),
+                        ("rounds", rounds)):
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or value < 1:
+            raise ValueError(f"{name} must be a positive int, "
+                             f"got {value!r}")
+    if max_vision_calls is not None and (
+            isinstance(max_vision_calls, bool)
+            or not isinstance(max_vision_calls, int)
+            or max_vision_calls < 1):
+        raise ValueError("max_vision_calls must be a positive int "
+                         f"or None, got {max_vision_calls!r}")
+    if not isinstance(proceed_despite_warnings, bool):
+        raise ValueError("proceed_despite_warnings must be a bool, "
+                         f"got {proceed_despite_warnings!r}")
+    if thresholds is not None and not isinstance(thresholds, dict):
+        raise ValueError("thresholds must be a dict or None")
+
+    declared = {}
+    provenance = {}
+    style_unset_named = []
+    if style_dna is not None:
+        style = style_declared_thresholds(style_dna)
+        for key, value in style["thresholds"].items():
+            declared[key] = value
+            provenance[key] = f"style_declared:{style['style_id']}"
+        style_unset_named = style["unset_named"]
+    for key, value in (thresholds or {}).items():
+        declared[key] = value
+        provenance[key] = "caller_declared"
+
+    receipt = aesthetic_checks_receipt(
+        scene, thresholds=declared or None,
+        floor_heights_m=floor_heights_m)
+    warnings = receipt["warnings"]
+    not_measurable = sorted(
+        name for name, row in receipt["checks"].items()
+        if row["status"].startswith("not_measurable"))
+    cost = estimate_review_cost(views=views,
+                                images_per_view=images_per_view,
+                                rounds=rounds)
+    planned = cost["vision_calls"]
+
+    blocking = []
+    if warnings and not proceed_despite_warnings:
+        blocking.append("deterministic_warnings_named")
+    if max_vision_calls is not None and planned > max_vision_calls:
+        blocking.append("vision_call_cap_exceeded")
+
+    if "deterministic_warnings_named" in blocking:
+        decision = "blocked_deterministic_warnings_named"
+    elif blocking:
+        decision = "blocked_vision_call_cap"
+    elif warnings:
+        decision = "clear_with_named_override"
+    else:
+        decision = "clear_for_vlm"
+    blocked = decision.startswith("blocked")
+
+    return {
+        "schema": VISUAL_REVIEW_GATE_SCHEMA,
+        "source": ("external aesthetic files forwarded by Navi "
+                   "2026-12-28, adoption item 2 (deterministic "
+                   "checks before VLM spend), adapted: order and "
+                   "spend decision only; automatic patch, merged "
+                   "score and uncalibrated hard gates rejected"),
+        "decision": decision,
+        "blocking_reasons": blocking,
+        "thresholds_applied": declared,
+        "threshold_provenance": provenance,
+        "style_unset_named": style_unset_named,
+        "deterministic_warnings": warnings,
+        "not_measurable_named": not_measurable,
+        "check_statuses": {
+            name: row["status"]
+            for name, row in receipt["checks"].items()},
+        "override": {
+            "proceed_despite_warnings":
+                proceed_despite_warnings,
+            "applied": decision == "clear_with_named_override",
+        },
+        "vision_cost_estimate": cost,
+        "max_vision_calls": max_vision_calls,
+        "vision_calls_planned": 0 if blocked else planned,
+        "vision_calls_saved_by_gate": planned if blocked else 0,
+        "next_step": (
+            "fix the named deterministic warnings (or re-declare "
+            "the line) and re-run the gate, or pass "
+            "proceed_despite_warnings=True to spend anyway with "
+            "the override recorded; no patch is auto-executed"
+            if decision
+            == "blocked_deterministic_warnings_named" else
+            "raise max_vision_calls or reduce views/images/rounds; "
+            "the gate does not silently trim the review plan"
+            if decision == "blocked_vision_call_cap" else
+            "caller may now spend the planned BYOK vision calls; "
+            "critique stays itemised per dimension, proposals "
+            "need caller confirmation"),
+        "boundary": (
+            "the gate orders spend only: warnings are against "
+            "caller/style-declared lines, not aesthetic truth; "
+            "nothing declared means measured-only and clear; "
+            "not-measurable checks are named and never block; "
+            "no vision model was called here and no design "
+            "grade is issued"),
+    }
