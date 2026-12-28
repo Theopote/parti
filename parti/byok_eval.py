@@ -1,0 +1,334 @@
+"""BYOK LLM eval readiness, failure taxonomy, budget plan and archive
+format (increment 113).
+
+Navi redirected the queue on 2026-12-28 to Mlin's suggestion: prepare
+the real BYOK ``llm`` eval run first. The run itself waits for Navi's
+key; this module is everything that must exist *before* that key is
+spent, so the first real run is bounded, classifiable and archivable
+instead of improvised:
+
+- :func:`byok_readiness` -- preflight over ``PARTI_LLM_*`` env only.
+  It reports which variable *names* are missing and never a value:
+  no key, no masked key, no base_url beyond its host. A missing or
+  malformed configuration is ``blocked`` by name and no network call
+  is made; the rule planner is never scored under an LLM label.
+- :func:`classify_llm_failure` -- the four named failure classes
+  (connection / auth / parse / discipline) plus ``config`` for
+  preflight rejection before any call and ``unknown`` when the
+  evidence does not support a class. Unknown is never guessed into
+  a class.
+- :func:`plan_byok_eval` -- call-count and cost caps declared
+  *before* the run. The harness makes up to five BYOK calls per
+  case (eval_harness provenance), so the worst case is
+  ``5 * case_count``; a cap below that blocks the plan by name --
+  the case set is never silently truncated to fit a cap. Parti
+  knows no provider pricing, so a cost cap is only checkable when
+  the caller also declares a per-call cost ceiling; otherwise the
+  cost side is named ``unverifiable`` rather than invented.
+- :func:`build_byok_archive` -- the archive shape for a real run:
+  schema-versioned, labelled as a BYOK LLM result that must stay
+  separate from the rule baseline (dimensions listed separately,
+  never merged), failure classes counted separately, and a hard
+  refusal to archive a non-llm result under an LLM label or any
+  payload containing the configured key value.
+
+Nothing here calls the network or reads a key value into any output.
+"""
+import json
+import math
+import os
+import re
+from urllib.parse import urlparse
+
+from .llm import LlmConfig, LlmConfigError, LlmTransportError, \
+    ProgramParseError
+
+REQUIRED_ENV = ("PARTI_LLM_BASE_URL", "PARTI_LLM_API_KEY",
+                "PARTI_LLM_MODEL")
+# eval_harness provenance: llm mode makes up to five BYOK calls per
+# case (first round, iteration round, candidate probe round, site
+# probe round; masterplan rounds do not consult the LLM).
+MAX_CALLS_PER_CASE = 5
+ARCHIVE_SCHEMA = "parti-byok-eval-archive-v1"
+FAILURE_CATEGORIES = ("connection", "auth", "parse", "discipline",
+                      "config", "unknown")
+
+
+def _redact(text, env):
+    key = (env or {}).get("PARTI_LLM_API_KEY", "") or ""
+    if key and key in text:
+        text = text.replace(key, "<redacted>")
+    return text
+
+
+def byok_readiness(env=None) -> dict:
+    """Preflight the BYOK configuration without touching the network.
+
+    Returns names and presence only -- never a key value (not even
+    masked: an archive must carry no key material at all) and only
+    the host part of the base_url. ``ready`` means a real run may be
+    *planned*; it does not prove the endpoint or key works, which
+    only the run itself can show.
+    """
+    env = os.environ if env is None else env
+    missing = [name for name in REQUIRED_ENV
+               if not (env.get(name, "") or "").strip()]
+    provider = (env.get("PARTI_LLM_PROVIDER", "") or "").strip()
+    base_url = (env.get("PARTI_LLM_BASE_URL", "") or "").strip()
+    host = urlparse(base_url).netloc if base_url else ""
+    receipt = {
+        "status": "blocked",
+        "required_env": list(REQUIRED_ENV),
+        "missing_env": missing,
+        "key_present": "PARTI_LLM_API_KEY" not in missing,
+        "provider": provider or "openai_compatible",
+        "provider_source": ("PARTI_LLM_PROVIDER" if provider
+                            else "default (PARTI_LLM_PROVIDER unset)"),
+        "model": (env.get("PARTI_LLM_MODEL", "") or "").strip() or None,
+        "base_url_host": host or None,
+        "network_called": False,
+        "note": ("readiness checks configuration shape only; it does "
+                 "not prove the endpoint accepts the key or model"),
+    }
+    if missing:
+        receipt["blocked_reason"] = (
+            "BYOK llm run blocked: missing " + ", ".join(missing)
+            + " (Navi BYOK key via PARTI_LLM_* env only, never in "
+              "the repo or logs); no case was run and the rule "
+              "planner was not scored under an LLM label")
+        return receipt
+    try:
+        LlmConfig.from_env(env)
+    except LlmConfigError as exc:
+        receipt["blocked_reason"] = _redact(
+            "BYOK llm run blocked: configuration present but "
+            f"invalid: {exc}; no case was run", env)
+        return receipt
+    receipt["status"] = "ready"
+    receipt["blocked_reason"] = None
+    return receipt
+
+
+_HTTP_RE = re.compile(r"HTTP (\d{3})")
+
+
+def classify_llm_failure(error) -> dict:
+    """Classify one LLM-path failure into the named taxonomy.
+
+    Accepts an exception or its text. Categories: ``connection``
+    (unreachable, timeout, 429, 5xx), ``auth`` (401/403), ``parse``
+    (model output or response shape broke the contract),
+    ``discipline`` (the planner ran but broke a named discipline:
+    silent fallback, un-named capability gaps, invalid self-report
+    claims), ``config`` (rejected before any call: missing/invalid
+    BYOK configuration, or an endpoint 4xx that most likely means
+    model/endpoint mismatch -- named as likely, not proven), and
+    ``unknown`` when nothing matches. The detail text is the
+    caller's; this function adds no key material.
+    """
+    if isinstance(error, ProgramParseError):
+        return {"category": "parse", "subcategory": "program_contract",
+                "basis": "ProgramParseError: model output broke the "
+                         "program contract"}
+    if isinstance(error, LlmConfigError):
+        return {"category": "config", "subcategory": "invalid_config",
+                "basis": "LlmConfigError raised before any network "
+                         "call"}
+    text = str(error)
+    low = text.lower()
+    http = _HTTP_RE.search(text)
+    if http:
+        code = int(http.group(1))
+        if code in (401, 403):
+            return {"category": "auth",
+                    "subcategory": f"http_{code}",
+                    "basis": f"endpoint returned HTTP {code}"}
+        if code == 429:
+            return {"category": "connection",
+                    "subcategory": "rate_limited",
+                    "basis": "endpoint returned HTTP 429"}
+        if code == 408 or code >= 500:
+            return {"category": "connection",
+                    "subcategory": f"http_{code}",
+                    "basis": f"endpoint returned HTTP {code}"}
+        return {"category": "config",
+                "subcategory": f"http_{code}_request_rejected",
+                "basis": f"endpoint returned HTTP {code}; most "
+                         "likely model/endpoint mismatch, not proven "
+                         "by the status alone"}
+    if ("silent_fallback" in low or "silent fallback" in low
+            or "fell back to the rule planner" in low):
+        return {"category": "discipline",
+                "subcategory": "silent_fallback",
+                "basis": "llm mode produced a non-llm_planner source"}
+    if ("invalid_not_partial" in low or "invalid_not_supplied" in low
+            or "invalid_not_consulted" in low):
+        return {"category": "discipline",
+                "subcategory": "invalid_self_report",
+                "basis": "gene deepening self-report claimed credit "
+                         "outside the supplied partial set"}
+    if ("could not reach" in low or "timed out" in low
+            or "timeout" in low
+            or ("connection" in low and "refused" in low)):
+        return {"category": "connection",
+                "subcategory": "unreachable",
+                "basis": "transport could not reach the endpoint"}
+    if ("non-json" in low or "not a json object" in low
+            or "invalid program json" in low
+            or "model output is empty" in low):
+        return {"category": "parse",
+                "subcategory": "response_shape",
+                "basis": "endpoint/model output was not usable JSON "
+                         "of the expected shape"}
+    if isinstance(error, LlmTransportError):
+        return {"category": "unknown",
+                "subcategory": "transport_unclassified",
+                "basis": "LlmTransportError without a recognized "
+                         "status or shape marker; not guessed"}
+    return {"category": "unknown", "subcategory": "unclassified",
+            "basis": "no taxonomy marker matched; not guessed"}
+
+
+def _positive_number(value, name):
+    if (isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value) or value <= 0):
+        raise ValueError(f"{name} must be a positive number, "
+                         f"got {value!r}")
+    return value
+
+
+def plan_byok_eval(case_count, max_calls=None, max_cost=None,
+                   declared_cost_per_call=None, currency=None) -> dict:
+    """Declare the call/cost caps for a real BYOK eval run.
+
+    ``max_calls`` must be declared explicitly and cover the worst
+    case (``MAX_CALLS_PER_CASE * case_count``); below that the plan
+    is blocked by name with the two honest options (raise the cap,
+    or explicitly select fewer cases) -- cases are never dropped
+    silently. A cost cap needs a caller-declared per-call ceiling
+    and currency; Parti invents no provider pricing.
+    """
+    if (isinstance(case_count, bool)
+            or not isinstance(case_count, int) or case_count <= 0):
+        raise ValueError(f"case_count must be a positive int, "
+                         f"got {case_count!r}")
+    worst = MAX_CALLS_PER_CASE * case_count
+    plan = {
+        "case_count": case_count,
+        "max_calls_per_case": MAX_CALLS_PER_CASE,
+        "worst_case_calls": worst,
+        "max_calls_declared": max_calls,
+        "cost_cap_declared": max_cost,
+        "declared_cost_per_call": declared_cost_per_call,
+        "currency": currency,
+        "worst_case_cost": None,
+        "cost_status": "not_declared",
+        "status": "blocked",
+        "blocked_reasons": [],
+        "note": ("worst case assumes every round consults the LLM; "
+                 "masterplan rounds do not, so a real run may use "
+                 "fewer calls, never more than the cap allows"),
+    }
+    if max_calls is None:
+        plan["blocked_reasons"].append(
+            "call cap not declared: a real BYOK run requires an "
+            "explicit max_calls before the first call")
+    else:
+        _positive_number(max_calls, "max_calls")
+        if not isinstance(max_calls, int):
+            raise ValueError(f"max_calls must be an int, "
+                             f"got {max_calls!r}")
+        if max_calls < worst:
+            plan["blocked_reasons"].append(
+                f"max_calls {max_calls} is below the worst case "
+                f"{worst} ({MAX_CALLS_PER_CASE} per case x "
+                f"{case_count} cases); raise the cap or explicitly "
+                "select fewer cases -- the case set is never "
+                "truncated silently to fit")
+    if max_cost is not None:
+        _positive_number(max_cost, "max_cost")
+        if declared_cost_per_call is None or not currency:
+            plan["cost_status"] = "unverifiable"
+            plan["blocked_reasons"].append(
+                "cost cap declared but unverifiable: Parti knows no "
+                "provider pricing, so declare "
+                "declared_cost_per_call and currency, or drop the "
+                "cost cap and rely on the call cap alone")
+        else:
+            _positive_number(declared_cost_per_call,
+                             "declared_cost_per_call")
+            worst_cost = declared_cost_per_call * worst
+            plan["worst_case_cost"] = worst_cost
+            plan["cost_status"] = "declared"
+            if worst_cost > max_cost:
+                plan["blocked_reasons"].append(
+                    f"worst-case cost {worst_cost} {currency} "
+                    f"({declared_cost_per_call} per call x {worst} "
+                    f"calls) exceeds max_cost {max_cost} {currency}")
+    elif declared_cost_per_call is not None:
+        _positive_number(declared_cost_per_call,
+                         "declared_cost_per_call")
+        plan["worst_case_cost"] = declared_cost_per_call * worst
+        plan["cost_status"] = "estimated_no_cap"
+    if not plan["blocked_reasons"]:
+        plan["status"] = "ready"
+    return plan
+
+
+def build_byok_archive(result, readiness, plan, env=None,
+                       recorded_at=None) -> dict:
+    """Shape a real BYOK eval result for archiving, refusing mislabels.
+
+    The result must carry ``provenance.mode == 'llm'``; a rule-mode
+    (or unlabelled) result is refused by name so the offline
+    baseline can never be archived as an LLM result. Failure classes
+    are counted separately from the per-dimension summary, which is
+    carried through unmerged. If the configured key value appears
+    anywhere in the payload the archive is refused outright.
+    """
+    if not isinstance(result, dict):
+        raise ValueError("eval result must be a dict")
+    provenance = result.get("provenance") or {}
+    if provenance.get("mode") != "llm":
+        raise ValueError(
+            "refusing to archive as BYOK LLM result: provenance.mode "
+            f"is {provenance.get('mode')!r}, not 'llm'; the rule "
+            "baseline must never be archived under an LLM label")
+    env = os.environ if env is None else env
+    key = (env.get("PARTI_LLM_API_KEY", "") or "")
+    if key and key in json.dumps(result, ensure_ascii=False):
+        raise ValueError(
+            "refusing to archive: payload contains the configured "
+            "PARTI_LLM_API_KEY value; keys never enter an archive")
+    counts = {category: 0 for category in FAILURE_CATEGORIES}
+    discipline_cases = []
+    for case in result.get("cases", []):
+        if case.get("status") == "error" and case.get("error"):
+            counts[classify_llm_failure(case["error"])
+                   ["category"]] += 1
+        honesty = (case.get("dimensions") or {}).get("honesty") or {}
+        if honesty.get("silent_fallback_detected"):
+            counts["discipline"] += 1
+            discipline_cases.append(case.get("case_id"))
+    return {
+        "schema": ARCHIVE_SCHEMA,
+        "label": ("BYOK LLM eval result (PARTI_LLM_*); keep separate "
+                  "from the rule baseline, dimensions listed "
+                  "separately, never merged into one score"),
+        "recorded_at": recorded_at,
+        "recorded_at_source": ("caller-supplied" if recorded_at
+                               else "not recorded"),
+        "readiness": readiness,
+        "budget_plan": plan,
+        "eval_status": result.get("status"),
+        "provenance": provenance,
+        "failure_class_counts": counts,
+        "discipline_silent_fallback_cases": discipline_cases,
+        "summary_by_dimension": result.get("summary_by_dimension"),
+        "cases": result.get("cases", []),
+        "boundary": ("archive records what the run produced; a "
+                     "blocked archive proves only that no case ran, "
+                     "and readiness never proved the endpoint "
+                     "accepts the key"),
+    }

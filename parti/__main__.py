@@ -106,7 +106,45 @@ def main(argv=None) -> None:
     parser.add_argument("--serve", type=int, nargs="?", const=18765,
                         default=None, metavar="PORT",
                         help="start localhost HTTP backend server for UE5 (default 18765)")
+    parser.add_argument("--byok-eval-plan", action="store_true",
+                        help="print BYOK llm eval readiness + call/cost "
+                             "cap plan as JSON; never calls the "
+                             "network and never prints the key")
+    parser.add_argument("--byok-eval-run", action="store_true",
+                        help="run the BYOK llm eval (requires "
+                             "PARTI_LLM_* env and an explicit "
+                             "--byok-max-calls covering the worst "
+                             "case) and print the archive JSON; "
+                             "blocked by name otherwise, no case run")
+    parser.add_argument("--byok-max-calls", type=int, default=None,
+                        metavar="N",
+                        help="declared call cap for --byok-eval-plan/"
+                             "--byok-eval-run (worst case is 5 calls "
+                             "per fixed intent-set case)")
     args = parser.parse_args(argv)
+
+    if args.byok_eval_plan or args.byok_eval_run:
+        from .byok_eval import (build_byok_archive, byok_readiness,
+                                plan_byok_eval)
+        from .eval_harness import FIXED_INTENT_SET, run_eval
+        readiness = byok_readiness()
+        plan = plan_byok_eval(len(FIXED_INTENT_SET),
+                              max_calls=args.byok_max_calls)
+        if not args.byok_eval_run:
+            print(json.dumps({"readiness": readiness, "plan": plan},
+                             ensure_ascii=False, indent=2))
+            return
+        if readiness["status"] != "ready" or plan["status"] != "ready":
+            print(json.dumps(
+                {"status": "blocked", "readiness": readiness,
+                 "plan": plan,
+                 "note": "no case was run; the rule planner was not "
+                         "scored under an LLM label"},
+                ensure_ascii=False, indent=2))
+            return
+        archive = build_byok_archive(run_eval("llm"), readiness, plan)
+        print(json.dumps(archive, ensure_ascii=False, indent=2))
+        return
 
     if args.serve is not None:
         srv = PartiLocalServer(port=args.serve)
