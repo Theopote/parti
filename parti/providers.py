@@ -818,6 +818,7 @@ class CritiqueLoop:
         return {"status": "pending_confirmation",
                 "round": self.round + 1,
                 "dimension_scores": receipt.dimension_scores,
+                "dimension_ratings": receipt.dimension_ratings,
                 "annotations": receipt.annotations,
                 "proposals": calls,
                 "cost_estimate": estimate_review_cost(
@@ -838,6 +839,8 @@ class CritiqueLoop:
             {"round": self.round + 1,
              "dimension_scores":
                  self.pending["receipt"].dimension_scores,
+             "dimension_ratings":
+                 self.pending["receipt"].dimension_ratings,
              "batch_status": batch["status"]})
         self.round += 1
         self.pending = None

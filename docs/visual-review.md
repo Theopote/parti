@@ -218,3 +218,33 @@ expressed 为 0 时 `needs_attention`，全 expressed 才 `strong`。
   patch。VLM 真评审仍等 BYOK 视觉模型真跑（采纳清单 defer），
   届时先过本门控；分维度评级锚点（采纳第 6 条）为余项。
   测试 `tests/test_review.py` 新增 7 个，旧断言零改。
+
+## 增量 131：分维度评级锚点（2026-12-28）
+
+外部美学文件采纳清单第 6 条、亦即最后一条落地为
+`RATING_ANCHORS` + `build_visual_review_prompt`
+（`parti/review.py`，schema `parti-visual-review-prompt-v1`）：
+原 vlm prompt 把**一个合并总分**锚在四档数字带（发表级/专业
+基线/CG 感/不合格），采纳的是每档的建筑学含义，拒绝合并数字。
+改写为视觉评审六维（入口存在感/立面韵律/体量与场地/采光感/
+比例/材质协调）逐维 strong/acceptable/weak 的**定性证据描述**，
+供 BYOK 视觉评审提示词：先选锚点等级、再给分维分数。
+
+- 锚点不带任何数字带：数字边界是未校准阈值穿锚点的衣服；
+  `validate_rating_anchors` 按名拒绝数字、合并分词汇
+  （overall/average/weighted 等）、缺维、多维与两级同文。
+- 两条原纪律保留：不给礼貌性虚高分；按声明的风格意图评，
+  不拿正交网格罚有机建筑。风格意图由调用方原样带入，未给时
+  提示词明说 NONE 并禁止评审模型自行发明风格。
+- 提示词可显式收窄维度子集，被省略维度在回执
+  `dimensions_omitted_named` 具名，不静默丢；未知/重复维度
+  具名拒绝。输出契约要求 `dimension_ratings` 与分维分数并列，
+  `parse_critique` 严格校验等级词表、回执携带，
+  providers 呈现端（pending 回执与确认历史）同步露出；
+  未送评级时为空、永不由分数反推补填。
+- 边界：锚点描述要找的证据、不是美学真值，不同模型的评级
+  仍是意见、逐项比对永不平均；本增量不调用视觉模型、不花
+  BYOK 调用，花钱前先过增量 130 的 `visual_review_gate`。
+  至此外部美学采纳 8 条全部落地（124–131）；VLM 真评审仍等
+  BYOK 视觉模型真跑。测试 `tests/test_review.py` 新增 7 个，
+  旧断言零改。

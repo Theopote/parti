@@ -6,8 +6,12 @@ from parti.ir import BuildingPlan
 from parti.compiler.types import (HybridCompileMetrics,
                                   HybridCompiledScene, ShellFace,
                                   ShellMesh)
-from parti.review import (check_oscillation, estimate_review_cost,
+from parti.review import (RATING_ANCHORS, RATING_LEVELS,
+                          RUBRIC_DIMENSIONS,
+                          build_visual_review_prompt,
+                          check_oscillation, estimate_review_cost,
                           parse_critique, plan_cameras,
+                          validate_rating_anchors,
                           visual_review_gate)
 from parti.style import StyleDNA
 from parti.solver import solve
@@ -227,6 +231,95 @@ class TestVisualReviewGate(unittest.TestCase):
                        {"rounds": 99}):
             with self.assertRaises(ValueError, msg=str(kwargs)):
                 visual_review_gate(scene, **kwargs)
+
+
+class TestRatingAnchors(unittest.TestCase):
+    """Increment 131: per-dimension strong/acceptable/weak anchors
+    for the BYOK vision prompt; no numeric bands, no merged grade."""
+
+    def test_anchors_cover_rubric_exactly(self):
+        self.assertEqual(validate_rating_anchors(), RATING_ANCHORS)
+        self.assertEqual(set(RATING_ANCHORS), set(RUBRIC_DIMENSIONS))
+        for levels in RATING_ANCHORS.values():
+            self.assertEqual(set(levels), set(RATING_LEVELS))
+
+    def test_missing_unknown_and_numeric_band_named(self):
+        bad = {k: dict(v) for k, v in RATING_ANCHORS.items()}
+        del bad["proportion"]
+        with self.assertRaisesRegex(ValueError, "proportion"):
+            validate_rating_anchors(bad)
+        bad = {k: dict(v) for k, v in RATING_ANCHORS.items()}
+        bad["vibes"] = dict(bad["proportion"])
+        with self.assertRaisesRegex(ValueError, "vibes"):
+            validate_rating_anchors(bad)
+        bad = {k: dict(v) for k, v in RATING_ANCHORS.items()}
+        bad["proportion"]["strong"] = "scores 90+ publication grade"
+        with self.assertRaisesRegex(ValueError, "numeric"):
+            validate_rating_anchors(bad)
+
+    def test_repeated_description_rejected(self):
+        bad = {k: dict(v) for k, v in RATING_ANCHORS.items()}
+        bad["proportion"]["weak"] = bad["proportion"]["strong"]
+        with self.assertRaisesRegex(ValueError, "repeats"):
+            validate_rating_anchors(bad)
+
+    def test_prompt_full_rubric_and_discipline(self):
+        receipt = build_visual_review_prompt(
+            style_intent="quiet courtyard house")
+        self.assertEqual(receipt["dimensions_included"],
+                         list(RUBRIC_DIMENSIONS))
+        self.assertEqual(receipt["dimensions_omitted_named"], [])
+        self.assertTrue(receipt["style_intent_declared"])
+        prompt = receipt["prompt"]
+        self.assertIn("quiet courtyard house", prompt)
+        self.assertIn("No courtesy inflation", prompt)
+        self.assertIn("never emit an overall_score", prompt)
+        for dim in RUBRIC_DIMENSIONS:
+            self.assertIn(RATING_ANCHORS[dim]["weak"], prompt)
+
+    def test_prompt_no_intent_named_not_invented(self):
+        receipt = build_visual_review_prompt()
+        self.assertFalse(receipt["style_intent_declared"])
+        self.assertIn("NONE supplied", receipt["prompt"])
+        self.assertIn("do not invent a style", receipt["prompt"])
+
+    def test_prompt_subset_omits_named_and_bad_named(self):
+        receipt = build_visual_review_prompt(
+            dimensions=["proportion", "entrance_presence"])
+        # Rubric order kept, omissions named not dropped.
+        self.assertEqual(receipt["dimensions_included"],
+                         ["entrance_presence", "proportion"])
+        self.assertEqual(len(receipt["dimensions_omitted_named"]), 4)
+        self.assertNotIn("facade_rhythm", receipt["prompt"]
+                         .split("Dimension:")[1])
+        for kwargs in ({"dimensions": []},
+                       {"dimensions": ["vibes"]},
+                       {"dimensions": ["proportion", "proportion"]},
+                       {"style_intent": "  "}):
+            with self.assertRaises(ValueError, msg=str(kwargs)):
+                build_visual_review_prompt(**kwargs)
+
+    def test_parse_critique_ratings_roundtrip_and_rejects(self):
+        marks = {"seg1": "wall_segment"}
+        receipt = parse_critique({
+            "dimension_scores": {"proportion": 7},
+            "dimension_ratings": {"proportion": "acceptable"},
+            "critique_summary": "ok"}, marks)
+        self.assertEqual(receipt.dimension_ratings,
+                         {"proportion": "acceptable"})
+        # Absent ratings stay empty, never back-filled from score.
+        receipt = parse_critique({
+            "dimension_scores": {"proportion": 9},
+            "critique_summary": "ok"}, marks)
+        self.assertEqual(receipt.dimension_ratings, {})
+        for ratings in ({"proportion": "great"},
+                        {"vibes": "strong"},
+                        ["proportion"]):
+            with self.assertRaises(ValueError, msg=str(ratings)):
+                parse_critique({
+                    "dimension_scores": {"proportion": 7},
+                    "dimension_ratings": ratings,
+                    "critique_summary": "ok"}, marks)
 
 
 if __name__ == "__main__":

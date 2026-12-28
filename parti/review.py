@@ -241,6 +241,10 @@ class CritiqueReceipt:
     annotations: list                # [{target_id, severity, label}]
     proposed_tool_calls: list        # validated, NOT executed
     degradations: list = field(default_factory=list)
+    # rubric dimension -> strong|acceptable|weak anchor level the
+    # score was judged against (increment 131); empty when the
+    # reviewer sent none, never back-filled from the score.
+    dimension_ratings: dict = field(default_factory=dict)
 
 
 def parse_critique(data: dict, mark_targets: dict) -> CritiqueReceipt:
@@ -270,6 +274,17 @@ def parse_critique(data: dict, mark_targets: dict) -> CritiqueReceipt:
                 or not 0.0 <= value <= 10.0:
             errs.append(f"dimension_scores[{dim!r}] must lie in "
                         "[0, 10]")
+    ratings = data.get("dimension_ratings") or {}
+    if not isinstance(ratings, dict):
+        errs.append("dimension_ratings must be an object")
+        ratings = {}
+    for dim, level in ratings.items():
+        if dim not in RUBRIC_DIMENSIONS:
+            errs.append(f"unknown rubric dimension {dim!r} in "
+                        "dimension_ratings")
+        elif level not in RATING_LEVELS:
+            errs.append(f"dimension_ratings[{dim!r}] must be one "
+                        f"of {list(RATING_LEVELS)}, got {level!r}")
     annotations = data.get("visual_annotations_3d") or []
     for ann in annotations:
         if not isinstance(ann, dict) \
@@ -295,6 +310,7 @@ def parse_critique(data: dict, mark_targets: dict) -> CritiqueReceipt:
         raise ValueError("invalid critique: " + "; ".join(errs))
     return CritiqueReceipt(
         dimension_scores=dict(scores),
+        dimension_ratings=dict(ratings),
         critique_summary=str(data.get("critique_summary", "")),
         annotations=list(annotations),
         proposed_tool_calls=list(proposals))
@@ -705,4 +721,282 @@ def visual_review_gate(scene, thresholds=None, style_dna=None,
             "not-measurable checks are named and never block; "
             "no vision model was called here and no design "
             "grade is issued"),
+    }
+
+
+# --- Per-dimension rating anchors (increment 131) ------------------
+# Adopted item 6 of the 2026-12-28 external aesthetic files
+# evaluation: the source vlm_critique_prompt anchored ONE merged
+# score in four numeric bands (publication-grade / professional
+# baseline / CG-looking / failing).  The architectural meaning per
+# band is the good part; the merged number is not.  Adapted here as
+# per-dimension qualitative anchors for the six rubric dimensions:
+# each dimension gets strong / acceptable / weak descriptions of
+# what the reviewer should SEE, so two models (or one model across
+# rounds) rate against the same stated evidence instead of private
+# taste.  Deliberately NO numeric bands are attached to the levels:
+# a band boundary would be an uncalibrated threshold wearing an
+# anchor's clothes, and the per-dimension 0..10 score stays a
+# separate, itemised judgement that must never be averaged into a
+# total.  Two source disciplines are kept verbatim in spirit: no
+# courtesy inflation, and judge against the declared style intent
+# (do not punish an organic building for lacking an orthogonal
+# grid).  Anchors describe evidence, not truth: a weak rating names
+# what was seen, it does not prove the design is bad, and a
+# dimension the captures do not show must be named unseen, never
+# rated from imagination.
+
+RATING_LEVELS = ("strong", "acceptable", "weak")
+
+RATING_ANCHORS = {
+    "entrance_presence": {
+        "strong": "the entrance is findable from the street without "
+                  "searching: a legible threshold sequence (approach, "
+                  "cover or recess, door) with scale and light that "
+                  "mark arrival, neither shouting nor hiding",
+        "acceptable": "the entrance can be found and reads as an "
+                      "entrance, but the threshold is thin: little "
+                      "cover, weak contrast with the wall, or an "
+                      "approach that does not prepare arrival",
+        "weak": "the door is indistinguishable from other openings "
+                "or reads as a service hatch; a visitor would "
+                "hesitate, and nothing in scale, cover or light "
+                "says enter here",
+    },
+    "facade_rhythm": {
+        "strong": "openings and solids follow a readable order with "
+                  "deliberate variation: bays, floor lines or a "
+                  "declared counter-rhythm organise the wall, and "
+                  "exceptions look intended rather than accidental",
+        "acceptable": "a basic order is present but monotonous or "
+                      "slightly ragged: repetition without "
+                      "hierarchy, or a few openings that break the "
+                      "pattern without earning it",
+        "weak": "openings look scattered or mechanically stamped: "
+                "no bay structure, floor lines that fight the "
+                "openings, or a long blank run that reads as "
+                "unfinished rather than calm",
+    },
+    "massing_site_fit": {
+        "strong": "the volumes answer the site: heights step or "
+                  "hold for a stated reason, outdoor space is "
+                  "shaped rather than leftover, and the building "
+                  "meets ground and neighbours without awkward "
+                  "remainders",
+        "acceptable": "the massing sits plausibly on the site but "
+                      "outdoor space is residual, or one volume "
+                      "ignores the street, slope or neighbour it "
+                      "faces",
+        "weak": "the building looks dropped rather than placed: "
+                "volumes collide or float, leftover slivers pass "
+                "for outdoor space, and the ground contact reads "
+                "unresolved",
+    },
+    "daylight_feel": {
+        "strong": "main rooms visibly borrow real daylight: "
+                  "openings are placed and sized for the rooms "
+                  "behind them, depth is tempered by section or "
+                  "courtyard, and glare-prone glass is shaded",
+        "acceptable": "daylight reaches the main rooms but deep or "
+                      "single-aspect areas remain, or shading is "
+                      "absent where the glass plainly needs it",
+        "weak": "interiors read as artificially lit boxes: small "
+                "or misplaced openings, deep plan with no "
+                "borrowed light, or unshaded glass that trades "
+                "daylight for glare",
+    },
+    "proportion": {
+        "strong": "parts relate calmly: floor heights, opening "
+                  "shapes and roof or crown agree with the whole, "
+                  "and no element looks stretched, squashed or "
+                  "borrowed from another building",
+        "acceptable": "proportions are workable with one strained "
+                      "relationship, such as a crown too heavy for "
+                      "the shaft or openings at odds with floor "
+                      "height",
+        "weak": "the building fights itself: squat or spindly "
+                "volumes, openings whose shape contradicts the "
+                "structure, or a roof that sits on rather than "
+                "belongs to the walls",
+    },
+    "material_coherence": {
+        "strong": "few materials, each with a job: wall, base, "
+                  "crown and openings are distinguishable by "
+                  "material logic, junctions look buildable, and "
+                  "texture scale suits viewing distance",
+        "acceptable": "materials are compatible but the hierarchy "
+                      "is muddy: one material too many, or "
+                      "junctions that would need apology details "
+                      "to build",
+        "weak": "materials compete or lie: cladding patterns at "
+                "the wrong scale, stone or timber pretending to "
+                "span, or surfaces whose meeting no builder "
+                "could resolve as drawn",
+    },
+}
+
+VISUAL_REVIEW_PROMPT_SCHEMA = "parti-visual-review-prompt-v1"
+
+# Numeric bands and merged-grade vocabulary must never creep back
+# into anchor text; validate_rating_anchors enforces this by name.
+_ANCHOR_BANNED = ("overall_score", "pass_threshold", "total_score",
+                  "average", "weighted")
+
+
+def validate_rating_anchors(anchors=None) -> dict:
+    """Check anchor coverage and discipline; return the anchors.
+
+    Exactly the rubric dimensions, exactly the three levels each,
+    non-empty distinct descriptions, and no numeric score bands or
+    merged-grade vocabulary.  A missing dimension is named, never
+    silently unanchored; an unknown one is rejected rather than
+    rated against a rubric Parti does not have."""
+    import re
+    anchors = RATING_ANCHORS if anchors is None else anchors
+    if not isinstance(anchors, dict):
+        raise ValueError("rating anchors must be an object keyed "
+                         "by rubric dimension")
+    errs = []
+    for dim in RUBRIC_DIMENSIONS:
+        if dim not in anchors:
+            errs.append(f"dimension {dim!r} has no rating anchors")
+    for dim in sorted(set(anchors) - set(RUBRIC_DIMENSIONS)):
+        errs.append(f"unknown rubric dimension {dim!r} in anchors")
+    for dim, levels in anchors.items():
+        if dim not in RUBRIC_DIMENSIONS:
+            continue
+        if not isinstance(levels, dict) \
+                or set(levels) != set(RATING_LEVELS):
+            errs.append(
+                f"anchors[{dim!r}] must carry exactly "
+                f"{list(RATING_LEVELS)}")
+            continue
+        seen = set()
+        for level in RATING_LEVELS:
+            text = levels[level]
+            if not isinstance(text, str) or not text.strip():
+                errs.append(f"anchors[{dim!r}][{level!r}] is empty")
+                continue
+            if text.strip() in seen:
+                errs.append(
+                    f"anchors[{dim!r}] repeats one description for "
+                    "two levels; levels must describe different "
+                    "evidence")
+            seen.add(text.strip())
+            if re.search(r"\d", text):
+                errs.append(
+                    f"anchors[{dim!r}][{level!r}] carries a number; "
+                    "anchors are qualitative evidence, numeric "
+                    "bands are uncalibrated thresholds")
+            for banned in _ANCHOR_BANNED:
+                if banned in text.lower():
+                    errs.append(
+                        f"anchors[{dim!r}][{level!r}] mentions "
+                        f"{banned!r}; no merged grade vocabulary")
+    if errs:
+        raise ValueError("invalid rating anchors: "
+                         + "; ".join(errs))
+    return anchors
+
+
+def build_visual_review_prompt(style_intent=None,
+                               dimensions=None) -> dict:
+    """Assemble the BYOK vision-review prompt from the anchors.
+
+    Returns a receipt {schema, prompt, dimensions_included,
+    dimensions_omitted_named, style_intent_declared, boundary}.
+    ``style_intent`` is the caller's declared intent, carried
+    verbatim; when absent the prompt says so and forbids inventing
+    one.  ``dimensions`` may narrow the rubric explicitly; omitted
+    dimensions are named in the receipt, unknown or duplicated
+    ones rejected.  The prompt asks for itemised scores AND the
+    anchor level each score was judged against, Set-of-Mark ids
+    for every annotation, and proposals with reasons that execute
+    nothing until the architect confirms."""
+    anchors = validate_rating_anchors()
+    if dimensions is None:
+        included = list(RUBRIC_DIMENSIONS)
+    else:
+        if not isinstance(dimensions, (list, tuple)) \
+                or not dimensions:
+            raise ValueError("dimensions must be a non-empty list "
+                             "or None for the full rubric")
+        unknown = [d for d in dimensions
+                   if d not in RUBRIC_DIMENSIONS]
+        if unknown:
+            raise ValueError(
+                f"unknown rubric dimension(s) {unknown}; known: "
+                f"{list(RUBRIC_DIMENSIONS)}")
+        if len(set(dimensions)) != len(dimensions):
+            raise ValueError("dimensions contains duplicates; "
+                             "each dimension is rated once")
+        included = [d for d in RUBRIC_DIMENSIONS
+                    if d in dimensions]
+    omitted = [d for d in RUBRIC_DIMENSIONS if d not in included]
+    if style_intent is not None and (
+            not isinstance(style_intent, str)
+            or not style_intent.strip()):
+        raise ValueError("style_intent must be non-empty text or "
+                         "None when no intent is declared")
+
+    lines = [
+        "You are reviewing architectural design captures as a "
+        "senior architect. Rate only what the captures show; a "
+        "dimension the captures do not show must be named unseen "
+        "in critique_summary, never rated from imagination.",
+        "No courtesy inflation: a polite high rating for weak "
+        "evidence is a false receipt. Judge against the declared "
+        "style intent below, not against your own taste; do not "
+        "punish a building for lacking features its declared "
+        "intent never promised.",
+    ]
+    if style_intent is None:
+        lines.append(
+            "Declared style intent: NONE supplied. Judge against "
+            "the intent visible in the design itself and name "
+            "that assumption; do not invent a style for it.")
+    else:
+        lines.append(
+            f"Declared style intent (caller's words, verbatim): "
+            f"{style_intent.strip()}")
+    lines.append(
+        "For each dimension below, first choose the anchor level "
+        "(strong / acceptable / weak) whose description matches "
+        "the evidence, then give a separate per-dimension score. "
+        "Scores stay itemised: never average them, never emit an "
+        "overall_score, total_score, grade or pass_threshold; "
+        "those keys are rejected by name.")
+    for dim in included:
+        lines.append(f"\nDimension: {dim}")
+        for level in RATING_LEVELS:
+            lines.append(f"  {level}: {anchors[dim][level]}")
+    lines.append(
+        "\nReply with one JSON object: dimension_scores "
+        "(dimension -> score), dimension_ratings (dimension -> "
+        "strong|acceptable|weak, the anchor you judged against), "
+        "critique_summary, visual_annotations_3d (each with a "
+        "Set-of-Mark target_id from the labelled image and "
+        "severity low|medium|high), proposed_tool_calls (each "
+        "with tool, args and a mandatory reason). Proposals are "
+        "not executed; the architect confirms before anything "
+        "changes.")
+    return {
+        "schema": VISUAL_REVIEW_PROMPT_SCHEMA,
+        "source": ("external aesthetic files forwarded by Navi "
+                   "2026-12-28, adoption item 6 (per-dimension "
+                   "rating anchors), adapted: qualitative "
+                   "strong/acceptable/weak evidence per rubric "
+                   "dimension; the source's single numeric score "
+                   "bands and merged overall grade rejected"),
+        "prompt": "\n".join(lines),
+        "dimensions_included": included,
+        "dimensions_omitted_named": omitted,
+        "style_intent_declared": style_intent is not None,
+        "boundary": (
+            "anchors describe evidence to look for, not aesthetic "
+            "truth, and carry no numeric bands; ratings from "
+            "different models remain opinions to compare item by "
+            "item, never averaged into a total; this builder "
+            "calls no vision model and spends no BYOK calls -- "
+            "run visual_review_gate before spending"),
     }
