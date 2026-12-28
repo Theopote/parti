@@ -949,6 +949,10 @@ class ArchitectSession:
         # Increment 106: that program's declared adjacent_to
         # map, for the evidence adjacency-statement check.
         _llm_program_adjacencies = None
+        # Increment 107: that program's declared
+        # needs_daylight map, for the evidence
+        # daylight-statement check.
+        _llm_program_daylight = None
         # Increment 99: entries actually supplied to the LLM
         # (pre-LLM derivation); None when no site_context was
         # supplied to an attempted LLM call.
@@ -1133,6 +1137,9 @@ class ArchitectSession:
                                              llm_prog.rooms]
                     _llm_program_adjacencies = {
                         r.id: list(r.adjacent_to)
+                        for r in llm_prog.rooms}
+                    _llm_program_daylight = {
+                        r.id: r.needs_daylight
                         for r in llm_prog.rooms}
                     decision.source = "llm_planner"
                     _llm_consulted = True
@@ -1526,6 +1533,9 @@ class ArchitectSession:
                     if _llm_consulted else None),
                 program_adjacencies=(
                     _llm_program_adjacencies
+                    if _llm_consulted else None),
+                program_daylight=(
+                    _llm_program_daylight
                     if _llm_consulted else None)))
         _sr = decision.gene_deepening_self_report
         _sr_counts = _sr["counts"]
@@ -1583,6 +1593,33 @@ class ArchitectSession:
                     f"rooms {_adj.get('unknown_room_ids')}); "
                     f"claim recorded as self_reported, "
                     f"adjacency evidence not verified"))
+            # Increment 107: a credited claim stating a
+            # daylight value the output program does not
+            # declare for that room (or naming a room it does
+            # not have, or citing one while no program could
+            # be named) is named the same way.
+            # no_daylight_citation is NOT degraded: evidence
+            # may rest on area/adjacency instead of daylight.
+            _day = _row.get("evidence_daylight_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _day.get("status") in (
+                        "mismatched_daylight_cited",
+                        "unknown_room_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence daylight "
+                    f"check {_day['status']}: cited statements "
+                    f"{_day.get('cited_statements')} against "
+                    f"output program declared needs_daylight "
+                    f"{_sr.get('program_daylight')} "
+                    f"(mismatched "
+                    f"{_day.get('mismatched_statements')}, "
+                    f"unknown rooms "
+                    f"{_day.get('unknown_room_ids')}); "
+                    f"claim recorded as self_reported, "
+                    f"daylight evidence not verified"))
         if _sr_counts["partial_total"] or _sr_counts[
                 "invalid_reports"]:
             decision.assumptions.append(
@@ -1605,7 +1642,11 @@ class ArchitectSession:
                 f"separately: "
                 f"{_sr['evidence_adjacency_check_counts']}, "
                 f"a verified pair proving only the "
-                f"adjacent_to declaration, crediting no "
+                f"adjacent_to declaration; evidence daylight "
+                f"statements checked separately: "
+                f"{_sr['evidence_daylight_check_counts']}, "
+                f"a verified statement proving only the "
+                f"needs_daylight declaration, crediting no "
                 f"deepening), and no gene "
                 f"capability, disposition or emission state "
                 f"was upgraded")

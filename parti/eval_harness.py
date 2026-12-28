@@ -86,6 +86,15 @@ against the receipt's recorded declared ``adjacent_to`` map
 no_adjacency_citation / program_unavailable), counted
 separately; a verified pair proves the declaration exists,
 not that the solved layout places the rooms side by side.
+Increment 107 adds the evidence daylight-statement check
+beside it: explicit ``daylight(room:<id>)=true/false``
+statements checked against the receipt's recorded declared
+``needs_daylight`` map (verified /
+mismatched_daylight_cited / unknown_room_cited /
+no_daylight_citation / program_unavailable), counted
+separately; a verified statement proves the declaration
+matches, not that the solved layout gives the room
+daylight.
 Expectations are
 derived from the intent text itself, not fitted to current planner
 output: a mismatch is a finding about the planner, reported by
@@ -98,6 +107,7 @@ from typing import Optional
 
 from .architect_agent import ArchitectSession, DesignBrief, llm_configured
 from .gene_expression import (EVIDENCE_ADJACENCY_CHECK_STATUSES,
+                              EVIDENCE_DAYLIGHT_CHECK_STATUSES,
                               EVIDENCE_ROOM_CHECK_STATUSES,
                               gene_deepening_self_report_receipt,
                               partial_gene_expression_receipt)
@@ -731,7 +741,14 @@ def _self_report_eval_fields(d) -> dict:
     ``adjacent(room:<a>,room:<b>)`` statements are checked, a
     verified pair proves the declaration exists (not solved
     side-by-side placement), and no_adjacency_citation is
-    counted, never treated as a failed claim.
+    counted, never treated as a failed claim. Increment 107:
+    the evidence daylight-statement check is recomputed the
+    same way from the recorded declared ``needs_daylight``
+    map; only explicit ``daylight(room:<id>)=true/false``
+    statements are checked, a verified statement proves the
+    declaration matches (not solved daylight), and
+    no_daylight_citation is counted, never treated as a
+    failed claim.
     """
     recorded = getattr(d, "gene_deepening_self_report", None)
     gene_set = STYLE_GENE_SETS.get(d.style_id)
@@ -768,7 +785,9 @@ def _self_report_eval_fields(d) -> dict:
                 program_room_ids=recorded.get(
                     "program_room_ids"),
                 program_adjacencies=recorded.get(
-                    "program_adjacencies"))
+                    "program_adjacencies"),
+                program_daylight=recorded.get(
+                    "program_daylight"))
         except ValueError as exc:
             recomputed = None
             mismatches.append(
@@ -838,6 +857,22 @@ def _self_report_eval_fields(d) -> dict:
                         r.get("evidence_adjacency_check")):
                     mismatches.append(
                         "self_report_evidence_adjacency_check_"
+                        f"mismatch:{r.get('gene_id')}")
+            if (recorded.get("evidence_daylight_check_counts")
+                    != recomputed[
+                        "evidence_daylight_check_counts"]):
+                mismatches.append(
+                    "self_report_evidence_daylight_check_"
+                    "counts_mismatch")
+            expected_daylight_checks = {
+                r["gene_id"]: r["evidence_daylight_check"]
+                for r in recomputed["reports"]}
+            for r in report_rows:
+                if expected_daylight_checks.get(
+                        r.get("gene_id")) != (
+                        r.get("evidence_daylight_check")):
+                    mismatches.append(
+                        "self_report_evidence_daylight_check_"
                         f"mismatch:{r.get('gene_id')}")
     ids_by = {
         "no_scene_signal": [r["gene_id"] for r in rows
@@ -939,6 +974,39 @@ def _self_report_eval_fields(d) -> dict:
             r["gene_id"] for r in report_rows
             if (r.get("evidence_adjacency_check") or {}).get(
                 "status") == "no_adjacency_citation"],
+        # Increment 107 evidence daylight-statement check,
+        # separate from every count above: verified means the
+        # stated value matches the declared needs_daylight,
+        # nothing more.
+        "self_report_evidence_daylight_check_counts": {
+            status: ((recorded or {}).get(
+                "evidence_daylight_check_counts") or {}).get(
+                    status, 0)
+            for status in EVIDENCE_DAYLIGHT_CHECK_STATUSES},
+        "self_report_evidence_daylight_verified_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_daylight_check") or {}).get(
+                "status") == "verified"],
+        "self_report_evidence_daylight_mismatched_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_daylight_check") or {}).get(
+                "status") == "mismatched_daylight_cited"],
+        "self_report_evidence_daylight_mismatched_statements": [
+            statement for r in report_rows
+            for statement in ((r.get("evidence_daylight_check")
+                               or {}).get(
+                                   "mismatched_statements")
+                              or [])],
+        "self_report_evidence_daylight_unknown_room_ids": (
+            sorted({
+                room for r in report_rows
+                for room in ((r.get("evidence_daylight_check")
+                              or {}).get("unknown_room_ids")
+                             or [])})),
+        "self_report_evidence_no_daylight_citation_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_daylight_check") or {}).get(
+                "status") == "no_daylight_citation"],
     }
 
 
@@ -1294,6 +1362,26 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     c["dimensions"]["gene_expression"]
                     ["self_report_evidence_adjacency_"
                      "unknown_room_ids"]}),
+                "self_report_evidence_daylight_check_counts": {
+                    status: sum(
+                        c["dimensions"]["gene_expression"]
+                        ["self_report_evidence_daylight_"
+                         "check_counts"][status] for c in ok)
+                    for status in
+                    EVIDENCE_DAYLIGHT_CHECK_STATUSES},
+                "self_report_evidence_daylight_mismatched_"
+                "statements": [
+                    statement for c in ok
+                    for statement in
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_evidence_daylight_"
+                     "mismatched_statements"]],
+                "self_report_evidence_daylight_unknown_"
+                "room_ids": sorted({
+                    room for c in ok for room in
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_evidence_daylight_"
+                     "unknown_room_ids"]}),
             },
             "gene_selection": {
                 "cases_with_selection": sum(
@@ -1512,13 +1600,17 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "explicit room:<id> citations against the output "
             "program's rooms, and its explicit "
             "adjacent(room:<a>,room:<b>) statements against "
-            "the program's declared adjacent_to map only; the "
-            "rest of the cited program evidence text is not "
-            "verified against the program or scene, a verified "
-            "room citation or adjacency pair (which proves the "
-            "declaration, not solved side-by-side placement) "
-            "credits no deepening, and self_reported credits "
-            "no deepening",
+            "the program's declared adjacent_to map, and its "
+            "explicit daylight(room:<id>)=true/false "
+            "statements against the program's declared "
+            "needs_daylight map only; the rest of the cited "
+            "program evidence text is not verified against "
+            "the program or scene, a verified room citation, "
+            "adjacency pair (which proves the declaration, "
+            "not solved side-by-side placement) or daylight "
+            "statement (which proves the declaration, not "
+            "solved daylight) credits no deepening, and "
+            "self_reported credits no deepening",
             "whether an LLM respects a carried candidate "
             "selection instead of drifting to a non-selected "
             "strategy (needs BYOK key run; the dimension checks "

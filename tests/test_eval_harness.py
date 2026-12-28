@@ -303,6 +303,25 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertIn(
             "self_report_evidence_adjacency_check_mismatch:"
             "roof_hierarchy", dim["self_report_mismatches"])
+        # Increment 107: same for the daylight-statement
+        # check (here: no_daylight_citation dressed as a
+        # verified declared value).
+        forged = copy.deepcopy(honest)
+        forged["reports"][0]["evidence_daylight_check"] = {
+            "status": "verified",
+            "cited_statements": [
+                {"room_id": "living", "needs_daylight": True}],
+            "verified_statements": [
+                {"room_id": "living", "needs_daylight": True}],
+            "mismatched_statements": [],
+            "unknown_statements": [], "unknown_room_ids": []}
+        decision.gene_deepening_self_report = forged
+        dim = _gene_expression_dimension(result)
+        self.assertFalse(
+            dim["self_report_receipt_matches_recomputed"])
+        self.assertIn(
+            "self_report_evidence_daylight_check_mismatch:"
+            "roof_hierarchy", dim["self_report_mismatches"])
 
     def test_gene_self_report_fake_provider_partial_and_gap(self):
         # Fake provider (mock translate, no network) reports
@@ -321,14 +340,18 @@ class EvalHarnessTests(unittest.TestCase):
         # 106: the partial claim also states a declared
         # adjacency (living declares kitchen), the gap claim
         # an undeclared pair of real rooms (living/bed_main).
+        # Increment 107: the partial claim also states the
+        # declared daylight value (living needs_daylight
+        # true), the gap claim the opposite of bath's
+        # declared false.
         r, calls = self._run_llm_fake_provider(reports=[
             report("roof_hierarchy",
                    "adjacent(room:living,room:kitchen) "
-                   "raised hall"),
+                   "daylight(room:living)=true raised hall"),
             report("painting_caisson",
                    "room:sky_garden "
                    "adjacent(room:living,room:bed_main) "
-                   "caisson")])
+                   "daylight(room:bath)=true caisson")])
         self.assertEqual(len(calls), 5)
         g = r["cases"][0]["dimensions"]["gene_expression"]
         self.assertTrue(g["self_report_planner_consulted"])
@@ -409,6 +432,35 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertEqual(
             agg["self_report_evidence_adjacency_undeclared_"
                 "pairs"], [["living", "bed_main"]])
+        # Daylight check counted separately again, status
+        # classification unchanged: verified 1 (declared
+        # value), mismatched 1 (opposite of declared false).
+        self.assertEqual(
+            g["self_report_evidence_daylight_check_counts"], {
+                "verified": 1,
+                "mismatched_daylight_cited": 1,
+                "unknown_room_cited": 0,
+                "no_daylight_citation": 0,
+                "program_unavailable": 0})
+        self.assertEqual(
+            g["self_report_evidence_daylight_verified_"
+              "gene_ids"], ["roof_hierarchy"])
+        self.assertEqual(
+            g["self_report_evidence_daylight_mismatched_"
+              "gene_ids"], ["painting_caisson"])
+        self.assertEqual(
+            g["self_report_evidence_daylight_mismatched_"
+              "statements"],
+            [{"room_id": "bath", "needs_daylight": True,
+              "declared_needs_daylight": False}])
+        self.assertEqual(
+            agg["self_report_evidence_daylight_check_counts"]
+            ["verified"], 1)
+        self.assertEqual(
+            agg["self_report_evidence_daylight_mismatched_"
+                "statements"],
+            [{"room_id": "bath", "needs_daylight": True,
+              "declared_needs_daylight": False}])
         # The claim did not leak into emission: emitted ids
         # are scene signals only, roof_hierarchy has none.
         self.assertNotIn("roof_hierarchy",

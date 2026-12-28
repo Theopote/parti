@@ -1,4 +1,4 @@
-# Partial 基因深化自报通道（增量 103，证据房间引用核对增量 105，证据邻接陈述核对增量 106，2026-12-27 至 12-28）
+# Partial 基因深化自报通道（增量 103，证据房间引用核对增量 105，证据邻接陈述核对增量 106，证据采光陈述核对增量 107，2026-12-27 至 12-28）
 
 AI 建筑师推理层候选 p。增量 101 盘点出 87 条 partial 基因中
 68 条无编译场景发射信号，增量 102 首跑证 `no_scene_signal`
@@ -14,8 +14,10 @@ AI 建筑师推理层候选 p。增量 101 盘点出 87 条 partial 基因中
   房间须显式写 `room:<room_id>`（用自己 rooms 输出里的 id，
   增量 105 起系统提示明令），倚靠的邻接须显式写
   `adjacent(room:<a>,room:<b>)` 且只能写自己输出
-  `adjacent_to` 真声明过的对（增量 106 起系统提示明令；
-  采光标记、入口边、场地数值可附带陈述）。
+  `adjacent_to` 真声明过的对（增量 106 起系统提示明令），
+  倚靠的采光事实须显式写 `daylight(room:<id>)=true/false`
+  且须与自己输出该房间的 `needs_daylight` 一致（增量 107
+  起系统提示明令；入口边、场地数值可附带陈述）。
 - 系统提示明令：只报上下文里供给过的 partial 基因、只报
   真用程序选择深化了的；gap 基因、未供给基因、自己不控制
   的几何/材料/预设行为不许报；报了深化不取消该基因缺失
@@ -100,13 +102,47 @@ provider 探针报真房间（room:living）与假房间
 假 provider 探针报真邻接 adjacent(room:living,room:kitchen)
 与假邻接 adjacent(room:living,room:bed_main) 各一验证点名。
 
+## 证据采光陈述核对（增量 107，候选 t）
+
+增量 105/106 只证引用房间存在、邻接对已声明，证据仍可
+声称某房间需要（或不需要）采光而程序声明恰恰相反。采光
+陈述定为显式语法 `daylight(room:<id>)=true/false`。回执
+新增 `program_daylight`（LLM 本轮实际输出程序的
+`needs_daylight` 声明表；未咨询时为 None）与逐报告
+`evidence_daylight_check`，计数单列
+`evidence_daylight_check_counts`，五态分列、与房间/邻接
+核对分开计：
+
+- `verified`：每条陈述都与输出程序该房间
+  `needs_daylight` 声明一致；只证声明相符，不证求解后
+  布局真给该房间采光；
+- `mismatched_daylight_cited`：陈述与声明相反（同一房间
+  两向都报同此态，必有一条与声明相反），不符陈述连同
+  声明值逐个列出，记功的声称另成具名 degradation；
+- `unknown_room_cited`：陈述里有程序没有的房间，id 列出；
+- `no_daylight_citation`：证据没作采光陈述——不是失败
+  （证据可倚靠面积/邻接），只计数不降级；自由文本声称
+  采光而不用语法同此态，具名不可解析；
+- `program_unavailable`：作了采光陈述但调用方拿不出
+  声明表，不冒充已核。畸形声明表（非 bool 值、含程序外
+  房间）具名拒绝。
+
+核对不改写自报分类、不记深化之功；eval 维度同口径消费
+并重算比对（逐例+汇总不符陈述清单），篡改具名 mismatch，
+假 provider 探针报真采光 daylight(room:living)=true 与
+假采光 daylight(room:bath)=true（bath 声明 false）各一
+验证点名。
+
 ## 诚实边界
 
 - 自报是**规划者的声称 + 引用的程序证据文本**，不是测量：
-  增量 105/106 只核显式 `room:<id>` 引用是否存在于输出
-  程序、显式 `adjacent(...)` 陈述是否真在 `adjacent_to`
-  声明过；证据其余文本（面积/采光等陈述）仍不独立核对
-  与程序/场景是否属实，邻接 verified 也不证求解后真相邻。
+  增量 105/106/107 只核显式 `room:<id>` 引用是否存在于
+  输出程序、显式 `adjacent(...)` 陈述是否真在
+  `adjacent_to` 声明过、显式 `daylight(...)=true/false`
+  陈述是否与 `needs_daylight` 声明相符；证据其余文本
+  （面积等陈述）仍不独立核对与程序/场景是否属实，邻接
+  verified 不证求解后真相邻，采光 verified 不证求解后
+  真有采光。
 - 基因能力不升级（仍 partial）、增量 100 的
   `unnamed_no_evidence` 处置不改写、增量 101 的场景发射
   回执不改写；三条证据线分列，不合成总分。

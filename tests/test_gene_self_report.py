@@ -9,6 +9,11 @@ adjacency-statement cross-check: explicit
 ``adjacent(room:<a>,room:<b>)`` statements checked against
 the output program's declared ``adjacent_to`` map, counted
 separately from the room check, never rewriting the status.
+Increment 107 (candidate t) adds the evidence
+daylight-statement cross-check: explicit
+``daylight(room:<id>)=true/false`` statements checked
+against the output program's declared ``needs_daylight``
+map, counted separately again, never rewriting the status.
 
 Candidate p of the AI-architect reasoning line. Increment 101
 found 68 of 87 partial genes have no compiled-scene emission
@@ -33,6 +38,7 @@ from parti.examples import house
 from parti.gene_expression import (
     gene_deepening_self_report_receipt,
     program_evidence_adjacency_check,
+    program_evidence_daylight_check,
     program_evidence_room_check)
 from parti.llm import (GeneDeepeningReport, ProgramParseError,
                        ProgramTranslation, parse_program_json)
@@ -481,6 +487,187 @@ class TestEvidenceAdjacencyCheck(unittest.TestCase):
             for d in result.degradations))
         self.assertTrue(any(
             "evidence adjacency statements checked separately"
+            in a for a in result.decision.assumptions))
+
+
+class TestEvidenceDaylightCheck(unittest.TestCase):
+    DAY = {"entry": False, "living": True, "kitchen": True,
+           "bed_main": True, "bath": False}
+    ROOMS = ["entry", "living", "kitchen", "bed_main", "bath"]
+
+    def test_check_statuses_named(self):
+        # Declared value restated verifies; the same statement
+        # repeated is one citation, not two.
+        verified = program_evidence_daylight_check(
+            "daylight(room:living)=true and again "
+            "daylight(room:living) = true, "
+            "daylight(room:bath)=false",
+            self.DAY, self.ROOMS)
+        self.assertEqual(verified["status"], "verified")
+        self.assertEqual(verified["cited_statements"], [
+            {"room_id": "living", "needs_daylight": True},
+            {"room_id": "bath", "needs_daylight": False}])
+        # Real room, opposite of its declaration: named, with
+        # the declared value listed -- the claim increments
+        # 105/106 could not catch.
+        mismatched = program_evidence_daylight_check(
+            "daylight(room:bath)=true", self.DAY, self.ROOMS)
+        self.assertEqual(mismatched["status"],
+                         "mismatched_daylight_cited")
+        self.assertEqual(mismatched["mismatched_statements"], [
+            {"room_id": "bath", "needs_daylight": True,
+             "declared_needs_daylight": False}])
+        # Citing the same room both ways must contradict the
+        # declaration once: mismatched, never verified.
+        self.assertEqual(
+            program_evidence_daylight_check(
+                "daylight(room:living)=true "
+                "daylight(room:living)=false",
+                self.DAY, self.ROOMS)["status"],
+            "mismatched_daylight_cited")
+        unknown = program_evidence_daylight_check(
+            "daylight(room:sky_garden)=true",
+            self.DAY, self.ROOMS)
+        self.assertEqual(unknown["status"],
+                         "unknown_room_cited")
+        self.assertEqual(unknown["unknown_room_ids"],
+                         ["sky_garden"])
+        # No daylight statement is counted, not failed:
+        # evidence may rest on area/adjacency instead. Free
+        # text claiming daylight without the syntax is the
+        # same unparseable state, named as such.
+        self.assertEqual(
+            program_evidence_daylight_check(
+                "adjacent(room:living,room:kitchen) 40m2",
+                self.DAY, self.ROOMS)["status"],
+            "no_daylight_citation")
+        self.assertEqual(
+            program_evidence_daylight_check(
+                "living needs daylight",
+                self.DAY, self.ROOMS)["status"],
+            "no_daylight_citation")
+        # Statements present but no program named: never
+        # implied verified.
+        self.assertEqual(
+            program_evidence_daylight_check(
+                "daylight(room:living)=true",
+                None, None)["status"],
+            "program_unavailable")
+
+    def test_receipt_counts_check_separately_status_kept(self):
+        def rep(gid, evidence):
+            return GeneDeepeningReport(
+                gene_id=gid, deepening="deepened",
+                program_evidence=evidence)
+        receipt = gene_deepening_self_report_receipt(
+            "neo_chinese",
+            [rep("roof_hierarchy",
+                 "daylight(room:living)=true hall"),
+             rep("corridor_gallery",
+                 "daylight(room:bath)=true gallery"),
+             rep("axis_courtyard", "room:living axis, no "
+                                   "daylight statement")],
+            consulted=True, basis="test",
+            supplied_partial_ids=["roof_hierarchy",
+                                  "corridor_gallery",
+                                  "axis_courtyard"],
+            program_room_ids=self.ROOMS,
+            program_daylight=self.DAY)
+        # Classification unchanged by the daylight check:
+        # the mismatched claim is still self_reported, named
+        # beside it, and the room check is its own count
+        # (all three cite only real rooms).
+        self.assertEqual(
+            {r["gene_id"]: r["status"]
+             for r in receipt["reports"]},
+            {"roof_hierarchy": "self_reported",
+             "corridor_gallery": "self_reported",
+             "axis_courtyard": "self_reported"})
+        self.assertEqual(
+            receipt["evidence_daylight_check_counts"], {
+                "verified": 1,
+                "mismatched_daylight_cited": 1,
+                "unknown_room_cited": 0,
+                "no_daylight_citation": 1,
+                "program_unavailable": 0})
+        self.assertEqual(receipt["evidence_room_check_counts"]
+                         ["verified"], 3)
+        self.assertEqual(receipt["program_daylight"], self.DAY)
+        gene_row = [r for r in receipt["genes"]
+                    if r["gene_id"] == "corridor_gallery"][0]
+        self.assertEqual(
+            gene_row["evidence_daylight_check"]
+            ["mismatched_statements"],
+            [{"room_id": "bath", "needs_daylight": True,
+              "declared_needs_daylight": False}])
+        self.assertIn("needs_daylight declaration matches",
+                      receipt["note"])
+        # A malformed declared map is a caller bug, refused
+        # by name rather than silently checked against (an
+        # int 0/1 is not the bool program contract).
+        for bad in ({"living": 1}, {"living": "true"},
+                    {"sky_garden": True}):
+            with self.assertRaises(ValueError):
+                gene_deepening_self_report_receipt(
+                    "neo_chinese", [], consulted=True,
+                    basis="test", program_room_ids=self.ROOMS,
+                    program_daylight=bad)
+
+    def test_fake_provider_true_and_false_daylight_named(self):
+        # Fake provider (mock translate, house program:
+        # living needs_daylight=True, bath False): one
+        # credited claim stating the declared value, one
+        # stating the opposite for a real room. The
+        # false-daylight claim keeps its self_reported status
+        # and gains a named degradation; the verified one
+        # gains none.
+        session = ArchitectSession()
+        translation = ProgramTranslation(
+            program=house(), capability_gaps=[],
+            gene_deepening_reports=(
+                GeneDeepeningReport(
+                    gene_id="roof_hierarchy",
+                    deepening="main hall raised",
+                    program_evidence=(
+                        "daylight(room:living)=true "
+                        "raised hall")),
+                GeneDeepeningReport(
+                    gene_id="corridor_gallery",
+                    deepening="gallery around court",
+                    program_evidence=(
+                        "daylight(room:bath)=true gallery"))))
+        with mock.patch.object(
+                agent, "translate_description",
+                return_value=translation):
+            result = session.design(DesignBrief(
+                prompt="中式合院住宅", use_llm=True))
+        receipt = result.decision.gene_deepening_self_report
+        self.assertIs(receipt["program_daylight"]["living"],
+                      True)
+        self.assertIs(receipt["program_daylight"]["bath"],
+                      False)
+        checks = {r["gene_id"]: r["evidence_daylight_check"]
+                  for r in receipt["reports"]}
+        self.assertEqual(checks["roof_hierarchy"]["status"],
+                         "verified")
+        self.assertEqual(receipt["counts"]["self_reported"], 2)
+        self.assertEqual(checks["corridor_gallery"]["status"],
+                         "mismatched_daylight_cited")
+        self.assertEqual(
+            checks["corridor_gallery"]
+            ["mismatched_statements"],
+            [{"room_id": "bath", "needs_daylight": True,
+              "declared_needs_daylight": False}])
+        self.assertTrue(any(
+            "corridor_gallery" in d.detail
+            and "mismatched_daylight_cited" in d.detail
+            for d in result.degradations))
+        self.assertFalse(any(
+            "roof_hierarchy" in d.detail
+            and "daylight" in d.detail
+            for d in result.degradations))
+        self.assertTrue(any(
+            "evidence daylight statements checked separately"
             in a for a in result.decision.assumptions))
 
 

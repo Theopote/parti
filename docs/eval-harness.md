@@ -41,8 +41,12 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   不改写自报分类；增量 106 起显式
   `adjacent(room:<a>,room:<b>)` 陈述另与输出程序
   `adjacent_to` 声明表核对、五态分列（verified 只证声明
-  存在、不证求解后真相邻，逐例+汇总未声明对清单），
-  证据其余文本与程序是否属实仍不核（not_claimed 具名）。
+  存在、不证求解后真相邻，逐例+汇总未声明对清单）；
+  增量 107 起显式 `daylight(room:<id>)=true/false` 陈述另
+  与输出程序 `needs_daylight` 声明表核对、五态分列
+  （verified 只证声明相符、不证求解后真有采光，逐例+
+  汇总不符陈述清单），证据其余文本与程序是否属实仍不核
+  （not_claimed 具名）。
 - `gene_selection`（增量 90）：意图基因检索子集——入选理由分列
   （intent_match / program_match（增量 93 声明用途词扩展）/
   dimension_coverage / coverage_fallback），
@@ -254,3 +258,23 @@ no_adjacency_citation 只计数不算失败（证据可倚靠面积/
 采光）。边界：verified 只证 `adjacent_to` 声明存在，
 不证求解后布局真相邻、不记深化之功，面积/采光等其余
 证据文本未核，LLM 是否按语法陈述待 BYOK key 真跑。
+
+## 证据采光陈述核对（增量 107，2026-12-28）
+
+候选 t：program_evidence 的采光陈述定为显式语法
+`daylight(room:<id>)=true/false`（系统提示同步明令，须与
+自己输出该房间 `needs_daylight` 一致），回执以 LLM 输出
+程序的声明表核对，维度分列
+`self_report_evidence_daylight_check_counts`（verified /
+mismatched_daylight_cited / unknown_room_cited /
+no_daylight_citation / program_unavailable）与 verified /
+不符基因、不符陈述及未知房间 id 清单，汇总同口径；
+harness 以回执记录的声明表+证据文本重算逐报告核对，
+篡改具名 mismatch。假 provider 探针：供给内 partial 报
+真采光 daylight(room:living)=true 记 verified，gap 报
+假采光 daylight(room:bath)=true（bath 声明 false）记
+mismatched_daylight_cited 且陈述点名，自报分类不变。
+no_daylight_citation 只计数不算失败（证据可倚靠面积/
+邻接）。边界：verified 只证 `needs_daylight` 声明相符，
+不证求解后布局真有采光、不记深化之功，面积等其余证据
+文本未核，LLM 是否按语法陈述待 BYOK key 真跑。

@@ -583,11 +583,138 @@ def _validated_program_adjacencies(program_adjacencies,
     return normalised
 
 
+_DAYLIGHT_CITATION_RE = re.compile(
+    r"daylight\(\s*room:([A-Za-z0-9_-]+)\s*\)\s*=\s*"
+    r"(true|false)")
+
+EVIDENCE_DAYLIGHT_CHECK_STATUSES = (
+    "verified", "mismatched_daylight_cited",
+    "unknown_room_cited", "no_daylight_citation",
+    "program_unavailable")
+
+
+def program_evidence_daylight_check(evidence: str,
+                                    program_daylight,
+                                    program_room_ids=None) -> dict:
+    """Cross-check daylight statements in evidence (inc. 107).
+
+    Candidate t: increments 105/106 verified cited rooms exist
+    and cited adjacencies are declared, but evidence could
+    still claim a room needs (or does not need) daylight when
+    the output program declares the opposite. A daylight fact
+    relied on is therefore stated explicitly as
+    ``daylight(room:<id>)=true`` / ``=false`` (the LLM prompt
+    now says so) and checked against that room's declared
+    ``needs_daylight`` in the program the planner actually
+    output. ``verified`` proves only that declaration matches
+    -- not that the solved layout gives the room daylight, and
+    it credits no deepening. A statement contradicting the
+    declaration (including citing the same room both ways, so
+    one statement must contradict it) is
+    ``mismatched_daylight_cited`` with each mismatched
+    statement and the declared value listed; a statement
+    naming a room the program does not have is
+    ``unknown_room_cited``. Evidence making no daylight
+    statement is ``no_daylight_citation`` -- not a failure:
+    evidence may rest on area or adjacency instead, so this
+    state is counted but never degraded. Statements present
+    while ``program_daylight=None`` (caller cannot name the
+    program's declarations) are ``program_unavailable``, never
+    implied verified. The check never rewrites the self-report
+    classification.
+    """
+    cited, seen = [], set()
+    for room_id, value in _DAYLIGHT_CITATION_RE.findall(
+            evidence or ""):
+        statement = {"room_id": room_id,
+                     "needs_daylight": value == "true"}
+        key = (room_id, statement["needs_daylight"])
+        if key not in seen:
+            seen.add(key)
+            cited.append(statement)
+    empty = {"cited_statements": [], "verified_statements": [],
+             "mismatched_statements": [], "unknown_statements": [],
+             "unknown_room_ids": []}
+    if not cited:
+        return {"status": "no_daylight_citation", **empty}
+    if program_daylight is None:
+        return {"status": "program_unavailable",
+                **empty, "cited_statements": cited}
+    known = (set(program_room_ids)
+             if program_room_ids is not None
+             else set(program_daylight))
+    verified, mismatched, unknown = [], [], []
+    unknown_rooms = []
+    for statement in cited:
+        room_id = statement["room_id"]
+        if room_id not in known or room_id not in program_daylight:
+            unknown.append(statement)
+            if room_id not in unknown_rooms:
+                unknown_rooms.append(room_id)
+        elif program_daylight[room_id] is statement[
+                "needs_daylight"]:
+            verified.append(statement)
+        else:
+            mismatched.append({
+                **statement,
+                "declared_needs_daylight":
+                    program_daylight[room_id]})
+    if unknown:
+        status = "unknown_room_cited"
+    elif mismatched:
+        status = "mismatched_daylight_cited"
+    else:
+        status = "verified"
+    return {"status": status, "cited_statements": cited,
+            "verified_statements": verified,
+            "mismatched_statements": mismatched,
+            "unknown_statements": unknown,
+            "unknown_room_ids": unknown_rooms}
+
+
+def _validated_program_daylight(program_daylight, room_ids):
+    """Normalise the declared-daylight map or refuse by name.
+
+    A malformed map is a caller bug (the architect builds it
+    from the output program's rooms): a non-bool value (an int
+    0/1 included -- bool is the program contract) or a room
+    absent from ``program_room_ids`` would make the
+    cross-check ambiguous.
+    """
+    if program_daylight is None:
+        return None
+    if not isinstance(program_daylight, dict):
+        raise ValueError(
+            f"program_daylight must be a mapping of room id "
+            f"to needs_daylight bool or None, got "
+            f"{program_daylight!r}")
+    known = None if room_ids is None else set(room_ids)
+    normalised = {}
+    for room_id, value in program_daylight.items():
+        if not isinstance(room_id, str) or not room_id.strip():
+            raise ValueError(
+                f"program_daylight key must be a non-empty "
+                f"room id, got {room_id!r}")
+        if known is not None and room_id not in known:
+            raise ValueError(
+                f"program_daylight names room {room_id!r} "
+                f"absent from program_room_ids; refusing an "
+                f"ambiguous program")
+        if not isinstance(value, bool):
+            raise ValueError(
+                f"program_daylight[{room_id!r}] must be a "
+                f"bool needs_daylight declaration, got "
+                f"{value!r}")
+        normalised[room_id] = value
+    return normalised
+
+
 def gene_deepening_self_report_receipt(
         style_id: str, reports, *, consulted: bool, basis: str,
         supplied_partial_ids=None,
         program_room_ids=None,
-        program_adjacencies=None) -> dict:
+        program_adjacencies=None,
+        program_daylight=None) -> dict:
     """Validate planner self-reports for this design (inc. 103).
 
     Candidate p: the dedicated channel increment 101 said the
@@ -620,11 +747,21 @@ def gene_deepening_self_report_receipt(
     receipt counts them separately in
     ``evidence_adjacency_check_counts``. A verified pair proves
     the declaration exists, not that the solved layout places
-    the rooms side by side.
+    the rooms side by side. Increment 107 adds the
+    daylight-statement cross-check
+    (``program_evidence_daylight_check``) beside it:
+    ``program_daylight`` names the output program's declared
+    ``needs_daylight`` map (None = caller cannot name it);
+    each report row carries its ``evidence_daylight_check``
+    and the receipt counts them separately in
+    ``evidence_daylight_check_counts``. A verified statement
+    proves the declaration matches, not that the solved
+    layout gives the room daylight.
 
     Honesty boundary: ``self_reported`` records the planner's
     claim with its cited program evidence; only the explicit
-    ``room:<id>`` citations and ``adjacent(room:<a>,room:<b>)``
+    ``room:<id>`` citations, ``adjacent(room:<a>,room:<b>)``
+    statements and ``daylight(room:<id>)=true/false``
     statements are verified against the program, the rest of
     the evidence text is not independently
     verified against the program or the compiled scene, a
@@ -657,10 +794,14 @@ def gene_deepening_self_report_receipt(
             f"{room_ids}; refusing an ambiguous program")
     adjacencies = _validated_program_adjacencies(
         program_adjacencies, room_ids)
+    daylight = _validated_program_daylight(
+        program_daylight, room_ids)
     evidence_counts = {status: 0 for status in
                        EVIDENCE_ROOM_CHECK_STATUSES}
     adjacency_counts = {status: 0 for status in
                         EVIDENCE_ADJACENCY_CHECK_STATUSES}
+    daylight_counts = {status: 0 for status in
+                       EVIDENCE_DAYLIGHT_CHECK_STATUSES}
     parsed, seen = [], set()
     for report in reports or ():
         gene_id, deepening, evidence = _report_fields(report)
@@ -712,12 +853,16 @@ def gene_deepening_self_report_receipt(
         adjacency_check = program_evidence_adjacency_check(
             evidence, adjacencies, room_ids)
         adjacency_counts[adjacency_check["status"]] += 1
+        daylight_check = program_evidence_daylight_check(
+            evidence, daylight, room_ids)
+        daylight_counts[daylight_check["status"]] += 1
         report_rows.append({
             "gene_id": gene_id, "status": status,
             "deepening": deepening,
             "program_evidence": evidence, "reason": reason,
             "evidence_room_check": check,
-            "evidence_adjacency_check": adjacency_check})
+            "evidence_adjacency_check": adjacency_check,
+            "evidence_daylight_check": daylight_check})
     gene_rows = []
     for gene_id in partial_ids:
         if not consulted:
@@ -735,6 +880,10 @@ def gene_deepening_self_report_receipt(
             program_evidence_adjacency_check(
                 evidence, adjacencies, room_ids)
             if evidence is not None else None)
+        gene_daylight_check = (
+            program_evidence_daylight_check(
+                evidence, daylight, room_ids)
+            if evidence is not None else None)
         gene_rows.append({
             "gene_id": gene_id, "status": status,
             "signal_class": (
@@ -747,30 +896,39 @@ def gene_deepening_self_report_receipt(
             "deepening": deepening,
             "program_evidence": evidence,
             "evidence_room_check": gene_check,
-            "evidence_adjacency_check": gene_adjacency_check})
+            "evidence_adjacency_check": gene_adjacency_check,
+            "evidence_daylight_check": gene_daylight_check})
     return {
         "style_id": style_id, "gene_set": gene_set,
         "planner_consulted": consulted, "basis": basis,
         "supplied_partial_ids": supplied,
         "program_room_ids": room_ids,
         "program_adjacencies": adjacencies,
+        "program_daylight": daylight,
         "evidence_room_check_counts": evidence_counts,
         "evidence_adjacency_check_counts": adjacency_counts,
+        "evidence_daylight_check_counts": daylight_counts,
         "genes": gene_rows, "reports": report_rows,
         "counts": counts,
         "note": ("self_reported is the planner's claim with "
                  "cited program evidence, not a measurement: "
-                 "only explicit room:<id> citations and "
-                 "adjacent(room:<a>,room:<b>) statements are "
-                 "checked against the output program "
-                 "(evidence_room_check and "
-                 "evidence_adjacency_check, counted "
+                 "only explicit room:<id> citations, "
+                 "adjacent(room:<a>,room:<b>) statements and "
+                 "daylight(room:<id>)=true/false statements "
+                 "are checked against the output program "
+                 "(evidence_room_check, "
+                 "evidence_adjacency_check and "
+                 "evidence_daylight_check, counted "
                  "separately, never rewriting the "
                  "self-report status and crediting no "
                  "deepening; a verified adjacency pair proves "
                  "the adjacent_to declaration exists, not "
                  "that the solved layout places the rooms "
-                 "side by side); the rest of the "
+                 "side by side, and a verified daylight "
+                 "statement proves the needs_daylight "
+                 "declaration matches, not that the solved "
+                 "layout gives the room daylight); the rest "
+                 "of the "
                  "evidence text is not independently "
                  "verified against the program or scene here, "
                  "the gene stays partial, and the partial-"

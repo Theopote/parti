@@ -313,11 +313,15 @@ Rules:
   on explicitly as room:<room_id> using ids from your own rooms
   output, and state every adjacency you rely on explicitly as
   adjacent(room:<a>,room:<b>) -- only for pairs your own output
-  actually declares in adjacent_to (either direction); daylight,
-  entrance edge and site values may be stated alongside.
+  actually declares in adjacent_to (either direction); and state
+  every daylight fact you rely on explicitly as
+  daylight(room:<id>)=true or daylight(room:<id>)=false, matching
+  that room's needs_daylight in your own output; entrance edge
+  and site values may be stated alongside.
   Evidence without a room:<id> citation, citing a room not in
-  your output, or claiming an adjacency your output does not
-  declare, is named unverifiable.
+  your output, claiming an adjacency your output does not
+  declare, or stating a daylight value your output does not
+  declare for that room, is named unverifiable.
   Never report a gap gene, a gene that
   was not supplied, or geometry/materials/preset behaviour you do not
   control. Reporting a deepening does not remove the capability_gaps
