@@ -330,8 +330,34 @@ invalid 报告记 `not_self_reported_no_diff_credit`，永不
 边界：即便 diff-bound 增加也不证明是规划者造成的——
 brief、场地、类型、种子在两版之间也可能变了，
 `baseline_basis` 把基线是什么写在回执里，判断不被
-暗示替代；no-signal 基因的深化仍不可测，eval 维度
-尚未消费本回执，LLM 真跑待 BYOK key。
+暗示替代；no-signal 基因的深化仍不可测，LLM 真跑
+待 BYOK key。
+
+## 增量 118：eval 维度消费场景差分回执
+
+`gene_expression` 维度在发射与自报计数旁分列消费增量
+117 回执，两轮分开、永不合并：第一轮 eval 是全新
+session、无上一版快照，声称只能读
+`unbound_no_baseline` / `unbindable_no_scene_signal`、
+记功恒 0，基线缺席具名
+`no_previous_snapshot_in_session`；第二轮同 prompt
+同 session，以第一轮表达回执为真实基线差分，只有
+`diff_bound_signal_increased` 记功。harness 以记录的
+自报回执 + 自己从编译场景重算的表达回执独立重算两轮
+差分（不信回执自带计数），逐报告比对状态/记功/当前
+计数/基线计数/delta；回执缺失、基线不可重算、计数或
+逐行篡改都具名 mismatch（`scene_diff_*` /
+`scene_diff_second_round_*`），汇总按状态分列两轮计数
+与 `cases_with_scene_diff_mismatch`。假 provider 探针
+的 roof_hierarchy 无注册信号，两轮都
+`unbindable_no_scene_signal`、gap 报告
+`not_self_reported_no_diff_credit`，记功 0。
+
+边界：eval 第二轮与第一轮同 prompt，信号计数通常不变，
+`signal_present_no_diff` / `signal_absent_in_current_scene`
+是预期读数、不是规划者失败；diff-bound 增加仍不证明
+规划者造成。LLM 真跑待 BYOK key，届时两轮差分才有
+真实声称可绑。
 
 ## 诚实边界
 

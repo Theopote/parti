@@ -725,6 +725,78 @@ class EvalHarnessTests(unittest.TestCase):
         # are scene signals only, roof_hierarchy has none.
         self.assertNotIn("roof_hierarchy",
                          g["partial_emitted_ids"])
+        # Increment 118 scene diff: roof_hierarchy has no
+        # registered signal, so both rounds read
+        # unbindable_no_scene_signal and credit nothing; the
+        # gap report earns no diff credit either. First
+        # round baseline is named absent, second round
+        # diffs against round one -- still unbindable.
+        for prefix in ("scene_diff_",
+                       "scene_diff_second_round_"):
+            self.assertEqual(
+                g[prefix + "counts"]
+                ["unbindable_no_scene_signal"], 1, prefix)
+            self.assertEqual(
+                g[prefix + "counts"]
+                ["not_self_reported_no_diff_credit"], 1,
+                prefix)
+            self.assertEqual(g[prefix + "credited_count"], 0)
+            self.assertEqual(g[prefix + "credited_ids"], [])
+            self.assertEqual(g[prefix + "mismatches"], [])
+            self.assertTrue(
+                g[prefix + "receipt_matches_recomputed"])
+        self.assertEqual(g["scene_diff_baseline_basis"],
+                         "no_previous_snapshot_in_session")
+        self.assertTrue(g["scene_diff_second_round_"
+                          "baseline_basis"].startswith(
+                              "previous_snapshot_version_1_"))
+        self.assertEqual(agg["scene_diff_credited_count"], 0)
+        self.assertEqual(
+            agg["scene_diff_second_round_credited_count"], 0)
+        self.assertEqual(
+            agg["cases_with_scene_diff_mismatch"], [])
+
+    def test_scene_diff_rule_mode_and_tamper_named(self):
+        # Increment 118: rule mode makes no claims, so both
+        # rounds' diff counts are all zero and match the
+        # harness recomputation; a forged credited count or
+        # a missing receipt reads as a named mismatch.
+        r = run_eval("rule", cases=FIXED_INTENT_SET[:2])
+        agg = r["summary_by_dimension"]["gene_expression"]
+        self.assertEqual(agg["cases_with_scene_diff_mismatch"],
+                         [])
+        self.assertEqual(agg["scene_diff_credited_count"], 0)
+        self.assertEqual(
+            agg["scene_diff_second_round_credited_count"], 0)
+        for c in r["cases"]:
+            g = c["dimensions"]["gene_expression"]
+            self.assertEqual(g["scene_diff_mismatches"], [])
+            self.assertEqual(
+                g["scene_diff_second_round_mismatches"], [])
+            self.assertEqual(
+                sum(g["scene_diff_counts"].values()), 0)
+            self.assertIn("diff_bound_signal_increased",
+                          g["note"])
+        scene = types.SimpleNamespace(sweeps=[], instances=[],
+                                      shells=[])
+        honest_expr = partial_gene_expression_receipt(
+            "plain", scene)
+        decision = types.SimpleNamespace(
+            style_id="plain", gene_audit={},
+            partial_gene_expression=honest_expr,
+            gene_deepening_self_report=None,
+            gene_self_report_scene_diff=None)
+        result = types.SimpleNamespace(decision=decision,
+                                       scene=scene,
+                                       degradations=[])
+        dim = _gene_expression_dimension(result)
+        self.assertEqual(dim["scene_diff_mismatches"],
+                         ["scene_diff_receipt_missing"])
+        self.assertFalse(
+            dim["scene_diff_receipt_matches_recomputed"])
+        self.assertEqual(
+            dim["scene_diff_second_round_mismatches"],
+            ["scene_diff_second_round_not_run"])
 
     def test_gene_selection_dimension_rule_mode(self):
         r = run_eval("rule")

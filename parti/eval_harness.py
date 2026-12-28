@@ -131,6 +131,19 @@ mismatched_site_cited / no_site_citation /
 program_unavailable), counted separately; a verified
 statement proves the declarations match, not that the
 solved layout fits the site or uses that many storeys.
+Increment 118 consumes the increment-117 scene-diff
+receipt beside the self-report states: the first eval
+round has no previous snapshot, so its claims read
+unbound_no_baseline / unbindable_no_scene_signal and
+credit nothing; the second round diffs against the first
+round's recomputed expression receipt, and only
+diff_bound_signal_increased is credited -- presence
+without a diff is the preset's, and even a diff-bound
+increase does not prove the planner caused it. The
+harness recomputes both rounds from the recorded
+self-report receipts and expression receipts it recomputed
+from the compiled scenes; a tampered or missing diff
+receipt is a named mismatch.
 Expectations are
 derived from the intent text itself, not fitted to current planner
 output: a mismatch is a finding about the planner, reported by
@@ -138,6 +151,7 @@ field name, not a harness failure to be tuned away.
 """
 from __future__ import annotations
 
+import types
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -151,8 +165,10 @@ from .gene_expression import (EVIDENCE_ADJACENCY_CHECK_STATUSES,
                               EVIDENCE_FLOOR_CHECK_STATUSES,
                               EVIDENCE_SITE_CHECK_STATUSES,
                               EVIDENCE_ROOM_CHECK_STATUSES,
+                              SCENE_DIFF_STATUSES,
                               gene_deepening_self_report_receipt,
-                              partial_gene_expression_receipt)
+                              partial_gene_expression_receipt,
+                              self_report_scene_diff_receipt)
 from .gene_retrieval import select_genes_for_intent
 from .iteration_context import iteration_brief
 from .site import NeighborBuilding, Setbacks, SiteContext
@@ -1324,7 +1340,120 @@ def _self_report_eval_fields(d) -> dict:
     }
 
 
-def _gene_expression_dimension(result) -> dict:
+
+def _scene_diff_round_fields(prefix, decision, current_expression,
+                             baseline_expression,
+                             baseline_available):
+    """Consume one round's increment-117 scene-diff receipt.
+
+    Increment 118: the recorded diff is recomputed from the
+    round's recorded self-report receipt and expression
+    receipts the harness itself recomputed from the compiled
+    scenes -- never from the diff receipt's own counts. The
+    first eval round has no previous snapshot, so its claims
+    can only read unbound_no_baseline /
+    unbindable_no_scene_signal and credit nothing; the
+    second round (same prompt, same session) diffs against
+    the first round's recomputed expression receipt, so a
+    diff_bound_signal_increased there is a real scene-count
+    increase against a named baseline, still not proof the
+    planner caused it. A missing receipt, a baseline the
+    harness cannot recompute, or any count/row divergence
+    is a named mismatch, never implied matching, and no
+    state merges with the emission or self-report counts.
+    """
+    recorded = getattr(decision, "gene_self_report_scene_diff",
+                       None)
+    mismatches = []
+    counts = {status: 0 for status in SCENE_DIFF_STATUSES}
+    counts["self_reported_total"] = 0
+    counts["scene_diff_credited"] = 0
+    ids_by = {status: [] for status in SCENE_DIFF_STATUSES}
+    basis = None
+    if not isinstance(recorded, dict):
+        mismatches.append(f"{prefix}receipt_missing")
+    else:
+        basis = recorded.get("baseline_basis")
+        for status in SCENE_DIFF_STATUSES:
+            counts[status] = (recorded.get("counts") or {}).get(
+                status, 0)
+            ids_by[status] = [
+                r["gene_id"] for r in recorded.get("reports", [])
+                if isinstance(r, dict)
+                and r.get("status") == status]
+        counts["self_reported_total"] = (
+            recorded.get("counts") or {}).get(
+                "self_reported_total", 0)
+        counts["scene_diff_credited"] = (
+            recorded.get("counts") or {}).get(
+                "scene_diff_credited", 0)
+        self_report = getattr(
+            decision, "gene_deepening_self_report", None)
+        if not baseline_available:
+            mismatches.append(
+                f"{prefix}baseline_not_available_to_harness")
+        elif not isinstance(self_report, dict):
+            mismatches.append(
+                f"{prefix}self_report_receipt_missing")
+        else:
+            try:
+                recomputed = self_report_scene_diff_receipt(
+                    self_report, current_expression,
+                    baseline_expression,
+                    baseline_basis=basis or "")
+            except ValueError as exc:
+                recomputed = None
+                mismatches.append(
+                    f"{prefix}receipt_unrecomputable:{exc}")
+            if recomputed is not None:
+                if recorded.get("counts") != recomputed["counts"]:
+                    mismatches.append(f"{prefix}counts_mismatch")
+                if recorded.get("style_id") != recomputed[
+                        "style_id"] or recorded.get(
+                        "gene_set") != recomputed["gene_set"]:
+                    mismatches.append(f"{prefix}style_mismatch")
+                if recorded.get("baseline_style_id") !=                         recomputed["baseline_style_id"]:
+                    mismatches.append(
+                        f"{prefix}baseline_style_mismatch")
+                expected = {
+                    r["gene_id"]: (r["status"],
+                                   r["scene_diff_credit"],
+                                   r["current_count"],
+                                   r["baseline_count"],
+                                   r["delta"])
+                    for r in recomputed["reports"]}
+                seen = set()
+                for r in recorded.get("reports", []):
+                    gene_id = r.get("gene_id") if isinstance(
+                        r, dict) else None
+                    seen.add(gene_id)
+                    if expected.get(gene_id) != (
+                            r.get("status"),
+                            r.get("scene_diff_credit"),
+                            r.get("current_count"),
+                            r.get("baseline_count"),
+                            r.get("delta")):
+                        mismatches.append(
+                            f"{prefix}report_status_mismatch:"
+                            f"{gene_id}")
+                if seen != set(expected):
+                    mismatches.append(
+                        f"{prefix}report_set_mismatch")
+    return {
+        f"{prefix}counts": counts,
+        f"{prefix}ids_by_status": ids_by,
+        f"{prefix}credited_count":
+            counts["scene_diff_credited"],
+        f"{prefix}credited_ids":
+            ids_by["diff_bound_signal_increased"],
+        f"{prefix}baseline_basis": basis,
+        f"{prefix}receipt_matches_recomputed":
+            not mismatches,
+        f"{prefix}mismatches": mismatches,
+    }
+
+
+def _gene_expression_dimension(result, second=None) -> dict:
     """Static gene audit counts plus per-design emission states.
 
     Increment 102: consume the increment-101
@@ -1343,7 +1472,11 @@ def _gene_expression_dimension(result) -> dict:
     with deepening the gene, in either mode. Increment 104
     adds the increment-103 self-report states beside (never
     merged into) the emission states; see
-    ``_self_report_eval_fields``.
+    ``_self_report_eval_fields``. Increment 118 adds the
+    increment-117 scene-diff states beside both: first round
+    unbound (no previous snapshot in a fresh eval session),
+    second round diffed against the first round's recomputed
+    expression receipt; see ``_scene_diff_round_fields``.
     """
     d = result.decision
     audit = d.gene_audit or {}
@@ -1396,12 +1529,49 @@ def _gene_expression_dimension(result) -> dict:
                  "never merged with it and never credited as "
                  "deepening -- not_reported is no claim made, "
                  "not proof of ignoring, and invalid reports "
-                 "are named by kind, never credited"
+                 "are named by kind, never credited; "
+                 "scene_diff states beside them credit only "
+                 "diff_bound_signal_increased against a named "
+                 "same-style baseline (first eval round is "
+                 "unbound by construction, second round diffs "
+                 "against round one), presence without a diff "
+                 "and no-signal genes credit nothing, and even "
+                 "a diff-bound increase does not prove the "
+                 "planner caused it"
                  if audit.get("gene_set") else
                  "no gene set for this style; nothing borrowed "
                  "from another style"),
     }
     dim.update(_self_report_eval_fields(d))
+    # Increment 118: first round has no baseline by
+    # construction (fresh session); a recorded basis naming
+    # a previous snapshot would be a baseline this harness
+    # cannot recompute, named rather than trusted.
+    first_diff = getattr(d, "gene_self_report_scene_diff",
+                         None)
+    dim.update(_scene_diff_round_fields(
+        "scene_diff_", d, recomputed, None,
+        baseline_available=(
+            isinstance(first_diff, dict)
+            and first_diff.get("baseline_basis")
+            == "no_previous_snapshot_in_session")))
+    if second is None:
+        dim.update(_scene_diff_round_fields(
+            "scene_diff_second_round_",
+            types.SimpleNamespace(), recomputed, recomputed,
+            baseline_available=False))
+        dim["scene_diff_second_round_mismatches"] = [
+            "scene_diff_second_round_not_run"]
+        dim["scene_diff_second_round_receipt_matches_"
+            "recomputed"] = False
+    else:
+        second_expression = partial_gene_expression_receipt(
+            second.decision.style_id, second.scene,
+            second.degradations)
+        dim.update(_scene_diff_round_fields(
+            "scene_diff_second_round_", second.decision,
+            second_expression, recomputed,
+            baseline_available=True))
     return dim
 
 
@@ -1456,7 +1626,8 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                 "capability_gap_count": len(d.capability_gaps),
                 "degradation_count": len(result.degradations),
             },
-            "gene_expression": _gene_expression_dimension(result),
+            "gene_expression": _gene_expression_dimension(
+                result, second),
             "gene_selection": _gene_selection_dimension(case, d),
             "iteration_context": _iteration_context_dimension(
                 case, result, second),
@@ -1778,6 +1949,37 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                         for status in statuses}
                     for face, _, statuses
                     in EVIDENCE_COVERAGE_FACES},
+                # Increment 118 scene-diff states, first
+                # round (unbound by construction) and second
+                # round (diffed against round one) summed
+                # separately per status, never merged with
+                # emission or self-report counts; credited
+                # is only diff_bound_signal_increased.
+                "scene_diff_counts": {
+                    status: sum(
+                        c["dimensions"]["gene_expression"]
+                        ["scene_diff_counts"][status]
+                        for c in ok)
+                    for status in SCENE_DIFF_STATUSES},
+                "scene_diff_credited_count": sum(
+                    c["dimensions"]["gene_expression"]
+                    ["scene_diff_credited_count"] for c in ok),
+                "scene_diff_second_round_counts": {
+                    status: sum(
+                        c["dimensions"]["gene_expression"]
+                        ["scene_diff_second_round_counts"][status]
+                        for c in ok)
+                    for status in SCENE_DIFF_STATUSES},
+                "scene_diff_second_round_credited_count": sum(
+                    c["dimensions"]["gene_expression"]
+                    ["scene_diff_second_round_credited_count"]
+                    for c in ok),
+                "cases_with_scene_diff_mismatch": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["gene_expression"]
+                    ["scene_diff_mismatches"]
+                    or c["dimensions"]["gene_expression"]
+                    ["scene_diff_second_round_mismatches"]],
             },
             "gene_selection": {
                 "cases_with_selection": sum(
