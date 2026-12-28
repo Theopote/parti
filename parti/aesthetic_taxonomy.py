@@ -104,7 +104,7 @@ DIMENSION_LAYERS = {
     },
 }
 
-# The four deterministic checks of increment 124, same discipline.
+# The deterministic checks of increments 124/126, same discipline.
 AESTHETIC_CHECK_LAYERS = {
     "homogeneous_facade_run_m": {
         "layer": "L2", "penalty_code": "FLAT_FACADE",
@@ -117,6 +117,9 @@ AESTHETIC_CHECK_LAYERS = {
     },
     "ground_floor_height_ratio": {
         "layer": "L2", "penalty_code": None,
+    },
+    "facade_closure": {
+        "layer": "L2", "penalty_code": "MISSING_CLOSURE",
     },
 }
 
@@ -142,10 +145,14 @@ PENALTY_CODES = {
         "definition": ("roof edge without coping/cornice closure "
                        "or wall-to-ground transition without a "
                        "base/plinth reading"),
-        "coverage": "not_yet_checked_named",
-        "coverage_basis": ("queued adoption item: coping/base "
-                           "existence check against string-course "
-                           "and plinth generation"),
+        "coverage": "partially_covered_named",
+        "coverage_basis": ("increment 126 measures coping/"
+                           "cornice-or-parapet and plinth/base "
+                           "existence per building; existence "
+                           "only, absence warns only against a "
+                           "caller-declared requirement, and "
+                           "string-course articulation between "
+                           "top and base is not judged"),
     },
     "FLAT_FACADE": {
         "layer": "L2",

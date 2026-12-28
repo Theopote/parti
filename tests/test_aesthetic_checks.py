@@ -291,5 +291,113 @@ class TestPresetDistribution(unittest.TestCase):
         self.assertIn("no_line_set", dist["calibration_status"])
 
 
+class TestFacadeClosure(unittest.TestCase):
+    """Increment 126: coping/base existence (MISSING_CLOSURE)."""
+
+    def _closure_scene(self, extra_faces=(), sweeps=()):
+        return _scene([
+            _face("exterior_wall", "main:south:f0:pier_0", 1,
+                  [(0, 1000, 0), (2000, 1000, 0),
+                   (2000, 1000, 600), (0, 1000, 600)]),
+            _face("exterior_wall", "main:north:f0:pier_0", 1,
+                  [(2000, 0, 0), (0, 0, 0), (0, 0, 600),
+                   (2000, 0, 600)]),
+            *extra_faces], sweeps=sweeps)
+
+    def test_absent_named_without_requirement_no_warning(self):
+        receipt = aesthetic_checks_receipt(self._closure_scene())
+        row = receipt["checks"]["facade_closure"]
+        self.assertEqual(
+            row["status"],
+            "measured_only_no_threshold_declared")
+        self.assertEqual(row["value"], {
+            "buildings_measured": 1, "with_top_closure": 0,
+            "with_base_closure": 0})
+        building = row["basis"]["buildings"][0]
+        self.assertEqual(building["top_closure"], "absent_named")
+        self.assertEqual(building["base_closure"], "absent_named")
+        self.assertEqual(receipt["warnings"], [])
+        self.assertEqual(row["penalty_code"], "MISSING_CLOSURE")
+        self.assertEqual(row["layer"], "L2")
+
+    def test_cornice_and_plinth_count_roof_does_not(self):
+        scene = self._closure_scene(
+            extra_faces=[
+                _face("plinth", "main:plinth", 0,
+                      [(0, 1010, 0), (2000, 1010, 0),
+                       (2000, 1010, 60), (0, 1010, 60)]),
+                _face("roof", "main:roof_s_0", 3,
+                      [(0, 1000, 600), (2000, 1000, 600),
+                       (2000, 500, 800), (0, 500, 800)]),
+            ],
+            sweeps=[ProfileSweep(
+                id="b:main:eave_line", building_id="b",
+                kind="cornice", semantic_id="main:eave_line",
+                material_slot=4,
+                path_cm=[[0, 1000, 600], [2000, 1000, 600]],
+                profile_2d_cm=[[0, 0], [20, 0], [20, 30]],
+                closed_path=False)])
+        receipt = aesthetic_checks_receipt(scene, thresholds={
+            "require_top_closure": True,
+            "require_base_closure": True})
+        row = receipt["checks"]["facade_closure"]
+        self.assertEqual(row["status"],
+                         "within_declared_threshold")
+        self.assertEqual(row["value"]["with_top_closure"], 1)
+        self.assertEqual(row["value"]["with_base_closure"], 1)
+        building = row["basis"]["buildings"][0]
+        self.assertTrue(
+            building["roof_form_present_not_coping_evidence"])
+
+    def test_roof_alone_is_not_top_closure_and_warns(self):
+        scene = self._closure_scene(extra_faces=[
+            _face("roof", "main:roof_s_0", 3,
+                  [(0, 1000, 600), (2000, 1000, 600),
+                   (2000, 500, 800), (0, 500, 800)])])
+        receipt = aesthetic_checks_receipt(
+            scene, thresholds={"require_top_closure": True})
+        row = receipt["checks"]["facade_closure"]
+        self.assertEqual(
+            row["status"],
+            "named_warning_missing_declared_closure")
+        self.assertIn("top closure missing",
+                      receipt["warnings"][0])
+
+    def test_misplaced_cornice_named_not_counted(self):
+        scene = self._closure_scene(sweeps=[ProfileSweep(
+            id="b:main:low", building_id="b", kind="cornice",
+            semantic_id="main:low", material_slot=4,
+            path_cm=[[0, 1000, 50], [2000, 1000, 50]],
+            profile_2d_cm=[[0, 0], [20, 0], [20, 30]],
+            closed_path=False)])
+        row = aesthetic_checks_receipt(
+            scene)["checks"]["facade_closure"]
+        self.assertEqual(row["value"]["with_top_closure"], 0)
+        misplaced = row["basis"]["buildings"][0][
+            "misplaced_evidence_not_counted"]
+        self.assertEqual(misplaced[0]["kind"], "cornice")
+
+    def test_requirement_must_be_true_when_declared(self):
+        with self.assertRaises(ValueError):
+            aesthetic_checks_receipt(
+                self._closure_scene(),
+                thresholds={"require_base_closure": False})
+
+    def test_distribution_names_plinthless_presets(self):
+        dist = preset_aesthetic_distribution()
+        for sid in ("ando_concrete", "high_tech", "plain"):
+            self.assertEqual(
+                dist["presets"][sid]["facade_closure"]
+                ["with_base_closure"], 0, sid)
+        self.assertEqual(
+            dist["presets"]["classical"]["facade_closure"]
+            ["with_base_closure"], 1)
+        for row in dist["presets"].values():
+            self.assertEqual(
+                row["facade_closure"]["with_top_closure"], 1)
+        findings = " ".join(dist["calibration_findings"])
+        self.assertIn("base closure present for 10/13", findings)
+
+
 if __name__ == "__main__":
     unittest.main()

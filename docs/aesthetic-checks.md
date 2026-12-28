@@ -13,6 +13,7 @@ implemented in `parti/aesthetic_checks.py`:
 | `homogeneous_facade_run_m` | Longest merged tangent projection of visible exterior-wall cells sharing building, direction, plane and material slot. Openings do not break the run (sill/head cells cover the projection); sweeps/instances articulation does not break it either — both named in the receipt basis. |
 | `facade_depth_planes` | Visible exterior-wall planes per building and facade direction (richest direction reported). A plane counts only with visible area ≥ 2 m² and frontage ≥ 1 m — a measurement convention against reveal/arch slivers, not an aesthetic line. |
 | `facade_material_share` | Facade area share by material slot: visible shell facade cells (exterior_wall/plinth/parapet/gable) + kit-instance frontal area + sweep area approximated as path length × profile height. Slot shares, not semantic-material shares; approximations named in the basis. |
+| `facade_closure` (increment 126) | Per building, top closure = cornice sweep or parapet face reaching the upper half of the exterior-wall z range; base closure = plinth face or plinth_trim sweep starting in the lower half. Wrong-half evidence is named misplaced and does not count; roof/gable form is listed separately and never satisfies top closure by itself. Existence only — absence warns only against declared `require_top_closure`/`require_base_closure`, since a plinth-less facade can be a style decision. |
 | `ground_floor_height_ratio` | Ground floor height over the median upper floor height, from caller-declared `floor_heights_m` or per-floor exterior-wall semantic tokens. Scenes without either (form-compiler scenes, single storey) report `not_measurable_named`, never a guessed ratio. |
 
 Visibility: shell walls are boxes, so every pier/sill box carries
@@ -61,6 +62,9 @@ receipt's `calibration_findings`:
   massing; recessed-loggia presets (mediterranean_villa,
   islamic_courtyard) reach 3. The external ≥ 3 claim would warn
   on most of the current catalogue.
+- Facade closure: top closure present for 13/13 presets, base
+  closure for 10/13 (absent: ando_concrete, high_tech, plain —
+  plinth-less styles the check names but does not judge).
 - Primary-wall slot share ranges 0.399–0.747 across presets
   (glass 0.086–0.255, trim 0.042–0.357). The external 70/20/10
   split sits inside the observed range for some presets and far
@@ -80,7 +84,7 @@ Second adoption item, in `parti/aesthetic_taxonomy.py`. The
 external L1 construction truth / L2 formal grammar / L3 material
 & light / L4 context & atmosphere layers are adopted as
 presentation labels only: each critique dimension and each of the
-four checks above carries exactly one primary layer (secondary
+checks above carries exactly one primary layer (secondary
 aspects named, never counted, so grouping cannot double-count a
 finding), member statuses stay verbatim, and there is no layer
 status, score, pass/fail or gate -- the external "L1 as hard
@@ -93,9 +97,10 @@ MISSING_CLOSURE, FLAT_FACADE, MATERIAL_OVERLOAD, WEAK_ENTRY,
 UV_SCALE) are adopted as a naming vocabulary with definitions
 and honest coverage status, without the deduction values,
 weights or weighted-score arithmetic that came with them.
-FLAT_FACADE and MATERIAL_OVERLOAD are partially covered by the
-measurements above, FLOATING_ELEMENT partially by multibox
-support ratios; MISSING_CLOSURE, WEAK_ENTRY and UV_SCALE are
-`not_yet_checked_named` -- listing a code does not imply the
-check exists. Their closing items (coping/base existence, entry
-readability, UV module comparison) remain queued separately.
+FLAT_FACADE, MATERIAL_OVERLOAD and (since increment 126)
+MISSING_CLOSURE are partially covered by the measurements
+above, FLOATING_ELEMENT partially by multibox support ratios;
+WEAK_ENTRY and UV_SCALE are `not_yet_checked_named` -- listing
+a code does not imply the check exists. Their closing items
+(entry readability, UV module comparison) remain queued
+separately.

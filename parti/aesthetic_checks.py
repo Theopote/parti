@@ -14,7 +14,15 @@ the existing evaluation did not have:
 - facade depth planes (visible wall planes per facade direction);
 - facade material share by material slot (the external 70/20/10
   claim is a comparison target only when a caller declares it);
-- ground-floor / standard-floor height ratio.
+- ground-floor / standard-floor height ratio;
+- facade closure existence (increment 126, third adoption item):
+  coping/cornice or parapet evidence at the wall top and
+  plinth/base evidence at the wall foot, per building.  This
+  closes the MISSING_CLOSURE naming gap from increment 125 --
+  existence only, never a quality judgement: a plinth-less
+  concrete or high-tech facade is a style decision, so absence
+  warns only when a caller declares require_top_closure /
+  require_base_closure.
 
 Calibration status is part of every receipt: the external numbers
 (15-20 m homogeneous facade, >= 3 depth planes, 70/20/10 material
@@ -75,7 +83,8 @@ _FLOOR_TOKEN = re.compile(r":f(\d+):")
 _THRESHOLD_KEYS = ("max_homogeneous_run_m", "min_depth_planes",
                    "material_share_targets",
                    "material_share_tolerance",
-                   "min_ground_floor_ratio")
+                   "min_ground_floor_ratio",
+                   "require_top_closure", "require_base_closure")
 
 
 def _validate_scene(scene) -> None:
@@ -150,6 +159,15 @@ def _validate_thresholds(thresholds) -> dict:
         raise ValueError(
             "material_share_tolerance without "
             "material_share_targets declares nothing")
+    for key in ("require_top_closure", "require_base_closure"):
+        if key in thresholds:
+            if thresholds[key] is not True:
+                raise ValueError(
+                    f"threshold {key} must be True when declared "
+                    "(absence of closure is a style decision "
+                    "until a caller requires it); omit the key "
+                    f"to not require it, got {thresholds[key]!r}")
+            out[key] = True
     return out
 
 
@@ -400,9 +418,143 @@ def _ground_floor_ratio(scene, faces, floor_heights_m):
     }
 
 
+
+_TOP_CLOSURE_SWEEP_KINDS = ("cornice",)
+_BASE_CLOSURE_SWEEP_KINDS = ("plinth_trim",)
+
+
+def _facade_closure(scene):
+    """(value, basis, missing_top, missing_base) or (None, ...).
+
+    Existence of closure evidence per building: a cornice sweep
+    or parapet face in the upper half of the exterior-wall z
+    range counts as top closure; a plinth face or plinth_trim
+    sweep in the lower half counts as base closure.  Evidence
+    found in the wrong half is listed as misplaced and does not
+    count -- a cornice at skirting height is not a coping.  Roof
+    and gable faces are reported separately: a sloped roof form
+    is not coping evidence and must not silently satisfy the
+    check.  The half-height split is a measurement convention,
+    not an aesthetic line (a gable wall's eave cornice sits
+    below the ridge and still counts).
+    """
+    wall_z = {}
+    face_evidence = defaultdict(list)
+    for shell in scene.shells:
+        for face in shell.faces:
+            pts = [shell.vertices_cm[i] for i in face.vertices]
+            if not pts:
+                continue
+            z0 = min(p[2] for p in pts) / 100.0
+            z1 = max(p[2] for p in pts) / 100.0
+            if face.kind == "exterior_wall":
+                lo, hi = wall_z.get(shell.building_id,
+                                    (math.inf, -math.inf))
+                wall_z[shell.building_id] = (min(lo, z0),
+                                             max(hi, z1))
+            elif face.kind in ("parapet", "plinth", "roof",
+                               "gable"):
+                face_evidence[shell.building_id].append(
+                    (face.kind, z0, z1))
+    sweep_evidence = defaultdict(list)
+    for sweep in scene.sweeps:
+        if sweep.kind in _TOP_CLOSURE_SWEEP_KINDS \
+                + _BASE_CLOSURE_SWEEP_KINDS:
+            path = sweep.path_cm or []
+            if not path:
+                continue
+            sweep_evidence[sweep.building_id].append((
+                sweep.kind,
+                min(p[2] for p in path) / 100.0,
+                max(p[2] for p in path) / 100.0))
+    buildings = sorted(set(wall_z) | set(face_evidence)
+                       | set(sweep_evidence))
+    rows = []
+    missing_top, missing_base = [], []
+    measurable = 0
+    for building in buildings:
+        if building not in wall_z:
+            rows.append({
+                "building_id": building,
+                "status": "not_measurable_named",
+                "reason": ("no exterior-wall faces, so there is "
+                           "no wall top/foot to close")})
+            continue
+        measurable += 1
+        z_lo, z_hi = wall_z[building]
+        mid = (z_lo + z_hi) / 2.0
+        top, base, misplaced, roof_form = [], [], [], []
+        for kind, e0, e1 in (face_evidence.get(building, [])
+                             + sweep_evidence.get(building, [])):
+            entry = {"kind": kind, "z_m": [round(e0, 3),
+                                           round(e1, 3)]}
+            if kind in ("cornice", "parapet"):
+                (top if e1 >= mid else misplaced).append(entry)
+            elif kind in ("plinth", "plinth_trim"):
+                (base if e0 <= mid else misplaced).append(entry)
+            else:
+                roof_form.append(entry)
+        def summarise(entries):
+            by_kind = {}
+            for entry in entries:
+                row = by_kind.setdefault(entry["kind"], {
+                    "kind": entry["kind"], "count": 0,
+                    "z_m": [entry["z_m"][0], entry["z_m"][1]]})
+                row["count"] += 1
+                row["z_m"][0] = min(row["z_m"][0],
+                                    entry["z_m"][0])
+                row["z_m"][1] = max(row["z_m"][1],
+                                    entry["z_m"][1])
+            return [by_kind[k] for k in sorted(by_kind)]
+
+        rows.append({
+            "building_id": building,
+            "wall_z_m": [round(z_lo, 3), round(z_hi, 3)],
+            "top_closure": summarise(top) or "absent_named",
+            "base_closure": summarise(base) or "absent_named",
+            "misplaced_evidence_not_counted":
+                summarise(misplaced),
+            "roof_form_present_not_coping_evidence":
+                bool(roof_form),
+        })
+        if not top:
+            missing_top.append(building)
+        if not base:
+            missing_base.append(building)
+    basis = {
+        "definition": ("per building, top closure = cornice "
+                       "sweep or parapet face reaching the "
+                       "upper half of the exterior-wall z "
+                       "range; base closure = plinth face or "
+                       "plinth_trim sweep starting in the lower "
+                       "half; wrong-half evidence is named "
+                       "misplaced and does not count"),
+        "existence_only": ("presence is measured, quality is "
+                           "not; absence can be a style "
+                           "decision (plinth-less concrete, "
+                           "high-tech) and warns only against "
+                           "a declared requirement"),
+        "roof_form_not_coping": ("roof/gable faces are listed "
+                                 "separately and never satisfy "
+                                 "top closure by themselves"),
+        "buildings": rows,
+    }
+    if not measurable:
+        basis["reason"] = ("no building with exterior-wall "
+                           "faces to measure closure on")
+        return None, basis, missing_top, missing_base
+    value = {
+        "buildings_measured": measurable,
+        "with_top_closure": measurable - len(missing_top),
+        "with_base_closure": measurable - len(missing_base),
+    }
+    return value, basis, missing_top, missing_base
+
+
+
 def aesthetic_checks_receipt(scene, thresholds=None,
                              floor_heights_m=None) -> dict:
-    """Four deterministic facade measurements for one scene.
+    """Five deterministic facade measurements for one scene.
 
     ``thresholds`` is opt-in: without it every check is
     ``measured_only_no_threshold_declared``.  With it, a check
@@ -666,6 +818,50 @@ def aesthetic_checks_receipt(scene, thresholds=None,
                 "within_declared_threshold", round(ratio, 4),
                 ratio_basis, limit)
 
+    # 5. Facade closure existence (increment 126).
+    closure_value, closure_basis, missing_top, missing_base = \
+        _facade_closure(scene)
+    if closure_value is None:
+        checks["facade_closure"] = _check(
+            "not_measurable_named", None, closure_basis)
+    else:
+        require_top = declared.get("require_top_closure")
+        require_base = declared.get("require_base_closure")
+        if require_top is None and require_base is None:
+            checks["facade_closure"] = _check(
+                "measured_only_no_threshold_declared",
+                closure_value, closure_basis)
+        else:
+            lacking = []
+            if require_top and missing_top:
+                lacking.append(
+                    "top closure missing on building(s) "
+                    + ", ".join(missing_top))
+            if require_base and missing_base:
+                lacking.append(
+                    "base closure missing on building(s) "
+                    + ", ".join(missing_base))
+            declared_req = {k: True for k in
+                            ("require_top_closure",
+                             "require_base_closure")
+                            if declared.get(k)}
+            if lacking:
+                warning = (
+                    "facade_closure: " + "; ".join(lacking)
+                    + " (named warning against the declared "
+                    "requirement, not a gate; a plinth-less or "
+                    "cornice-less facade can be a style "
+                    "decision)")
+                warnings.append(warning)
+                checks["facade_closure"] = _check(
+                    "named_warning_missing_declared_closure",
+                    closure_value, closure_basis, declared_req,
+                    warning)
+            else:
+                checks["facade_closure"] = _check(
+                    "within_declared_threshold", closure_value,
+                    closure_basis, declared_req)
+
     # Increment 125: L1-L4 label + PenaltyCode name per check
     # (presentation/naming only; no layer roll-up, no deduction).
     for check_name, row in checks.items():
@@ -735,6 +931,8 @@ def preset_aesthetic_distribution() -> dict:
                 checks["facade_material_share"]["value"],
             "ground_floor_height_ratio":
                 checks["ground_floor_height_ratio"]["value"],
+            "facade_closure":
+                checks["facade_closure"]["value"],
         }
 
     def summary(key):
@@ -786,6 +984,24 @@ def preset_aesthetic_distribution() -> dict:
         "observed range for some presets and far outside for "
         "trim-heavy ones, so it cannot be adopted as a line "
         "without a style-by-style decision")
+
+    no_base = sorted(
+        sid for sid, row in rows.items()
+        if row["facade_closure"]
+        and row["facade_closure"]["with_base_closure"] == 0)
+    no_top = sorted(
+        sid for sid, row in rows.items()
+        if row["facade_closure"]
+        and row["facade_closure"]["with_top_closure"] == 0)
+    findings.append(
+        f"facade closure on this baseline: top closure present "
+        f"for {len(rows) - len(no_top)}/{len(rows)} presets"
+        + (f" (absent: {', '.join(no_top)})" if no_top else "")
+        + f", base closure present for "
+        f"{len(rows) - len(no_base)}/{len(rows)}"
+        + (f" (absent: {', '.join(no_base)} -- plinth-less "
+           "styles, a style decision the check names but does "
+           "not judge)" if no_base else ""))
 
     return {
         "schema": AESTHETIC_DISTRIBUTION_SCHEMA,
