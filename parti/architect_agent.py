@@ -37,6 +37,7 @@ from .site_strategy import (derive_site_strategies,
                             site_strategy_disposition_receipt,
                             strategy_brief)
 from .critique_pipeline import run_architectural_critique
+from .deliberation import build_deliberation_trace
 from .style import PRESETS
 from .gene_retrieval import (conflict_disposition_receipt,
                              select_genes_for_intent)
@@ -307,6 +308,15 @@ class PartiDecision:
     # a measurement, and rewrites neither the disposition nor
     # the emission receipt. None only before design() fills it.
     gene_deepening_self_report: Optional[dict] = None
+    # Increment 115: deliberation trace -- the five-stage
+    # reasoning chain (parti sketch -> candidates/losers -> site
+    # & massing -> facade genes -> gaps/assumptions) assembled
+    # from this record for same-screen presentation, one reason
+    # per stage derived only from recorded fields, absent stages
+    # named, no merged ranking. A presentation of the record,
+    # not new reasoning. None only before design() fills it;
+    # every completed design carries it.
+    deliberation_trace: Optional[dict] = None
 
 
 @dataclass
@@ -1865,6 +1875,13 @@ class ArchitectSession:
                 f"snapshot version {evicted.version} evicted "
                 f"(store cap {MAX_SNAPSHOTS}); it can no longer be "
                 "rolled back to"))
+        # Increment 115: assemble the deliberation trace last,
+        # from the completed record (its own field still None in
+        # the dict handed over, so the trace never contains
+        # itself).
+        decision.deliberation_trace = build_deliberation_trace(
+            asdict(decision), prompt=brief.prompt,
+            version=self.version)
         snap = DesignSnapshot(
             version=self.version,
             prompt=brief.prompt,
@@ -1905,6 +1922,7 @@ class ArchitectSession:
                 decision.partial_gene_expression,
             "gene_deepening_self_report":
                 decision.gene_deepening_self_report,
+            "deliberation_trace": decision.deliberation_trace,
         })
         return DesignResult(
             session_id=self.session_id,
