@@ -44,7 +44,8 @@ from .gene_retrieval import (conflict_disposition_receipt,
 from .iteration_context import (iteration_brief,
                                 partial_focus_disposition_receipt)
 from .gene_expression import (gene_deepening_self_report_receipt,
-                              partial_gene_expression_receipt)
+                              partial_gene_expression_receipt,
+                              self_report_scene_diff_receipt)
 from .style_genes import STYLE_GENE_SETS, genes_for_style
 from .typology import TYPOLOGIES, solve_typology
 
@@ -308,6 +309,16 @@ class PartiDecision:
     # a measurement, and rewrites neither the disposition nor
     # the emission receipt. None only before design() fills it.
     gene_deepening_self_report: Optional[dict] = None
+    # Increment 117: scene-diff binding for those self-reports
+    # (queue item 3, Mlin's rule: bind to a checkable scene
+    # difference or credit nothing). Credited only when a
+    # registered signal count strictly increased against the
+    # previous snapshot's same-style expression receipt;
+    # presence without a diff, no-signal genes, no baseline
+    # and style-mismatched baselines are named uncredited.
+    # Even a diff-bound increase does not prove the planner
+    # caused it. None only before design() fills it.
+    gene_self_report_scene_diff: Optional[dict] = None
     # Increment 115: deliberation trace -- the five-stage
     # reasoning chain (parti sketch -> candidates/losers -> site
     # & massing -> facade genes -> gaps/assumptions) assembled
@@ -1588,6 +1599,39 @@ class ArchitectSession:
                     if _llm_consulted else None)))
         _sr = decision.gene_deepening_self_report
         _sr_counts = _sr["counts"]
+        # Increment 117: bind the claims to a scene diff
+        # against the previous snapshot in this session (the
+        # current design is not snapshotted yet, so
+        # snapshots[-1] is genuinely the prior design). No
+        # previous snapshot or a different style there means
+        # unbound by name, never presence-as-credit.
+        _prev_snap = self.snapshots[-1] if self.snapshots \
+            else None
+        decision.gene_self_report_scene_diff = (
+            self_report_scene_diff_receipt(
+                _sr, decision.partial_gene_expression,
+                (_prev_snap.decision.partial_gene_expression
+                 if _prev_snap is not None else None),
+                baseline_basis=(
+                    f"previous_snapshot_version_"
+                    f"{_prev_snap.version}_style_"
+                    f"{_prev_snap.decision.style_id}"
+                    if _prev_snap is not None else
+                    "no_previous_snapshot_in_session")))
+        _diff = decision.gene_self_report_scene_diff
+        if _sr["reports"]:
+            decision.assumptions.append(
+                f"gene self-report scene diff: "
+                f"{_diff['counts']['scene_diff_credited']} "
+                f"of {_diff['counts']['self_reported_total']} "
+                f"self-reported claim(s) diff-bound "
+                f"(baseline {_diff['baseline_basis']}; "
+                f"per-claim states in "
+                f"decision.gene_self_report_scene_diff); "
+                f"presence without a diff, no-signal genes "
+                f"and unbound baselines credit nothing, and "
+                f"even a diff-bound increase does not prove "
+                f"the planner caused it")
         for _row in _sr["reports"]:
             if _row["status"] != "self_reported":
                 degs.append(Degradation(
@@ -1922,6 +1966,8 @@ class ArchitectSession:
                 decision.partial_gene_expression,
             "gene_deepening_self_report":
                 decision.gene_deepening_self_report,
+            "gene_self_report_scene_diff":
+                decision.gene_self_report_scene_diff,
             "deliberation_trace": decision.deliberation_trace,
         })
         return DesignResult(

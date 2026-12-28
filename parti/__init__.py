@@ -127,7 +127,8 @@ from .gene_expression import (EMISSION_SIGNALS,
                               program_evidence_site_check,
                               program_evidence_room_check,
                               inventory_partial_gene_signals,
-                              partial_gene_expression_receipt)
+                              partial_gene_expression_receipt,
+                              self_report_scene_diff_receipt)
 
 __all__ = [
     "BuildingPlan", "Degradation", "Facade", "FloorPlan", "Massing",
@@ -156,6 +157,7 @@ __all__ = [
     "EMISSION_SIGNALS", "inventory_partial_gene_signals",
     "partial_gene_expression_receipt",
     "gene_deepening_self_report_receipt",
+    "self_report_scene_diff_receipt",
     "EVIDENCE_COVERAGE_FACES",
     "evidence_coverage_summary",
     "program_evidence_room_check",

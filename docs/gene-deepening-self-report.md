@@ -305,6 +305,34 @@ eval 维度同口径消费逐例+汇总各面计数，harness 以
 `self_report_evidence_coverage_mismatch`；假 provider
 探针已有七面真/假陈述各一，验汇总并列与计数。
 
+## 增量 117：自报绑场景差分
+
+队列第 3 项（Mlin 2026-12-27 规则：自报通道须绑可机检
+场景差分，否则不记功）。增量 101 已确立场景发射是预设/
+类型驱动，所以信号在当前场景「在场」本身不记功；
+`self_report_scene_diff_receipt` 只记一种功：
+`diff_bound_signal_increased`——基因有注册信号、供给了
+同风格基线表达回执、且信号计数严格高于基线。其余
+self_reported 声称逐条具名不记功：
+`unbindable_no_scene_signal`（无注册信号可差分，68 条
+no-signal 基因再诚实也绑不了）、`unbound_no_baseline`、
+`unbound_baseline_style_mismatch`（跨风格计数不可比）、
+`signal_present_no_diff`（基线已有，在场是预设的功）、
+`signal_absent_in_current_scene`、`signal_decreased`；
+invalid 报告记 `not_self_reported_no_diff_credit`，永不
+差分进功。自报分类不改写、不合成总分。architect 接线：
+基线取本 session 上一版快照的
+`partial_gene_expression`（当前设计尚未入快照），无上一版
+具名 `no_previous_snapshot_in_session`；回执进
+`decision.gene_self_report_scene_diff` 与 design_log，
+有报告时 assumptions 具名记功数与基线。
+
+边界：即便 diff-bound 增加也不证明是规划者造成的——
+brief、场地、类型、种子在两版之间也可能变了，
+`baseline_basis` 把基线是什么写在回执里，判断不被
+暗示替代；no-signal 基因的深化仍不可测，eval 维度
+尚未消费本回执，LLM 真跑待 BYOK key。
+
 ## 诚实边界
 
 - 自报是**规划者的声称 + 引用的程序证据文本**，不是测量：

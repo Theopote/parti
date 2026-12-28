@@ -1720,3 +1720,195 @@ def gene_deepening_self_report_receipt(
                  "side by side per report with per-face "
                  "counts and merges none of them"),
     }
+
+
+SCENE_DIFF_STATUSES = (
+    "diff_bound_signal_increased",
+    "signal_present_no_diff",
+    "signal_absent_in_current_scene",
+    "signal_decreased",
+    "unbindable_no_scene_signal",
+    "unbound_no_baseline",
+    "unbound_baseline_style_mismatch",
+    "not_self_reported_no_diff_credit",
+)
+
+
+def _expression_rows(receipt, label):
+    if not isinstance(receipt, dict) or not isinstance(
+            receipt.get("genes"), list):
+        raise ValueError(
+            f"{label} expression receipt must be a dict with "
+            f"a genes list; refusing to diff around it")
+    rows = {}
+    for row in receipt["genes"]:
+        gene_id = row.get("gene_id") if isinstance(
+            row, dict) else None
+        if not gene_id or gene_id in rows:
+            raise ValueError(
+                f"{label} expression receipt has missing or "
+                f"duplicate gene_id {gene_id!r}; refusing an "
+                f"ambiguous diff")
+        count = row.get("count")
+        if count is not None and (
+                isinstance(count, bool)
+                or not isinstance(count, int) or count < 0):
+            raise ValueError(
+                f"{label} expression count for {gene_id!r} "
+                f"is {count!r}, not a non-negative int or "
+                f"None; refusing to diff it")
+        rows[gene_id] = row
+    return rows
+
+
+def self_report_scene_diff_receipt(
+        self_report_receipt, current_expression,
+        baseline_expression=None, *,
+        baseline_basis="no_baseline_supplied") -> dict:
+    """Bind self-reports to a machine-checkable scene diff.
+
+    Increment 117, queue item 3 (Mlin's 2026-12-27 rule: a
+    self-report channel must bind to a checkable scene
+    difference or credit nothing). Increments 103-112 record
+    the planner's claim and check its cited program
+    statements, but presence of a registered emission in the
+    current scene alone credits nothing -- increment 101
+    established emission is preset/typology driven. So the
+    only credited state here is
+    ``diff_bound_signal_increased``: the gene has a
+    registered signal, a baseline expression receipt for the
+    *same style* was supplied, and the signal count strictly
+    increased against that baseline. Every other
+    self-reported claim is named and uncredited:
+    ``unbindable_no_scene_signal`` (no registered signal
+    exists to diff), ``unbound_no_baseline``,
+    ``unbound_baseline_style_mismatch`` (counts across
+    styles are not comparable),
+    ``signal_present_no_diff`` (already emitted in the
+    baseline; presence is the preset's, not the claim's),
+    ``signal_absent_in_current_scene`` and
+    ``signal_decreased``. Invalid reports are listed as
+    ``not_self_reported_no_diff_credit`` and never diffed
+    into credit. The self-report classification itself is
+    not rewritten, no merged score is computed, and even a
+    diff-bound increase does not prove the planner caused
+    it -- brief, site, typology or seed may also have
+    changed between the two designs; ``baseline_basis``
+    names what the baseline is so that judgement stays
+    visible instead of implied.
+    """
+    if not isinstance(self_report_receipt, dict) or not \
+            isinstance(self_report_receipt.get("reports"),
+                       list):
+        raise ValueError(
+            "self_report_receipt must be a dict with a "
+            "reports list; refusing to bind around it")
+    style_id = self_report_receipt.get("style_id")
+    gene_set = self_report_receipt.get("gene_set")
+    current_rows = _expression_rows(
+        current_expression, "current")
+    if current_expression.get("style_id") != style_id or \
+            current_expression.get("gene_set") != gene_set:
+        raise ValueError(
+            f"current expression receipt style/gene_set "
+            f"{current_expression.get('style_id')!r}/"
+            f"{current_expression.get('gene_set')!r} does "
+            f"not match self-report receipt "
+            f"{style_id!r}/{gene_set!r}; refusing to bind "
+            f"a claim to another design's scene")
+    baseline_rows = None
+    baseline_style = None
+    if baseline_expression is not None:
+        baseline_rows = _expression_rows(
+            baseline_expression, "baseline")
+        baseline_style = baseline_expression.get("style_id")
+    counts = {status: 0 for status in SCENE_DIFF_STATUSES}
+    counts["self_reported_total"] = 0
+    counts["scene_diff_credited"] = 0
+    rows, seen = [], set()
+    for report in self_report_receipt["reports"]:
+        gene_id = report.get("gene_id") if isinstance(
+            report, dict) else None
+        if not gene_id or gene_id in seen:
+            raise ValueError(
+                f"self-report receipt has missing or "
+                f"duplicate gene_id {gene_id!r}; refusing "
+                f"an ambiguous diff")
+        seen.add(gene_id)
+        spec = EMISSION_SIGNALS.get((gene_set, gene_id))
+        current_count = baseline_count = delta = None
+        if report.get("status") != "self_reported":
+            status = "not_self_reported_no_diff_credit"
+        else:
+            counts["self_reported_total"] += 1
+            if spec is None:
+                status = "unbindable_no_scene_signal"
+            elif baseline_rows is None:
+                status = "unbound_no_baseline"
+                current_count = _signal_count(
+                    current_rows, gene_id, "current")
+            elif baseline_style != style_id:
+                status = "unbound_baseline_style_mismatch"
+                current_count = _signal_count(
+                    current_rows, gene_id, "current")
+            else:
+                current_count = _signal_count(
+                    current_rows, gene_id, "current")
+                baseline_count = _signal_count(
+                    baseline_rows, gene_id, "baseline")
+                delta = current_count - baseline_count
+                if delta > 0:
+                    status = "diff_bound_signal_increased"
+                elif delta < 0:
+                    status = "signal_decreased"
+                elif current_count:
+                    status = "signal_present_no_diff"
+                else:
+                    status = "signal_absent_in_current_scene"
+        credited = status == "diff_bound_signal_increased"
+        counts[status] += 1
+        counts["scene_diff_credited"] += int(credited)
+        rows.append({
+            "gene_id": gene_id,
+            "self_report_status": report.get("status"),
+            "status": status,
+            "scene_diff_credit": credited,
+            "channel": spec["channel"] if spec else None,
+            "match": spec["match"] if spec else None,
+            "scope": spec["scope"] if spec else
+                     _NO_SIGNAL_REASON,
+            "current_count": current_count,
+            "baseline_count": baseline_count,
+            "delta": delta})
+    return {
+        "style_id": style_id, "gene_set": gene_set,
+        "baseline_basis": baseline_basis,
+        "baseline_style_id": baseline_style,
+        "reports": rows, "counts": counts,
+        "note": ("a self-report is credited here only as "
+                 "diff_bound_signal_increased: registered "
+                 "signal, same-style baseline supplied, and "
+                 "signal count strictly increased against "
+                 "that baseline. Presence without a diff is "
+                 "the preset's, not the claim's; no-signal "
+                 "genes are unbindable and stay uncredited "
+                 "however sincere the claim; invalid "
+                 "reports earn no diff credit. The "
+                 "self-report classification is not "
+                 "rewritten and no merged score is "
+                 "computed. Even a diff-bound increase "
+                 "does not prove the planner caused it -- "
+                 "brief, site, typology or seed may also "
+                 "have changed; baseline_basis names the "
+                 "baseline so that stays visible"),
+    }
+
+
+def _signal_count(rows, gene_id, label):
+    row = rows.get(gene_id)
+    if row is None or row.get("count") is None:
+        raise ValueError(
+            f"{label} expression receipt has no signal "
+            f"count for {gene_id!r}; refusing to diff a "
+            f"stale receipt")
+    return row["count"]
