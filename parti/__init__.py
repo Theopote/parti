@@ -119,7 +119,8 @@ from .sculpt import (SCULPT_HANDLES, SculptDrag, SculptOp,
 from .aesthetic_checks import (AESTHETIC_CHECKS_SCHEMA,
                                AESTHETIC_DISTRIBUTION_SCHEMA,
                                aesthetic_checks_receipt,
-                               preset_aesthetic_distribution)
+                               preset_aesthetic_distribution,
+                               style_declared_thresholds)
 from .gene_retrieval import (GeneConflictProposal, GeneMatch,
                              GeneSelection, intent_terms,
                              select_genes_for_intent)
@@ -218,4 +219,5 @@ __all__ = [
     "evaluate_structure",
     "AESTHETIC_CHECKS_SCHEMA", "AESTHETIC_DISTRIBUTION_SCHEMA",
     "aesthetic_checks_receipt", "preset_aesthetic_distribution",
+    "style_declared_thresholds",
 ]

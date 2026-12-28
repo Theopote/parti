@@ -9,11 +9,13 @@ calibration data instead of an adopted line.
 import unittest
 
 from parti.aesthetic_checks import (aesthetic_checks_receipt,
-                                    preset_aesthetic_distribution)
+                                    preset_aesthetic_distribution,
+                                    style_declared_thresholds)
 from parti.compiler.types import (HybridCompileMetrics,
                                   HybridCompiledScene, KitInstance,
                                   ProfileSweep, ShellFace, ShellMesh)
-from parti.style import PRESETS
+from parti.style import (PRESETS, StyleDNA,
+                         _capability_gaps, parse_style_dna)
 
 
 def _face(kind, semantic, slot, pts):
@@ -95,11 +97,14 @@ class TestMeasurements(unittest.TestCase):
         self.assertEqual(
             checks["facade_depth_planes"]["value"], 2)
         for name, row in checks.items():
-            # Increment 128: the hand-built scene carries no
-            # tectonic kits, so uv_module_scale is named not
-            # measurable instead of measured-only.
+            # Increments 128/129: the hand-built scene carries
+            # no tectonic kits, so uv_module_scale and
+            # facade_material_count are named not measurable
+            # instead of measured-only.
             expected = ("not_measurable_named"
-                        if name == "uv_module_scale" else
+                        if name in ("uv_module_scale",
+                                    "facade_material_count")
+                        else
                         "measured_only_no_threshold_declared")
             self.assertEqual(row["status"], expected, name)
         self.assertEqual(receipt["warnings"], [])
@@ -222,9 +227,11 @@ class TestDeclaredThresholds(unittest.TestCase):
                         "min_ground_floor_ratio": 1.0},
             floor_heights_m=[3.0, 3.0])
         for name, row in receipt["checks"].items():
-            # Increment 128: uv_module_scale is named not
-            # measurable on this kit-less hand-built scene.
-            if name == "uv_module_scale":
+            # Increments 128/129: uv_module_scale and
+            # facade_material_count are named not measurable
+            # on this kit-less hand-built scene.
+            if name in ("uv_module_scale",
+                        "facade_material_count"):
                 self.assertEqual(row["status"],
                                  "not_measurable_named")
             elif row["status"] != \
@@ -645,6 +652,146 @@ class TestUvModuleScale(unittest.TestCase):
         findings = " ".join(dist["calibration_findings"])
         self.assertIn("declared UV tile modules", findings)
         self.assertIn("no preset binds one semantic", findings)
+
+
+class TestDeclaredStyleIntent(unittest.TestCase):
+    """Increment 129: StyleDNA max_materials/preferred_entry_cue."""
+
+    def _kit_scene(self):
+        scene = _south_wall()
+        scene.tectonic_kits = {"a": _kit([
+            _binding("primary_wall", "limestone", 2.0),
+            _binding("trim", "limestone", 2.0),
+            _binding("glass", "glass", 3.0, source="kit_glass",
+                     transparent=True),
+            _binding("accent", "mystery", 2.0,
+                     source="unknown_semantic_fallback")])}
+        return scene
+
+    def test_count_distinct_glass_counted_fallback_excluded(self):
+        row = aesthetic_checks_receipt(self._kit_scene())[
+            "checks"]["facade_material_count"]
+        self.assertEqual(row["status"],
+                         "measured_only_no_threshold_declared")
+        self.assertEqual(row["layer"], "L3")
+        self.assertEqual(row["penalty_code"], "MATERIAL_OVERLOAD")
+        self.assertEqual(
+            row["value"]["distinct_semantic_materials"], 2)
+        self.assertEqual(row["value"]["semantics"],
+                         ["glass", "limestone"])
+        self.assertEqual(row["value"]["transparent_semantics"],
+                         ["glass"])
+        self.assertEqual(row["value"]["fallback_bindings_named"],
+                         ["a:accent/mystery"])
+        self.assertIn("not visible area",
+                      row["basis"]["counted_not_seen_named"])
+
+    def test_max_materials_warns_by_name_only(self):
+        scene = self._kit_scene()
+        row = aesthetic_checks_receipt(
+            scene, thresholds={"max_materials": 1})["checks"][
+                "facade_material_count"]
+        self.assertEqual(
+            row["status"],
+            "named_warning_over_declared_max_materials")
+        self.assertIn("not a gate", row["warning"])
+        self.assertIn("does not prune", row["warning"])
+        ok = aesthetic_checks_receipt(
+            scene, thresholds={"max_materials": 2})["checks"][
+                "facade_material_count"]
+        self.assertEqual(ok["status"],
+                         "within_declared_threshold")
+        for bad in (0, -1, 1.5, True, "2"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                aesthetic_checks_receipt(
+                    scene, thresholds={"max_materials": bad})
+
+    def test_declared_max_unmeasurable_named(self):
+        row = aesthetic_checks_receipt(
+            _south_wall(), thresholds={"max_materials": 3})[
+                "checks"]["facade_material_count"]
+        self.assertEqual(row["status"], "not_measurable_named")
+        self.assertIn("could not be applied",
+                      row["basis"]
+                      ["declared_max_not_applied_named"])
+
+    def test_preferred_entry_cue_absent_and_present(self):
+        scene = _south_wall()
+        scene.instances += [_door(90), _window(120, 300)]
+        row = aesthetic_checks_receipt(
+            scene, thresholds={
+                "preferred_entry_cue": "canopy_or_porch"})[
+                    "checks"]["entry_readability"]
+        self.assertEqual(
+            row["status"],
+            "named_warning_missing_declared_entry_cue")
+        self.assertIn("canopy_or_porch", row["warning"])
+        self.assertIn("does not build", row["warning"])
+        scene2 = _south_wall()
+        scene2.instances += [_door(150), _window(90, 300)]
+        ok = aesthetic_checks_receipt(
+            scene2, thresholds={
+                "preferred_entry_cue":
+                    "wider_than_median_window"})["checks"][
+                        "entry_readability"]
+        self.assertEqual(ok["status"],
+                         "within_declared_threshold")
+        with self.assertRaises(ValueError):
+            aesthetic_checks_receipt(
+                scene, thresholds={
+                    "preferred_entry_cue": "red_door"})
+
+    def test_style_declaration_round_trip_and_gaps(self):
+        dna = parse_style_dna({
+            "id": "t", "name": "T", "max_materials": 4,
+            "preferred_entry_cue": "recessed_entry"})
+        declared = style_declared_thresholds(dna)
+        self.assertEqual(declared["thresholds"], {
+            "max_materials": 4,
+            "preferred_entry_cue": "recessed_entry"})
+        self.assertEqual(declared["unset_named"], [])
+        gaps = " ".join(g.detail for g in
+                        _capability_gaps(None, dna))
+        self.assertIn("does not prune", gaps)
+        self.assertIn("does not generate", gaps)
+        nested = parse_style_dna({
+            "style_id": "n", "meta": {"name": "N"},
+            "5_material_and_weathering": {"max_materials": 3},
+            "6_lighting_and_atmosphere": {
+                "preferred_entry_cue": "entrance_light"}})
+        self.assertEqual(nested.max_materials, 3)
+        self.assertEqual(nested.preferred_entry_cue,
+                         "entrance_light")
+        unset = style_declared_thresholds(PRESETS["plain"])
+        self.assertEqual(unset["thresholds"], {})
+        self.assertEqual(unset["unset_named"],
+                         ["max_materials",
+                          "preferred_entry_cue"])
+        for bad in ({"max_materials": 21},
+                    {"max_materials": True},
+                    {"preferred_entry_cue": "red_door"}):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                parse_style_dna({"id": "t", "name": "T", **bad})
+        self.assertEqual(
+            StyleDNA(id="t", name="T").max_materials, 0)
+
+    def test_distribution_counts_and_unset_named_gap(self):
+        dist = preset_aesthetic_distribution()
+        counts = {}
+        for sid, row in dist["presets"].items():
+            count = row["facade_material_count"]
+            self.assertIsNotNone(count, sid)
+            counts[sid] = count["distinct_semantic_materials"]
+            self.assertEqual(
+                row["style_declarations"]["unset_named"],
+                ["max_materials", "preferred_entry_cue"], sid)
+        self.assertEqual(min(counts.values()), 4)
+        self.assertEqual(max(counts.values()), 5)
+        findings = " ".join(dist["calibration_findings"])
+        self.assertIn("distinct semantic materials", findings)
+        self.assertIn("unset (named gap", findings)
+        self.assertIn("13/13", findings)
+
 
 
 if __name__ == "__main__":

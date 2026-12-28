@@ -35,6 +35,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field, replace
 
+from .aesthetic_taxonomy import ENTRY_CUE_CATEGORIES
 from .ir import (DOCUMENT_SCHEMA_VERSION, BuildingPlan, Degradation,
                  Facade, MaterialPalette, RoomUse)
 from .massing import MassingParams, derive_massing
@@ -80,6 +81,9 @@ _FIELDS = {
     "weathering_rain_streak", "weathering_moss_height_m",
     "weathering_edge_wear", "lighting_wash_temp_k",
     "lighting_accent_targets",
+    # increment 129 (external aesthetic adoption, declaration
+    # only: 0 / "" = unset, no default is invented)
+    "max_materials", "preferred_entry_cue",
 }
 
 
@@ -158,6 +162,14 @@ class StyleDNA:
     # --- v1: 6 lighting & atmosphere (backend deferred; IR reserved)
     lighting_wash_temp_k: float = 0.0  # 0 = unset, else 1800..6500
     lighting_accent_targets: tuple = ()
+    # --- increment 129: declared aesthetic intent, checked by
+    # parti.aesthetic_checks against the compiled scene; style
+    # translation does not prune materials or generate the cue,
+    # and that limit is named as a capability gap when declared.
+    max_materials: int = 0       # 0 = unset, else distinct
+    # semantic materials the facade may bind (sanity 1..20)
+    preferred_entry_cue: str = ""  # "" = unset, else one of
+    # ENTRY_CUE_CATEGORIES (the cues increment 127 can measure)
 
     def wwr_map(self) -> dict:
         return dict(self.wwr_by_orientation)
@@ -350,6 +362,20 @@ class StyleDNA:
             if target not in ACCENT_TARGETS:
                 errs.append(f"lighting accent target must be one of "
                             f"{ACCENT_TARGETS}, got {target!r}")
+        if isinstance(self.max_materials, bool) \
+                or not isinstance(self.max_materials, int) \
+                or not 0 <= self.max_materials <= 20:
+            errs.append("max_materials must be an integer in "
+                        "[0, 20] (0 = unset; the bound is a "
+                        f"sanity limit, not taste), got "
+                        f"{self.max_materials!r}")
+        if self.preferred_entry_cue \
+                and self.preferred_entry_cue \
+                not in ENTRY_CUE_CATEGORIES:
+            errs.append("preferred_entry_cue must be '' (unset) "
+                        "or one of the measurable cue categories "
+                        f"{ENTRY_CUE_CATEGORIES}, got "
+                        f"{self.preferred_entry_cue!r}")
         return errs
 
 
@@ -502,6 +528,12 @@ def _nested_to_flat(data: dict, errs: list) -> dict:
         flat["lighting_wash_temp_k"] = d6["exterior_wash_temp_k"]
     if "accent_targets" in d6:
         flat["lighting_accent_targets"] = d6["accent_targets"]
+    # Increment 129 declarations ride the material/lighting
+    # dimensions in nested form; flat form takes them directly.
+    if "max_materials" in d5:
+        flat["max_materials"] = d5["max_materials"]
+    if "preferred_entry_cue" in d6:
+        flat["preferred_entry_cue"] = d6["preferred_entry_cue"]
     return flat
 
 
@@ -1142,6 +1174,18 @@ def _capability_gaps(plan: BuildingPlan, dna: StyleDNA) -> list:
         gap(f"exterior lighting ({dna.lighting_wash_temp_k:.0f} K, "
             f"accents {list(dna.lighting_accent_targets)}) desired; "
             "lighting backend deferred (IR reserved)")
+    if dna.max_materials:
+        gap(f"max_materials {dna.max_materials} declared; style "
+            "translation does not prune the material palette -- "
+            "the declaration is checked against the compiled "
+            "scene by aesthetic_checks (facade_material_count), "
+            "not enforced at generation")
+    if dna.preferred_entry_cue:
+        gap(f"preferred_entry_cue {dna.preferred_entry_cue!r} "
+            "declared; style translation does not generate the "
+            "cue -- its presence is checked against the "
+            "compiled scene by aesthetic_checks "
+            "(entry_readability), not enforced at generation")
     return gaps
 
 
@@ -1337,6 +1381,9 @@ _DISCRETE_BLEND = (
     "symmetry", "composition", "roof", "corner_treatment",
     "structure_exposure", "column_shape", "cantilever_strategy",
     "shading_type", "rhythm_pattern", "opening_shape",
+    # increment 129 declarations: discrete, never interpolated
+    # or silently dropped to unset
+    "max_materials", "preferred_entry_cue",
 )
 
 

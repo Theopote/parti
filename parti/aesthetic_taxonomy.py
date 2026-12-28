@@ -104,6 +104,16 @@ DIMENSION_LAYERS = {
     },
 }
 
+# Entry cue categories measured by increment 127 and named by
+# StyleDNA.preferred_entry_cue (increment 129): one vocabulary,
+# so a style cannot prefer a cue the check cannot see.
+ENTRY_CUE_CATEGORIES = (
+    "wider_than_median_window", "entrance_light",
+    "canopy_or_porch", "steps_or_stoop", "door_surround_trim",
+    "flanking_columns", "recessed_entry",
+    "gallery_or_eave_overhead",
+)
+
 # The deterministic checks of increments 124/126, same discipline.
 AESTHETIC_CHECK_LAYERS = {
     "homogeneous_facade_run_m": {
@@ -126,6 +136,9 @@ AESTHETIC_CHECK_LAYERS = {
     },
     "uv_module_scale": {
         "layer": "L3", "penalty_code": "UV_SCALE",
+    },
+    "facade_material_count": {
+        "layer": "L3", "penalty_code": "MATERIAL_OVERLOAD",
     },
 }
 
@@ -176,9 +189,15 @@ PENALTY_CODES = {
                        "material swamping the facade balance"),
         "coverage": "partially_covered_named",
         "coverage_basis": ("increment 124 measures material-slot "
-                           "area shares; slot shares are not "
-                           "semantic-material counts and no "
-                           "balance line is calibrated"),
+                           "area shares and increment 129 counts "
+                           "distinct semantic materials bound by "
+                           "the tectonic kits (fallback bindings "
+                           "excluded by name); absence warns only "
+                           "against a declared max_materials "
+                           "(caller threshold or StyleDNA field), "
+                           "no balance line is calibrated, and "
+                           "the 13 presets leave max_materials "
+                           "unset as a named gap"),
     },
     "WEAK_ENTRY": {
         "layer": "L4",
@@ -194,9 +213,12 @@ PENALTY_CODES = {
                            "columns, recess, gallery/eave "
                            "overhead); cue presence is not "
                            "readability from the approach, no "
-                           "cue count is a score, and StyleDNA "
-                           "preferred_entry_cue is still "
-                           "queued"),
+                           "cue count is a score, and increment "
+                           "129 lets a caller or StyleDNA declare "
+                           "preferred_entry_cue so absence of "
+                           "that named cue warns by name (the "
+                           "13 presets leave it unset as a "
+                           "named gap)"),
     },
     "UV_SCALE": {
         "layer": "L3",

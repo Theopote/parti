@@ -102,3 +102,17 @@ m/cm 是必踩的坑，拒绝带进核心。嵌套六维度 JSON 与扁平 v1 �
 分期未做：rhythm 生成端构图、柱位 keep-out 接入 openings、结构层
 （柱网反约束平面）、多盒体量（悬挑/退台/中庭）、装饰/遮阳/做旧/
 灯光几何后端、dimension_weights 杂交。
+
+## 六、声明式美学意图（增量 129）
+
+外部美学文件采纳第六条：`max_materials`（0=未声明，否则
+1–20 的 sanity 界）与 `preferred_entry_cue`（""=未声明，否则
+增量 127 可测的八类入口线索之一）两个声明字段。缺省不发明：
+13 套预设两字段全未填，分布回执具名缺口，逐套填值是风格
+决定不是校准输出。声明只被检查、不被生成端强制——转译不
+裁剪材料板、不生成入口线索，声明时以 capability_gap 出声；
+检查在 `parti/aesthetic_checks.py`（`facade_material_count`
+数 tectonic kit 绑定的不同语义材料、玻璃计入单列、fallback
+具名排除；`entry_readability` 对声明线索缺席具名警告），
+`style_declared_thresholds(dna)` 把声明转阈值、未声明具名。
+杂交时两字段按离散法则取近亲本并逐项点名，不插值不静默丢。

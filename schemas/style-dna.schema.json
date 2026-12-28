@@ -69,6 +69,9 @@
       },
       "type": "object"
     },
+    "max_materials": {
+      "type": "integer"
+    },
     "molding_complexity": {
       "type": "number"
     },
@@ -93,6 +96,9 @@
     },
     "panel_joint_module_m": {
       "type": "number"
+    },
+    "preferred_entry_cue": {
+      "type": "string"
     },
     "relief_depth_m": {
       "type": "number"

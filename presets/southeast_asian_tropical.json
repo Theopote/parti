@@ -47,6 +47,7 @@
     "roof": "thatch_atap",
     "wall": "timber_board"
   },
+  "max_materials": 0,
   "molding_complexity": 0.35,
   "name": "Southeast Asian tropical / stilt house, deep eave",
   "note": "",
@@ -56,6 +57,7 @@
   "ornament_nodes": [],
   "panel_joint_groove_m": 0.0,
   "panel_joint_module_m": 0.0,
+  "preferred_entry_cue": "",
   "relief_depth_m": 0.15,
   "rhythm_pattern": "A-B-A-B",
   "ridge_ornament": false,

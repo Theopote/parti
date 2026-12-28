@@ -33,6 +33,15 @@ the existing evaluation did not have:
   declared starting parameters (requested, not yet applied by
   a UE master material), so the check measures declared-module
   consistency, not rendered texel density.
+- declared style intent (increment 129, sixth adoption item):
+  StyleDNA ``max_materials`` / ``preferred_entry_cue`` (or the
+  same names as caller thresholds) checked against the compiled
+  scene -- distinct semantic materials bound by the tectonic
+  kits, and presence of the one named entry cue.  Declaration
+  only: generation does not prune materials or build the cue,
+  the 13 presets leave both fields unset as a named gap rather
+  than inventing values, and absence warns only against a
+  declaration.
 
 Calibration status is part of every receipt: the external numbers
 (15-20 m homogeneous facade, >= 3 depth planes, 70/20/10 material
@@ -52,7 +61,8 @@ import re
 from collections import defaultdict
 from statistics import median
 
-from .aesthetic_taxonomy import AESTHETIC_CHECK_LAYERS, LAYERS
+from .aesthetic_taxonomy import (AESTHETIC_CHECK_LAYERS,
+                                 ENTRY_CUE_CATEGORIES, LAYERS)
 from .compile import MATERIAL_SLOTS
 
 AESTHETIC_CHECKS_SCHEMA = "parti-aesthetic-checks-v1"
@@ -95,7 +105,8 @@ _THRESHOLD_KEYS = ("max_homogeneous_run_m", "min_depth_planes",
                    "material_share_tolerance",
                    "min_ground_floor_ratio",
                    "require_top_closure", "require_base_closure",
-                   "require_entry_cue", "uv_tile_range_m")
+                   "require_entry_cue", "uv_tile_range_m",
+                   "max_materials", "preferred_entry_cue")
 
 
 def _validate_scene(scene) -> None:
@@ -195,7 +206,62 @@ def _validate_thresholds(thresholds) -> dict:
                     "caller requires it); omit the key "
                     f"to not require it, got {thresholds[key]!r}")
             out[key] = True
+    if "max_materials" in thresholds:
+        value = thresholds["max_materials"]
+        if isinstance(value, bool) \
+                or not isinstance(value, int) or value < 1:
+            raise ValueError(
+                "threshold max_materials must be an integer "
+                f">= 1 when declared, got {value!r}; omit the "
+                "key to declare no material-count line")
+        out["max_materials"] = value
+    if "preferred_entry_cue" in thresholds:
+        value = thresholds["preferred_entry_cue"]
+        if value not in ENTRY_CUE_CATEGORIES:
+            raise ValueError(
+                "threshold preferred_entry_cue must name one "
+                "measurable cue category "
+                f"{list(ENTRY_CUE_CATEGORIES)}, got {value!r}; "
+                "a cue the check cannot see must not be "
+                "declared as if it could")
+        out["preferred_entry_cue"] = value
     return out
+
+
+def style_declared_thresholds(dna) -> dict:
+    """StyleDNA declarations -> aesthetic thresholds (inc. 129).
+
+    Only declared fields become thresholds; unset fields are
+    named in ``unset_named`` instead of acquiring a default.
+    The receipt states the boundary: these declarations are
+    checked against a compiled scene, generation does not
+    enforce them (see the capability gaps in parti.style).
+    """
+    errs = dna.validate()
+    if errs:
+        raise ValueError("invalid style DNA: " + "; ".join(errs))
+    thresholds = {}
+    unset = []
+    if dna.max_materials:
+        thresholds["max_materials"] = dna.max_materials
+    else:
+        unset.append("max_materials")
+    if dna.preferred_entry_cue:
+        thresholds["preferred_entry_cue"] = \
+            dna.preferred_entry_cue
+    else:
+        unset.append("preferred_entry_cue")
+    return {
+        "style_id": dna.id,
+        "thresholds": thresholds,
+        "unset_named": unset,
+        "basis": ("declaration only: max_materials counts "
+                  "distinct semantic materials bound by the "
+                  "tectonic kits and preferred_entry_cue names "
+                  "one measurable entry cue; neither is "
+                  "enforced at generation, and an unset field "
+                  "declares no line"),
+    }
 
 
 def _vertical_facade_faces(scene) -> list:
@@ -782,28 +848,18 @@ def _entry_readability(scene):
     return value, basis, without_cue, no_door
 
 
-def _uv_module_scale(scene):
-    """Declared triplanar tile modules from the scene's kits.
+def _kit_binding_rows(scene):
+    """(kits, rows) or (None, []) when the scene has no kits.
 
-    Returns (value, basis, outside_range_candidates) where value
-    is None when the scene carries no tectonic kits (hand-built
-    scenes) -- named not measurable, never guessed.  Malformed
-    kit data is a named ValueError: a tile module that cannot be
-    read must not silently drop out of the measurement.
-    Transparent bindings (glass) and unknown-semantic fallback
-    bindings are listed by name and excluded from the module
-    statistics: a glass tile is not a texture module, and a
-    fallback tile is a neutral placeholder, not a material
-    decision.
+    Shared by uv_module_scale (increment 128) and
+    facade_material_count (increment 129) so both read the same
+    bindings the same way.  Malformed kit data is a named
+    ValueError: a binding that cannot be read must not silently
+    drop out of either measurement.
     """
     kits = getattr(scene, "tectonic_kits", None)
     if kits is None or kits == {}:
-        return None, {
-            "reason": ("scene carries no tectonic_kits, so no "
-                       "declared triplanar tile module exists "
-                       "to measure; hand-built scenes name this "
-                       "instead of guessing a module"),
-        }, []
+        return None, []
     if not isinstance(kits, dict):
         raise ValueError(
             "scene.tectonic_kits must be a dict of style_id -> "
@@ -815,8 +871,8 @@ def _uv_module_scale(scene):
                 or not isinstance(kit.get("bindings"), list):
             raise ValueError(
                 f"tectonic kit {style_id!r} must be a dict "
-                "with a bindings list to measure UV module "
-                "scale")
+                "with a bindings list to measure kit "
+                "bindings")
         for binding in kit["bindings"]:
             if not isinstance(binding, dict):
                 raise ValueError(
@@ -831,14 +887,14 @@ def _uv_module_scale(scene):
                 raise ValueError(
                     f"tectonic kit {style_id!r} binding needs "
                     "non-empty slot_name and semantic to name "
-                    f"its tile module, got {binding!r}")
+                    f"its material, got {binding!r}")
             if isinstance(tile, bool) \
                     or not isinstance(tile, (int, float)) \
                     or not math.isfinite(tile) or tile <= 0:
                 raise ValueError(
                     f"tectonic kit {style_id!r} binding "
                     f"{slot_name}/{semantic} triplanar_tile_m "
-                    f"must be a positive finite number, got "
+                    "must be a positive finite number, got "
                     f"{tile!r}")
             rows.append({
                 "style_id": style_id,
@@ -849,6 +905,89 @@ def _uv_module_scale(scene):
                 "transparent": bool(
                     binding.get("transparent", False)),
             })
+    return kits, rows
+
+
+def _facade_material_count(scene):
+    """Distinct semantic materials bound by the scene's kits.
+
+    Increment 129: the count max_materials declares against.
+    Unknown-semantic fallback bindings are listed by name and
+    excluded (a neutral placeholder is not a material decision,
+    same rule as increment 128); transparent bindings (glass)
+    are counted -- glass competes on the facade like any other
+    material -- and listed separately so the composition of
+    the count is visible.  No kits -> named not measurable.
+    """
+    kits, rows = _kit_binding_rows(scene)
+    if kits is None:
+        return None, {
+            "reason": ("scene carries no tectonic_kits, so no "
+                       "bound semantic materials exist to "
+                       "count; hand-built scenes name this "
+                       "instead of guessing a count"),
+        }
+    counted = [r for r in rows
+               if r["source"] != "unknown_semantic_fallback"]
+    fallback_named = [
+        f"{r['style_id']}:{r['slot_name']}/{r['semantic']}"
+        for r in rows
+        if r["source"] == "unknown_semantic_fallback"]
+    semantics = sorted({r["semantic"] for r in counted})
+    transparent = sorted({r["semantic"] for r in counted
+                          if r["transparent"]})
+    basis = {
+        "definition": ("distinct semantic materials bound by "
+                       "the scene's tectonic kits; one semantic "
+                       "bound in several slots counts once"),
+        "counted_not_seen_named": (
+            "bindings are declared kit composition, not "
+            "visible area: a bound material hidden on the "
+            "compiled facade still counts, and area balance "
+            "is facade_material_share, a separate check"),
+        "semantics": semantics,
+        "transparent_semantics_counted_named": transparent,
+        "fallback_bindings_excluded_named": fallback_named,
+        "bindings": rows,
+    }
+    if not counted:
+        basis["reason"] = (
+            "every kit binding is an unknown-semantic "
+            "fallback, so no declared material exists to "
+            "count")
+        return None, basis
+    value = {
+        "kits_measured": len(kits),
+        "distinct_semantic_materials": len(semantics),
+        "semantics": semantics,
+        "transparent_semantics": transparent,
+        "fallback_bindings_named": fallback_named,
+    }
+    return value, basis
+
+
+def _uv_module_scale(scene):
+    """Declared triplanar tile modules from the scene's kits.
+
+    Returns (value, basis, outside_range_candidates) where value
+    is None when the scene carries no tectonic kits (hand-built
+    scenes) -- named not measurable, never guessed.  Malformed
+    kit data is a named ValueError: a tile module that cannot be
+    read must not silently drop out of the measurement.
+    Transparent bindings (glass) and unknown-semantic fallback
+    bindings are listed by name and excluded from the module
+    statistics: a glass tile is not a texture module, and a
+    fallback tile is a neutral placeholder, not a material
+    decision.
+    """
+    kits, rows = _kit_binding_rows(scene)
+    if kits is None:
+        return None, {
+            "reason": ("scene carries no tectonic_kits, so no "
+                       "declared triplanar tile module exists "
+                       "to measure; hand-built scenes name this "
+                       "instead of guessing a module"),
+        }, []
     measured = [r for r in rows if not r["transparent"]
                 and r["source"] != "unknown_semantic_fallback"]
     fallback_named = [
@@ -926,7 +1065,7 @@ def _uv_module_scale(scene):
 
 def aesthetic_checks_receipt(scene, thresholds=None,
                              floor_heights_m=None) -> dict:
-    """Seven deterministic facade measurements for one scene.
+    """Eight deterministic facade measurements for one scene.
 
     ``thresholds`` is opt-in: without it every check is
     ``measured_only_no_threshold_declared``.  With it, a check
@@ -1234,38 +1373,55 @@ def aesthetic_checks_receipt(scene, thresholds=None,
                     "within_declared_threshold", closure_value,
                     closure_basis, declared_req)
 
-    # 6. Entry cue existence (increment 127).
+    # 6. Entry cue existence (increment 127) against a
+    # declared requirement and/or preferred cue (increment 129).
     entry_value, entry_basis, doors_without_cue, no_door = \
         _entry_readability(scene)
-    if declared.get("require_entry_cue") is None:
+    require_cue = declared.get("require_entry_cue")
+    preferred_cue = declared.get("preferred_entry_cue")
+    if require_cue is None and preferred_cue is None:
         checks["entry_readability"] = _check(
             "measured_only_no_threshold_declared",
             entry_value, entry_basis)
     else:
         lacking = []
-        if doors_without_cue:
+        if require_cue and doors_without_cue:
             lacking.append(
                 "entrance door(s) with no named cue category: "
                 + ", ".join(doors_without_cue))
+        if preferred_cue and preferred_cue not in \
+                entry_value["cue_categories_present"]:
+            lacking.append(
+                f"declared preferred_entry_cue "
+                f"{preferred_cue!r} is absent from every "
+                "entrance door (cues present: "
+                + (", ".join(
+                    entry_value["cue_categories_present"])
+                   or "none") + ")")
         if no_door:
             lacking.append(
                 "building(s) with no entrance door named: "
                 + ", ".join(no_door))
+        declared_req = {}
+        if require_cue:
+            declared_req["require_entry_cue"] = True
+        if preferred_cue:
+            declared_req["preferred_entry_cue"] = preferred_cue
         if lacking:
             warning = (
                 "entry_readability: " + "; ".join(lacking)
                 + " (named warning against the declared "
                 "requirement, not a gate; a quiet cue-less "
-                "entry can be a style decision)")
+                "entry can be a style decision, and generation "
+                "does not build the preferred cue)")
             warnings.append(warning)
             checks["entry_readability"] = _check(
                 "named_warning_missing_declared_entry_cue",
-                entry_value, entry_basis,
-                {"require_entry_cue": True}, warning)
+                entry_value, entry_basis, declared_req, warning)
         else:
             checks["entry_readability"] = _check(
                 "within_declared_threshold", entry_value,
-                entry_basis, {"require_entry_cue": True})
+                entry_basis, declared_req)
 
     # 7. UV module scale (increment 128).
     uv_value, uv_basis, uv_measured = _uv_module_scale(scene)
@@ -1309,6 +1465,42 @@ def aesthetic_checks_receipt(scene, thresholds=None,
             checks["uv_module_scale"] = _check(
                 "within_declared_threshold", uv_value,
                 uv_basis, {"uv_tile_range_m": uv_range})
+
+    # 8. Facade material count (increment 129).
+    count_value, count_basis = _facade_material_count(scene)
+    max_materials = declared.get("max_materials")
+    if count_value is None:
+        if max_materials is not None:
+            count_basis["declared_max_not_applied_named"] = (
+                f"declared max_materials {max_materials} "
+                "could not be applied: no bound semantic "
+                "materials were measurable")
+        checks["facade_material_count"] = _check(
+            "not_measurable_named", None, count_basis)
+    elif max_materials is None:
+        checks["facade_material_count"] = _check(
+            "measured_only_no_threshold_declared",
+            count_value, count_basis)
+    elif count_value["distinct_semantic_materials"] \
+            > max_materials:
+        warning = (
+            "facade_material_count: "
+            f"{count_value['distinct_semantic_materials']} "
+            "distinct semantic materials bound ("
+            + ", ".join(count_value["semantics"])
+            + f") exceeds the declared max_materials "
+            f"{max_materials} (named warning against the "
+            "declared line, not a gate; generation does not "
+            "prune the palette to meet it)")
+        warnings.append(warning)
+        checks["facade_material_count"] = _check(
+            "named_warning_over_declared_max_materials",
+            count_value, count_basis,
+            {"max_materials": max_materials}, warning)
+    else:
+        checks["facade_material_count"] = _check(
+            "within_declared_threshold", count_value,
+            count_basis, {"max_materials": max_materials})
 
     # Increment 125: L1-L4 label + PenaltyCode name per check
     # (presentation/naming only; no layer roll-up, no deduction).
@@ -1385,6 +1577,10 @@ def preset_aesthetic_distribution() -> dict:
                 checks["entry_readability"]["value"],
             "uv_module_scale":
                 checks["uv_module_scale"]["value"],
+            "facade_material_count":
+                checks["facade_material_count"]["value"],
+            "style_declarations":
+                style_declared_thresholds(PRESETS[style_id]),
         }
 
     def summary(key):
@@ -1497,6 +1693,31 @@ def preset_aesthetic_distribution() -> dict:
                if inconsistent_presets else
                "; no preset binds one semantic material at "
                "two tile sizes"))
+
+    counts = [row["facade_material_count"]
+              ["distinct_semantic_materials"]
+              for row in rows.values()
+              if row["facade_material_count"]]
+    unset_max = sorted(
+        sid for sid, row in rows.items()
+        if "max_materials" in
+        row["style_declarations"]["unset_named"])
+    unset_cue = sorted(
+        sid for sid, row in rows.items()
+        if "preferred_entry_cue" in
+        row["style_declarations"]["unset_named"])
+    if counts:
+        findings.append(
+            f"distinct semantic materials bound per preset on "
+            f"this baseline: {min(counts)}-{max(counts)} "
+            f"across {len(counts)} presets (declared kit "
+            "composition, not visible area); "
+            f"max_materials is unset (named gap, no value "
+            f"invented) for {len(unset_max)}/{len(rows)} "
+            "presets and preferred_entry_cue unset for "
+            f"{len(unset_cue)}/{len(rows)} -- filling either "
+            "is a per-style decision, not a calibration "
+            "output")
 
     return {
         "schema": AESTHETIC_DISTRIBUTION_SCHEMA,

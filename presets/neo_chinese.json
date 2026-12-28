@@ -60,6 +60,7 @@
     "roof": "matte_grey_clay_tile",
     "wall": "white_lime_plaster"
   },
+  "max_materials": 0,
   "molding_complexity": 0.35,
   "name": "Neo-Chinese / Tang-inspired",
   "note": "",
@@ -80,6 +81,7 @@
   ],
   "panel_joint_groove_m": 0.015,
   "panel_joint_module_m": 1.2,
+  "preferred_entry_cue": "",
   "relief_depth_m": 0.2,
   "rhythm_pattern": "A-B-A-B-A",
   "ridge_ornament": true,

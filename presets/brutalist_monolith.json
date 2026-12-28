@@ -30,6 +30,7 @@
     "roof": "board_formed_concrete",
     "wall": "board_formed_concrete"
   },
+  "max_materials": 0,
   "molding_complexity": 0.1,
   "name": "Brutalist monolith / beton brut megastructure",
   "note": "",
@@ -39,6 +40,7 @@
   "ornament_nodes": [],
   "panel_joint_groove_m": 0.02,
   "panel_joint_module_m": 2.4,
+  "preferred_entry_cue": "",
   "relief_depth_m": 0.6,
   "rhythm_pattern": "A-A-B-A-A",
   "ridge_ornament": false,

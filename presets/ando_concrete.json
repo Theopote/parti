@@ -24,6 +24,7 @@
     "roof": "exposed_concrete",
     "wall": "exposed_concrete"
   },
+  "max_materials": 0,
   "molding_complexity": 0.0,
   "name": "Minimal exposed concrete",
   "note": "",
@@ -33,6 +34,7 @@
   "ornament_nodes": [],
   "panel_joint_groove_m": 0.01,
   "panel_joint_module_m": 1.8,
+  "preferred_entry_cue": "",
   "relief_depth_m": 0.3,
   "rhythm_pattern": "",
   "ridge_ornament": false,

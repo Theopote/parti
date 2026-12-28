@@ -34,8 +34,9 @@ class TaxonomyCompletenessTest(unittest.TestCase):
              "facade_material_share",
              "ground_floor_height_ratio", "facade_closure",
              # Increment 127 added entry_readability,
-             # increment 128 uv_module_scale.
-             "entry_readability", "uv_module_scale"})
+             # 128 uv_module_scale, 129 facade_material_count.
+             "entry_readability", "uv_module_scale",
+             "facade_material_count"})
         for row in AESTHETIC_CHECK_LAYERS.values():
             self.assertIn(row["layer"], LAYERS)
             if row["penalty_code"] is not None:
