@@ -946,6 +946,9 @@ class ArchitectSession:
         # actually output, for the evidence room-citation
         # cross-check; None until an LLM program exists.
         _llm_program_room_ids = None
+        # Increment 106: that program's declared adjacent_to
+        # map, for the evidence adjacency-statement check.
+        _llm_program_adjacencies = None
         # Increment 99: entries actually supplied to the LLM
         # (pre-LLM derivation); None when no site_context was
         # supplied to an attempted LLM call.
@@ -1128,6 +1131,9 @@ class ArchitectSession:
                     prog = llm_prog
                     _llm_program_room_ids = [r.id for r in
                                              llm_prog.rooms]
+                    _llm_program_adjacencies = {
+                        r.id: list(r.adjacent_to)
+                        for r in llm_prog.rooms}
                     decision.source = "llm_planner"
                     _llm_consulted = True
                     _llm_gap_texts = [
@@ -1517,6 +1523,9 @@ class ArchitectSession:
                     if _llm_consulted else None),
                 program_room_ids=(
                     _llm_program_room_ids
+                    if _llm_consulted else None),
+                program_adjacencies=(
+                    _llm_program_adjacencies
                     if _llm_consulted else None)))
         _sr = decision.gene_deepening_self_report
         _sr_counts = _sr["counts"]
@@ -1548,6 +1557,32 @@ class ArchitectSession:
                     f"{_check.get('unknown_room_ids')}); claim "
                     f"recorded as self_reported, evidence not "
                     f"verified beyond room citations"))
+            # Increment 106: a credited claim stating an
+            # adjacency the output program does not declare
+            # (or naming a room it does not have, or citing
+            # one while no program could be named) is named
+            # the same way. no_adjacency_citation is NOT
+            # degraded: evidence may rest on area/daylight
+            # instead of adjacency.
+            _adj = _row.get("evidence_adjacency_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _adj.get("status") in (
+                        "undeclared_adjacency_cited",
+                        "unknown_room_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence adjacency "
+                    f"check {_adj['status']}: cited pairs "
+                    f"{_adj.get('cited_pairs')} against output "
+                    f"program declared adjacencies "
+                    f"{_sr.get('program_adjacencies')} "
+                    f"(undeclared "
+                    f"{_adj.get('undeclared_pairs')}, unknown "
+                    f"rooms {_adj.get('unknown_room_ids')}); "
+                    f"claim recorded as self_reported, "
+                    f"adjacency evidence not verified"))
         if _sr_counts["partial_total"] or _sr_counts[
                 "invalid_reports"]:
             decision.assumptions.append(
@@ -1565,8 +1600,13 @@ class ArchitectSession:
                 f"decision.gene_deepening_self_report, not a "
                 f"measurement (evidence room citations checked "
                 f"separately: "
-                f"{_sr['evidence_room_check_counts']}, "
-                f"crediting no deepening), and no gene "
+                f"{_sr['evidence_room_check_counts']}; "
+                f"evidence adjacency statements checked "
+                f"separately: "
+                f"{_sr['evidence_adjacency_check_counts']}, "
+                f"a verified pair proving only the "
+                f"adjacent_to declaration, crediting no "
+                f"deepening), and no gene "
                 f"capability, disposition or emission state "
                 f"was upgraded")
         if decision.is_masterplan:

@@ -1,4 +1,4 @@
-# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97，site_strategy 处置回执增量 99，partial 焦点处置回执增量 100，gene_expression 逐设计发射三态增量 102，自报回执消费增量 104，证据房间引用核对增量 105）
+# Planner 推理评测基准（增量 88，gene_selection 增量 90，iteration_context 增量 94，candidate_selection 增量 95，site_strategy 增量 96，llm 记录分支假 provider 契约首测增量 97，site_strategy 处置回执增量 99，partial 焦点处置回执增量 100，gene_expression 逐设计发射三态增量 102，自报回执消费增量 104，证据房间引用核对增量 105，证据邻接陈述核对增量 106）
 
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
@@ -38,8 +38,11 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   `room:<id>` 引用另与输出程序房间集核对、四态分列
   （verified / unknown_room_cited / no_room_citation /
   program_unavailable，逐例+汇总、未知房间 id 清单），
-  不改写自报分类，证据其余文本与程序是否属实仍不核
-  （not_claimed 具名）。
+  不改写自报分类；增量 106 起显式
+  `adjacent(room:<a>,room:<b>)` 陈述另与输出程序
+  `adjacent_to` 声明表核对、五态分列（verified 只证声明
+  存在、不证求解后真相邻，逐例+汇总未声明对清单），
+  证据其余文本与程序是否属实仍不核（not_claimed 具名）。
 - `gene_selection`（增量 90）：意图基因检索子集——入选理由分列
   （intent_match / program_match（增量 93 声明用途词扩展）/
   dimension_coverage / coverage_fallback），
@@ -231,3 +234,23 @@ room:sky_garden 记 unknown_room_cited 且 id 点名，自报
 分类不变。边界：只证引用房间存在，邻接/面积/采光等
 其余证据文本未核，verified 不记深化之功，LLM 是否按
 语法引用待 BYOK key 真跑。
+
+## 证据邻接陈述核对（增量 106，2026-12-28）
+
+候选 s：program_evidence 的邻接陈述定为显式语法
+`adjacent(room:<a>,room:<b>)`（系统提示同步明令，只能写
+自己输出 `adjacent_to` 声明过的对），回执以 LLM 输出
+程序的声明表核对，维度分列
+`self_report_evidence_adjacency_check_counts`（verified /
+undeclared_adjacency_cited / unknown_room_cited /
+no_adjacency_citation / program_unavailable）与 verified /
+未声明基因、未声明对及未知房间 id 清单，汇总同口径；
+harness 以回执记录的声明表+证据文本重算逐报告核对，
+篡改具名 mismatch。假 provider 探针：供给内 partial 报
+真邻接 adjacent(room:living,room:kitchen) 记 verified，
+gap 报假邻接 adjacent(room:living,room:bed_main) 记
+undeclared_adjacency_cited 且对点名，自报分类不变。
+no_adjacency_citation 只计数不算失败（证据可倚靠面积/
+采光）。边界：verified 只证 `adjacent_to` 声明存在，
+不证求解后布局真相邻、不记深化之功，面积/采光等其余
+证据文本未核，LLM 是否按语法陈述待 BYOK key 真跑。

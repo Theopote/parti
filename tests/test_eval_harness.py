@@ -286,6 +286,23 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertIn(
             "self_report_evidence_room_check_mismatch:"
             "roof_hierarchy", dim["self_report_mismatches"])
+        # Increment 106: same for the adjacency-statement
+        # check (here: no_adjacency_citation dressed as a
+        # verified declared pair).
+        forged = copy.deepcopy(honest)
+        forged["reports"][0]["evidence_adjacency_check"] = {
+            "status": "verified",
+            "cited_pairs": [["living", "kitchen"]],
+            "verified_pairs": [["living", "kitchen"]],
+            "undeclared_pairs": [], "unknown_pairs": [],
+            "unknown_room_ids": []}
+        decision.gene_deepening_self_report = forged
+        dim = _gene_expression_dimension(result)
+        self.assertFalse(
+            dim["self_report_receipt_matches_recomputed"])
+        self.assertIn(
+            "self_report_evidence_adjacency_check_mismatch:"
+            "roof_hierarchy", dim["self_report_mismatches"])
 
     def test_gene_self_report_fake_provider_partial_and_gap(self):
         # Fake provider (mock translate, no network) reports
@@ -300,11 +317,18 @@ class EvalHarnessTests(unittest.TestCase):
 
         # Increment 105 probe: the supplied partial claim cites
         # a real room of the fake provider's house program, the
-        # gap claim cites a room it does not have.
+        # gap claim cites a room it does not have. Increment
+        # 106: the partial claim also states a declared
+        # adjacency (living declares kitchen), the gap claim
+        # an undeclared pair of real rooms (living/bed_main).
         r, calls = self._run_llm_fake_provider(reports=[
-            report("roof_hierarchy", "room:living raised hall"),
+            report("roof_hierarchy",
+                   "adjacent(room:living,room:kitchen) "
+                   "raised hall"),
             report("painting_caisson",
-                   "room:sky_garden caisson")])
+                   "room:sky_garden "
+                   "adjacent(room:living,room:bed_main) "
+                   "caisson")])
         self.assertEqual(len(calls), 5)
         g = r["cases"][0]["dimensions"]["gene_expression"]
         self.assertTrue(g["self_report_planner_consulted"])
@@ -360,6 +384,31 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertEqual(
             agg["self_report_evidence_unknown_room_ids"],
             ["sky_garden"])
+        # Adjacency check counted separately again, status
+        # classification unchanged: verified 1 (declared
+        # pair), undeclared 1 (real rooms, no declaration).
+        self.assertEqual(
+            g["self_report_evidence_adjacency_check_counts"], {
+                "verified": 1,
+                "undeclared_adjacency_cited": 1,
+                "unknown_room_cited": 0,
+                "no_adjacency_citation": 0,
+                "program_unavailable": 0})
+        self.assertEqual(
+            g["self_report_evidence_adjacency_verified_"
+              "gene_ids"], ["roof_hierarchy"])
+        self.assertEqual(
+            g["self_report_evidence_adjacency_undeclared_"
+              "gene_ids"], ["painting_caisson"])
+        self.assertEqual(
+            g["self_report_evidence_adjacency_undeclared_"
+              "pairs"], [["living", "bed_main"]])
+        self.assertEqual(
+            agg["self_report_evidence_adjacency_check_counts"]
+            ["verified"], 1)
+        self.assertEqual(
+            agg["self_report_evidence_adjacency_undeclared_"
+                "pairs"], [["living", "bed_main"]])
         # The claim did not leak into emission: emitted ids
         # are scene signals only, roof_hierarchy has none.
         self.assertNotIn("roof_hierarchy",

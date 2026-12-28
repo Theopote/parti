@@ -4,6 +4,11 @@ Increment 105 (candidate r) adds the evidence room-citation
 cross-check: explicit ``room:<id>`` citations in
 program_evidence checked against the output program's rooms,
 counted separately, never rewriting the self-report status.
+Increment 106 (candidate s) adds the evidence
+adjacency-statement cross-check: explicit
+``adjacent(room:<a>,room:<b>)`` statements checked against
+the output program's declared ``adjacent_to`` map, counted
+separately from the room check, never rewriting the status.
 
 Candidate p of the AI-architect reasoning line. Increment 101
 found 68 of 87 partial genes have no compiled-scene emission
@@ -27,6 +32,7 @@ from parti.architect_agent import ArchitectSession, DesignBrief
 from parti.examples import house
 from parti.gene_expression import (
     gene_deepening_self_report_receipt,
+    program_evidence_adjacency_check,
     program_evidence_room_check)
 from parti.llm import (GeneDeepeningReport, ProgramParseError,
                        ProgramTranslation, parse_program_json)
@@ -297,6 +303,185 @@ class TestEvidenceRoomCheck(unittest.TestCase):
         self.assertTrue(any(
             "evidence room citations checked separately" in a
             for a in result.decision.assumptions))
+
+
+class TestEvidenceAdjacencyCheck(unittest.TestCase):
+    ADJ = {"entry": ["living"], "living": ["kitchen", "entry"],
+           "kitchen": ["living"], "bed_main": []}
+    ROOMS = ["entry", "living", "kitchen", "bed_main"]
+
+    def test_check_statuses_named(self):
+        # Declared in either direction verifies; the reversed
+        # restatement of the same pair is one citation, not two.
+        verified = program_evidence_adjacency_check(
+            "adjacent(room:living,room:kitchen) and again "
+            "adjacent(room:kitchen, room:living)",
+            self.ADJ, self.ROOMS)
+        self.assertEqual(verified["status"], "verified")
+        self.assertEqual(verified["cited_pairs"],
+                         [["living", "kitchen"]])
+        self.assertEqual(verified["verified_pairs"],
+                         [["living", "kitchen"]])
+        # Both rooms real, pair never declared: named, with
+        # the pair listed -- the claim increment 105 could
+        # not catch.
+        undeclared = program_evidence_adjacency_check(
+            "adjacent(room:living,room:bed_main)",
+            self.ADJ, self.ROOMS)
+        self.assertEqual(undeclared["status"],
+                         "undeclared_adjacency_cited")
+        self.assertEqual(undeclared["undeclared_pairs"],
+                         [["living", "bed_main"]])
+        # Self-adjacency can never be declared, so it reads
+        # undeclared, not verified.
+        self.assertEqual(
+            program_evidence_adjacency_check(
+                "adjacent(room:living,room:living)",
+                self.ADJ, self.ROOMS)["status"],
+            "undeclared_adjacency_cited")
+        unknown = program_evidence_adjacency_check(
+            "adjacent(room:living,room:sky_garden)",
+            self.ADJ, self.ROOMS)
+        self.assertEqual(unknown["status"], "unknown_room_cited")
+        self.assertEqual(unknown["unknown_room_ids"],
+                         ["sky_garden"])
+        self.assertEqual(unknown["unknown_pairs"],
+                         [["living", "sky_garden"]])
+        # No adjacency statement is counted, not failed:
+        # evidence may rest on area/daylight instead. Free
+        # text claiming adjacency without the syntax is the
+        # same unparseable state, named as such.
+        self.assertEqual(
+            program_evidence_adjacency_check(
+                "room:living 40m2 south daylight",
+                self.ADJ, self.ROOMS)["status"],
+            "no_adjacency_citation")
+        self.assertEqual(
+            program_evidence_adjacency_check(
+                "living adjacent to kitchen",
+                self.ADJ, self.ROOMS)["status"],
+            "no_adjacency_citation")
+        # Citations present but no program named: never
+        # implied verified.
+        self.assertEqual(
+            program_evidence_adjacency_check(
+                "adjacent(room:living,room:kitchen)",
+                None, None)["status"],
+            "program_unavailable")
+
+    def test_receipt_counts_check_separately_status_kept(self):
+        def rep(gid, evidence):
+            return GeneDeepeningReport(
+                gene_id=gid, deepening="deepened",
+                program_evidence=evidence)
+        receipt = gene_deepening_self_report_receipt(
+            "neo_chinese",
+            [rep("roof_hierarchy",
+                 "adjacent(room:living,room:kitchen) hall"),
+             rep("corridor_gallery",
+                 "adjacent(room:living,room:bed_main) gallery"),
+             rep("axis_courtyard", "room:living axis, no "
+                                   "adjacency statement")],
+            consulted=True, basis="test",
+            supplied_partial_ids=["roof_hierarchy",
+                                  "corridor_gallery",
+                                  "axis_courtyard"],
+            program_room_ids=self.ROOMS,
+            program_adjacencies=self.ADJ)
+        # Classification unchanged by the adjacency check:
+        # the undeclared-pair claim is still self_reported,
+        # named beside it, and the room check is its own
+        # count (all three cite only real rooms).
+        self.assertEqual(
+            {r["gene_id"]: r["status"]
+             for r in receipt["reports"]},
+            {"roof_hierarchy": "self_reported",
+             "corridor_gallery": "self_reported",
+             "axis_courtyard": "self_reported"})
+        self.assertEqual(
+            receipt["evidence_adjacency_check_counts"], {
+                "verified": 1,
+                "undeclared_adjacency_cited": 1,
+                "unknown_room_cited": 0,
+                "no_adjacency_citation": 1,
+                "program_unavailable": 0})
+        self.assertEqual(receipt["evidence_room_check_counts"]
+                         ["verified"], 3)
+        self.assertEqual(receipt["program_adjacencies"],
+                         self.ADJ)
+        gene_row = [r for r in receipt["genes"]
+                    if r["gene_id"] == "corridor_gallery"][0]
+        self.assertEqual(
+            gene_row["evidence_adjacency_check"]
+            ["undeclared_pairs"], [["living", "bed_main"]])
+        self.assertIn("adjacent_to declaration exists",
+                      receipt["note"])
+        # A malformed declared map is a caller bug, refused
+        # by name rather than silently checked against.
+        for bad in ({"living": ["living"]},
+                    {"living": ["kitchen", "kitchen"]},
+                    {"living": ["sky_garden"]},
+                    {"sky_garden": ["living"]}):
+            with self.assertRaises(ValueError):
+                gene_deepening_self_report_receipt(
+                    "neo_chinese", [], consulted=True,
+                    basis="test", program_room_ids=self.ROOMS,
+                    program_adjacencies=bad)
+
+    def test_fake_provider_true_and_false_adjacency_named(self):
+        # Fake provider (mock translate, house program:
+        # living declares kitchen/entry, bed_main declares
+        # nothing): one credited claim stating a declared
+        # adjacency, one stating an undeclared pair of real
+        # rooms. The false-adjacency claim keeps its
+        # self_reported status and gains a named degradation;
+        # the verified one gains none.
+        session = ArchitectSession()
+        translation = ProgramTranslation(
+            program=house(), capability_gaps=[],
+            gene_deepening_reports=(
+                GeneDeepeningReport(
+                    gene_id="roof_hierarchy",
+                    deepening="main hall raised",
+                    program_evidence=(
+                        "adjacent(room:living,room:kitchen) "
+                        "raised hall")),
+                GeneDeepeningReport(
+                    gene_id="corridor_gallery",
+                    deepening="gallery around court",
+                    program_evidence=(
+                        "adjacent(room:living,room:bed_main) "
+                        "gallery"))))
+        with mock.patch.object(
+                agent, "translate_description",
+                return_value=translation):
+            result = session.design(DesignBrief(
+                prompt="中式合院住宅", use_llm=True))
+        receipt = result.decision.gene_deepening_self_report
+        self.assertEqual(
+            receipt["program_adjacencies"]["living"],
+            ["kitchen", "entry"])
+        checks = {r["gene_id"]: r["evidence_adjacency_check"]
+                  for r in receipt["reports"]}
+        self.assertEqual(checks["roof_hierarchy"]["status"],
+                         "verified")
+        self.assertEqual(receipt["counts"]["self_reported"], 2)
+        self.assertEqual(checks["corridor_gallery"]["status"],
+                         "undeclared_adjacency_cited")
+        self.assertEqual(
+            checks["corridor_gallery"]["undeclared_pairs"],
+            [["living", "bed_main"]])
+        self.assertTrue(any(
+            "corridor_gallery" in d.detail
+            and "undeclared_adjacency_cited" in d.detail
+            for d in result.degradations))
+        self.assertFalse(any(
+            "roof_hierarchy" in d.detail
+            and "adjacency" in d.detail
+            for d in result.degradations))
+        self.assertTrue(any(
+            "evidence adjacency statements checked separately"
+            in a for a in result.decision.assumptions))
 
 
 if __name__ == "__main__":

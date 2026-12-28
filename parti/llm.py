@@ -311,9 +311,13 @@ Rules:
   you actually deepened through program choices in this output, citing
   those choices in "program_evidence", citing every room you rely
   on explicitly as room:<room_id> using ids from your own rooms
-  output (adjacency, daylight, entrance edge and site values may
-  be stated alongside; evidence without a room:<id> citation, or
-  citing a room not in your output, is named unverifiable).
+  output, and state every adjacency you rely on explicitly as
+  adjacent(room:<a>,room:<b>) -- only for pairs your own output
+  actually declares in adjacent_to (either direction); daylight,
+  entrance edge and site values may be stated alongside.
+  Evidence without a room:<id> citation, citing a room not in
+  your output, or claiming an adjacency your output does not
+  declare, is named unverifiable.
   Never report a gap gene, a gene that
   was not supplied, or geometry/materials/preset behaviour you do not
   control. Reporting a deepening does not remove the capability_gaps

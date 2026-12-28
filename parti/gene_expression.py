@@ -431,10 +431,163 @@ def program_evidence_room_check(evidence: str,
             "unknown_room_ids": unknown}
 
 
+_ADJACENCY_CITATION_RE = re.compile(
+    r"adjacent\(\s*room:([A-Za-z0-9_-]+)\s*,"
+    r"\s*room:([A-Za-z0-9_-]+)\s*\)")
+
+EVIDENCE_ADJACENCY_CHECK_STATUSES = (
+    "verified", "undeclared_adjacency_cited",
+    "unknown_room_cited", "no_adjacency_citation",
+    "program_unavailable")
+
+
+def program_evidence_adjacency_check(evidence: str,
+                                     program_adjacencies,
+                                     program_room_ids=None) -> dict:
+    """Cross-check adjacency statements in evidence (inc. 106).
+
+    Candidate s: increment 105 verified that cited rooms exist,
+    but an evidence text could still claim two real rooms are
+    adjacent when the output program never declared it. An
+    adjacency relied on is therefore stated explicitly as
+    ``adjacent(room:<a>,room:<b>)`` (the LLM prompt now says
+    so; this parenthesised form, not a hyphen join, keeps
+    hyphenated room ids unambiguous). A cited pair is
+    ``verified`` only when the program the planner actually
+    output declares the adjacency in ``adjacent_to`` in either
+    direction -- that proves the declaration exists, not that
+    the solved layout truly places the rooms side by side, and
+    it credits no deepening. A pair of real rooms with no such
+    declaration (including a room cited adjacent to itself,
+    which the program contract forbids declaring) is
+    ``undeclared_adjacency_cited`` with the pairs listed; a
+    pair naming a room the program does not have is
+    ``unknown_room_cited``. Evidence making no adjacency
+    statement is ``no_adjacency_citation`` -- not a failure:
+    evidence may rest on area or daylight instead, so this
+    state is counted but never degraded. Citations present
+    while ``program_adjacencies=None`` (caller cannot name the
+    program's declarations) are ``program_unavailable``, never
+    implied verified. The check never rewrites the self-report
+    classification.
+    """
+    cited, seen_pairs = [], set()
+    for a, b in _ADJACENCY_CITATION_RE.findall(evidence or ""):
+        key = frozenset((a, b))
+        if key not in seen_pairs:
+            seen_pairs.add(key)
+            cited.append([a, b])
+    if not cited:
+        return {"status": "no_adjacency_citation",
+                "cited_pairs": [], "verified_pairs": [],
+                "undeclared_pairs": [], "unknown_pairs": [],
+                "unknown_room_ids": []}
+    if program_adjacencies is None:
+        return {"status": "program_unavailable",
+                "cited_pairs": cited, "verified_pairs": [],
+                "undeclared_pairs": [], "unknown_pairs": [],
+                "unknown_room_ids": []}
+    declared = {frozenset((room_id, other))
+                for room_id, others in
+                program_adjacencies.items()
+                for other in others}
+    if program_room_ids is not None:
+        known = set(program_room_ids)
+    else:
+        known = set(program_adjacencies) | {
+            other for others in program_adjacencies.values()
+            for other in others}
+    verified, undeclared, unknown_pairs = [], [], []
+    unknown_rooms = []
+    for pair in cited:
+        a, b = pair
+        missing = [r for r in pair if r not in known]
+        if missing:
+            unknown_pairs.append(pair)
+            for room_id in missing:
+                if room_id not in unknown_rooms:
+                    unknown_rooms.append(room_id)
+        elif a != b and frozenset(pair) in declared:
+            verified.append(pair)
+        else:
+            undeclared.append(pair)
+    if unknown_pairs:
+        status = "unknown_room_cited"
+    elif undeclared:
+        status = "undeclared_adjacency_cited"
+    else:
+        status = "verified"
+    return {"status": status, "cited_pairs": cited,
+            "verified_pairs": verified,
+            "undeclared_pairs": undeclared,
+            "unknown_pairs": unknown_pairs,
+            "unknown_room_ids": unknown_rooms}
+
+
+def _validated_program_adjacencies(program_adjacencies,
+                                   room_ids):
+    """Normalise the declared-adjacency map or refuse by name.
+
+    A malformed map is a caller bug (the architect builds it
+    from the output program's rooms), not planner output to
+    forgive: unknown rooms, self-adjacency and duplicate
+    entries would make the cross-check ambiguous.
+    """
+    if program_adjacencies is None:
+        return None
+    if not isinstance(program_adjacencies, dict):
+        raise ValueError(
+            f"program_adjacencies must be a mapping of room id "
+            f"to adjacent room ids or None, got "
+            f"{program_adjacencies!r}")
+    known = None if room_ids is None else set(room_ids)
+    normalised = {}
+    for room_id, others in program_adjacencies.items():
+        if not isinstance(room_id, str) or not room_id.strip():
+            raise ValueError(
+                f"program_adjacencies key must be a non-empty "
+                f"room id, got {room_id!r}")
+        if known is not None and room_id not in known:
+            raise ValueError(
+                f"program_adjacencies names room {room_id!r} "
+                f"absent from program_room_ids; refusing an "
+                f"ambiguous program")
+        if isinstance(others, (str, bytes)) or not hasattr(
+                others, "__iter__"):
+            raise ValueError(
+                f"program_adjacencies[{room_id!r}] must be an "
+                f"iterable of room ids, got {others!r}")
+        targets = list(others)
+        for other in targets:
+            if not isinstance(other, str) or not other.strip():
+                raise ValueError(
+                    f"program_adjacencies[{room_id!r}] entries "
+                    f"must be non-empty room ids, got {other!r}")
+            if other == room_id:
+                raise ValueError(
+                    f"program_adjacencies[{room_id!r}] declares "
+                    f"the room adjacent to itself; the program "
+                    f"contract forbids that")
+            if known is not None and other not in known:
+                raise ValueError(
+                    f"program_adjacencies[{room_id!r}] names "
+                    f"room {other!r} absent from "
+                    f"program_room_ids; refusing an ambiguous "
+                    f"program")
+        if len(set(targets)) != len(targets):
+            raise ValueError(
+                f"program_adjacencies[{room_id!r}] has "
+                f"duplicate entries {targets}; refusing an "
+                f"ambiguous program")
+        normalised[room_id] = targets
+    return normalised
+
+
 def gene_deepening_self_report_receipt(
         style_id: str, reports, *, consulted: bool, basis: str,
         supplied_partial_ids=None,
-        program_room_ids=None) -> dict:
+        program_room_ids=None,
+        program_adjacencies=None) -> dict:
     """Validate planner self-reports for this design (inc. 103).
 
     Candidate p: the dedicated channel increment 101 said the
@@ -458,12 +611,22 @@ def gene_deepening_self_report_receipt(
     ``program_unavailable``); each report row carries its
     ``evidence_room_check`` and the receipt counts them
     separately in ``evidence_room_check_counts``. The check
-    never rewrites the self-report status.
+    never rewrites the self-report status. Increment 106 adds
+    the adjacency-statement cross-check
+    (``program_evidence_adjacency_check``) beside it:
+    ``program_adjacencies`` names the output program's declared
+    ``adjacent_to`` map (None = caller cannot name it); each
+    report row carries its ``evidence_adjacency_check`` and the
+    receipt counts them separately in
+    ``evidence_adjacency_check_counts``. A verified pair proves
+    the declaration exists, not that the solved layout places
+    the rooms side by side.
 
     Honesty boundary: ``self_reported`` records the planner's
     claim with its cited program evidence; only the explicit
-    ``room:<id>`` citations are verified against the program,
-    the rest of the evidence text is not independently
+    ``room:<id>`` citations and ``adjacent(room:<a>,room:<b>)``
+    statements are verified against the program, the rest of
+    the evidence text is not independently
     verified against the program or the compiled scene, a
     verified citation credits no deepening, the gene stays
     partial,
@@ -492,8 +655,12 @@ def gene_deepening_self_report_receipt(
         raise ValueError(
             f"program_room_ids has duplicate room id(s) "
             f"{room_ids}; refusing an ambiguous program")
+    adjacencies = _validated_program_adjacencies(
+        program_adjacencies, room_ids)
     evidence_counts = {status: 0 for status in
                        EVIDENCE_ROOM_CHECK_STATUSES}
+    adjacency_counts = {status: 0 for status in
+                        EVIDENCE_ADJACENCY_CHECK_STATUSES}
     parsed, seen = [], set()
     for report in reports or ():
         gene_id, deepening, evidence = _report_fields(report)
@@ -542,11 +709,15 @@ def gene_deepening_self_report_receipt(
             counts["invalid_reports"] += 1
         check = program_evidence_room_check(evidence, room_ids)
         evidence_counts[check["status"]] += 1
+        adjacency_check = program_evidence_adjacency_check(
+            evidence, adjacencies, room_ids)
+        adjacency_counts[adjacency_check["status"]] += 1
         report_rows.append({
             "gene_id": gene_id, "status": status,
             "deepening": deepening,
             "program_evidence": evidence, "reason": reason,
-            "evidence_room_check": check})
+            "evidence_room_check": check,
+            "evidence_adjacency_check": adjacency_check})
     gene_rows = []
     for gene_id in partial_ids:
         if not consulted:
@@ -560,6 +731,10 @@ def gene_deepening_self_report_receipt(
         deepening, evidence = credited.get(gene_id, (None, None))
         gene_check = (program_evidence_room_check(evidence, room_ids)
                       if evidence is not None else None)
+        gene_adjacency_check = (
+            program_evidence_adjacency_check(
+                evidence, adjacencies, room_ids)
+            if evidence is not None else None)
         gene_rows.append({
             "gene_id": gene_id, "status": status,
             "signal_class": (
@@ -571,22 +746,31 @@ def gene_deepening_self_report_receipt(
                 else gene_id in supplied),
             "deepening": deepening,
             "program_evidence": evidence,
-            "evidence_room_check": gene_check})
+            "evidence_room_check": gene_check,
+            "evidence_adjacency_check": gene_adjacency_check})
     return {
         "style_id": style_id, "gene_set": gene_set,
         "planner_consulted": consulted, "basis": basis,
         "supplied_partial_ids": supplied,
         "program_room_ids": room_ids,
+        "program_adjacencies": adjacencies,
         "evidence_room_check_counts": evidence_counts,
+        "evidence_adjacency_check_counts": adjacency_counts,
         "genes": gene_rows, "reports": report_rows,
         "counts": counts,
         "note": ("self_reported is the planner's claim with "
                  "cited program evidence, not a measurement: "
-                 "only explicit room:<id> citations are "
+                 "only explicit room:<id> citations and "
+                 "adjacent(room:<a>,room:<b>) statements are "
                  "checked against the output program "
-                 "(evidence_room_check, counted separately, "
-                 "never rewriting the self-report status and "
-                 "crediting no deepening); the rest of the "
+                 "(evidence_room_check and "
+                 "evidence_adjacency_check, counted "
+                 "separately, never rewriting the "
+                 "self-report status and crediting no "
+                 "deepening; a verified adjacency pair proves "
+                 "the adjacent_to declaration exists, not "
+                 "that the solved layout places the rooms "
+                 "side by side); the rest of the "
                  "evidence text is not independently "
                  "verified against the program or scene here, "
                  "the gene stays partial, and the partial-"

@@ -1,4 +1,4 @@
-# Partial 基因深化自报通道（增量 103，证据房间引用核对增量 105，2026-12-27）
+# Partial 基因深化自报通道（增量 103，证据房间引用核对增量 105，证据邻接陈述核对增量 106，2026-12-27 至 12-28）
 
 AI 建筑师推理层候选 p。增量 101 盘点出 87 条 partial 基因中
 68 条无编译场景发射信号，增量 102 首跑证 `no_scene_signal`
@@ -12,8 +12,10 @@ AI 建筑师推理层候选 p。增量 101 盘点出 87 条 partial 基因中
   `[{gene_id, deepening, program_evidence}]`。
   `program_evidence` 必须引用本次输出里的具体程序选择，
   房间须显式写 `room:<room_id>`（用自己 rooms 输出里的 id，
-  增量 105 起系统提示明令；邻接、采光标记、入口边、场地
-  数值可附带陈述）。
+  增量 105 起系统提示明令），倚靠的邻接须显式写
+  `adjacent(room:<a>,room:<b>)` 且只能写自己输出
+  `adjacent_to` 真声明过的对（增量 106 起系统提示明令；
+  采光标记、入口边、场地数值可附带陈述）。
 - 系统提示明令：只报上下文里供给过的 partial 基因、只报
   真用程序选择深化了的；gap 基因、未供给基因、自己不控制
   的几何/材料/预设行为不许报；报了深化不取消该基因缺失
@@ -68,12 +70,43 @@ self_reported、旁边具名），**不记深化之功**；eval 维度
 provider 探针报真房间（room:living）与假房间
 （room:sky_garden）各一验证点名。
 
+## 证据邻接陈述核对（增量 106，候选 s）
+
+增量 105 只证引用房间存在，证据仍可声称两个真房间相邻而
+程序从未声明。邻接陈述定为显式语法
+`adjacent(room:<a>,room:<b>)`（括号式而非连字符拼接，
+带连字符的房间 id 不歧义）。回执新增
+`program_adjacencies`（LLM 本轮实际输出程序的
+`adjacent_to` 声明表；未咨询时为 None）与逐报告
+`evidence_adjacency_check`，计数单列
+`evidence_adjacency_check_counts`，五态分列、与房间核对
+分开计：
+
+- `verified`：引用的每一对都在输出程序 `adjacent_to`
+  里声明过（任一方向）；只证声明存在，不证求解后布局
+  真把两房间摆相邻；
+- `undeclared_adjacency_cited`：两房间都真、但该对从未
+  声明（自邻接同此态，程序契约禁止声明），对逐个列出，
+  记功的声称另成具名 degradation；
+- `unknown_room_cited`：对里有程序没有的房间，id 列出；
+- `no_adjacency_citation`：证据没作邻接陈述——不是失败
+  （证据可倚靠面积/采光），只计数不降级；自由文本声称
+  相邻而不用语法同此态，具名不可解析；
+- `program_unavailable`：作了邻接陈述但调用方拿不出
+  声明表，不冒充已核。
+
+核对不改写自报分类、不记深化之功；eval 维度同口径消费
+并重算比对（逐例+汇总未声明对清单），篡改具名 mismatch，
+假 provider 探针报真邻接 adjacent(room:living,room:kitchen)
+与假邻接 adjacent(room:living,room:bed_main) 各一验证点名。
+
 ## 诚实边界
 
 - 自报是**规划者的声称 + 引用的程序证据文本**，不是测量：
-  增量 105 只核显式 `room:<id>` 引用是否存在于输出程序，
-  证据其余文本（邻接/面积/采光等陈述）仍不独立核对与
-  程序/场景是否属实。
+  增量 105/106 只核显式 `room:<id>` 引用是否存在于输出
+  程序、显式 `adjacent(...)` 陈述是否真在 `adjacent_to`
+  声明过；证据其余文本（面积/采光等陈述）仍不独立核对
+  与程序/场景是否属实，邻接 verified 也不证求解后真相邻。
 - 基因能力不升级（仍 partial）、增量 100 的
   `unnamed_no_evidence` 处置不改写、增量 101 的场景发射
   回执不改写；三条证据线分列，不合成总分。

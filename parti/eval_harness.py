@@ -78,7 +78,14 @@ against the receipt's recorded output-program room ids,
 counted separately (verified / unknown_room_cited /
 no_room_citation / program_unavailable), never rewriting the
 self-report classification and crediting no deepening; the
-rest of the evidence text stays unverified.
+rest of the evidence text stays unverified. Increment 106
+adds the evidence adjacency-statement check beside it:
+explicit ``adjacent(room:<a>,room:<b>)`` statements checked
+against the receipt's recorded declared ``adjacent_to`` map
+(verified / undeclared_adjacency_cited / unknown_room_cited /
+no_adjacency_citation / program_unavailable), counted
+separately; a verified pair proves the declaration exists,
+not that the solved layout places the rooms side by side.
 Expectations are
 derived from the intent text itself, not fitted to current planner
 output: a mismatch is a finding about the planner, reported by
@@ -90,7 +97,8 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from .architect_agent import ArchitectSession, DesignBrief, llm_configured
-from .gene_expression import (EVIDENCE_ROOM_CHECK_STATUSES,
+from .gene_expression import (EVIDENCE_ADJACENCY_CHECK_STATUSES,
+                              EVIDENCE_ROOM_CHECK_STATUSES,
                               gene_deepening_self_report_receipt,
                               partial_gene_expression_receipt)
 from .gene_retrieval import select_genes_for_intent
@@ -717,7 +725,13 @@ def _self_report_eval_fields(d) -> dict:
     and each report's evidence text, and compared per report;
     only explicit ``room:<id>`` citations are checked -- the
     rest of the evidence text is not verified, and a verified
-    citation credits no deepening.
+    citation credits no deepening. Increment 106: the evidence
+    adjacency-statement check is recomputed the same way from
+    the recorded declared ``adjacent_to`` map; only explicit
+    ``adjacent(room:<a>,room:<b>)`` statements are checked, a
+    verified pair proves the declaration exists (not solved
+    side-by-side placement), and no_adjacency_citation is
+    counted, never treated as a failed claim.
     """
     recorded = getattr(d, "gene_deepening_self_report", None)
     gene_set = STYLE_GENE_SETS.get(d.style_id)
@@ -752,7 +766,9 @@ def _self_report_eval_fields(d) -> dict:
                 basis=recorded.get("basis") or "",
                 supplied_partial_ids=supplied_recomputed,
                 program_room_ids=recorded.get(
-                    "program_room_ids"))
+                    "program_room_ids"),
+                program_adjacencies=recorded.get(
+                    "program_adjacencies"))
         except ValueError as exc:
             recomputed = None
             mismatches.append(
@@ -806,6 +822,22 @@ def _self_report_eval_fields(d) -> dict:
                         r.get("evidence_room_check")):
                     mismatches.append(
                         "self_report_evidence_room_check_"
+                        f"mismatch:{r.get('gene_id')}")
+            if (recorded.get("evidence_adjacency_check_counts")
+                    != recomputed[
+                        "evidence_adjacency_check_counts"]):
+                mismatches.append(
+                    "self_report_evidence_adjacency_check_"
+                    "counts_mismatch")
+            expected_adjacency_checks = {
+                r["gene_id"]: r["evidence_adjacency_check"]
+                for r in recomputed["reports"]}
+            for r in report_rows:
+                if expected_adjacency_checks.get(
+                        r.get("gene_id")) != (
+                        r.get("evidence_adjacency_check")):
+                    mismatches.append(
+                        "self_report_evidence_adjacency_check_"
                         f"mismatch:{r.get('gene_id')}")
     ids_by = {
         "no_scene_signal": [r["gene_id"] for r in rows
@@ -876,6 +908,37 @@ def _self_report_eval_fields(d) -> dict:
             r["gene_id"] for r in report_rows
             if (r.get("evidence_room_check") or {}).get(
                 "status") == "no_room_citation"],
+        # Increment 106 evidence adjacency-statement check,
+        # separate from every count above: verified means the
+        # cited pair is declared in adjacent_to, nothing more.
+        "self_report_evidence_adjacency_check_counts": {
+            status: ((recorded or {}).get(
+                "evidence_adjacency_check_counts") or {}).get(
+                    status, 0)
+            for status in EVIDENCE_ADJACENCY_CHECK_STATUSES},
+        "self_report_evidence_adjacency_verified_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_adjacency_check") or {}).get(
+                "status") == "verified"],
+        "self_report_evidence_adjacency_undeclared_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_adjacency_check") or {}).get(
+                "status") == "undeclared_adjacency_cited"],
+        "self_report_evidence_adjacency_undeclared_pairs": [
+            pair for r in report_rows
+            for pair in ((r.get("evidence_adjacency_check")
+                          or {}).get("undeclared_pairs")
+                         or [])],
+        "self_report_evidence_adjacency_unknown_room_ids": (
+            sorted({
+                room for r in report_rows
+                for room in ((r.get("evidence_adjacency_check")
+                              or {}).get("unknown_room_ids")
+                             or [])})),
+        "self_report_evidence_no_adjacency_citation_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_adjacency_check") or {}).get(
+                "status") == "no_adjacency_citation"],
     }
 
 
@@ -1212,6 +1275,25 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     room for c in ok for room in
                     c["dimensions"]["gene_expression"]
                     ["self_report_evidence_unknown_room_ids"]}),
+                "self_report_evidence_adjacency_check_counts": {
+                    status: sum(
+                        c["dimensions"]["gene_expression"]
+                        ["self_report_evidence_adjacency_"
+                         "check_counts"][status] for c in ok)
+                    for status in
+                    EVIDENCE_ADJACENCY_CHECK_STATUSES},
+                "self_report_evidence_adjacency_undeclared_"
+                "pairs": [
+                    pair for c in ok for pair in
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_evidence_adjacency_"
+                     "undeclared_pairs"]],
+                "self_report_evidence_adjacency_unknown_"
+                "room_ids": sorted({
+                    room for c in ok for room in
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_evidence_adjacency_"
+                     "unknown_room_ids"]}),
             },
             "gene_selection": {
                 "cases_with_selection": sum(
@@ -1426,13 +1508,17 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "probe site facts only)",
             "whether a self-reported gene deepening is true of "
             "the program -- the dimension checks the claim's "
-            "classification against the supplied subset and "
-            "its explicit room:<id> citations against the "
-            "output program's rooms only; the rest of the "
-            "cited program evidence text is not verified "
-            "against the program or scene, a verified room "
-            "citation credits no deepening, and self_reported "
-            "credits no deepening",
+            "classification against the supplied subset, its "
+            "explicit room:<id> citations against the output "
+            "program's rooms, and its explicit "
+            "adjacent(room:<a>,room:<b>) statements against "
+            "the program's declared adjacent_to map only; the "
+            "rest of the cited program evidence text is not "
+            "verified against the program or scene, a verified "
+            "room citation or adjacency pair (which proves the "
+            "declaration, not solved side-by-side placement) "
+            "credits no deepening, and self_reported credits "
+            "no deepening",
             "whether an LLM respects a carried candidate "
             "selection instead of drifting to a non-selected "
             "strategy (needs BYOK key run; the dimension checks "
