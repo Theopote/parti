@@ -54,7 +54,12 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   `floor(room:<id>)=<int>` 陈述另与输出程序 `floor`
   声明表核对、五态分列（离散无容差，verified 只证声明
   精确相符、不证求解后真在该层，逐例+汇总不符陈述
-  清单），证据其余文本与程序是否属实仍不核
+  清单）；增量 110 起显式
+  `entrance_edge=<south|north|east|west>` 陈述另与输出
+  程序 `site.entrance_edge` 声明核对、四态分列（离散
+  无容差，verified 只证声明精确相符、不证求解后入口
+  真在该边，逐例+汇总不符陈述清单），证据其余文本与
+  程序是否属实仍不核
   （not_claimed 具名）。
 - `gene_selection`（增量 90）：意图基因检索子集——入选理由分列
   （intent_match / program_match（增量 93 声明用途词扩展）/
@@ -328,3 +333,26 @@ no_floor_citation 只计数不算失败（证据可倚靠邻接/采光/
 `floor` 声明精确相符，不证求解后布局真把该房间放在该
 层、不记深化之功，证据其余文本未核，LLM 是否按语法
 陈述待 BYOK key 真跑。
+
+## 证据入口边陈述核对（增量 110，2026-12-28）
+
+候选 w：program_evidence 的入口边陈述定为显式语法
+`entrance_edge=<south|north|east|west>`（系统提示同步
+明令，须与自己输出 `site.entrance_edge` 一致），回执以
+LLM 输出程序的声明核对，入口边离散无容差、精确相符或
+不符，维度分列
+`self_report_evidence_entrance_edge_check_counts`
+（verified / mismatched_entrance_edge_cited /
+no_entrance_edge_citation / program_unavailable）与
+verified / 不符基因、不符陈述（连同声明值）清单，汇总
+同口径；harness 以回执记录的声明值+证据文本重算逐报告
+核对，篡改具名 mismatch。假 provider 探针：供给内
+partial 报真入口边 entrance_edge=south 记 verified，
+gap 报假入口边 entrance_edge=north（house
+entrance_edge=south）记 mismatched_entrance_edge_cited
+且陈述点名，自报分类不变。no_entrance_edge_citation
+只计数不算失败（证据可倚靠邻接/采光/面积/楼层）。
+边界：verified 只证 `site.entrance_edge` 声明精确相符，
+不证求解后入口真在该边、不记深化之功，证据其余文本与
+场地数值陈述未核，基因仍 partial，LLM 是否按语法陈述
+待 BYOK key 真跑。

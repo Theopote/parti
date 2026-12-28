@@ -989,6 +989,102 @@ def _validated_program_floors(program_floors, room_ids):
     return normalised
 
 
+
+_ENTRANCE_EDGE_CITATION_RE = re.compile(
+    r"\bentrance_edge\s*=\s*(south|north|east|west)\b")
+
+EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES = (
+    "verified", "mismatched_entrance_edge_cited",
+    "no_entrance_edge_citation", "program_unavailable")
+
+ENTRANCE_EDGES = ("south", "north", "east", "west")
+
+
+def program_evidence_entrance_edge_check(
+        evidence: str, program_entrance_edge) -> dict:
+    """Cross-check entrance-edge statements (inc. 110).
+
+    Candidate w: increments 105-109 verified cited rooms,
+    declared adjacencies, declared daylight, declared areas
+    and declared floors, but evidence could still rest on
+    the entrance being on an edge the output program never
+    declared (the classic approach claim: entry court on
+    the south street). An entrance edge relied on is
+    therefore stated explicitly as
+    ``entrance_edge=<south|north|east|west>`` (the LLM
+    prompt now says so) and checked against the declared
+    ``site.entrance_edge`` of the program the planner
+    actually output. The edge is a discrete declaration,
+    so there is no tolerance: exact match or mismatch.
+    ``verified`` proves only that declaration matches --
+    not that the solved layout puts the entrance on that
+    edge, and it credits no deepening. A statement
+    contradicting the declaration (including citing two
+    different edges, so at least one statement must
+    contradict it) is ``mismatched_entrance_edge_cited``
+    with each mismatched statement and the declared value
+    listed. Evidence making no entrance-edge statement is
+    ``no_entrance_edge_citation`` -- not a failure:
+    evidence may rest on adjacency, daylight, area or
+    floor instead, so this state is counted but never
+    degraded. Only the four lowercase values after a
+    word-boundary ``entrance_edge=`` count; an uppercase
+    value or a longer prefixed name (``site_entrance_edge``)
+    is not a statement and never impersonates one.
+    Statements present while ``program_entrance_edge=None``
+    (caller cannot name the program's declaration) are
+    ``program_unavailable``, never implied verified. The
+    check never rewrites the self-report classification.
+    """
+    cited, seen = [], set()
+    for value in _ENTRANCE_EDGE_CITATION_RE.findall(
+            evidence or ""):
+        statement = {"entrance_edge": value}
+        if value not in seen:
+            seen.add(value)
+            cited.append(statement)
+    empty = {"cited_statements": [], "verified_statements": [],
+             "mismatched_statements": []}
+    if not cited:
+        return {"status": "no_entrance_edge_citation", **empty}
+    if program_entrance_edge is None:
+        return {"status": "program_unavailable",
+                **empty, "cited_statements": cited}
+    verified, mismatched = [], []
+    for statement in cited:
+        if statement["entrance_edge"] == program_entrance_edge:
+            verified.append(statement)
+        else:
+            mismatched.append({
+                **statement,
+                "declared_entrance_edge":
+                    program_entrance_edge})
+    status = ("mismatched_entrance_edge_cited" if mismatched
+              else "verified")
+    return {"status": status, "cited_statements": cited,
+            "verified_statements": verified,
+            "mismatched_statements": mismatched}
+
+
+def _validated_program_entrance_edge(program_entrance_edge):
+    """Normalise the declared entrance edge or refuse by name.
+
+    A malformed value is a caller bug (the architect reads
+    it from the output program's ``site.entrance_edge``,
+    whose contract is one of south/north/east/west): a
+    non-string or any other string would make the
+    cross-check ambiguous.
+    """
+    if program_entrance_edge is None:
+        return None
+    if program_entrance_edge not in ENTRANCE_EDGES:
+        raise ValueError(
+            f"program_entrance_edge must be one of "
+            f"{ENTRANCE_EDGES} or None, got "
+            f"{program_entrance_edge!r}")
+    return program_entrance_edge
+
+
 def gene_deepening_self_report_receipt(
         style_id: str, reports, *, consulted: bool, basis: str,
         supplied_partial_ids=None,
@@ -996,7 +1092,8 @@ def gene_deepening_self_report_receipt(
         program_adjacencies=None,
         program_daylight=None,
         program_areas=None,
-        program_floors=None) -> dict:
+        program_floors=None,
+        program_entrance_edge=None) -> dict:
     """Validate planner self-reports for this design (inc. 103).
 
     Candidate p: the dedicated channel increment 101 said the
@@ -1057,14 +1154,26 @@ def gene_deepening_self_report_receipt(
     ``evidence_floor_check_counts``. Floor is discrete, so
     a verified statement proves the declaration matches
     exactly, not that the solved layout places the room on
-    that storey.
+    that storey. Increment 110 adds the entrance-edge
+    statement cross-check
+    (``program_evidence_entrance_edge_check``) beside it:
+    ``program_entrance_edge`` names the output program's
+    declared ``site.entrance_edge`` (None = caller cannot
+    name it); each report row carries its
+    ``evidence_entrance_edge_check`` and the receipt counts
+    them separately in
+    ``evidence_entrance_edge_check_counts``. The edge is
+    discrete, so a verified statement proves the
+    declaration matches exactly, not that the solved layout
+    puts the entrance on that edge.
 
     Honesty boundary: ``self_reported`` records the planner's
     claim with its cited program evidence; only the explicit
     ``room:<id>`` citations, ``adjacent(room:<a>,room:<b>)``
     statements, ``daylight(room:<id>)=true/false``
-    statements, ``area(room:<id>)=<m2>`` statements and
-    ``floor(room:<id>)=<int>`` statements are
+    statements, ``area(room:<id>)=<m2>`` statements,
+    ``floor(room:<id>)=<int>`` statements and
+    ``entrance_edge=<edge>`` statements are
     verified against the program, the rest of
     the evidence text is not independently
     verified against the program or the compiled scene, a
@@ -1101,6 +1210,8 @@ def gene_deepening_self_report_receipt(
         program_daylight, room_ids)
     areas = _validated_program_areas(program_areas, room_ids)
     floors = _validated_program_floors(program_floors, room_ids)
+    entrance_edge = _validated_program_entrance_edge(
+        program_entrance_edge)
     evidence_counts = {status: 0 for status in
                        EVIDENCE_ROOM_CHECK_STATUSES}
     adjacency_counts = {status: 0 for status in
@@ -1111,6 +1222,9 @@ def gene_deepening_self_report_receipt(
                    EVIDENCE_AREA_CHECK_STATUSES}
     floor_counts = {status: 0 for status in
                     EVIDENCE_FLOOR_CHECK_STATUSES}
+    entrance_edge_counts = {
+        status: 0 for status in
+        EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES}
     parsed, seen = [], set()
     for report in reports or ():
         gene_id, deepening, evidence = _report_fields(report)
@@ -1171,6 +1285,10 @@ def gene_deepening_self_report_receipt(
         floor_check = program_evidence_floor_check(
             evidence, floors, room_ids)
         floor_counts[floor_check["status"]] += 1
+        entrance_edge_check = (
+            program_evidence_entrance_edge_check(
+                evidence, entrance_edge))
+        entrance_edge_counts[entrance_edge_check["status"]] += 1
         report_rows.append({
             "gene_id": gene_id, "status": status,
             "deepening": deepening,
@@ -1179,7 +1297,9 @@ def gene_deepening_self_report_receipt(
             "evidence_adjacency_check": adjacency_check,
             "evidence_daylight_check": daylight_check,
             "evidence_area_check": area_check,
-            "evidence_floor_check": floor_check})
+            "evidence_floor_check": floor_check,
+            "evidence_entrance_edge_check":
+                entrance_edge_check})
     gene_rows = []
     for gene_id in partial_ids:
         if not consulted:
@@ -1209,6 +1329,10 @@ def gene_deepening_self_report_receipt(
             program_evidence_floor_check(
                 evidence, floors, room_ids)
             if evidence is not None else None)
+        gene_entrance_edge_check = (
+            program_evidence_entrance_edge_check(
+                evidence, entrance_edge)
+            if evidence is not None else None)
         gene_rows.append({
             "gene_id": gene_id, "status": status,
             "signal_class": (
@@ -1224,7 +1348,9 @@ def gene_deepening_self_report_receipt(
             "evidence_adjacency_check": gene_adjacency_check,
             "evidence_daylight_check": gene_daylight_check,
             "evidence_area_check": gene_area_check,
-            "evidence_floor_check": gene_floor_check})
+            "evidence_floor_check": gene_floor_check,
+            "evidence_entrance_edge_check":
+                gene_entrance_edge_check})
     return {
         "style_id": style_id, "gene_set": gene_set,
         "planner_consulted": consulted, "basis": basis,
@@ -1234,11 +1360,14 @@ def gene_deepening_self_report_receipt(
         "program_daylight": daylight,
         "program_areas": areas,
         "program_floors": floors,
+        "program_entrance_edge": entrance_edge,
         "evidence_room_check_counts": evidence_counts,
         "evidence_adjacency_check_counts": adjacency_counts,
         "evidence_daylight_check_counts": daylight_counts,
         "evidence_area_check_counts": area_counts,
         "evidence_floor_check_counts": floor_counts,
+        "evidence_entrance_edge_check_counts":
+            entrance_edge_counts,
         "genes": gene_rows, "reports": report_rows,
         "counts": counts,
         "note": ("self_reported is the planner's claim with "
@@ -1246,14 +1375,16 @@ def gene_deepening_self_report_receipt(
                  "only explicit room:<id> citations, "
                  "adjacent(room:<a>,room:<b>) statements, "
                  "daylight(room:<id>)=true/false statements, "
-                 "area(room:<id>)=<m2> statements and "
-                 "floor(room:<id>)=<int> statements "
+                 "area(room:<id>)=<m2> statements, "
+                 "floor(room:<id>)=<int> statements and "
+                 "entrance_edge=<edge> statements "
                  "are checked against the output program "
                  "(evidence_room_check, "
                  "evidence_adjacency_check, "
                  "evidence_daylight_check, "
-                 "evidence_area_check and "
-                 "evidence_floor_check, counted "
+                 "evidence_area_check, "
+                 "evidence_floor_check and "
+                 "evidence_entrance_edge_check, counted "
                  "separately, never rewriting the "
                  "self-report status and crediting no "
                  "deepening; a verified adjacency pair proves "
@@ -1271,7 +1402,12 @@ def gene_deepening_self_report_receipt(
                  "verified floor statement proves the floor "
                  "declaration matches exactly (discrete, no "
                  "tolerance), not that the solved layout "
-                 "places the room on that storey); the rest "
+                 "places the room on that storey, and a "
+                 "verified entrance-edge statement proves "
+                 "the site.entrance_edge declaration matches "
+                 "exactly (discrete, no tolerance), not that "
+                 "the solved layout puts the entrance on "
+                 "that edge); the rest "
                  "of the "
                  "evidence text is not independently "
                  "verified against the program or scene here, "

@@ -1,4 +1,4 @@
-# Partial 基因深化自报通道（增量 103，证据房间引用核对增量 105，证据邻接陈述核对增量 106，证据采光陈述核对增量 107，证据面积陈述核对增量 108，证据楼层陈述核对增量 109，2026-12-27 至 12-28）
+# Partial 基因深化自报通道（增量 103，证据房间引用核对增量 105，证据邻接陈述核对增量 106，证据采光陈述核对增量 107，证据面积陈述核对增量 108，证据楼层陈述核对增量 109，证据入口边陈述核对增量 110，2026-12-27 至 12-28）
 
 AI 建筑师推理层候选 p。增量 101 盘点出 87 条 partial 基因中
 68 条无编译场景发射信号，增量 102 首跑证 `no_scene_signal`
@@ -23,7 +23,10 @@ AI 建筑师推理层候选 p。增量 101 盘点出 87 条 partial 基因中
   max(0.05㎡, 声明值 0.5%) 事前写死），倚靠的楼层须显式
   写 `floor(room:<id>)=<int>` 且须与自己输出该房间的
   `floor` 一致（增量 109 起系统提示明令，0=地面层、离散
-  无容差；入口边、场地数值可附带陈述）。
+  无容差），倚靠的入口边须显式写
+  `entrance_edge=<south|north|east|west>` 且须与自己输出
+  的 `site.entrance_edge` 一致（增量 110 起系统提示明令，
+  离散无容差；场地数值可附带陈述）。
 - 系统提示明令：只报上下文里供给过的 partial 基因、只报
   真用程序选择深化了的；gap 基因、未供给基因、自己不控制
   的几何/材料/预设行为不许报；报了深化不取消该基因缺失
@@ -206,23 +209,58 @@ area(room:bath)=12（bath 声明 6）各一验证点名。
 假 provider 探针报真楼层 floor(room:living)=0 与假楼层
 floor(room:bath)=1（house 全 floor=0）各一验证点名。
 
+## 证据入口边陈述核对（增量 110，候选 w）
+
+增量 105–109 只证引用房间存在、邻接对已声明、采光/面积/
+楼层声明相符，证据仍可倚靠一个程序从未声明的入口边
+（典型临街声称：入口院在南侧街道）。入口边陈述定为
+显式语法 `entrance_edge=<south|north|east|west>`。回执
+新增 `program_entrance_edge`（LLM 本轮实际输出程序的
+`site.entrance_edge` 声明；未咨询时为 None）与逐报告
+`evidence_entrance_edge_check`，计数单列
+`evidence_entrance_edge_check_counts`，四态分列、与房间/
+邻接/采光/面积/楼层核对分开计。入口边是离散声明，
+无容差、精确相符或不符。
+
+- `verified`：每条陈述都与输出程序 `site.entrance_edge`
+  声明精确相符；只证声明相符，不证求解后入口真在该边；
+- `mismatched_entrance_edge_cited`：陈述与声明不符（同一
+  报告报两个不同入口边同此态，必有一条不符），不符陈述
+  连同声明值逐个列出，记功的声称另成具名 degradation；
+- `no_entrance_edge_citation`：证据没作入口边陈述——不是
+  失败（证据可倚靠邻接/采光/面积/楼层），只计数不降级；
+  自由文本声称入口在南侧而不用语法、大写值、带前缀的
+  `site_entrance_edge=` 同此态，具名不可解析、不冒充；
+- `program_unavailable`：作了入口边陈述但调用方拿不出
+  声明，不冒充已核。畸形声明值（非四值字符串、非字符串
+  类型）具名拒绝。
+
+核对不改写自报分类、不记深化之功；eval 维度同口径消费
+并重算比对（逐例+汇总不符陈述清单），篡改具名 mismatch，
+假 provider 探针报真入口边 entrance_edge=south 与假入口边
+entrance_edge=north（house entrance_edge=south）各一
+验证点名。
+
 ## 诚实边界
 
 - 自报是**规划者的声称 + 引用的程序证据文本**，不是测量：
-  增量 105–109 只核显式 `room:<id>` 引用是否存在于
+  增量 105–110 只核显式 `room:<id>` 引用是否存在于
   输出程序、显式 `adjacent(...)` 陈述是否真在
   `adjacent_to` 声明过、显式 `daylight(...)=true/false`
   陈述是否与 `needs_daylight` 声明相符、显式
   `area(...)=<m2>` 陈述是否在事前容差内与
   `target_area_m2` 声明相符、显式 `floor(...)=<int>`
-  陈述是否与 `floor` 声明精确相符；证据其余文本仍不
-  独立核对与程序/场景是否属实，邻接 verified 不证求解
-  后真相邻，采光 verified 不证求解后真有采光，面积
-  verified 不证求解后真有该面积，楼层 verified 不证
-  求解后真在该层。
+  陈述是否与 `floor` 声明精确相符、显式
+  `entrance_edge=<edge>` 陈述是否与 `site.entrance_edge`
+  声明精确相符；证据其余文本仍不独立核对与程序/场景
+  是否属实，邻接 verified 不证求解后真相邻，采光
+  verified 不证求解后真有采光，面积 verified 不证求解
+  后真有该面积，楼层 verified 不证求解后真在该层，
+  入口边 verified 不证求解后入口真在该边。场地数值
+  陈述仍未核。
 - 基因能力不升级（仍 partial）、增量 100 的
   `unnamed_no_evidence` 处置不改写、增量 101 的场景发射
-  回执不改写；五条证据线分列，不合成总分。
+  回执不改写；六条证据线分列，不合成总分。
 - 假 provider / 旧两元组 transport 不带报告时记为无声称，
   不发明。LLM 是否真按通道自报、证据是否属实，待 BYOK
   key 真跑。

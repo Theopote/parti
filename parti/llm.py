@@ -322,14 +322,17 @@ Rules:
   max 0.05 m2 / 0.5% restatement tolerance); and state every
   floor you rely on explicitly as floor(room:<id>)=<int>,
   matching that room's floor in your own output (0=ground,
-  discrete, no tolerance); entrance edge
-  and site values may be stated alongside.
+  discrete, no tolerance); and state the entrance edge you
+  rely on explicitly as entrance_edge=<south|north|east|west>,
+  matching site.entrance_edge in your own output (discrete,
+  no tolerance); site values may be stated alongside.
   Evidence without a room:<id> citation, citing a room not in
   your output, claiming an adjacency your output does not
   declare, stating a daylight value your output does not
   declare for that room, stating an area your output does
-  not declare for that room, or stating a floor your output
-  does not declare for that room, is named unverifiable.
+  not declare for that room, stating a floor your output
+  does not declare for that room, or stating an entrance
+  edge your output does not declare, is named unverifiable.
   Never report a gap gene, a gene that
   was not supplied, or geometry/materials/preset behaviour you do not
   control. Reporting a deepening does not remove the capability_gaps

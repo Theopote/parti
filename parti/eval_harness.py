@@ -111,7 +111,15 @@ no tolerance (verified / mismatched_floor_cited /
 unknown_room_cited / no_floor_citation /
 program_unavailable), counted separately; a verified
 statement proves the declaration matches exactly, not that
-the solved layout places the room on that storey.
+the solved layout places the room on that storey. Increment
+110 adds the evidence entrance-edge-statement check beside
+it: explicit ``entrance_edge=<south|north|east|west>``
+statements checked against the receipt's recorded declared
+``site.entrance_edge``, discrete with no tolerance (verified
+/ mismatched_entrance_edge_cited / no_entrance_edge_citation
+/ program_unavailable), counted separately; a verified
+statement proves the declaration matches exactly, not that
+the solved layout puts the entrance on that edge.
 Expectations are
 derived from the intent text itself, not fitted to current planner
 output: a mismatch is a finding about the planner, reported by
@@ -126,6 +134,7 @@ from .architect_agent import ArchitectSession, DesignBrief, llm_configured
 from .gene_expression import (EVIDENCE_ADJACENCY_CHECK_STATUSES,
                               EVIDENCE_AREA_CHECK_STATUSES,
                               EVIDENCE_DAYLIGHT_CHECK_STATUSES,
+                              EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES,
                               EVIDENCE_FLOOR_CHECK_STATUSES,
                               EVIDENCE_ROOM_CHECK_STATUSES,
                               gene_deepening_self_report_receipt,
@@ -782,7 +791,15 @@ def _self_report_eval_fields(d) -> dict:
     discrete with no tolerance, a verified statement proves
     the declaration matches exactly (not solved storey
     placement), and no_floor_citation is counted, never
-    treated as a failed claim.
+    treated as a failed claim. Increment 110: the evidence
+    entrance-edge-statement check is recomputed the same way
+    from the recorded declared ``site.entrance_edge``; only
+    explicit ``entrance_edge=<edge>`` statements are
+    checked, discrete with no tolerance, a verified
+    statement proves the declaration matches exactly (not
+    solved entrance placement), and
+    no_entrance_edge_citation is counted, never treated as
+    a failed claim.
     """
     recorded = getattr(d, "gene_deepening_self_report", None)
     gene_set = STYLE_GENE_SETS.get(d.style_id)
@@ -825,7 +842,9 @@ def _self_report_eval_fields(d) -> dict:
                 program_areas=recorded.get(
                     "program_areas"),
                 program_floors=recorded.get(
-                    "program_floors"))
+                    "program_floors"),
+                program_entrance_edge=recorded.get(
+                    "program_entrance_edge"))
         except ValueError as exc:
             recomputed = None
             mismatches.append(
@@ -944,6 +963,23 @@ def _self_report_eval_fields(d) -> dict:
                     mismatches.append(
                         "self_report_evidence_floor_check_"
                         f"mismatch:{r.get('gene_id')}")
+            if (recorded.get(
+                    "evidence_entrance_edge_check_counts")
+                    != recomputed[
+                        "evidence_entrance_edge_check_counts"]):
+                mismatches.append(
+                    "self_report_evidence_entrance_edge_check_"
+                    "counts_mismatch")
+            expected_edge_checks = {
+                r["gene_id"]: r["evidence_entrance_edge_check"]
+                for r in recomputed["reports"]}
+            for r in report_rows:
+                if expected_edge_checks.get(
+                        r.get("gene_id")) != (
+                        r.get("evidence_entrance_edge_check")):
+                    mismatches.append(
+                        "self_report_evidence_entrance_edge_"
+                        f"check_mismatch:{r.get('gene_id')}")
     ids_by = {
         "no_scene_signal": [r["gene_id"] for r in rows
                             if r.get("status") == "self_reported"
@@ -1143,6 +1179,40 @@ def _self_report_eval_fields(d) -> dict:
             r["gene_id"] for r in report_rows
             if (r.get("evidence_floor_check") or {}).get(
                 "status") == "no_floor_citation"],
+        # Increment 110 evidence entrance-edge-statement
+        # check, separate from every count above: verified
+        # means the stated edge matches the declared
+        # site.entrance_edge exactly, nothing more.
+        "self_report_evidence_entrance_edge_check_counts": {
+            status: ((recorded or {}).get(
+                "evidence_entrance_edge_check_counts")
+                or {}).get(status, 0)
+            for status in
+            EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES},
+        "self_report_evidence_entrance_edge_verified_"
+        "gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_entrance_edge_check")
+                or {}).get("status") == "verified"],
+        "self_report_evidence_entrance_edge_mismatched_"
+        "gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_entrance_edge_check")
+                or {}).get("status")
+            == "mismatched_entrance_edge_cited"],
+        "self_report_evidence_entrance_edge_mismatched_"
+        "statements": [
+            statement for r in report_rows
+            for statement in (
+                (r.get("evidence_entrance_edge_check")
+                 or {}).get("mismatched_statements")
+                or [])],
+        "self_report_evidence_no_entrance_edge_citation_"
+        "gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_entrance_edge_check")
+                or {}).get("status")
+            == "no_entrance_edge_citation"],
     }
 
 
@@ -1559,6 +1629,21 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     c["dimensions"]["gene_expression"]
                     ["self_report_evidence_floor_"
                      "unknown_room_ids"]}),
+                "self_report_evidence_entrance_edge_"
+                "check_counts": {
+                    status: sum(
+                        c["dimensions"]["gene_expression"]
+                        ["self_report_evidence_entrance_edge_"
+                         "check_counts"][status] for c in ok)
+                    for status in
+                    EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES},
+                "self_report_evidence_entrance_edge_"
+                "mismatched_statements": [
+                    statement for c in ok
+                    for statement in
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_evidence_entrance_edge_"
+                     "mismatched_statements"]],
             },
             "gene_selection": {
                 "cases_with_selection": sum(
@@ -1785,7 +1870,10 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "program's declared target_area_m2 map within "
             "the predeclared tolerance, and its explicit "
             "floor(room:<id>)=<int> statements against the "
-            "program's declared floor map exactly only; "
+            "program's declared floor map exactly, and its "
+            "explicit entrance_edge=<edge> statements "
+            "against the program's declared "
+            "site.entrance_edge exactly only; "
             "the rest of "
             "the cited "
             "program evidence text is not verified against "
@@ -1795,9 +1883,11 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "statement (which proves the declaration, not "
             "solved daylight), area statement (which "
             "proves the declaration within tolerance, not "
-            "solved area) or floor statement (which proves "
+            "solved area), floor statement (which proves "
             "the declaration exactly, not solved storey "
-            "placement) credits no deepening, and "
+            "placement) or entrance-edge statement (which "
+            "proves the declaration exactly, not solved "
+            "entrance placement) credits no deepening, and "
             "self_reported credits no deepening",
             "whether an LLM respects a carried candidate "
             "selection instead of drifting to a non-selected "

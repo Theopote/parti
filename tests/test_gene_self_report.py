@@ -25,7 +25,12 @@ floor-statement cross-check: explicit
 ``floor(room:<id>)=<int>`` statements checked exactly
 (discrete, no tolerance) against the output program's
 declared ``floor`` map, counted separately again, never
-rewriting the status.
+rewriting the status. Increment 110 (candidate w) adds
+the evidence entrance-edge-statement cross-check:
+explicit ``entrance_edge=<edge>`` statements checked
+exactly (discrete, no tolerance) against the output
+program's declared ``site.entrance_edge``, counted
+separately again, never rewriting the status.
 
 Candidate p of the AI-architect reasoning line. Increment 101
 found 68 of 87 partial genes have no compiled-scene emission
@@ -52,6 +57,7 @@ from parti.gene_expression import (
     program_evidence_adjacency_check,
     program_evidence_area_check,
     program_evidence_daylight_check,
+    program_evidence_entrance_edge_check,
     program_evidence_floor_check,
     program_evidence_room_check)
 from parti.llm import (GeneDeepeningReport, ProgramParseError,
@@ -1041,3 +1047,158 @@ class TestEvidenceFloorCheck(unittest.TestCase):
         self.assertTrue(any(
             "evidence floor statements checked separately"
             in a for a in result.decision.assumptions))
+
+
+class TestEvidenceEntranceEdgeCheck(unittest.TestCase):
+    def test_check_statuses_named(self):
+        # Declared edge restated verifies exactly; the same
+        # statement repeated is one citation. The edge is
+        # discrete: no tolerance.
+        verified = program_evidence_entrance_edge_check(
+            "entrance_edge=south and again "
+            "entrance_edge = south, court on the street",
+            "south")
+        self.assertEqual(verified["status"], "verified")
+        self.assertEqual(verified["cited_statements"], [
+            {"entrance_edge": "south"}])
+        mismatched = program_evidence_entrance_edge_check(
+            "entrance_edge=north", "south")
+        self.assertEqual(mismatched["status"],
+                         "mismatched_entrance_edge_cited")
+        self.assertEqual(mismatched["mismatched_statements"], [
+            {"entrance_edge": "north",
+             "declared_entrance_edge": "south"}])
+        # Citing two different edges must mismatch at least
+        # once; against a third declared edge both are
+        # listed.
+        double = program_evidence_entrance_edge_check(
+            "entrance_edge=south entrance_edge=north", "east")
+        self.assertEqual(double["status"],
+                         "mismatched_entrance_edge_cited")
+        self.assertEqual(
+            [s["entrance_edge"]
+             for s in double["mismatched_statements"]],
+            ["south", "north"])
+        # No entrance-edge statement is counted, not failed:
+        # evidence may rest on adjacency/daylight/area/floor
+        # instead. Free text, an uppercase value and a
+        # longer prefixed name are not statements and never
+        # impersonate one.
+        for evidence in ("floor(room:living)=0 big hall",
+                         "entrance from the south street",
+                         "entrance_edge=SOUTH",
+                         "site_entrance_edge=south",
+                         "entrance_edge=southern"):
+            self.assertEqual(
+                program_evidence_entrance_edge_check(
+                    evidence, "south")["status"],
+                "no_entrance_edge_citation", evidence)
+        self.assertEqual(
+            program_evidence_entrance_edge_check(
+                "entrance_edge=south", None)["status"],
+            "program_unavailable")
+
+    def test_receipt_counts_check_separately_status_kept(self):
+        def rep(gid, evidence):
+            return GeneDeepeningReport(
+                gene_id=gid, deepening="deepened",
+                program_evidence=evidence)
+        receipt = gene_deepening_self_report_receipt(
+            "neo_chinese",
+            [rep("roof_hierarchy",
+                 "room:living entrance_edge=south hall"),
+             rep("corridor_gallery",
+                 "room:living entrance_edge=north gallery"),
+             rep("axis_courtyard", "room:living axis, no "
+                                   "entrance statement")],
+            consulted=True, basis="test",
+            supplied_partial_ids=["roof_hierarchy",
+                                  "corridor_gallery",
+                                  "axis_courtyard"],
+            program_room_ids=["living"],
+            program_entrance_edge="south")
+        self.assertEqual(
+            {r["gene_id"]: r["status"]
+             for r in receipt["reports"]},
+            {"roof_hierarchy": "self_reported",
+             "corridor_gallery": "self_reported",
+             "axis_courtyard": "self_reported"})
+        self.assertEqual(
+            receipt["evidence_entrance_edge_check_counts"], {
+                "verified": 1,
+                "mismatched_entrance_edge_cited": 1,
+                "no_entrance_edge_citation": 1,
+                "program_unavailable": 0})
+        self.assertEqual(receipt["program_entrance_edge"],
+                         "south")
+        gene_row = [r for r in receipt["genes"]
+                    if r["gene_id"] == "corridor_gallery"][0]
+        self.assertEqual(
+            gene_row["evidence_entrance_edge_check"]
+            ["mismatched_statements"],
+            [{"entrance_edge": "north",
+              "declared_entrance_edge": "south"}])
+        self.assertIn("entrance-edge statement proves",
+                      receipt["note"])
+        # Malformed declared value refused by name (unknown
+        # string, uppercase, non-string types).
+        for bad in ("up", "South", "", 3, True, ["south"]):
+            with self.assertRaises(ValueError):
+                gene_deepening_self_report_receipt(
+                    "neo_chinese", [], consulted=True,
+                    basis="test", program_entrance_edge=bad)
+
+    def test_fake_provider_true_and_false_edge_named(self):
+        # Fake provider (house program: entrance_edge south):
+        # credited claim stating the declared edge, one
+        # stating north. False-edge claim keeps
+        # self_reported and gains a named degradation; the
+        # no-citation state is not degraded (covered by the
+        # counts test above).
+        session = ArchitectSession()
+        translation = ProgramTranslation(
+            program=house(), capability_gaps=[],
+            gene_deepening_reports=(
+                GeneDeepeningReport(
+                    gene_id="roof_hierarchy",
+                    deepening="main hall raised",
+                    program_evidence=(
+                        "entrance_edge=south raised hall")),
+                GeneDeepeningReport(
+                    gene_id="corridor_gallery",
+                    deepening="gallery around court",
+                    program_evidence=(
+                        "entrance_edge=north gallery"))))
+        with mock.patch.object(
+                agent, "translate_description",
+                return_value=translation):
+            result = session.design(DesignBrief(
+                prompt="中式合院住宅", use_llm=True))
+        receipt = result.decision.gene_deepening_self_report
+        self.assertEqual(receipt["program_entrance_edge"],
+                         "south")
+        checks = {r["gene_id"]:
+                  r["evidence_entrance_edge_check"]
+                  for r in receipt["reports"]}
+        self.assertEqual(checks["roof_hierarchy"]["status"],
+                         "verified")
+        self.assertEqual(receipt["counts"]["self_reported"], 2)
+        self.assertEqual(checks["corridor_gallery"]["status"],
+                         "mismatched_entrance_edge_cited")
+        self.assertEqual(
+            checks["corridor_gallery"]
+            ["mismatched_statements"],
+            [{"entrance_edge": "north",
+              "declared_entrance_edge": "south"}])
+        self.assertTrue(any(
+            "corridor_gallery" in d.detail
+            and "mismatched_entrance_edge_cited" in d.detail
+            for d in result.degradations))
+        self.assertFalse(any(
+            "roof_hierarchy" in d.detail
+            and "entrance" in d.detail
+            for d in result.degradations))
+        self.assertTrue(any(
+            "evidence entrance edge statements checked "
+            "separately" in a
+            for a in result.decision.assumptions))

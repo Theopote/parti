@@ -960,6 +960,9 @@ class ArchitectSession:
         # Increment 109: that program's declared floor map,
         # for the evidence floor-statement check.
         _llm_program_floors = None
+        # Increment 110: that program's declared entrance
+        # edge, for the evidence entrance-edge check.
+        _llm_program_entrance_edge = None
         # Increment 99: entries actually supplied to the LLM
         # (pre-LLM derivation); None when no site_context was
         # supplied to an attempted LLM call.
@@ -1154,6 +1157,8 @@ class ArchitectSession:
                     _llm_program_floors = {
                         r.id: r.floor
                         for r in llm_prog.rooms}
+                    _llm_program_entrance_edge = (
+                        llm_prog.site.entrance_edge)
                     decision.source = "llm_planner"
                     _llm_consulted = True
                     _llm_gap_texts = [
@@ -1555,6 +1560,9 @@ class ArchitectSession:
                     if _llm_consulted else None),
                 program_floors=(
                     _llm_program_floors
+                    if _llm_consulted else None),
+                program_entrance_edge=(
+                    _llm_program_entrance_edge
                     if _llm_consulted else None)))
         _sr = decision.gene_deepening_self_report
         _sr_counts = _sr["counts"]
@@ -1696,6 +1704,32 @@ class ArchitectSession:
                     f"{_floor.get('unknown_room_ids')}); "
                     f"claim recorded as self_reported, "
                     f"floor evidence not verified"))
+            # Increment 110: a credited claim stating an
+            # entrance edge the output program does not
+            # declare (discrete, no tolerance), or citing
+            # one while no program could be named, is named
+            # the same way. no_entrance_edge_citation is NOT
+            # degraded: evidence may rest on adjacency,
+            # daylight, area or floor instead.
+            _edge = _row.get(
+                "evidence_entrance_edge_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _edge.get("status") in (
+                        "mismatched_entrance_edge_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence entrance "
+                    f"edge check {_edge['status']}: cited "
+                    f"statements "
+                    f"{_edge.get('cited_statements')} against "
+                    f"output program declared entrance edge "
+                    f"{_sr.get('program_entrance_edge')!r} "
+                    f"(mismatched "
+                    f"{_edge.get('mismatched_statements')}); "
+                    f"claim recorded as self_reported, "
+                    f"entrance edge evidence not verified"))
         if _sr_counts["partial_total"] or _sr_counts[
                 "invalid_reports"]:
             decision.assumptions.append(
@@ -1731,7 +1765,13 @@ class ArchitectSession:
                 f"statements checked separately: "
                 f"{_sr['evidence_floor_check_counts']}, "
                 f"a verified statement proving only the "
-                f"floor declaration exactly, crediting no "
+                f"floor declaration exactly; evidence "
+                f"entrance edge statements checked "
+                f"separately: "
+                f"{_sr['evidence_entrance_edge_check_counts']}, "
+                f"a verified statement proving only the "
+                f"site.entrance_edge declaration exactly, "
+                f"crediting no "
                 f"deepening), and no gene "
                 f"capability, disposition or emission state "
                 f"was upgraded")
