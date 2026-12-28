@@ -150,7 +150,41 @@ def main(argv=None) -> None:
                              "archive (real or blocked, same "
                              "schema) to PATH; refuses to "
                              "overwrite an existing file")
+    parser.add_argument("--demo-script", metavar="TEXT",
+                        default=None,
+                        help="assemble the 60-second demo script "
+                             "for one brief (three candidates, "
+                             "deliberation trace, four walk-in "
+                             "cameras, named gaps); a script "
+                             "from records, not a rendered video")
+    parser.add_argument("--demo-select", metavar="ID",
+                        default=None,
+                        help="candidate id the architect selects "
+                             "for --demo-script (omit to stop at "
+                             "the candidates, awaiting selection; "
+                             "nothing is auto-selected)")
+    parser.add_argument("--demo-selection-reason", metavar="TEXT",
+                        default="",
+                        help="the architect's stated selection "
+                             "reason for --demo-select (omit: "
+                             "recorded not_provided, never "
+                             "invented)")
     args = parser.parse_args(argv)
+
+    if args.demo_script is not None:
+        from .demo_script import (build_demo_script,
+                                  render_demo_script)
+        try:
+            script = build_demo_script(
+                args.demo_script,
+                selected_candidate_id=args.demo_select,
+                selection_reason=args.demo_selection_reason,
+                seed=args.seed)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            raise SystemExit(2) from None
+        print(render_demo_script(script))
+        return
 
     if args.byok_eval_plan or args.byok_eval_run:
         from .byok_eval import (build_blocked_byok_archive,
