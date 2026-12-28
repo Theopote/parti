@@ -160,3 +160,27 @@ Python sculpt 契约（增量 63）也没有 UE 消费端。本增量：
 均匀缩放换算 delta；拾取半径为世界 60cm 非屏幕像素；
 锚点落面与拖拽手感待 Navi UE 5.8.4 真机；LLM 真跑待
 BYOK key。
+
+## 增量 132：WP-6 拖拽中 ghost 盒预览（第四步）
+
+增量 123 的 preview 只给数字；拖面时建筑师要在松手前看见
+体块动。本增量加本地 ghost 盒，不发后端、不重编译：
+
+- `sculpt_ghost_preview(node, handle, delta)`（schema
+  `parti-sculpt-ghost-v1`）：复用 `_drag` 精确语义（不重推导），
+  给 ghost bounds、changed_fields、8 角点 UE cm 预镜像
+  （rotate 绕 footprint 中心）；`SculptDrag.preview` 回执新增
+  `ghost` 字段，配方不动。
+- ghost 只是被拖节点盒：屋顶、立面语法、洞口、kit 实例
+  不预览，回执明说——不冒充重编译场景；松手仍只发一次
+  后端往返，重编译结果可能因其他节点/语法反应与 ghost 不同。
+- would_collapse 不钳制、反转盒不画（`drawable=false`、
+  ghost 角点扣下具名，原盒角点仍给以便视口标红）；零 delta
+  具名 `unchanged_zero_delta`；坏 delta/handle 具名拒绝。
+- UE：EdMode 抓取时存 manifest `bounds_m`/`is_void`，拖拽中
+  本地画 ghost 线框（黄，void 品红，would_collapse 原盒红），
+  盒语义镜像 Python 契约并在代码注明。
+
+边界：C++ 未在此编译、未进 UE 真机，ghost 落面与拖拽手感
+待 Navi UE 5.8.4 真机；ghost 非场景预览（见上）；LLM 真跑
+待 BYOK key。

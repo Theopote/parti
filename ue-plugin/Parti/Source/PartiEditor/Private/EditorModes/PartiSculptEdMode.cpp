@@ -77,6 +77,10 @@ void FPartiSculptEdMode::Render(const FSceneView* /*View*/,
 		return;
 	}
 	const FTransform ActorTransform = Actor->GetActorTransform();
+	if (bDragging)
+	{
+		DrawGhostBox(Actor, PDI);
+	}
 	for (const TSharedPtr<FJsonValue>& NodeValue : *Nodes)
 	{
 		const TSharedPtr<FJsonObject> Node = NodeValue->AsObject();
@@ -130,6 +134,68 @@ void FPartiSculptEdMode::Render(const FSceneView* /*View*/,
 	}
 }
 
+void FPartiSculptEdMode::DrawGhostBox(APartiBuildingActor* Actor,
+	FPrimitiveDrawInterface* PDI) const
+{
+	// Mirror of parti.sculpt.sculpt_ghost_preview box semantics
+	// (increment 132): face drags move one face (west/south
+	// outward), move_* translate, rotate turns about the footprint
+	// centre. Node box only -- roofs/facade/openings/kit are not
+	// previewed and no backend call is made during the drag.
+	double X = DragBounds[0], Y = DragBounds[1], Z = DragBounds[2];
+	double W = DragBounds[3], D = DragBounds[4], H = DragBounds[5];
+	double Rot = DragBounds[6];
+	const double Delta = PreviewDelta;
+	if (DragHandle == TEXT("top")) { H += Delta; }
+	else if (DragHandle == TEXT("east")) { W += Delta; }
+	else if (DragHandle == TEXT("west")) { X -= Delta; W += Delta; }
+	else if (DragHandle == TEXT("north")) { D += Delta; }
+	else if (DragHandle == TEXT("south")) { Y -= Delta; D += Delta; }
+	else if (DragHandle == TEXT("move_x")) { X += Delta; }
+	else if (DragHandle == TEXT("move_y")) { Y += Delta; }
+	else if (DragHandle == TEXT("move_z")) { Z += Delta; }
+	else if (DragHandle == TEXT("rotate")) { Rot += Delta; }
+	else { return; }
+	// Would-collapse (backend MIN_DIM_M = 0.3): draw the original
+	// box red, never a clamped or inverted ghost.
+	const bool bCollapse = FMath::Min3(W, D, H) < 0.3;
+	if (bCollapse)
+	{
+		X = DragBounds[0]; Y = DragBounds[1]; Z = DragBounds[2];
+		W = DragBounds[3]; D = DragBounds[4]; H = DragBounds[5];
+		Rot = DragBounds[6];
+	}
+	const double Cx = X + W / 2.0, Cy = Y + D / 2.0;
+	const double Rad = FMath::DegreesToRadians(Rot);
+	const double CosR = FMath::Cos(Rad), SinR = FMath::Sin(Rad);
+	const double Local[8][3] = {
+		{X, Y, Z}, {X + W, Y, Z}, {X + W, Y + D, Z}, {X, Y + D, Z},
+		{X, Y, Z + H}, {X + W, Y, Z + H},
+		{X + W, Y + D, Z + H}, {X, Y + D, Z + H}};
+	const FTransform ActorTransform = Actor->GetActorTransform();
+	FVector Corner[8];
+	for (int32 i = 0; i < 8; ++i)
+	{
+		const double Dx = Local[i][0] - Cx, Dy = Local[i][1] - Cy;
+		const double Rx = Cx + Dx * CosR - Dy * SinR;
+		const double Ry = Cy + Dx * SinR + Dy * CosR;
+		// Recipe metres -> UE cm with the backend y-mirror.
+		Corner[i] = ActorTransform.TransformPosition(
+			FVector(Rx * 100.0, -Ry * 100.0, Local[i][2] * 100.0));
+	}
+	static const int32 Edges[12][2] = {
+		{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6},
+		{6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+	const FLinearColor Color = bCollapse
+		? FLinearColor::Red
+		: (bDragVoid ? FLinearColor::Magenta : FLinearColor::Yellow);
+	for (const auto& Edge : Edges)
+	{
+		PDI->DrawLine(Corner[Edge[0]], Corner[Edge[1]], Color,
+			SDPG_Foreground, 2.0f);
+	}
+}
+
 bool FPartiSculptEdMode::DeprojectMouse(
 	FEditorViewportClient* ViewportClient, FViewport* Viewport,
 	FVector& OutOrigin, FVector& OutDirection) const
@@ -176,6 +242,8 @@ bool FPartiSculptEdMode::BeginDrag(
 	FVector BestAnchor = FVector::ZeroVector;
 	FVector BestAxis = FVector::ZeroVector;
 	FVector BestPivot = FVector::ZeroVector;
+	bool bBestVoid = false;
+	double BestBounds[7] = {0, 0, 0, 0, 0, 0, 0};
 	for (const TSharedPtr<FJsonValue>& NodeValue : *Nodes)
 	{
 		const TSharedPtr<FJsonObject> Node = NodeValue->AsObject();
@@ -184,7 +252,23 @@ bool FPartiSculptEdMode::BeginDrag(
 			continue;
 		}
 		bool bLocked = false;
+		bool bVoid = false;
 		Node->TryGetBoolField(TEXT("locked"), bLocked);
+		Node->TryGetBoolField(TEXT("is_void"), bVoid);
+		const TSharedPtr<FJsonObject>* Bounds = nullptr;
+		double NodeBounds[7] = {0, 0, 0, 0, 0, 0, 0};
+		if (Node->TryGetObjectField(TEXT("bounds_m"), Bounds)
+			&& Bounds && (*Bounds).IsValid())
+		{
+			static const TCHAR* Fields[7] = {TEXT("x_m"), TEXT("y_m"),
+				TEXT("z_m"), TEXT("w_m"), TEXT("d_m"), TEXT("h_m"),
+				TEXT("rotation_deg")};
+			for (int32 i = 0; i < 7; ++i)
+			{
+				NodeBounds[i] =
+					(*Bounds)->GetNumberField(Fields[i]);
+			}
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Handles = nullptr;
 		if (!Node->TryGetArrayField(TEXT("handles"), Handles)
 			|| !Handles)
@@ -219,6 +303,11 @@ bool FPartiSculptEdMode::BeginDrag(
 				BestDist = Dist;
 				bFound = true;
 				bFoundLocked = bLocked;
+				bBestVoid = bVoid;
+				for (int32 i = 0; i < 7; ++i)
+				{
+					BestBounds[i] = NodeBounds[i];
+				}
 				BestNodeId = Node->GetStringField(TEXT("node_id"));
 				BestHandle = Handle->GetStringField(TEXT("handle"));
 				BestKind = Handle->GetStringField(TEXT("drag_kind"));
@@ -271,9 +360,14 @@ bool FPartiSculptEdMode::BeginDrag(
 	DragAxisWorld = BestAxis;
 	DragPivotWorld = BestPivot;
 	PreviewDelta = 0.0;
+	bDragVoid = bBestVoid;
+	for (int32 i = 0; i < 7; ++i)
+	{
+		DragBounds[i] = BestBounds[i];
+	}
 	Actor->LastStatusMessage = FString::Printf(
-		TEXT("Sculpt dragging %s.%s (preview only; release sends "
-			"one backend drag, Esc cancels)."),
+		TEXT("Sculpt dragging %s.%s (ghost box preview only; "
+			"release sends one backend drag, Esc cancels)."),
 		*DragNodeId, *DragHandle);
 	return true;
 }

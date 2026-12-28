@@ -23,6 +23,16 @@ class APartiBuildingActor;
  * one names the lock in the actor status instead of dragging.
  * Void (carve) nodes draw magenta, solids cyan.
  *
+ * Increment 132: during the drag the mode also draws a local ghost
+ * box -- the dragged node's bounds after the same box semantics
+ * parti.sculpt.sculpt_ghost_preview pins (face drags move one face,
+ * west/south outward, rotate about the footprint centre), yellow,
+ * or the original box red when the delta would collapse a
+ * dimension below the backend minimum (never clamped). The ghost
+ * is the node box only: roofs, facade grammar, openings and kit
+ * instances are not previewed, and no backend call is made until
+ * release.
+ *
  * Boundaries, stated plainly: no live recompile during the drag
  * (preview is local arithmetic, the backend runs once on release);
  * the actor transform is assumed rigid/uniform-scale for delta
@@ -60,6 +70,13 @@ private:
 	FVector DragAxisWorld = FVector::ZeroVector;
 	FVector DragPivotWorld = FVector::ZeroVector;
 	double PreviewDelta = 0.0; // metres, or degrees for rotate
+	// Dragged node bounds from the manifest (recipe metres/degrees,
+	// bounds_m), captured at grab time for the ghost box; the ghost
+	// mirrors sculpt_ghost_preview box semantics only.
+	bool bDragVoid = false;
+	double DragBounds[7] = {0, 0, 0, 0, 0, 0, 0}; // x y z w d h rot
+	void DrawGhostBox(APartiBuildingActor* Actor,
+		FPrimitiveDrawInterface* PDI) const;
 
 	APartiBuildingActor* SelectedActor() const;
 	bool DeprojectMouse(FEditorViewportClient* ViewportClient,

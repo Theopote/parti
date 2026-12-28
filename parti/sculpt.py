@@ -645,6 +645,94 @@ def ray_drag_delta(node: FormNode, handle: str, grab_m,
     return drag_delta_from_points(node, handle, grab, hit)
 
 
+# Increment 132 (WP-6 EdMode, fourth step): drag-time ghost box.
+# Increment 123 previews only a number; the architect dragging a
+# face needs to see the mass move before release. The ghost is the
+# dragged node's box after the exact _drag semantics (reused, never
+# re-derived), as 8 corners pre-mirrored to UE cm so the viewport
+# draws lines and nothing else. It is deliberately only the node
+# box: roofs, facade grammar, openings and kit instances are NOT
+# previewed and the receipt says so -- a ghost that looked like the
+# recompiled scene would be a false success. No backend call is
+# made; release still sends exactly one drag (increment 123).
+
+_GHOST_FIELDS = ("x_m", "y_m", "z_m", "w_m", "d_m", "h_m",
+                 "rotation_deg")
+
+
+def _box_corners_ue_cm(node: FormNode) -> list:
+    cx, cy = node.x_m + node.w_m / 2.0, node.y_m + node.d_m / 2.0
+    corners = []
+    for z in (node.z_m, node.z_m + node.h_m):
+        for x, y in ((node.x_m, node.y_m),
+                     (node.x_m + node.w_m, node.y_m),
+                     (node.x_m + node.w_m, node.y_m + node.d_m),
+                     (node.x_m, node.y_m + node.d_m)):
+            rx, ry = _rotate_xy(x, y, node.rotation_deg, (cx, cy))
+            corners.append([round(v, 6)
+                            for v in to_ue_cm(rx, ry, z)])
+    return corners
+
+
+def sculpt_ghost_preview(node: FormNode, handle: str,
+                         delta: float) -> dict:
+    """Ghost box for a drag delta, without touching the recipe.
+
+    ``status`` is ``ghost_preview``, ``unchanged_zero_delta``, or
+    ``would_collapse_named``: a collapsing delta is not clamped and
+    its inverted box is not drawn (``drawable`` false, ghost corners
+    withheld, original corners still given so the viewport can mark
+    the node red) -- release will be rejected by name exactly as
+    apply_sculpt_ops already does.
+    """
+    _check_handle(handle)
+    if (isinstance(delta, bool)
+            or not isinstance(delta, (int, float))
+            or not math.isfinite(delta)):
+        raise ValueError(f"ghost delta for {node.id!r}.{handle} "
+                         f"must be a finite number, got {delta!r}")
+    ghost = _drag(node, SculptOp(node.id, handle, float(delta)))
+    would_collapse = min(ghost.w_m, ghost.d_m, ghost.h_m) < MIN_DIM_M
+    if would_collapse:
+        status = "would_collapse_named"
+    elif delta == 0:
+        status = "unchanged_zero_delta"
+    else:
+        status = "ghost_preview"
+    notes = [
+        "ghost is the dragged node box only: roofs, facade "
+        "grammar, openings and kit instances are not previewed, "
+        "and no backend call was made",
+        "release still sends exactly one drag; the recompiled "
+        "scene may differ from the ghost where other nodes or "
+        "grammar react",
+    ]
+    if would_collapse:
+        notes.append(
+            f"delta {delta:+.3f} would collapse {node.id!r} to "
+            f"w={ghost.w_m:.3f} d={ghost.d_m:.3f} h={ghost.h_m:.3f} "
+            f"m (min {MIN_DIM_M} m); ghost not drawn, not clamped")
+    return {
+        "schema": "parti-sculpt-ghost-v1",
+        "status": status,
+        "node_id": node.id,
+        "handle": handle,
+        "delta": round(float(delta), 6),
+        "unit": HANDLE_AXES[handle][2],
+        "is_void": node.is_void,
+        "drawable": not would_collapse,
+        "would_collapse": would_collapse,
+        "changed_fields": [f for f in _GHOST_FIELDS
+                           if getattr(ghost, f) != getattr(node, f)],
+        "ghost_bounds_m": {f: round(getattr(ghost, f), 6)
+                           for f in _GHOST_FIELDS},
+        "original_corners_ue_cm": _box_corners_ue_cm(node),
+        "ghost_corners_ue_cm": ([] if would_collapse
+                                else _box_corners_ue_cm(ghost)),
+        "notes": notes,
+    }
+
+
 class SculptDrag:
     """One viewport drag: grab -> preview(s) -> commit or cancel.
 
@@ -718,7 +806,12 @@ class SculptDrag:
                 "raw_delta": round(self._raw_delta, 6),
                 "delta": delta,
                 "unit": HANDLE_AXES[self.handle][2],
-                "would_collapse": would_collapse, "notes": notes}
+                "would_collapse": would_collapse,
+                # Increment 132: the ghost box the viewport draws
+                # locally during the drag (node box only, named).
+                "ghost": sculpt_ghost_preview(
+                    self.node, self.handle, delta),
+                "notes": notes}
 
     def commit(self) -> dict:
         """Finish the drag: one SculptOp, or a named noop."""
