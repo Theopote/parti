@@ -138,6 +138,19 @@ FPartiCompileReceipt APartiBuildingActor::ApplyHybridScene(const FPartiHybridSce
 		*Scene.SceneName, LastReceipt.ShellTriangles, LastReceipt.SweepsBuilt,
 		LastReceipt.InstancesPlaced, AccentLightComponents.Num(),
 		Scene.Degradations.Num(), LastReceipt.CompileMs);
+	// Increment 119: present the deliberation chain verbatim
+	// under the compile receipt; name its absence rather
+	// than silently showing a receipt-only status.
+	if (!Scene.DeliberationTraceText.IsEmpty())
+	{
+		LastStatusMessage += TEXT("\n") + Scene.DeliberationTraceText;
+	}
+	else
+	{
+		LastStatusMessage += TEXT(
+			"\n(deliberation chain: response carried no "
+			"deliberation_trace_text; not presented)");
+	}
 	return LastReceipt;
 }
 

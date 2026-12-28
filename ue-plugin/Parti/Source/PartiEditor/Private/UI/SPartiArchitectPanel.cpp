@@ -37,6 +37,32 @@ FText SPartiArchitectPanel::L(const TCHAR* En, const TCHAR* Zh) const
 	return FText::FromString(bUseChinese ? Zh : En);
 }
 
+void SPartiArchitectPanel::Tick(const FGeometry& AllottedGeometry,
+	const double InCurrentTime, const float InDeltaTime)
+{
+	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+	// Increment 119: design-from-brief is async on the actor;
+	// mirror its final status (compile receipt + deliberation
+	// chain, or the named error) into the panel status box
+	// once, instead of leaving "designing..." up forever.
+	if (!bAwaitingDesignStatus)
+	{
+		return;
+	}
+	APartiBuildingActor* Actor = DesignStatusActor.Get();
+	if (!Actor)
+	{
+		bAwaitingDesignStatus = false;
+		return;
+	}
+	const FString& Msg = Actor->LastStatusMessage;
+	if (Msg.StartsWith(TEXT("Compiled")) || Msg.StartsWith(TEXT("Error:")))
+	{
+		StatusText = Msg;
+		bAwaitingDesignStatus = false;
+	}
+}
+
 FReply SPartiArchitectPanel::OnToggleLanguageClicked()
 {
 	bUseChinese = !bUseChinese;
@@ -925,6 +951,10 @@ FReply SPartiArchitectPanel::OnDesignFromPromptClicked()
 	}
 	Actor->Modify();
 	Actor->BackendUrl = BackendUrl;
+	// Increment 119: Tick mirrors the actor status (receipt +
+	// deliberation chain) into the panel when it lands.
+	DesignStatusActor = Actor;
+	bAwaitingDesignStatus = true;
 	Actor->DesignFromPrompt(DesignPrompt, TEXT("ue_editor"));
 	StatusText = bUseChinese
 		? FString::Printf(TEXT("正在按描述规划建筑：“%s”"), *DesignPrompt)

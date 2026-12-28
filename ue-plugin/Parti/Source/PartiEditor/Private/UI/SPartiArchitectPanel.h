@@ -15,6 +15,13 @@ public:
 
 	void Construct(const FArguments& InArgs);
 
+	// Increment 119: while a design-from-brief request is in
+	// flight, mirror the actor status (compile receipt +
+	// deliberation chain) into the panel status box.
+	virtual void Tick(const FGeometry& AllottedGeometry,
+		const double InCurrentTime,
+		const float InDeltaTime) override;
+
 private:
 	FText L(const TCHAR* En, const TCHAR* Zh) const;
 	FReply OnToggleLanguageClicked();
@@ -80,4 +87,7 @@ private:
 	FString LlmModel = TEXT("gemini-2.5-flash");
 	FString LlmApiKey;
 	FString StatusText = TEXT("就绪。请点击“检查连接”确认本地后端（127.0.0.1:18765）在线。");
+	// Increment 119: actor whose design status Tick mirrors.
+	TWeakObjectPtr<APartiBuildingActor> DesignStatusActor;
+	bool bAwaitingDesignStatus = false;
 };

@@ -179,6 +179,15 @@ struct PARTICORE_API FPartiHybridScene
 
 	UPROPERTY(BlueprintReadOnly, Category = "Parti")
 	TArray<FPartiDegradation> Degradations;
+
+	// Increment 119: rendered deliberation chain (parti
+	// deliberation_trace_text) carried in the design response
+	// envelope, presented verbatim in the panel status. Empty
+	// when the response carried none (older backend or a
+	// non-design route); the actor names that absence instead
+	// of inventing a chain.
+	UPROPERTY(BlueprintReadOnly, Category = "Parti")
+	FString DeliberationTraceText;
 };
 
 /** Compilation receipt returned by PartiHybridCompiler. */

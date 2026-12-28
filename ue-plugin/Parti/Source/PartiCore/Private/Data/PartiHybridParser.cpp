@@ -39,6 +39,13 @@ bool FPartiHybridParser::ParseSceneJson(const FString& JsonString, FPartiHybridS
 		return false;
 	}
 
+	// Increment 119: deliberation chain text lives in the
+	// design response envelope beside "scene", not inside the
+	// scene document. Absent (older backend / non-design
+	// route) leaves it empty; nothing is invented here.
+	Root->TryGetStringField(TEXT("deliberation_trace_text"),
+		OutScene.DeliberationTraceText);
+
 	// Allow both direct scene documents and HTTP response envelopes {"scene": {...}}
 	const TSharedPtr<FJsonObject>* SceneObjPtr = nullptr;
 	TSharedPtr<FJsonObject> SceneObj = Root;

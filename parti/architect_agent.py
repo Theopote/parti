@@ -37,7 +37,8 @@ from .site_strategy import (derive_site_strategies,
                             site_strategy_disposition_receipt,
                             strategy_brief)
 from .critique_pipeline import run_architectural_critique
-from .deliberation import build_deliberation_trace
+from .deliberation import (build_deliberation_trace,
+                           render_deliberation_trace)
 from .style import PRESETS
 from .gene_retrieval import (conflict_disposition_receipt,
                              select_genes_for_intent)
@@ -371,10 +372,23 @@ class DesignResult:
     degradations: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
+        # Increment 119: the UE panel presents the deliberation
+        # chain verbatim, so the response carries the rendered
+        # same-screen text beside the structured trace. No
+        # trace -> text is None and the status names the
+        # absence; a malformed trace raises in the renderer
+        # rather than shipping a half-rendered chain.
+        trace = self.decision.deliberation_trace
         return {
             "session_id": self.session_id,
             "version": self.version,
             "decision": asdict(self.decision),
+            "deliberation_trace_text": (
+                render_deliberation_trace(trace)
+                if trace is not None else None),
+            "deliberation_trace_text_status": (
+                "rendered" if trace is not None
+                else "absent_no_trace_named"),
             "scene": self.scene.to_dict(),
             "degradations": [asdict(d) for d in self.degradations],
         }
