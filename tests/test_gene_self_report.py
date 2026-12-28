@@ -20,6 +20,12 @@ area-statement cross-check: explicit
 output program's declared ``target_area_m2`` map within
 the predeclared tolerance max(0.05 m2, 0.5% of declared),
 counted separately again, never rewriting the status.
+Increment 109 (candidate v) adds the evidence
+floor-statement cross-check: explicit
+``floor(room:<id>)=<int>`` statements checked exactly
+(discrete, no tolerance) against the output program's
+declared ``floor`` map, counted separately again, never
+rewriting the status.
 
 Candidate p of the AI-architect reasoning line. Increment 101
 found 68 of 87 partial genes have no compiled-scene emission
@@ -46,6 +52,7 @@ from parti.gene_expression import (
     program_evidence_adjacency_check,
     program_evidence_area_check,
     program_evidence_daylight_check,
+    program_evidence_floor_check,
     program_evidence_room_check)
 from parti.llm import (GeneDeepeningReport, ProgramParseError,
                        ProgramTranslation, parse_program_json)
@@ -863,3 +870,174 @@ class TestEvidenceAreaCheck(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEvidenceFloorCheck(unittest.TestCase):
+    FLOORS = {"entry": 0, "living": 0, "kitchen": 0,
+              "bed_main": 1, "bath": 1}
+    ROOMS = ["entry", "living", "kitchen", "bed_main", "bath"]
+
+    def test_check_statuses_named(self):
+        # Declared floor restated verifies exactly; the same
+        # statement repeated is one citation. Floor is
+        # discrete: no tolerance, 0 is ground.
+        verified = program_evidence_floor_check(
+            "floor(room:living)=0 and again "
+            "floor(room:living) = 0, floor(room:bed_main)=1",
+            self.FLOORS, self.ROOMS)
+        self.assertEqual(verified["status"], "verified")
+        self.assertEqual(verified["cited_statements"], [
+            {"room_id": "living", "floor": 0},
+            {"room_id": "bed_main", "floor": 1}])
+        mismatched = program_evidence_floor_check(
+            "floor(room:bath)=0", self.FLOORS, self.ROOMS)
+        self.assertEqual(mismatched["status"],
+                         "mismatched_floor_cited")
+        self.assertEqual(mismatched["mismatched_statements"], [
+            {"room_id": "bath", "floor": 0,
+             "declared_floor": 1}])
+        # Citing the same room at two floors must mismatch
+        # once; a negative cited floor never matches a
+        # declared int >= 0.
+        self.assertEqual(
+            program_evidence_floor_check(
+                "floor(room:living)=0 floor(room:living)=1",
+                self.FLOORS, self.ROOMS)["status"],
+            "mismatched_floor_cited")
+        self.assertEqual(
+            program_evidence_floor_check(
+                "floor(room:living)=-1",
+                self.FLOORS, self.ROOMS)["status"],
+            "mismatched_floor_cited")
+        unknown = program_evidence_floor_check(
+            "floor(room:sky_garden)=2", self.FLOORS, self.ROOMS)
+        self.assertEqual(unknown["status"],
+                         "unknown_room_cited")
+        self.assertEqual(unknown["unknown_room_ids"],
+                         ["sky_garden"])
+        # No floor statement is counted, not failed: evidence
+        # may rest on adjacency/daylight/area instead, and a
+        # single-storey program may never need the floor.
+        # Free text claiming upstairs without the syntax is
+        # the same unparseable state, named as such.
+        self.assertEqual(
+            program_evidence_floor_check(
+                "area(room:living)=28 big hall",
+                self.FLOORS, self.ROOMS)["status"],
+            "no_floor_citation")
+        self.assertEqual(
+            program_evidence_floor_check(
+                "bedrooms upstairs", self.FLOORS,
+                self.ROOMS)["status"],
+            "no_floor_citation")
+        self.assertEqual(
+            program_evidence_floor_check(
+                "floor(room:living)=0", None, None)["status"],
+            "program_unavailable")
+
+    def test_receipt_counts_check_separately_status_kept(self):
+        def rep(gid, evidence):
+            return GeneDeepeningReport(
+                gene_id=gid, deepening="deepened",
+                program_evidence=evidence)
+        receipt = gene_deepening_self_report_receipt(
+            "neo_chinese",
+            [rep("roof_hierarchy",
+                 "floor(room:living)=0 hall"),
+             rep("corridor_gallery",
+                 "floor(room:bath)=0 gallery"),
+             rep("axis_courtyard", "room:living axis, no "
+                                   "floor statement")],
+            consulted=True, basis="test",
+            supplied_partial_ids=["roof_hierarchy",
+                                  "corridor_gallery",
+                                  "axis_courtyard"],
+            program_room_ids=self.ROOMS,
+            program_floors=self.FLOORS)
+        self.assertEqual(
+            {r["gene_id"]: r["status"]
+             for r in receipt["reports"]},
+            {"roof_hierarchy": "self_reported",
+             "corridor_gallery": "self_reported",
+             "axis_courtyard": "self_reported"})
+        self.assertEqual(
+            receipt["evidence_floor_check_counts"], {
+                "verified": 1,
+                "mismatched_floor_cited": 1,
+                "unknown_room_cited": 0,
+                "no_floor_citation": 1,
+                "program_unavailable": 0})
+        self.assertEqual(receipt["evidence_room_check_counts"]
+                         ["verified"], 3)
+        self.assertEqual(receipt["program_floors"],
+                         self.FLOORS)
+        gene_row = [r for r in receipt["genes"]
+                    if r["gene_id"] == "corridor_gallery"][0]
+        self.assertEqual(
+            gene_row["evidence_floor_check"]
+            ["mismatched_statements"],
+            [{"room_id": "bath", "floor": 0,
+              "declared_floor": 1}])
+        self.assertIn("floor declaration matches exactly",
+                      receipt["note"])
+        # Malformed declared map refused by name (bool,
+        # float, negative, program-external room).
+        for bad in ({"living": True}, {"living": 0.0},
+                    {"living": -1}, {"living": "0"},
+                    {"sky_garden": 2}):
+            with self.assertRaises(ValueError):
+                gene_deepening_self_report_receipt(
+                    "neo_chinese", [], consulted=True,
+                    basis="test", program_room_ids=self.ROOMS,
+                    program_floors=bad)
+
+    def test_fake_provider_true_and_false_floor_named(self):
+        # Fake provider (house program: every room floor 0):
+        # credited claim stating the declared floor, one
+        # stating bath upstairs. False-floor claim keeps
+        # self_reported and gains a named degradation.
+        session = ArchitectSession()
+        translation = ProgramTranslation(
+            program=house(), capability_gaps=[],
+            gene_deepening_reports=(
+                GeneDeepeningReport(
+                    gene_id="roof_hierarchy",
+                    deepening="main hall raised",
+                    program_evidence=(
+                        "floor(room:living)=0 raised hall")),
+                GeneDeepeningReport(
+                    gene_id="corridor_gallery",
+                    deepening="gallery around court",
+                    program_evidence=(
+                        "floor(room:bath)=1 gallery"))))
+        with mock.patch.object(
+                agent, "translate_description",
+                return_value=translation):
+            result = session.design(DesignBrief(
+                prompt="中式合院住宅", use_llm=True))
+        receipt = result.decision.gene_deepening_self_report
+        self.assertEqual(receipt["program_floors"]["living"], 0)
+        self.assertEqual(receipt["program_floors"]["bath"], 0)
+        checks = {r["gene_id"]: r["evidence_floor_check"]
+                  for r in receipt["reports"]}
+        self.assertEqual(checks["roof_hierarchy"]["status"],
+                         "verified")
+        self.assertEqual(receipt["counts"]["self_reported"], 2)
+        self.assertEqual(checks["corridor_gallery"]["status"],
+                         "mismatched_floor_cited")
+        self.assertEqual(
+            checks["corridor_gallery"]
+            ["mismatched_statements"],
+            [{"room_id": "bath", "floor": 1,
+              "declared_floor": 0}])
+        self.assertTrue(any(
+            "corridor_gallery" in d.detail
+            and "mismatched_floor_cited" in d.detail
+            for d in result.degradations))
+        self.assertFalse(any(
+            "roof_hierarchy" in d.detail
+            and "floor" in d.detail
+            for d in result.degradations))
+        self.assertTrue(any(
+            "evidence floor statements checked separately"
+            in a for a in result.decision.assumptions))

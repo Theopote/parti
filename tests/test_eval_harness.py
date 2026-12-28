@@ -341,6 +341,24 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertIn(
             "self_report_evidence_area_check_mismatch:"
             "roof_hierarchy", dim["self_report_mismatches"])
+        # Increment 109: same for the floor-statement check
+        # (here: no_floor_citation dressed as verified).
+        forged = copy.deepcopy(honest)
+        forged["reports"][0]["evidence_floor_check"] = {
+            "status": "verified",
+            "cited_statements": [
+                {"room_id": "living", "floor": 0}],
+            "verified_statements": [
+                {"room_id": "living", "floor": 0}],
+            "mismatched_statements": [],
+            "unknown_statements": [], "unknown_room_ids": []}
+        decision.gene_deepening_self_report = forged
+        dim = _gene_expression_dimension(result)
+        self.assertFalse(
+            dim["self_report_receipt_matches_recomputed"])
+        self.assertIn(
+            "self_report_evidence_floor_check_mismatch:"
+            "roof_hierarchy", dim["self_report_mismatches"])
 
     def test_gene_self_report_fake_provider_partial_and_gap(self):
         # Fake provider (mock translate, no network) reports
@@ -364,17 +382,21 @@ class EvalHarnessTests(unittest.TestCase):
         # true), the gap claim the opposite of bath's
         # declared false. Increment 108: the partial claim
         # also states living's declared area 28, the gap
-        # claim double bath's declared 6.
+        # claim double bath's declared 6. Increment 109:
+        # the partial claim also states living's declared
+        # floor 0, the gap claim bath upstairs (declared 0).
         r, calls = self._run_llm_fake_provider(reports=[
             report("roof_hierarchy",
                    "adjacent(room:living,room:kitchen) "
                    "daylight(room:living)=true "
-                   "area(room:living)=28 raised hall"),
+                   "area(room:living)=28 "
+                   "floor(room:living)=0 raised hall"),
             report("painting_caisson",
                    "room:sky_garden "
                    "adjacent(room:living,room:bed_main) "
                    "daylight(room:bath)=true "
-                   "area(room:bath)=12 caisson")])
+                   "area(room:bath)=12 "
+                   "floor(room:bath)=1 caisson")])
         self.assertEqual(len(calls), 5)
         g = r["cases"][0]["dimensions"]["gene_expression"]
         self.assertTrue(g["self_report_planner_consulted"])
@@ -515,6 +537,35 @@ class EvalHarnessTests(unittest.TestCase):
             [{"room_id": "bath", "area_m2": 12.0,
               "declared_target_area_m2": 6.0,
               "tolerance_m2": 0.05}])
+        # Floor check counted separately again,
+        # classification unchanged: verified 1 (declared 0),
+        # mismatched 1 (1 vs declared 0, discrete).
+        self.assertEqual(
+            g["self_report_evidence_floor_check_counts"], {
+                "verified": 1,
+                "mismatched_floor_cited": 1,
+                "unknown_room_cited": 0,
+                "no_floor_citation": 0,
+                "program_unavailable": 0})
+        self.assertEqual(
+            g["self_report_evidence_floor_verified_"
+              "gene_ids"], ["roof_hierarchy"])
+        self.assertEqual(
+            g["self_report_evidence_floor_mismatched_"
+              "gene_ids"], ["painting_caisson"])
+        self.assertEqual(
+            g["self_report_evidence_floor_mismatched_"
+              "statements"],
+            [{"room_id": "bath", "floor": 1,
+              "declared_floor": 0}])
+        self.assertEqual(
+            agg["self_report_evidence_floor_check_counts"]
+            ["verified"], 1)
+        self.assertEqual(
+            agg["self_report_evidence_floor_mismatched_"
+                "statements"],
+            [{"room_id": "bath", "floor": 1,
+              "declared_floor": 0}])
         # The claim did not leak into emission: emitted ids
         # are scene signals only, roof_hierarchy has none.
         self.assertNotIn("roof_hierarchy",

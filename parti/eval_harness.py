@@ -103,7 +103,15 @@ mismatched_area_cited / unknown_room_cited /
 no_area_citation / program_unavailable), counted
 separately; a verified statement proves the declaration
 matches within tolerance, not that the solved layout gives
-the room that area.
+the room that area. Increment 109 adds the evidence
+floor-statement check beside it: explicit
+``floor(room:<id>)=<int>`` statements checked against the
+receipt's recorded declared ``floor`` map, discrete with
+no tolerance (verified / mismatched_floor_cited /
+unknown_room_cited / no_floor_citation /
+program_unavailable), counted separately; a verified
+statement proves the declaration matches exactly, not that
+the solved layout places the room on that storey.
 Expectations are
 derived from the intent text itself, not fitted to current planner
 output: a mismatch is a finding about the planner, reported by
@@ -118,6 +126,7 @@ from .architect_agent import ArchitectSession, DesignBrief, llm_configured
 from .gene_expression import (EVIDENCE_ADJACENCY_CHECK_STATUSES,
                               EVIDENCE_AREA_CHECK_STATUSES,
                               EVIDENCE_DAYLIGHT_CHECK_STATUSES,
+                              EVIDENCE_FLOOR_CHECK_STATUSES,
                               EVIDENCE_ROOM_CHECK_STATUSES,
                               gene_deepening_self_report_receipt,
                               partial_gene_expression_receipt)
@@ -766,7 +775,14 @@ def _self_report_eval_fields(d) -> dict:
     a verified statement proves the declaration matches
     within tolerance (not solved area), and
     no_area_citation is counted, never treated as a failed
-    claim.
+    claim. Increment 109: the evidence floor-statement
+    check is recomputed the same way from the recorded
+    declared ``floor`` map; only explicit
+    ``floor(room:<id>)=<int>`` statements are checked,
+    discrete with no tolerance, a verified statement proves
+    the declaration matches exactly (not solved storey
+    placement), and no_floor_citation is counted, never
+    treated as a failed claim.
     """
     recorded = getattr(d, "gene_deepening_self_report", None)
     gene_set = STYLE_GENE_SETS.get(d.style_id)
@@ -807,7 +823,9 @@ def _self_report_eval_fields(d) -> dict:
                 program_daylight=recorded.get(
                     "program_daylight"),
                 program_areas=recorded.get(
-                    "program_areas"))
+                    "program_areas"),
+                program_floors=recorded.get(
+                    "program_floors"))
         except ValueError as exc:
             recomputed = None
             mismatches.append(
@@ -909,6 +927,22 @@ def _self_report_eval_fields(d) -> dict:
                         r.get("evidence_area_check")):
                     mismatches.append(
                         "self_report_evidence_area_check_"
+                        f"mismatch:{r.get('gene_id')}")
+            if (recorded.get("evidence_floor_check_counts")
+                    != recomputed[
+                        "evidence_floor_check_counts"]):
+                mismatches.append(
+                    "self_report_evidence_floor_check_"
+                    "counts_mismatch")
+            expected_floor_checks = {
+                r["gene_id"]: r["evidence_floor_check"]
+                for r in recomputed["reports"]}
+            for r in report_rows:
+                if expected_floor_checks.get(
+                        r.get("gene_id")) != (
+                        r.get("evidence_floor_check")):
+                    mismatches.append(
+                        "self_report_evidence_floor_check_"
                         f"mismatch:{r.get('gene_id')}")
     ids_by = {
         "no_scene_signal": [r["gene_id"] for r in rows
@@ -1076,6 +1110,39 @@ def _self_report_eval_fields(d) -> dict:
             r["gene_id"] for r in report_rows
             if (r.get("evidence_area_check") or {}).get(
                 "status") == "no_area_citation"],
+        # Increment 109 evidence floor-statement check,
+        # separate from every count above: verified means
+        # the stated floor matches the declared floor
+        # exactly, nothing more.
+        "self_report_evidence_floor_check_counts": {
+            status: ((recorded or {}).get(
+                "evidence_floor_check_counts") or {}).get(
+                    status, 0)
+            for status in EVIDENCE_FLOOR_CHECK_STATUSES},
+        "self_report_evidence_floor_verified_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_floor_check") or {}).get(
+                "status") == "verified"],
+        "self_report_evidence_floor_mismatched_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_floor_check") or {}).get(
+                "status") == "mismatched_floor_cited"],
+        "self_report_evidence_floor_mismatched_statements": [
+            statement for r in report_rows
+            for statement in ((r.get("evidence_floor_check")
+                               or {}).get(
+                                   "mismatched_statements")
+                              or [])],
+        "self_report_evidence_floor_unknown_room_ids": (
+            sorted({
+                room for r in report_rows
+                for room in ((r.get("evidence_floor_check")
+                              or {}).get("unknown_room_ids")
+                             or [])})),
+        "self_report_evidence_no_floor_citation_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_floor_check") or {}).get(
+                "status") == "no_floor_citation"],
     }
 
 
@@ -1471,6 +1538,27 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     c["dimensions"]["gene_expression"]
                     ["self_report_evidence_area_"
                      "unknown_room_ids"]}),
+                "self_report_evidence_floor_check_counts": {
+                    status: sum(
+                        c["dimensions"]["gene_expression"]
+                        ["self_report_evidence_floor_"
+                         "check_counts"][status] for c in ok)
+                    for status in
+                    EVIDENCE_FLOOR_CHECK_STATUSES},
+                "self_report_evidence_floor_mismatched_"
+                "statements": [
+                    statement for c in ok
+                    for statement in
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_evidence_floor_"
+                     "mismatched_statements"]],
+                "self_report_evidence_floor_unknown_"
+                "room_ids": sorted({
+                    room for c in ok
+                    for room in
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_evidence_floor_"
+                     "unknown_room_ids"]}),
             },
             "gene_selection": {
                 "cases_with_selection": sum(
@@ -1695,16 +1783,21 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "needs_daylight map, and its explicit "
             "area(room:<id>)=<m2> statements against the "
             "program's declared target_area_m2 map within "
-            "the predeclared tolerance only; the rest of "
+            "the predeclared tolerance, and its explicit "
+            "floor(room:<id>)=<int> statements against the "
+            "program's declared floor map exactly only; "
+            "the rest of "
             "the cited "
             "program evidence text is not verified against "
             "the program or scene, a verified room citation, "
             "adjacency pair (which proves the declaration, "
             "not solved side-by-side placement) or daylight "
             "statement (which proves the declaration, not "
-            "solved daylight) or area statement (which "
+            "solved daylight), area statement (which "
             "proves the declaration within tolerance, not "
-            "solved area) credits no deepening, and "
+            "solved area) or floor statement (which proves "
+            "the declaration exactly, not solved storey "
+            "placement) credits no deepening, and "
             "self_reported credits no deepening",
             "whether an LLM respects a carried candidate "
             "selection instead of drifting to a non-selected "

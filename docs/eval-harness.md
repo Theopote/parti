@@ -50,7 +50,11 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   `target_area_m2` 声明表核对、五态分列（容差
   max(0.05㎡, 声明值 0.5%) 事前写死，verified 只证声明
   在容差内相符、不证求解后真有该面积，逐例+汇总不符
-  陈述清单），证据其余文本与程序是否属实仍不核
+  陈述清单）；增量 109 起显式
+  `floor(room:<id>)=<int>` 陈述另与输出程序 `floor`
+  声明表核对、五态分列（离散无容差，verified 只证声明
+  精确相符、不证求解后真在该层，逐例+汇总不符陈述
+  清单），证据其余文本与程序是否属实仍不核
   （not_claimed 具名）。
 - `gene_selection`（增量 90）：意图基因检索子集——入选理由分列
   （intent_match / program_match（增量 93 声明用途词扩展）/
@@ -303,3 +307,24 @@ no_area_citation 只计数不算失败（证据可倚靠邻接/采光）。
 边界：verified 只证 `target_area_m2` 声明在容差内相符，
 不证求解后布局真给该房间该面积、不记深化之功，证据
 其余文本未核，LLM 是否按语法陈述待 BYOK key 真跑。
+
+## 证据楼层陈述核对（增量 109，2026-12-28）
+
+候选 v：program_evidence 的楼层陈述定为显式语法
+`floor(room:<id>)=<int>`（系统提示同步明令，须与自己
+输出该房间 `floor` 一致，0=地面层），回执以 LLM 输出
+程序的声明表核对，楼层离散无容差、精确相符或不符，
+维度分列 `self_report_evidence_floor_check_counts`
+（verified / mismatched_floor_cited / unknown_room_cited /
+no_floor_citation / program_unavailable）与 verified /
+不符基因、不符陈述（连同声明值）及未知房间 id 清单，
+汇总同口径；harness 以回执记录的声明表+证据文本重算
+逐报告核对，篡改具名 mismatch。假 provider 探针：供给
+内 partial 报真楼层 floor(room:living)=0 记 verified，
+gap 报假楼层 floor(room:bath)=1（house 全 floor=0）记
+mismatched_floor_cited 且陈述点名，自报分类不变。
+no_floor_citation 只计数不算失败（证据可倚靠邻接/采光/
+面积，单层程序可永不倚靠楼层）。边界：verified 只证
+`floor` 声明精确相符，不证求解后布局真把该房间放在该
+层、不记深化之功，证据其余文本未核，LLM 是否按语法
+陈述待 BYOK key 真跑。

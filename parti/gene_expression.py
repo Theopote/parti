@@ -860,6 +860,134 @@ def _validated_program_areas(program_areas, room_ids):
         normalised[room_id] = float(value)
     return normalised
 
+_FLOOR_CITATION_RE = re.compile(
+    r"floor\(\s*room:([A-Za-z0-9_-]+)\s*\)\s*=\s*"
+    r"(-?\d+)")
+
+EVIDENCE_FLOOR_CHECK_STATUSES = (
+    "verified", "mismatched_floor_cited",
+    "unknown_room_cited", "no_floor_citation",
+    "program_unavailable")
+
+
+def program_evidence_floor_check(evidence: str,
+                                 program_floors,
+                                 program_room_ids=None) -> dict:
+    """Cross-check floor statements in evidence (inc. 109).
+
+    Candidate v: increments 105-108 verified cited rooms,
+    declared adjacencies, declared daylight and declared
+    areas, but evidence could still rest on a room being on
+    a storey the output program never declared for it (the
+    classic multi-floor claim: bedrooms upstairs over a
+    ground-floor hall). A floor relied on is therefore
+    stated explicitly as ``floor(room:<id>)=<int>`` (the LLM
+    prompt now says so) and checked against that room's
+    declared ``floor`` in the program the planner actually
+    output. Floor is a discrete declaration (int >= 0,
+    0=ground), so there is no tolerance: exact match or
+    mismatch. ``verified`` proves only that declaration
+    matches -- not that the solved layout places the room
+    on that storey, and it credits no deepening. A statement
+    contradicting the declaration (including citing the
+    same room at two floors, so one statement must
+    contradict it) is ``mismatched_floor_cited`` with each
+    mismatched statement and the declared value listed; a
+    statement naming a room the program does not have is
+    ``unknown_room_cited``. Evidence making no floor
+    statement is ``no_floor_citation`` -- not a failure:
+    evidence may rest on adjacency, daylight or area
+    instead (and a single-storey program's evidence may
+    never need the floor), so this state is counted but
+    never degraded. Statements present while
+    ``program_floors=None`` (caller cannot name the
+    program's declarations) are ``program_unavailable``,
+    never implied verified. The check never rewrites the
+    self-report classification.
+    """
+    cited, seen = [], set()
+    for room_id, value in _FLOOR_CITATION_RE.findall(
+            evidence or ""):
+        statement = {"room_id": room_id,
+                     "floor": int(value)}
+        key = (room_id, statement["floor"])
+        if key not in seen:
+            seen.add(key)
+            cited.append(statement)
+    empty = {"cited_statements": [], "verified_statements": [],
+             "mismatched_statements": [], "unknown_statements": [],
+             "unknown_room_ids": []}
+    if not cited:
+        return {"status": "no_floor_citation", **empty}
+    if program_floors is None:
+        return {"status": "program_unavailable",
+                **empty, "cited_statements": cited}
+    known = (set(program_room_ids)
+             if program_room_ids is not None
+             else set(program_floors))
+    verified, mismatched, unknown = [], [], []
+    unknown_rooms = []
+    for statement in cited:
+        room_id = statement["room_id"]
+        if room_id not in known or room_id not in program_floors:
+            unknown.append(statement)
+            if room_id not in unknown_rooms:
+                unknown_rooms.append(room_id)
+        elif program_floors[room_id] == statement["floor"]:
+            verified.append(statement)
+        else:
+            mismatched.append({
+                **statement,
+                "declared_floor": program_floors[room_id]})
+    if unknown:
+        status = "unknown_room_cited"
+    elif mismatched:
+        status = "mismatched_floor_cited"
+    else:
+        status = "verified"
+    return {"status": status, "cited_statements": cited,
+            "verified_statements": verified,
+            "mismatched_statements": mismatched,
+            "unknown_statements": unknown,
+            "unknown_room_ids": unknown_rooms}
+
+
+def _validated_program_floors(program_floors, room_ids):
+    """Normalise the declared-floor map or refuse by name.
+
+    A malformed map is a caller bug (the architect builds it
+    from the output program's rooms): a bool, non-int or
+    negative value (the program contract is ``floor`` int
+    >= 0, 0=ground) or a room absent from
+    ``program_room_ids`` would make the cross-check
+    ambiguous.
+    """
+    if program_floors is None:
+        return None
+    if not isinstance(program_floors, dict):
+        raise ValueError(
+            f"program_floors must be a mapping of room id "
+            f"to floor int or None, got {program_floors!r}")
+    known = None if room_ids is None else set(room_ids)
+    normalised = {}
+    for room_id, value in program_floors.items():
+        if not isinstance(room_id, str) or not room_id.strip():
+            raise ValueError(
+                f"program_floors key must be a non-empty "
+                f"room id, got {room_id!r}")
+        if known is not None and room_id not in known:
+            raise ValueError(
+                f"program_floors names room {room_id!r} "
+                f"absent from program_room_ids; refusing an "
+                f"ambiguous program")
+        if (isinstance(value, bool)
+                or not isinstance(value, int) or value < 0):
+            raise ValueError(
+                f"program_floors[{room_id!r}] must be an "
+                f"int floor >= 0 declaration, got {value!r}")
+        normalised[room_id] = value
+    return normalised
+
 
 def gene_deepening_self_report_receipt(
         style_id: str, reports, *, consulted: bool, basis: str,
@@ -867,7 +995,8 @@ def gene_deepening_self_report_receipt(
         program_room_ids=None,
         program_adjacencies=None,
         program_daylight=None,
-        program_areas=None) -> dict:
+        program_areas=None,
+        program_floors=None) -> dict:
     """Validate planner self-reports for this design (inc. 103).
 
     Candidate p: the dedicated channel increment 101 said the
@@ -919,13 +1048,23 @@ def gene_deepening_self_report_receipt(
     ``evidence_area_check_counts``. A verified statement
     proves the declaration matches within the predeclared
     tolerance, not that the solved layout gives the room
-    that area.
+    that area. Increment 109 adds the floor-statement
+    cross-check (``program_evidence_floor_check``) beside
+    it: ``program_floors`` names the output program's
+    declared ``floor`` map (None = caller cannot name it);
+    each report row carries its ``evidence_floor_check``
+    and the receipt counts them separately in
+    ``evidence_floor_check_counts``. Floor is discrete, so
+    a verified statement proves the declaration matches
+    exactly, not that the solved layout places the room on
+    that storey.
 
     Honesty boundary: ``self_reported`` records the planner's
     claim with its cited program evidence; only the explicit
     ``room:<id>`` citations, ``adjacent(room:<a>,room:<b>)``
     statements, ``daylight(room:<id>)=true/false``
-    statements and ``area(room:<id>)=<m2>`` statements are
+    statements, ``area(room:<id>)=<m2>`` statements and
+    ``floor(room:<id>)=<int>`` statements are
     verified against the program, the rest of
     the evidence text is not independently
     verified against the program or the compiled scene, a
@@ -961,6 +1100,7 @@ def gene_deepening_self_report_receipt(
     daylight = _validated_program_daylight(
         program_daylight, room_ids)
     areas = _validated_program_areas(program_areas, room_ids)
+    floors = _validated_program_floors(program_floors, room_ids)
     evidence_counts = {status: 0 for status in
                        EVIDENCE_ROOM_CHECK_STATUSES}
     adjacency_counts = {status: 0 for status in
@@ -969,6 +1109,8 @@ def gene_deepening_self_report_receipt(
                        EVIDENCE_DAYLIGHT_CHECK_STATUSES}
     area_counts = {status: 0 for status in
                    EVIDENCE_AREA_CHECK_STATUSES}
+    floor_counts = {status: 0 for status in
+                    EVIDENCE_FLOOR_CHECK_STATUSES}
     parsed, seen = [], set()
     for report in reports or ():
         gene_id, deepening, evidence = _report_fields(report)
@@ -1026,6 +1168,9 @@ def gene_deepening_self_report_receipt(
         area_check = program_evidence_area_check(
             evidence, areas, room_ids)
         area_counts[area_check["status"]] += 1
+        floor_check = program_evidence_floor_check(
+            evidence, floors, room_ids)
+        floor_counts[floor_check["status"]] += 1
         report_rows.append({
             "gene_id": gene_id, "status": status,
             "deepening": deepening,
@@ -1033,7 +1178,8 @@ def gene_deepening_self_report_receipt(
             "evidence_room_check": check,
             "evidence_adjacency_check": adjacency_check,
             "evidence_daylight_check": daylight_check,
-            "evidence_area_check": area_check})
+            "evidence_area_check": area_check,
+            "evidence_floor_check": floor_check})
     gene_rows = []
     for gene_id in partial_ids:
         if not consulted:
@@ -1059,6 +1205,10 @@ def gene_deepening_self_report_receipt(
             program_evidence_area_check(
                 evidence, areas, room_ids)
             if evidence is not None else None)
+        gene_floor_check = (
+            program_evidence_floor_check(
+                evidence, floors, room_ids)
+            if evidence is not None else None)
         gene_rows.append({
             "gene_id": gene_id, "status": status,
             "signal_class": (
@@ -1073,7 +1223,8 @@ def gene_deepening_self_report_receipt(
             "evidence_room_check": gene_check,
             "evidence_adjacency_check": gene_adjacency_check,
             "evidence_daylight_check": gene_daylight_check,
-            "evidence_area_check": gene_area_check})
+            "evidence_area_check": gene_area_check,
+            "evidence_floor_check": gene_floor_check})
     return {
         "style_id": style_id, "gene_set": gene_set,
         "planner_consulted": consulted, "basis": basis,
@@ -1082,23 +1233,27 @@ def gene_deepening_self_report_receipt(
         "program_adjacencies": adjacencies,
         "program_daylight": daylight,
         "program_areas": areas,
+        "program_floors": floors,
         "evidence_room_check_counts": evidence_counts,
         "evidence_adjacency_check_counts": adjacency_counts,
         "evidence_daylight_check_counts": daylight_counts,
         "evidence_area_check_counts": area_counts,
+        "evidence_floor_check_counts": floor_counts,
         "genes": gene_rows, "reports": report_rows,
         "counts": counts,
         "note": ("self_reported is the planner's claim with "
                  "cited program evidence, not a measurement: "
                  "only explicit room:<id> citations, "
                  "adjacent(room:<a>,room:<b>) statements, "
-                 "daylight(room:<id>)=true/false statements "
-                 "and area(room:<id>)=<m2> statements "
+                 "daylight(room:<id>)=true/false statements, "
+                 "area(room:<id>)=<m2> statements and "
+                 "floor(room:<id>)=<int> statements "
                  "are checked against the output program "
                  "(evidence_room_check, "
                  "evidence_adjacency_check, "
-                 "evidence_daylight_check and "
-                 "evidence_area_check, counted "
+                 "evidence_daylight_check, "
+                 "evidence_area_check and "
+                 "evidence_floor_check, counted "
                  "separately, never rewriting the "
                  "self-report status and crediting no "
                  "deepening; a verified adjacency pair proves "
@@ -1112,7 +1267,11 @@ def gene_deepening_self_report_receipt(
                  "target_area_m2 declaration matches within "
                  "the predeclared tolerance (max 0.05 m2, "
                  "0.5% of declared), not that the solved "
-                 "layout gives the room that area); the rest "
+                 "layout gives the room that area, and a "
+                 "verified floor statement proves the floor "
+                 "declaration matches exactly (discrete, no "
+                 "tolerance), not that the solved layout "
+                 "places the room on that storey); the rest "
                  "of the "
                  "evidence text is not independently "
                  "verified against the program or scene here, "
