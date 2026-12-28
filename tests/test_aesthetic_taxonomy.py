@@ -32,7 +32,9 @@ class TaxonomyCompletenessTest(unittest.TestCase):
             set(AESTHETIC_CHECK_LAYERS),
             {"homogeneous_facade_run_m", "facade_depth_planes",
              "facade_material_share",
-             "ground_floor_height_ratio", "facade_closure"})
+             "ground_floor_height_ratio", "facade_closure",
+             # Increment 127 added entry_readability.
+             "entry_readability"})
         for row in AESTHETIC_CHECK_LAYERS.values():
             self.assertIn(row["layer"], LAYERS)
             if row["penalty_code"] is not None:
@@ -93,13 +95,16 @@ class PenaltyCodeVocabularyTest(unittest.TestCase):
                 self.assertNotIn(banned, row)
 
     def test_unchecked_codes_say_so_by_name(self):
-        # Increment 126 moved MISSING_CLOSURE to partially
-        # covered (facade_closure existence check).
-        for code in ("WEAK_ENTRY", "UV_SCALE"):
+        # Increment 126 moved MISSING_CLOSURE and increment
+        # 127 moved WEAK_ENTRY to partially covered
+        # (facade_closure / entry_readability existence
+        # checks); UV_SCALE remains unchecked.
+        for code in ("UV_SCALE",):
             self.assertEqual(PENALTY_CODES[code]["coverage"],
                              "not_yet_checked_named", code)
         for code in ("FLOATING_ELEMENT", "FLAT_FACADE",
-                     "MATERIAL_OVERLOAD", "MISSING_CLOSURE"):
+                     "MATERIAL_OVERLOAD", "MISSING_CLOSURE",
+                     "WEAK_ENTRY"):
             self.assertEqual(PENALTY_CODES[code]["coverage"],
                              "partially_covered_named", code)
 

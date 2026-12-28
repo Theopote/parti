@@ -84,7 +84,8 @@ _THRESHOLD_KEYS = ("max_homogeneous_run_m", "min_depth_planes",
                    "material_share_targets",
                    "material_share_tolerance",
                    "min_ground_floor_ratio",
-                   "require_top_closure", "require_base_closure")
+                   "require_top_closure", "require_base_closure",
+                   "require_entry_cue")
 
 
 def _validate_scene(scene) -> None:
@@ -159,13 +160,14 @@ def _validate_thresholds(thresholds) -> dict:
         raise ValueError(
             "material_share_tolerance without "
             "material_share_targets declares nothing")
-    for key in ("require_top_closure", "require_base_closure"):
+    for key in ("require_top_closure", "require_base_closure",
+                "require_entry_cue"):
         if key in thresholds:
             if thresholds[key] is not True:
                 raise ValueError(
                     f"threshold {key} must be True when declared "
-                    "(absence of closure is a style decision "
-                    "until a caller requires it); omit the key "
+                    "(absence is a style decision until a "
+                    "caller requires it); omit the key "
                     f"to not require it, got {thresholds[key]!r}")
             out[key] = True
     return out
@@ -551,10 +553,213 @@ def _facade_closure(scene):
     return value, basis, missing_top, missing_base
 
 
+_ENTRY_CUE_RADIUS_M = 3.0
+_ENTRY_COLUMN_RADIUS_M = 4.0
+_ENTRY_RECESS_MIN_M = 0.3
+
+
+def _entry_readability(scene):
+    """(value, basis, entrances_without_cue, buildings_no_door).
+
+    Fourth adoption item (increment 127), closing the WEAK_ENTRY
+    naming gap from increment 125 the same way facade_closure
+    closed MISSING_CLOSURE: existence of named cue categories per
+    entrance door, never a readability verdict and never a cue
+    score.  A door counts as an entrance only by kit_tag
+    ``door_entrance`` -- interior doors never count, and a scene
+    with no entrance door names that absence instead of guessing
+    which opening is the entry.  Cue categories, each measured
+    against declared conventions (radii/recess below are
+    measurement conventions, not aesthetic lines):
+
+    - wider_than_median_window: door width strictly greater than
+      the median window-assembly width of the same building
+      (no windows -> category not measurable, named);
+    - entrance_light: a light_entrance instance in the building;
+    - canopy_or_porch / steps_or_stoop: instance or sweep whose
+      tag/kind/semantic names canopy/porch/portico or step/stoop
+      within the cue radius of the door in plan;
+    - door_surround_trim: a sweep sharing the door's semantic id
+      (the window-trim pattern applied to the door opening);
+    - flanking_columns: at least two column instances within the
+      column radius in plan (one column is named, not counted);
+    - recessed_entry: door centre inset from the building
+      exterior-wall bounding box by more than the recess convention;
+    - gallery_or_eave_overhead: a perimeter_gallery/eave sweep
+      path point within the cue radius in plan.
+
+    What this cannot see is named in the basis: approach path,
+    sightlines, signage, colour contrast of the door leaf itself
+    and whether a cue is actually visible from the street.
+    """
+    # Recess is measured against the exterior-wall bbox only:
+    # balcony slabs, roof overhangs and plinths protrude past
+    # the wall plane and would make every flush door look
+    # recessed (measured on the preset baseline, increment 127).
+    bbox = {}
+    for shell in scene.shells:
+        vertices = getattr(shell, "vertices_cm", None)
+        if not isinstance(vertices, list) or not vertices:
+            continue
+        wall_pts = [vertices[i] for face in shell.faces
+                    if face.kind == "exterior_wall"
+                    for i in face.vertices]
+        if not wall_pts:
+            continue
+        lo = [min(p[k] for p in wall_pts) / 100.0
+              for k in range(2)]
+        hi = [max(p[k] for p in wall_pts) / 100.0
+              for k in range(2)]
+        prev = bbox.get(shell.building_id)
+        bbox[shell.building_id] = (
+            lo if prev is None else
+            [min(prev[0][k], lo[k]) for k in range(2)],
+            hi if prev is None else
+            [max(prev[1][k], hi[k]) for k in range(2)])
+    doors = [i for i in scene.instances
+             if getattr(i, "kit_tag", None) == "door_entrance"]
+    windows = defaultdict(list)
+    for inst in scene.instances:
+        if getattr(inst, "semantic_role", None) \
+                == "window_assembly":
+            windows[inst.building_id].append(
+                inst.target_bounds_cm[0] / 100.0)
+    buildings = sorted(set(bbox)
+                       | {d.building_id for d in doors})
+    rows = []
+    without_cue = []
+    for door in sorted(doors, key=lambda d: d.id):
+        dx, dy = (door.location_cm[0] / 100.0,
+                  door.location_cm[1] / 100.0)
+        width_m = door.target_bounds_cm[0] / 100.0
+        cues = []
+        notes = {}
+        med = (median(windows[door.building_id])
+               if windows.get(door.building_id) else None)
+        if med is None:
+            notes["wider_than_median_window"] = (
+                "not_measurable_named_no_window_assemblies")
+        elif width_m > med:
+            cues.append("wider_than_median_window")
+        notes["median_window_width_m"] = (
+            round(med, 3) if med is not None else None)
+        for inst in scene.instances:
+            if inst.building_id != door.building_id:
+                continue
+            tag = f"{inst.kit_tag or ''}:{inst.semantic_id or ''}"
+            dist = math.hypot(inst.location_cm[0] / 100.0 - dx,
+                              inst.location_cm[1] / 100.0 - dy)
+            if "light_entrance" in tag or "light:entrance" in tag:
+                if "entrance_light" not in cues:
+                    cues.append("entrance_light")
+            if dist <= _ENTRY_CUE_RADIUS_M:
+                if any(t in tag for t in
+                       ("canopy", "porch", "portico")) \
+                        and "canopy_or_porch" not in cues:
+                    cues.append("canopy_or_porch")
+                if any(t in tag for t in ("step", "stoop")) \
+                        and "steps_or_stoop" not in cues:
+                    cues.append("steps_or_stoop")
+        columns = sum(
+            1 for inst in scene.instances
+            if inst.building_id == door.building_id
+            and getattr(inst, "semantic_role", None) == "column"
+            and math.hypot(inst.location_cm[0] / 100.0 - dx,
+                           inst.location_cm[1] / 100.0 - dy)
+            <= _ENTRY_COLUMN_RADIUS_M)
+        notes["columns_within_radius"] = columns
+        if columns >= 2:
+            cues.append("flanking_columns")
+        for sweep in scene.sweeps:
+            if sweep.building_id != door.building_id:
+                continue
+            if sweep.semantic_id == door.semantic_id \
+                    and "door_surround_trim" not in cues:
+                cues.append("door_surround_trim")
+            path = sweep.path_cm or []
+            near = any(
+                math.hypot(p[0] / 100.0 - dx,
+                           p[1] / 100.0 - dy)
+                <= _ENTRY_CUE_RADIUS_M for p in path)
+            if not near:
+                continue
+            tag = f"{sweep.kind or ''}:{sweep.semantic_id or ''}"
+            if any(t in tag for t in
+                   ("canopy", "porch", "portico")) \
+                    and "canopy_or_porch" not in cues:
+                cues.append("canopy_or_porch")
+            if any(t in tag for t in ("step", "stoop")) \
+                    and "steps_or_stoop" not in cues:
+                cues.append("steps_or_stoop")
+            if ("gallery" in tag or "eave" in tag) \
+                    and "gallery_or_eave_overhead" not in cues:
+                cues.append("gallery_or_eave_overhead")
+        box = bbox.get(door.building_id)
+        if box is None:
+            notes["recessed_entry"] = (
+                "not_measurable_named_no_exterior_wall_bbox")
+        else:
+            inset = min(dx - box[0][0], box[1][0] - dx,
+                        dy - box[0][1], box[1][1] - dy)
+            notes["door_centre_inset_from_bbox_m"] = round(
+                inset, 3)
+            if inset > _ENTRY_RECESS_MIN_M:
+                cues.append("recessed_entry")
+        rows.append({
+            "building_id": door.building_id,
+            "door_id": door.id,
+            "door_width_m": round(width_m, 3),
+            "door_height_m": round(
+                door.target_bounds_cm[2] / 100.0, 3),
+            "cue_categories_present": sorted(cues),
+            "notes": notes,
+        })
+        if not cues:
+            without_cue.append(door.id)
+    no_door = [b for b in buildings
+               if b not in {d.building_id for d in doors}]
+    basis = {
+        "definition": ("per entrance door (kit_tag "
+                       "door_entrance only; interior doors "
+                       "never count), which named cue "
+                       "categories are present; categories "
+                       "are listed, never summed into a "
+                       "readability score"),
+        "measurement_conventions": {
+            "cue_radius_m": _ENTRY_CUE_RADIUS_M,
+            "column_radius_m": _ENTRY_COLUMN_RADIUS_M,
+            "recess_min_inset_m": _ENTRY_RECESS_MIN_M,
+            "note": ("radii and recess inset are measurement "
+                     "conventions for attributing nearby "
+                     "evidence to a door, not aesthetic "
+                     "lines"),
+        },
+        "existence_only": ("cue presence is measured, "
+                           "readability from the approach is "
+                           "not; a cue-less door can be a "
+                           "deliberate quiet entry and warns "
+                           "only against a declared "
+                           "requirement"),
+        "not_seen_named": ("approach path, sightlines, "
+                           "signage, door-leaf colour "
+                           "contrast and street visibility "
+                           "are not measured"),
+        "entrances": rows,
+        "buildings_without_entrance_door_named": no_door,
+    }
+    value = {
+        "entrances_measured": len(rows),
+        "entrances_with_any_cue": len(rows) - len(without_cue),
+        "cue_categories_present": sorted(
+            {c for row in rows
+             for c in row["cue_categories_present"]}),
+    }
+    return value, basis, without_cue, no_door
+
 
 def aesthetic_checks_receipt(scene, thresholds=None,
                              floor_heights_m=None) -> dict:
-    """Five deterministic facade measurements for one scene.
+    """Six deterministic facade measurements for one scene.
 
     ``thresholds`` is opt-in: without it every check is
     ``measured_only_no_threshold_declared``.  With it, a check
@@ -862,6 +1067,39 @@ def aesthetic_checks_receipt(scene, thresholds=None,
                     "within_declared_threshold", closure_value,
                     closure_basis, declared_req)
 
+    # 6. Entry cue existence (increment 127).
+    entry_value, entry_basis, doors_without_cue, no_door = \
+        _entry_readability(scene)
+    if declared.get("require_entry_cue") is None:
+        checks["entry_readability"] = _check(
+            "measured_only_no_threshold_declared",
+            entry_value, entry_basis)
+    else:
+        lacking = []
+        if doors_without_cue:
+            lacking.append(
+                "entrance door(s) with no named cue category: "
+                + ", ".join(doors_without_cue))
+        if no_door:
+            lacking.append(
+                "building(s) with no entrance door named: "
+                + ", ".join(no_door))
+        if lacking:
+            warning = (
+                "entry_readability: " + "; ".join(lacking)
+                + " (named warning against the declared "
+                "requirement, not a gate; a quiet cue-less "
+                "entry can be a style decision)")
+            warnings.append(warning)
+            checks["entry_readability"] = _check(
+                "named_warning_missing_declared_entry_cue",
+                entry_value, entry_basis,
+                {"require_entry_cue": True}, warning)
+        else:
+            checks["entry_readability"] = _check(
+                "within_declared_threshold", entry_value,
+                entry_basis, {"require_entry_cue": True})
+
     # Increment 125: L1-L4 label + PenaltyCode name per check
     # (presentation/naming only; no layer roll-up, no deduction).
     for check_name, row in checks.items():
@@ -933,6 +1171,8 @@ def preset_aesthetic_distribution() -> dict:
                 checks["ground_floor_height_ratio"]["value"],
             "facade_closure":
                 checks["facade_closure"]["value"],
+            "entry_readability":
+                checks["entry_readability"]["value"],
         }
 
     def summary(key):
@@ -1002,6 +1242,26 @@ def preset_aesthetic_distribution() -> dict:
         + (f" (absent: {', '.join(no_base)} -- plinth-less "
            "styles, a style decision the check names but does "
            "not judge)" if no_base else ""))
+
+    cueless = sorted(
+        sid for sid, row in rows.items()
+        if row["entry_readability"]["entrances_measured"]
+        and row["entry_readability"]
+        ["entrances_with_any_cue"] == 0)
+    cue_union = sorted(
+        {c for row in rows.values()
+         for c in row["entry_readability"]
+         ["cue_categories_present"]})
+    findings.append(
+        f"entry cues on this baseline: every preset compiles "
+        f"one entrance door; cue categories seen across "
+        f"presets: {', '.join(cue_union) or 'none'}"
+        + (f"; presets whose door carries no named cue "
+           f"category: {', '.join(cueless)} (named, not "
+           "judged -- a quiet entry can be the style)"
+           if cueless else
+           "; every preset door carries at least one named "
+           "cue category"))
 
     return {
         "schema": AESTHETIC_DISTRIBUTION_SCHEMA,

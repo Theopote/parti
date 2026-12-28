@@ -121,6 +121,9 @@ AESTHETIC_CHECK_LAYERS = {
     "facade_closure": {
         "layer": "L2", "penalty_code": "MISSING_CLOSURE",
     },
+    "entry_readability": {
+        "layer": "L4", "penalty_code": "WEAK_ENTRY",
+    },
 }
 
 # Coverage status is the honest part: a code whose check does not
@@ -179,10 +182,18 @@ PENALTY_CODES = {
         "definition": ("the entrance is not readable from the "
                        "approach: no cue, recess, canopy or "
                        "hierarchy marks it"),
-        "coverage": "not_yet_checked_named",
-        "coverage_basis": ("queued adoption items: entry "
-                           "readability check and StyleDNA "
-                           "preferred_entry_cue"),
+        "coverage": "partially_covered_named",
+        "coverage_basis": ("increment 127 measures named cue "
+                           "categories per entrance door "
+                           "(wider than the median window, "
+                           "entrance light, canopy/porch, "
+                           "steps, door surround, flanking "
+                           "columns, recess, gallery/eave "
+                           "overhead); cue presence is not "
+                           "readability from the approach, no "
+                           "cue count is a score, and StyleDNA "
+                           "preferred_entry_cue is still "
+                           "queued"),
     },
     "UV_SCALE": {
         "layer": "L3",

@@ -6,7 +6,8 @@ the adoption list). The external chain centred on an overall
 score, a pass threshold and automatic patch iteration — all
 rejected by name, as in increments 5/8. What was adapted is four
 deterministic measurements the existing evaluation did not have,
-implemented in `parti/aesthetic_checks.py`:
+implemented in `parti/aesthetic_checks.py` (entry cue
+existence added increment 127):
 
 | Check | Measurement |
 |---|---|
@@ -14,6 +15,7 @@ implemented in `parti/aesthetic_checks.py`:
 | `facade_depth_planes` | Visible exterior-wall planes per building and facade direction (richest direction reported). A plane counts only with visible area ≥ 2 m² and frontage ≥ 1 m — a measurement convention against reveal/arch slivers, not an aesthetic line. |
 | `facade_material_share` | Facade area share by material slot: visible shell facade cells (exterior_wall/plinth/parapet/gable) + kit-instance frontal area + sweep area approximated as path length × profile height. Slot shares, not semantic-material shares; approximations named in the basis. |
 | `facade_closure` (increment 126) | Per building, top closure = cornice sweep or parapet face reaching the upper half of the exterior-wall z range; base closure = plinth face or plinth_trim sweep starting in the lower half. Wrong-half evidence is named misplaced and does not count; roof/gable form is listed separately and never satisfies top closure by itself. Existence only — absence warns only against declared `require_top_closure`/`require_base_closure`, since a plinth-less facade can be a style decision. |
+| `entry_readability` (increment 127) | Per entrance door (`kit_tag=door_entrance` only; interior doors never count), which named cue categories are present: wider than the median window of the same building, entrance light, canopy/porch or steps within 3 m in plan, door-surround trim sweep sharing the door semantic id, ≥2 columns within 4 m, door centre inset > 0.3 m from the exterior-wall bbox (recess; balcony/roof/plinth protrusion excluded from that bbox), gallery/eave sweep within 3 m. Categories are listed, never summed; cue presence is not readability from the approach (approach path, sightlines, signage, leaf contrast named as not measured). Absence warns only against declared `require_entry_cue`; a building with no entrance door is named, not guessed. |
 | `ground_floor_height_ratio` | Ground floor height over the median upper floor height, from caller-declared `floor_heights_m` or per-floor exterior-wall semantic tokens. Scenes without either (form-compiler scenes, single storey) report `not_measurable_named`, never a guessed ratio. |
 
 Visibility: shell walls are boxes, so every pier/sill box carries
@@ -62,6 +64,12 @@ receipt's `calibration_findings`:
   massing; recessed-loggia presets (mediterranean_villa,
   islamic_courtyard) reach 3. The external ≥ 3 claim would warn
   on most of the current catalogue.
+- Entry cues: every preset compiles one entrance door;
+  ando_concrete, nordic_timber and plain doors carry no named
+  cue category on this baseline (door no wider than the median
+  window, no entrance light/columns/gallery), the other ten
+  carry at least one. Named, not judged — a quiet entry can be
+  the style.
 - Facade closure: top closure present for 13/13 presets, base
   closure for 10/13 (absent: ando_concrete, high_tech, plain —
   plinth-less styles the check names but does not judge).
@@ -75,8 +83,8 @@ No threshold is set by this distribution and no preset passes or
 fails anything. Next adoption items from the same evaluation
 (L1–L4 dimension labels, deterministic-first VLM gating,
 PenaltyCode vocabulary, StyleDNA `max_materials`/
-`preferred_entry_cue`, entry readability) remain queued
-separately.
+`preferred_entry_cue`) remain queued separately; entry
+readability landed as increment 127.
 
 ## L1-L4 labels and PenaltyCode vocabulary (increment 125)
 
@@ -97,10 +105,10 @@ MISSING_CLOSURE, FLAT_FACADE, MATERIAL_OVERLOAD, WEAK_ENTRY,
 UV_SCALE) are adopted as a naming vocabulary with definitions
 and honest coverage status, without the deduction values,
 weights or weighted-score arithmetic that came with them.
-FLAT_FACADE, MATERIAL_OVERLOAD and (since increment 126)
-MISSING_CLOSURE are partially covered by the measurements
-above, FLOATING_ELEMENT partially by multibox support ratios;
-WEAK_ENTRY and UV_SCALE are `not_yet_checked_named` -- listing
-a code does not imply the check exists. Their closing items
-(entry readability, UV module comparison) remain queued
-separately.
+FLAT_FACADE, MATERIAL_OVERLOAD, (since increment 126)
+MISSING_CLOSURE and (since increment 127) WEAK_ENTRY are
+partially covered by the measurements above, FLOATING_ELEMENT
+partially by multibox support ratios; UV_SCALE remains
+`not_yet_checked_named` -- listing a code does not imply the
+check exists. Its closing item (UV module comparison) remains
+queued separately, as does StyleDNA `preferred_entry_cue`.

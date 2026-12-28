@@ -398,6 +398,128 @@ class TestFacadeClosure(unittest.TestCase):
         findings = " ".join(dist["calibration_findings"])
         self.assertIn("base closure present for 10/13", findings)
 
+def _door(width_cm=120, loc=(1000, 990, 0), tag="door_entrance",
+          semantic="main:south:f0:opening_2", role="door_assembly"):
+    return KitInstance(
+        id="b:door", building_id="b", semantic_role=role,
+        kit_tag=tag, style_id="plain", material_slot=4,
+        location_cm=list(loc), rotation_deg=[0, 0, 0],
+        target_bounds_cm=[width_cm, 25, 220],
+        semantic_id=semantic)
+
+
+def _window(width_cm, x):
+    return KitInstance(
+        id=f"b:win{x}", building_id="b",
+        semantic_role="window_assembly",
+        kit_tag="window_standard", style_id="plain",
+        material_slot=2, location_cm=[x, 990, 150],
+        rotation_deg=[0, 0, 0],
+        target_bounds_cm=[width_cm, 10, 180],
+        semantic_id=f"main:south:f0:opening_{x}")
+
+
+class TestEntryReadability(unittest.TestCase):
+    """Increment 127: entry cue existence, WEAK_ENTRY."""
+
+    def test_cueless_door_named_no_warning_without_requirement(
+            self):
+        scene = _south_wall()
+        scene.instances += [_door(90), _window(120, 300),
+                            _window(120, 1700)]
+        row = aesthetic_checks_receipt(scene)["checks"][
+            "entry_readability"]
+        self.assertEqual(row["status"],
+                         "measured_only_no_threshold_declared")
+        self.assertEqual(row["value"]["entrances_measured"], 1)
+        self.assertEqual(row["value"]["entrances_with_any_cue"],
+                         0)
+        self.assertEqual(row["layer"], "L4")
+        self.assertEqual(row["penalty_code"], "WEAK_ENTRY")
+        self.assertIn("not measured",
+                      row["basis"]["not_seen_named"])
+
+    def test_cues_measured_categories_listed_not_summed(self):
+        scene = _south_wall()
+        scene.instances += [
+            _door(150, loc=(1000, 800, 0)),  # recessed loggia
+            _window(90, 300), _window(90, 1700),
+            KitInstance(
+                id="b:light", building_id="b",
+                semantic_role="accent_light",
+                kit_tag="light_entrance", style_id="plain",
+                material_slot=4, location_cm=[1000, 900, 260],
+                rotation_deg=[0, 0, 0],
+                target_bounds_cm=[20, 10, 20],
+                semantic_id="main:light:entrance"),
+        ]
+        scene.sweeps.append(ProfileSweep(
+            id="b:trim", building_id="b", kind="window_trim",
+            semantic_id="main:south:f0:opening_2",
+            material_slot=4,
+            path_cm=[[930, 990, 230], [1070, 990, 230]],
+            profile_2d_cm=[[0, 0], [10, 0], [10, 8], [0, 8]],
+            closed_path=False))
+        row = aesthetic_checks_receipt(scene)["checks"][
+            "entry_readability"]
+        cues = row["basis"]["entrances"][0][
+            "cue_categories_present"]
+        self.assertEqual(
+            cues, ["door_surround_trim", "entrance_light",
+                   "recessed_entry",
+                   "wider_than_median_window"])
+        self.assertEqual(row["value"]["entrances_with_any_cue"],
+                         1)
+
+    def test_interior_door_never_counts_as_entrance(self):
+        scene = _south_wall()
+        scene.instances.append(_door(
+            150, tag="door_interior",
+            semantic="reception:interior_door_n"))
+        row = aesthetic_checks_receipt(scene)["checks"][
+            "entry_readability"]
+        self.assertEqual(row["value"]["entrances_measured"], 0)
+        self.assertEqual(
+            row["basis"][
+                "buildings_without_entrance_door_named"], ["b"])
+
+    def test_requirement_warns_by_name_and_must_be_true(self):
+        scene = _south_wall()
+        scene.instances += [_door(90), _window(120, 300)]
+        receipt = aesthetic_checks_receipt(
+            scene, thresholds={"require_entry_cue": True})
+        row = receipt["checks"]["entry_readability"]
+        self.assertEqual(
+            row["status"],
+            "named_warning_missing_declared_entry_cue")
+        self.assertIn("b:door", row["warning"])
+        self.assertIn("not a gate", row["warning"])
+        with self.assertRaises(ValueError):
+            aesthetic_checks_receipt(
+                scene, thresholds={"require_entry_cue": False})
+
+    def test_no_windows_names_width_cue_not_measurable(self):
+        scene = _south_wall()
+        scene.instances.append(_door(150))
+        row = aesthetic_checks_receipt(scene)["checks"][
+            "entry_readability"]
+        notes = row["basis"]["entrances"][0]["notes"]
+        self.assertIn("not_measurable_named",
+                      notes["wider_than_median_window"])
+
+    def test_distribution_names_cueless_presets(self):
+        dist = preset_aesthetic_distribution()
+        for sid in ("ando_concrete", "nordic_timber", "plain"):
+            self.assertEqual(
+                dist["presets"][sid]["entry_readability"]
+                ["entrances_with_any_cue"], 0, sid)
+        self.assertEqual(
+            dist["presets"]["kyoto_machiya"]
+            ["entry_readability"]["entrances_with_any_cue"], 1)
+        findings = " ".join(dist["calibration_findings"])
+        self.assertIn("no named cue", findings)
+        self.assertIn("ando_concrete", findings)
+
 
 if __name__ == "__main__":
     unittest.main()
