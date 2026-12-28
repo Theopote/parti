@@ -379,6 +379,25 @@ class EvalHarnessTests(unittest.TestCase):
             "self_report_evidence_entrance_edge_check_"
             "mismatch:roof_hierarchy",
             dim["self_report_mismatches"])
+        # Increment 111: same for the site-value check
+        # (here: no_site_citation dressed as verified).
+        forged = copy.deepcopy(honest)
+        forged["reports"][0]["evidence_site_check"] = {
+            "status": "verified",
+            "cited_statements": [
+                {"field": "site_width_m", "value": 12.0}],
+            "verified_statements": [
+                {"field": "site_width_m", "value": 12.0}],
+            "mismatched_statements": [],
+            "tolerance": {"abs_m": 0.05, "rel": 0.005}}
+        decision.gene_deepening_self_report = forged
+        dim = _gene_expression_dimension(result)
+        self.assertFalse(
+            dim["self_report_receipt_matches_recomputed"])
+        self.assertIn(
+            "self_report_evidence_site_check_"
+            "mismatch:roof_hierarchy",
+            dim["self_report_mismatches"])
 
     def test_gene_self_report_fake_provider_partial_and_gap(self):
         # Fake provider (mock translate, no network) reports
@@ -407,20 +426,27 @@ class EvalHarnessTests(unittest.TestCase):
         # floor 0, the gap claim bath upstairs (declared 0).
         # Increment 110: the partial claim also states the
         # declared entrance edge south, the gap claim north.
+        # Increment 111: the partial claim also states the
+        # declared site width 12 and floor cap 1, the gap
+        # claim a 15 m width and 3 floors.
         r, calls = self._run_llm_fake_provider(reports=[
             report("roof_hierarchy",
                    "adjacent(room:living,room:kitchen) "
                    "daylight(room:living)=true "
                    "area(room:living)=28 "
                    "floor(room:living)=0 "
-                   "entrance_edge=south raised hall"),
+                   "entrance_edge=south "
+                   "site_width_m=12 site_floors=1 "
+                   "raised hall"),
             report("painting_caisson",
                    "room:sky_garden "
                    "adjacent(room:living,room:bed_main) "
                    "daylight(room:bath)=true "
                    "area(room:bath)=12 "
                    "floor(room:bath)=1 "
-                   "entrance_edge=north caisson")])
+                   "entrance_edge=north "
+                   "site_width_m=15 site_floors=3 "
+                   "caisson")])
         self.assertEqual(len(calls), 5)
         g = r["cases"][0]["dimensions"]["gene_expression"]
         self.assertTrue(g["self_report_planner_consulted"])
@@ -620,6 +646,41 @@ class EvalHarnessTests(unittest.TestCase):
                 "mismatched_statements"],
             [{"entrance_edge": "north",
               "declared_entrance_edge": "south"}])
+        # Site-value check counted separately again,
+        # classification unchanged: verified 1 (declared
+        # width 12 / floor cap 1), mismatched 1 (15 m
+        # outside tolerance, 3 floors vs declared cap 1).
+        self.assertEqual(
+            g["self_report_evidence_site_check_counts"], {
+                "verified": 1,
+                "mismatched_site_cited": 1,
+                "no_site_citation": 0,
+                "program_unavailable": 0})
+        self.assertEqual(
+            g["self_report_evidence_site_verified_"
+              "gene_ids"], ["roof_hierarchy"])
+        self.assertEqual(
+            g["self_report_evidence_site_mismatched_"
+              "gene_ids"], ["painting_caisson"])
+        self.assertEqual(
+            g["self_report_evidence_site_mismatched_"
+              "statements"],
+            [{"field": "site_width_m", "value": 15.0,
+              "declared_value_m": 12.0,
+              "tolerance_m": 0.06},
+             {"field": "site_floors", "value": 3,
+              "declared_max_floors": 1}])
+        self.assertEqual(
+            agg["self_report_evidence_site_check_counts"]
+            ["verified"], 1)
+        self.assertEqual(
+            agg["self_report_evidence_site_mismatched_"
+                "statements"],
+            [{"field": "site_width_m", "value": 15.0,
+              "declared_value_m": 12.0,
+              "tolerance_m": 0.06},
+             {"field": "site_floors", "value": 3,
+              "declared_max_floors": 1}])
         # The claim did not leak into emission: emitted ids
         # are scene signals only, roof_hierarchy has none.
         self.assertNotIn("roof_hierarchy",

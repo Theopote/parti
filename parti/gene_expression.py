@@ -1085,6 +1085,172 @@ def _validated_program_entrance_edge(program_entrance_edge):
     return program_entrance_edge
 
 
+_SITE_DIMENSION_CITATION_RE = re.compile(
+    r"\b(site_width_m|site_depth_m)\s*=\s*"
+    r"(-?\d+(?:\.\d+)?)(?:\s*m\b)?")
+_SITE_FLOORS_CITATION_RE = re.compile(
+    r"\bsite_floors\s*=\s*(-?\d+)(?!\.\d)")
+
+EVIDENCE_SITE_CHECK_STATUSES = (
+    "verified", "mismatched_site_cited",
+    "no_site_citation", "program_unavailable")
+
+# Predeclared tolerance (inc. 111), same shape as the area
+# check (inc. 108): a restated site width/depth verifies
+# when within max(0.05 m, 0.5% of the declared value) --
+# restatement rounding, fixed here before any LLM run,
+# never fitted to planner output. site_floors is discrete
+# (declared site.max_floors), so it has no tolerance.
+SITE_EVIDENCE_ABS_TOLERANCE_M = 0.05
+SITE_EVIDENCE_REL_TOLERANCE = 0.005
+
+SITE_FIELDS = ("site_width_m", "site_depth_m", "site_floors")
+
+
+def program_evidence_site_check(evidence: str,
+                                program_site) -> dict:
+    """Cross-check site-value statements in evidence (inc. 111).
+
+    Candidate x: increments 105-110 verified cited rooms,
+    declared adjacencies, daylight, areas, floors and the
+    entrance edge, but evidence could still rest on site
+    dimensions or a storey count the output program never
+    declared (the classic narrow-lot claim: a 12 m frontage
+    driving the parti). A site value relied on is therefore
+    stated explicitly as ``site_width_m=<m>``,
+    ``site_depth_m=<m>`` or ``site_floors=<int>`` (the LLM
+    prompt now says so) and checked against the declared
+    ``site.width_m`` / ``site.depth_m`` / ``site.max_floors``
+    of the program the planner actually output. Width and
+    depth verify within the predeclared tolerance
+    max(0.05 m, 0.5% of declared); floors is discrete, exact
+    match or mismatch. ``verified`` proves only those
+    declarations match -- not that the solved layout fits
+    the site or uses that many storeys (max_floors is a
+    declared cap), and it credits no deepening. A statement
+    outside tolerance / contradicting the cap (including
+    citing the same field at two values farther apart than
+    tolerance allows, so one must mismatch) is
+    ``mismatched_site_cited`` with each mismatched statement,
+    the declared value and, for dimensions, the tolerance
+    applied listed. Evidence making no site statement is
+    ``no_site_citation`` -- not a failure: evidence may rest
+    on rooms, adjacency, daylight, area, floor or entrance
+    edge instead, so this state is counted but never
+    degraded. Only the three word-boundary field names
+    count; a longer prefixed name (``lot_site_width_m``) is
+    not a statement and never impersonates one, and a
+    fractional ``site_floors=1.5`` is not a statement either.
+    Statements present while ``program_site=None`` (caller
+    cannot name the program's declarations) are
+    ``program_unavailable``, never implied verified. The
+    check never rewrites the self-report classification.
+    """
+    cited, seen = [], set()
+    found = [(m.start(), m.group(1), float(m.group(2)))
+             for m in _SITE_DIMENSION_CITATION_RE.finditer(
+                 evidence or "")]
+    found += [(m.start(), "site_floors", int(m.group(1)))
+              for m in _SITE_FLOORS_CITATION_RE.finditer(
+                  evidence or "")]
+    for _pos, field, value in sorted(found):
+        statement = {"field": field, "value": value}
+        key = (field, value)
+        if key not in seen:
+            seen.add(key)
+            cited.append(statement)
+    empty = {"cited_statements": [], "verified_statements": [],
+             "mismatched_statements": [],
+             "tolerance": {
+                 "abs_m": SITE_EVIDENCE_ABS_TOLERANCE_M,
+                 "rel": SITE_EVIDENCE_REL_TOLERANCE}}
+    if not cited:
+        return {"status": "no_site_citation", **empty}
+    if program_site is None:
+        return {"status": "program_unavailable",
+                **empty, "cited_statements": cited}
+    declared_by_field = {
+        "site_width_m": program_site["width_m"],
+        "site_depth_m": program_site["depth_m"],
+        "site_floors": program_site["max_floors"]}
+    verified, mismatched = [], []
+    for statement in cited:
+        declared = declared_by_field[statement["field"]]
+        if statement["field"] == "site_floors":
+            if statement["value"] == declared:
+                verified.append(statement)
+            else:
+                mismatched.append({
+                    **statement,
+                    "declared_max_floors": declared})
+            continue
+        tolerance = max(SITE_EVIDENCE_ABS_TOLERANCE_M,
+                        SITE_EVIDENCE_REL_TOLERANCE * declared)
+        # 1e-9 guards float representation at the boundary,
+        # as in the area check.
+        if abs(statement["value"] - declared) <= (
+                tolerance + 1e-9):
+            verified.append(statement)
+        else:
+            mismatched.append({
+                **statement,
+                "declared_value_m": declared,
+                "tolerance_m": tolerance})
+    status = ("mismatched_site_cited" if mismatched
+              else "verified")
+    return {"status": status, "cited_statements": cited,
+            "verified_statements": verified,
+            "mismatched_statements": mismatched,
+            "tolerance": empty["tolerance"]}
+
+
+def _validated_program_site(program_site):
+    """Normalise the declared site values or refuse by name.
+
+    A malformed value is a caller bug (the architect reads
+    it from the output program's ``site``, whose contract is
+    width_m/depth_m positive finite and max_floors int >= 1):
+    a missing/extra key, a bool, a non-finite or
+    non-positive dimension, or a non-int / < 1 max_floors
+    would make the cross-check ambiguous.
+    """
+    if program_site is None:
+        return None
+    if not isinstance(program_site, dict):
+        raise ValueError(
+            f"program_site must be a mapping with width_m, "
+            f"depth_m and max_floors or None, got "
+            f"{program_site!r}")
+    if set(program_site) != {"width_m", "depth_m",
+                             "max_floors"}:
+        raise ValueError(
+            f"program_site must name exactly width_m, "
+            f"depth_m and max_floors, got "
+            f"{sorted(program_site)}; refusing an ambiguous "
+            f"program")
+    normalised = {}
+    for key in ("width_m", "depth_m"):
+        value = program_site[key]
+        if (isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or value != value
+                or value in (float("inf"), float("-inf"))
+                or value <= 0):
+            raise ValueError(
+                f"program_site[{key!r}] must be a positive "
+                f"finite site dimension in metres, got "
+                f"{value!r}")
+        normalised[key] = float(value)
+    floors = program_site["max_floors"]
+    if (isinstance(floors, bool)
+            or not isinstance(floors, int) or floors < 1):
+        raise ValueError(
+            f"program_site['max_floors'] must be an int "
+            f">= 1 declaration, got {floors!r}")
+    normalised["max_floors"] = floors
+    return normalised
+
+
 def gene_deepening_self_report_receipt(
         style_id: str, reports, *, consulted: bool, basis: str,
         supplied_partial_ids=None,
@@ -1093,7 +1259,8 @@ def gene_deepening_self_report_receipt(
         program_daylight=None,
         program_areas=None,
         program_floors=None,
-        program_entrance_edge=None) -> dict:
+        program_entrance_edge=None,
+        program_site=None) -> dict:
     """Validate planner self-reports for this design (inc. 103).
 
     Candidate p: the dedicated channel increment 101 said the
@@ -1165,15 +1332,29 @@ def gene_deepening_self_report_receipt(
     ``evidence_entrance_edge_check_counts``. The edge is
     discrete, so a verified statement proves the
     declaration matches exactly, not that the solved layout
-    puts the entrance on that edge.
+    puts the entrance on that edge. Increment 111 adds the
+    site-value statement cross-check
+    (``program_evidence_site_check``) beside it:
+    ``program_site`` names the output program's declared
+    ``site.width_m`` / ``site.depth_m`` / ``site.max_floors``
+    (None = caller cannot name it); each report row carries
+    its ``evidence_site_check`` and the receipt counts them
+    separately in ``evidence_site_check_counts``. Width and
+    depth verify within the predeclared tolerance
+    max(0.05 m, 0.5% of declared), floors exactly; a
+    verified statement proves the declarations match, not
+    that the solved layout fits the site or uses that many
+    storeys.
 
     Honesty boundary: ``self_reported`` records the planner's
     claim with its cited program evidence; only the explicit
     ``room:<id>`` citations, ``adjacent(room:<a>,room:<b>)``
     statements, ``daylight(room:<id>)=true/false``
     statements, ``area(room:<id>)=<m2>`` statements,
-    ``floor(room:<id>)=<int>`` statements and
-    ``entrance_edge=<edge>`` statements are
+    ``floor(room:<id>)=<int>`` statements,
+    ``entrance_edge=<edge>`` statements and
+    ``site_width_m`` / ``site_depth_m`` / ``site_floors``
+    statements are
     verified against the program, the rest of
     the evidence text is not independently
     verified against the program or the compiled scene, a
@@ -1212,6 +1393,7 @@ def gene_deepening_self_report_receipt(
     floors = _validated_program_floors(program_floors, room_ids)
     entrance_edge = _validated_program_entrance_edge(
         program_entrance_edge)
+    site = _validated_program_site(program_site)
     evidence_counts = {status: 0 for status in
                        EVIDENCE_ROOM_CHECK_STATUSES}
     adjacency_counts = {status: 0 for status in
@@ -1225,6 +1407,8 @@ def gene_deepening_self_report_receipt(
     entrance_edge_counts = {
         status: 0 for status in
         EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES}
+    site_counts = {status: 0 for status in
+                   EVIDENCE_SITE_CHECK_STATUSES}
     parsed, seen = [], set()
     for report in reports or ():
         gene_id, deepening, evidence = _report_fields(report)
@@ -1289,6 +1473,9 @@ def gene_deepening_self_report_receipt(
             program_evidence_entrance_edge_check(
                 evidence, entrance_edge))
         entrance_edge_counts[entrance_edge_check["status"]] += 1
+        site_check = program_evidence_site_check(
+            evidence, site)
+        site_counts[site_check["status"]] += 1
         report_rows.append({
             "gene_id": gene_id, "status": status,
             "deepening": deepening,
@@ -1299,7 +1486,8 @@ def gene_deepening_self_report_receipt(
             "evidence_area_check": area_check,
             "evidence_floor_check": floor_check,
             "evidence_entrance_edge_check":
-                entrance_edge_check})
+                entrance_edge_check,
+            "evidence_site_check": site_check})
     gene_rows = []
     for gene_id in partial_ids:
         if not consulted:
@@ -1333,6 +1521,9 @@ def gene_deepening_self_report_receipt(
             program_evidence_entrance_edge_check(
                 evidence, entrance_edge)
             if evidence is not None else None)
+        gene_site_check = (
+            program_evidence_site_check(evidence, site)
+            if evidence is not None else None)
         gene_rows.append({
             "gene_id": gene_id, "status": status,
             "signal_class": (
@@ -1350,7 +1541,8 @@ def gene_deepening_self_report_receipt(
             "evidence_area_check": gene_area_check,
             "evidence_floor_check": gene_floor_check,
             "evidence_entrance_edge_check":
-                gene_entrance_edge_check})
+                gene_entrance_edge_check,
+            "evidence_site_check": gene_site_check})
     return {
         "style_id": style_id, "gene_set": gene_set,
         "planner_consulted": consulted, "basis": basis,
@@ -1361,6 +1553,7 @@ def gene_deepening_self_report_receipt(
         "program_areas": areas,
         "program_floors": floors,
         "program_entrance_edge": entrance_edge,
+        "program_site": site,
         "evidence_room_check_counts": evidence_counts,
         "evidence_adjacency_check_counts": adjacency_counts,
         "evidence_daylight_check_counts": daylight_counts,
@@ -1368,6 +1561,7 @@ def gene_deepening_self_report_receipt(
         "evidence_floor_check_counts": floor_counts,
         "evidence_entrance_edge_check_counts":
             entrance_edge_counts,
+        "evidence_site_check_counts": site_counts,
         "genes": gene_rows, "reports": report_rows,
         "counts": counts,
         "note": ("self_reported is the planner's claim with "
@@ -1376,15 +1570,18 @@ def gene_deepening_self_report_receipt(
                  "adjacent(room:<a>,room:<b>) statements, "
                  "daylight(room:<id>)=true/false statements, "
                  "area(room:<id>)=<m2> statements, "
-                 "floor(room:<id>)=<int> statements and "
-                 "entrance_edge=<edge> statements "
+                 "floor(room:<id>)=<int> statements, "
+                 "entrance_edge=<edge> statements and "
+                 "site_width_m/site_depth_m/site_floors "
+                 "statements "
                  "are checked against the output program "
                  "(evidence_room_check, "
                  "evidence_adjacency_check, "
                  "evidence_daylight_check, "
                  "evidence_area_check, "
-                 "evidence_floor_check and "
-                 "evidence_entrance_edge_check, counted "
+                 "evidence_floor_check, "
+                 "evidence_entrance_edge_check and "
+                 "evidence_site_check, counted "
                  "separately, never rewriting the "
                  "self-report status and crediting no "
                  "deepening; a verified adjacency pair proves "
@@ -1407,7 +1604,13 @@ def gene_deepening_self_report_receipt(
                  "the site.entrance_edge declaration matches "
                  "exactly (discrete, no tolerance), not that "
                  "the solved layout puts the entrance on "
-                 "that edge); the rest "
+                 "that edge, and a verified site statement "
+                 "proves the site.width_m/depth_m "
+                 "declarations match within the predeclared "
+                 "tolerance (max 0.05 m, 0.5% of declared) "
+                 "and site.max_floors exactly, not that "
+                 "the solved layout fits the site or uses "
+                 "that many storeys); the rest "
                  "of the "
                  "evidence text is not independently "
                  "verified against the program or scene here, "

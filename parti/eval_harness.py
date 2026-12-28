@@ -119,7 +119,18 @@ statements checked against the receipt's recorded declared
 / mismatched_entrance_edge_cited / no_entrance_edge_citation
 / program_unavailable), counted separately; a verified
 statement proves the declaration matches exactly, not that
-the solved layout puts the entrance on that edge.
+the solved layout puts the entrance on that edge. Increment
+111 adds the evidence site-value-statement check beside it:
+explicit ``site_width_m=<m>`` / ``site_depth_m=<m>`` /
+``site_floors=<int>`` statements checked against the
+receipt's recorded declared ``site.width_m`` /
+``site.depth_m`` / ``site.max_floors``, width/depth within
+the predeclared tolerance max(0.05 m, 0.5% of declared) and
+floors discrete with no tolerance (verified /
+mismatched_site_cited / no_site_citation /
+program_unavailable), counted separately; a verified
+statement proves the declarations match, not that the
+solved layout fits the site or uses that many storeys.
 Expectations are
 derived from the intent text itself, not fitted to current planner
 output: a mismatch is a finding about the planner, reported by
@@ -136,6 +147,7 @@ from .gene_expression import (EVIDENCE_ADJACENCY_CHECK_STATUSES,
                               EVIDENCE_DAYLIGHT_CHECK_STATUSES,
                               EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES,
                               EVIDENCE_FLOOR_CHECK_STATUSES,
+                              EVIDENCE_SITE_CHECK_STATUSES,
                               EVIDENCE_ROOM_CHECK_STATUSES,
                               gene_deepening_self_report_receipt,
                               partial_gene_expression_receipt)
@@ -799,7 +811,16 @@ def _self_report_eval_fields(d) -> dict:
     statement proves the declaration matches exactly (not
     solved entrance placement), and
     no_entrance_edge_citation is counted, never treated as
-    a failed claim.
+    a failed claim. Increment 111: the evidence
+    site-value-statement check is recomputed the same way
+    from the recorded declared site width/depth/max_floors;
+    only explicit ``site_width_m`` / ``site_depth_m`` /
+    ``site_floors`` statements are checked, width/depth
+    within the predeclared tolerance max(0.05 m, 0.5% of
+    declared) and floors discrete with no tolerance, a
+    verified statement proves the declarations match (not
+    solved site fit or storey use), and no_site_citation
+    is counted, never treated as a failed claim.
     """
     recorded = getattr(d, "gene_deepening_self_report", None)
     gene_set = STYLE_GENE_SETS.get(d.style_id)
@@ -844,7 +865,8 @@ def _self_report_eval_fields(d) -> dict:
                 program_floors=recorded.get(
                     "program_floors"),
                 program_entrance_edge=recorded.get(
-                    "program_entrance_edge"))
+                    "program_entrance_edge"),
+                program_site=recorded.get("program_site"))
         except ValueError as exc:
             recomputed = None
             mismatches.append(
@@ -979,6 +1001,22 @@ def _self_report_eval_fields(d) -> dict:
                         r.get("evidence_entrance_edge_check")):
                     mismatches.append(
                         "self_report_evidence_entrance_edge_"
+                        f"check_mismatch:{r.get('gene_id')}")
+            if (recorded.get("evidence_site_check_counts")
+                    != recomputed[
+                        "evidence_site_check_counts"]):
+                mismatches.append(
+                    "self_report_evidence_site_check_"
+                    "counts_mismatch")
+            expected_site_checks = {
+                r["gene_id"]: r["evidence_site_check"]
+                for r in recomputed["reports"]}
+            for r in report_rows:
+                if expected_site_checks.get(
+                        r.get("gene_id")) != (
+                        r.get("evidence_site_check")):
+                    mismatches.append(
+                        "self_report_evidence_site_"
                         f"check_mismatch:{r.get('gene_id')}")
     ids_by = {
         "no_scene_signal": [r["gene_id"] for r in rows
@@ -1213,6 +1251,37 @@ def _self_report_eval_fields(d) -> dict:
             if (r.get("evidence_entrance_edge_check")
                 or {}).get("status")
             == "no_entrance_edge_citation"],
+        # Increment 111 evidence site-value-statement
+        # check, separate from every count above: verified
+        # means the stated width/depth match the declared
+        # site dimensions within the predeclared tolerance
+        # and the stated floor count matches max_floors
+        # exactly, nothing more.
+        "self_report_evidence_site_check_counts": {
+            status: ((recorded or {}).get(
+                "evidence_site_check_counts")
+                or {}).get(status, 0)
+            for status in EVIDENCE_SITE_CHECK_STATUSES},
+        "self_report_evidence_site_verified_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_site_check")
+                or {}).get("status") == "verified"],
+        "self_report_evidence_site_mismatched_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_site_check")
+                or {}).get("status")
+            == "mismatched_site_cited"],
+        "self_report_evidence_site_mismatched_statements": [
+            statement for r in report_rows
+            for statement in (
+                (r.get("evidence_site_check")
+                 or {}).get("mismatched_statements")
+                or [])],
+        "self_report_evidence_no_site_citation_gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_site_check")
+                or {}).get("status")
+            == "no_site_citation"],
     }
 
 
@@ -1644,6 +1713,20 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     c["dimensions"]["gene_expression"]
                     ["self_report_evidence_entrance_edge_"
                      "mismatched_statements"]],
+                "self_report_evidence_site_check_counts": {
+                    status: sum(
+                        c["dimensions"]["gene_expression"]
+                        ["self_report_evidence_site_"
+                         "check_counts"][status] for c in ok)
+                    for status in
+                    EVIDENCE_SITE_CHECK_STATUSES},
+                "self_report_evidence_site_mismatched_"
+                "statements": [
+                    statement for c in ok
+                    for statement in
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_evidence_site_"
+                     "mismatched_statements"]],
             },
             "gene_selection": {
                 "cases_with_selection": sum(
@@ -1873,7 +1956,11 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "program's declared floor map exactly, and its "
             "explicit entrance_edge=<edge> statements "
             "against the program's declared "
-            "site.entrance_edge exactly only; "
+            "site.entrance_edge exactly, and its explicit "
+            "site_width_m/site_depth_m/site_floors "
+            "statements against the program's declared "
+            "site width/depth within the predeclared "
+            "tolerance and max_floors exactly only; "
             "the rest of "
             "the cited "
             "program evidence text is not verified against "
@@ -1885,9 +1972,11 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
             "proves the declaration within tolerance, not "
             "solved area), floor statement (which proves "
             "the declaration exactly, not solved storey "
-            "placement) or entrance-edge statement (which "
+            "placement), entrance-edge statement (which "
             "proves the declaration exactly, not solved "
-            "entrance placement) credits no deepening, and "
+            "entrance placement) or site statement (which "
+            "proves the declarations, not solved site fit "
+            "or storey use) credits no deepening, and "
             "self_reported credits no deepening",
             "whether an LLM respects a carried candidate "
             "selection instead of drifting to a non-selected "

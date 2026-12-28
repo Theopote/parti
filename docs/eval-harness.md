@@ -58,8 +58,14 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   `entrance_edge=<south|north|east|west>` 陈述另与输出
   程序 `site.entrance_edge` 声明核对、四态分列（离散
   无容差，verified 只证声明精确相符、不证求解后入口
-  真在该边，逐例+汇总不符陈述清单），证据其余文本与
-  程序是否属实仍不核
+  真在该边，逐例+汇总不符陈述清单）；增量 111 起显式
+  `site_width_m=<m>` / `site_depth_m=<m>` /
+  `site_floors=<int>` 陈述另与输出程序场地宽深声明
+  （容差 max(0.05m, 声明值 0.5%) 事前写死）与
+  `max_floors` 上限声明（离散无容差）核对、四态分列
+  （verified 只证声明相符、不证求解后布局放得进场地
+  或真用那么多层，逐例+汇总不符陈述清单），证据其余
+  文本与程序是否属实仍不核
   （not_claimed 具名）。
 - `gene_selection`（增量 90）：意图基因检索子集——入选理由分列
   （intent_match / program_match（增量 93 声明用途词扩展）/
@@ -356,3 +362,28 @@ entrance_edge=south）记 mismatched_entrance_edge_cited
 不证求解后入口真在该边、不记深化之功，证据其余文本与
 场地数值陈述未核，基因仍 partial，LLM 是否按语法陈述
 待 BYOK key 真跑。
+
+## 证据场地数值陈述核对（增量 111，2026-12-28）
+
+候选 x：program_evidence 的场地数值陈述定为显式语法
+`site_width_m=<m>` / `site_depth_m=<m>` /
+`site_floors=<int>`（系统提示同步明令，须与自己输出
+`site.width_m` / `site.depth_m` / `site.max_floors`
+一致），回执以 LLM 输出程序的声明核对，宽深容差口径
+事前写死 max(0.05m, 声明值 0.5%)、层数核声明上限
+`max_floors` 离散无容差，维度分列
+`self_report_evidence_site_check_counts`（verified /
+mismatched_site_cited / no_site_citation /
+program_unavailable）与 verified / 不符基因、不符陈述
+（连同声明值与容差）清单，汇总同口径；harness 以回执
+记录的声明+证据文本重算逐报告核对，篡改具名 mismatch。
+假 provider 探针：供给内 partial 报真场地数值
+site_width_m=12 site_floors=1 记 verified，gap 报假
+数值 site_width_m=15 site_floors=3（house 场地
+12.0×10.0、max_floors=1）记 mismatched_site_cited 且
+陈述点名，自报分类不变。no_site_citation 只计数不算
+失败（证据可倚靠房间/邻接/采光/面积/楼层/入口边）。
+边界：verified 只证场地宽深声明在容差内、`max_floors`
+上限声明精确相符，不证求解后布局放得进场地或真用
+那么多层、不记深化之功，证据其余文本未核，基因仍
+partial，LLM 是否按语法陈述待 BYOK key 真跑。

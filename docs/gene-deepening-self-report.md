@@ -1,4 +1,4 @@
-# Partial 基因深化自报通道（增量 103，证据房间引用核对增量 105，证据邻接陈述核对增量 106，证据采光陈述核对增量 107，证据面积陈述核对增量 108，证据楼层陈述核对增量 109，证据入口边陈述核对增量 110，2026-12-27 至 12-28）
+# Partial 基因深化自报通道（增量 103，证据房间引用核对增量 105，证据邻接陈述核对增量 106，证据采光陈述核对增量 107，证据面积陈述核对增量 108，证据楼层陈述核对增量 109，证据入口边陈述核对增量 110，证据场地数值陈述核对增量 111，2026-12-27 至 12-28）
 
 AI 建筑师推理层候选 p。增量 101 盘点出 87 条 partial 基因中
 68 条无编译场景发射信号，增量 102 首跑证 `no_scene_signal`
@@ -26,7 +26,12 @@ AI 建筑师推理层候选 p。增量 101 盘点出 87 条 partial 基因中
   无容差），倚靠的入口边须显式写
   `entrance_edge=<south|north|east|west>` 且须与自己输出
   的 `site.entrance_edge` 一致（增量 110 起系统提示明令，
-  离散无容差；场地数值可附带陈述）。
+  离散无容差），倚靠的场地数值须显式写
+  `site_width_m=<m>` / `site_depth_m=<m>` /
+  `site_floors=<int>` 且须与自己输出的 `site.width_m` /
+  `site.depth_m` / `site.max_floors` 一致（增量 111 起
+  系统提示明令，宽深容差 max(0.05m, 声明值 0.5%) 事前
+  写死、层数离散无容差）。
 - 系统提示明令：只报上下文里供给过的 partial 基因、只报
   真用程序选择深化了的；gap 基因、未供给基因、自己不控制
   的几何/材料/预设行为不许报；报了深化不取消该基因缺失
@@ -241,10 +246,51 @@ floor(room:bath)=1（house 全 floor=0）各一验证点名。
 entrance_edge=north（house entrance_edge=south）各一
 验证点名。
 
+## 证据场地数值陈述核对（增量 111，候选 x）
+
+增量 105–110 只证引用房间存在、邻接对已声明、采光/面积/
+楼层/入口边声明相符，证据仍可倚靠程序从未声明的场地
+尺寸或层数（典型窄地块声称：12 米面宽决定 parti）。
+场地数值陈述定为显式语法 `site_width_m=<m>` /
+`site_depth_m=<m>` / `site_floors=<int>`。回执新增
+`program_site`（LLM 本轮实际输出程序的 `site.width_m` /
+`site.depth_m` / `site.max_floors` 声明；未咨询时为
+None）与逐报告 `evidence_site_check`，计数单列
+`evidence_site_check_counts`，四态分列、与房间/邻接/
+采光/面积/楼层/入口边核对分开计。宽深容差口径事前
+写死 max(0.05m, 声明值 0.5%)（同面积核对形状，不按
+规划者输出拟合）；`site_floors` 核的是声明上限
+`max_floors`，离散无容差。
+
+- `verified`：每条陈述都与输出程序场地声明相符（宽深在
+  容差内、层数精确）；只证声明相符，不证求解后布局真
+  放得进场地、也不证真用了那么多层（max_floors 是上限
+  声明）；
+- `mismatched_site_cited`：陈述超出容差或与层数上限不符
+  （同一字段报两个相距超容差的值同此态，必有一条不
+  符），不符陈述连同声明值与所用容差逐个列出，记功的
+  声称另成具名 degradation；
+- `no_site_citation`：证据没作场地数值陈述——不是失败
+  （证据可倚靠房间/邻接/采光/面积/楼层/入口边），只
+  计数不降级；自由文本声称 12×10 地块而不用语法、带
+  前缀的 `lot_site_width_m=`、小数 `site_floors=1.5`
+  同此态，具名不可解析、不冒充；
+- `program_unavailable`：作了场地数值陈述但调用方拿不出
+  声明，不冒充已核。畸形声明（缺/多键、bool/非正/非
+  有限宽深、非 int 或 <1 的 max_floors）具名拒绝。
+
+核对不改写自报分类、不记深化之功；eval 维度同口径消费
+并重算比对（逐例+汇总不符陈述清单），篡改具名 mismatch，
+假 provider 探针报真场地数值 site_width_m=12
+site_floors=1 与假数值 site_width_m=15 site_floors=3
+（house 场地 12.0×10.0、max_floors=1）各一验证点名。
+证据六面（房间/邻接/采光/面积/楼层/入口边）加场地
+数值至此齐。
+
 ## 诚实边界
 
 - 自报是**规划者的声称 + 引用的程序证据文本**，不是测量：
-  增量 105–110 只核显式 `room:<id>` 引用是否存在于
+  增量 105–111 只核显式 `room:<id>` 引用是否存在于
   输出程序、显式 `adjacent(...)` 陈述是否真在
   `adjacent_to` 声明过、显式 `daylight(...)=true/false`
   陈述是否与 `needs_daylight` 声明相符、显式
@@ -252,15 +298,18 @@ entrance_edge=north（house entrance_edge=south）各一
   `target_area_m2` 声明相符、显式 `floor(...)=<int>`
   陈述是否与 `floor` 声明精确相符、显式
   `entrance_edge=<edge>` 陈述是否与 `site.entrance_edge`
-  声明精确相符；证据其余文本仍不独立核对与程序/场景
-  是否属实，邻接 verified 不证求解后真相邻，采光
-  verified 不证求解后真有采光，面积 verified 不证求解
-  后真有该面积，楼层 verified 不证求解后真在该层，
-  入口边 verified 不证求解后入口真在该边。场地数值
-  陈述仍未核。
+  声明精确相符、显式 `site_width_m` / `site_depth_m` /
+  `site_floors` 陈述是否与场地宽深声明在事前容差内、
+  与 `max_floors` 上限声明精确相符；证据其余文本仍不
+  独立核对与程序/场景是否属实，邻接 verified 不证求解
+  后真相邻，采光 verified 不证求解后真有采光，面积
+  verified 不证求解后真有该面积，楼层 verified 不证
+  求解后真在该层，入口边 verified 不证求解后入口真在
+  该边，场地 verified 不证求解后布局真放得进场地或
+  真用了那么多层。
 - 基因能力不升级（仍 partial）、增量 100 的
   `unnamed_no_evidence` 处置不改写、增量 101 的场景发射
-  回执不改写；六条证据线分列，不合成总分。
+  回执不改写；七条证据线分列，不合成总分。
 - 假 provider / 旧两元组 transport 不带报告时记为无声称，
   不发明。LLM 是否真按通道自报、证据是否属实，待 BYOK
   key 真跑。

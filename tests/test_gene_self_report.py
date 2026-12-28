@@ -30,7 +30,14 @@ the evidence entrance-edge-statement cross-check:
 explicit ``entrance_edge=<edge>`` statements checked
 exactly (discrete, no tolerance) against the output
 program's declared ``site.entrance_edge``, counted
-separately again, never rewriting the status.
+separately again, never rewriting the status. Increment
+111 (candidate x) adds the evidence site-value-statement
+cross-check: explicit ``site_width_m`` / ``site_depth_m``
+/ ``site_floors`` statements checked against the output
+program's declared site width/depth (predeclared
+tolerance max(0.05 m, 0.5% of declared)) and max_floors
+(exactly), counted separately again, never rewriting
+the status.
 
 Candidate p of the AI-architect reasoning line. Increment 101
 found 68 of 87 partial genes have no compiled-scene emission
@@ -58,6 +65,7 @@ from parti.gene_expression import (
     program_evidence_area_check,
     program_evidence_daylight_check,
     program_evidence_entrance_edge_check,
+    program_evidence_site_check,
     program_evidence_floor_check,
     program_evidence_room_check)
 from parti.llm import (GeneDeepeningReport, ProgramParseError,
@@ -1200,5 +1208,183 @@ class TestEvidenceEntranceEdgeCheck(unittest.TestCase):
             for d in result.degradations))
         self.assertTrue(any(
             "evidence entrance edge statements checked "
+            "separately" in a
+            for a in result.decision.assumptions))
+
+
+class TestEvidenceSiteCheck(unittest.TestCase):
+    SITE = {"width_m": 12.0, "depth_m": 10.0,
+            "max_floors": 1}
+
+    def test_check_statuses_named(self):
+        # Declared values restated verify: width/depth
+        # within the predeclared tolerance max(0.05 m,
+        # 0.5% of declared) -- 12.06 is exactly 0.5% over
+        # 12.0, 10.04 within the 0.05 m floor; floors is
+        # discrete, exact only. Same statement repeated is
+        # one citation.
+        verified = program_evidence_site_check(
+            "site_width_m=12.06 site_depth_m=10.04 "
+            "site_floors=1 and again site_width_m = 12.06",
+            self.SITE)
+        self.assertEqual(verified["status"], "verified")
+        self.assertEqual(verified["cited_statements"], [
+            {"field": "site_width_m", "value": 12.06},
+            {"field": "site_depth_m", "value": 10.04},
+            {"field": "site_floors", "value": 1}])
+        mismatched = program_evidence_site_check(
+            "site_width_m=15 site_floors=3", self.SITE)
+        self.assertEqual(mismatched["status"],
+                         "mismatched_site_cited")
+        self.assertEqual(mismatched["mismatched_statements"],
+                         [
+            {"field": "site_width_m", "value": 15.0,
+             "declared_value_m": 12.0, "tolerance_m": 0.06},
+            {"field": "site_floors", "value": 3,
+             "declared_max_floors": 1}])
+        # Citing the same field at two values farther apart
+        # than tolerance allows must mismatch at least once.
+        double = program_evidence_site_check(
+            "site_depth_m=10 site_depth_m=14", self.SITE)
+        self.assertEqual(double["status"],
+                         "mismatched_site_cited")
+        self.assertEqual(
+            [st["value"]
+             for st in double["mismatched_statements"]],
+            [14.0])
+        # No site statement is counted, not failed:
+        # evidence may rest on rooms/adjacency/daylight/
+        # area/floor/entrance edge instead. Free text, a
+        # longer prefixed name and a fractional floor count
+        # are not statements and never impersonate one.
+        for evidence in ("entrance_edge=south big hall",
+                         "a 12 by 10 metre lot, one storey",
+                         "lot_site_width_m=12",
+                         "site_floors=1.5",
+                         "site_width=12"):
+            self.assertEqual(
+                program_evidence_site_check(
+                    evidence, self.SITE)["status"],
+                "no_site_citation", evidence)
+        self.assertEqual(
+            program_evidence_site_check(
+                "site_width_m=12", None)["status"],
+            "program_unavailable")
+
+    def test_receipt_counts_check_separately_status_kept(self):
+        def rep(gid, evidence):
+            return GeneDeepeningReport(
+                gene_id=gid, deepening="deepened",
+                program_evidence=evidence)
+        receipt = gene_deepening_self_report_receipt(
+            "neo_chinese",
+            [rep("roof_hierarchy",
+                 "room:living site_width_m=12 hall"),
+             rep("corridor_gallery",
+                 "room:living site_floors=3 gallery"),
+             rep("axis_courtyard", "room:living axis, no "
+                                   "site statement")],
+            consulted=True, basis="test",
+            supplied_partial_ids=["roof_hierarchy",
+                                  "corridor_gallery",
+                                  "axis_courtyard"],
+            program_room_ids=["living"],
+            program_site=self.SITE)
+        self.assertEqual(
+            {r["gene_id"]: r["status"]
+             for r in receipt["reports"]},
+            {"roof_hierarchy": "self_reported",
+             "corridor_gallery": "self_reported",
+             "axis_courtyard": "self_reported"})
+        self.assertEqual(
+            receipt["evidence_site_check_counts"], {
+                "verified": 1,
+                "mismatched_site_cited": 1,
+                "no_site_citation": 1,
+                "program_unavailable": 0})
+        self.assertEqual(receipt["program_site"], self.SITE)
+        gene_row = [r for r in receipt["genes"]
+                    if r["gene_id"] == "corridor_gallery"][0]
+        self.assertEqual(
+            gene_row["evidence_site_check"]
+            ["mismatched_statements"],
+            [{"field": "site_floors", "value": 3,
+              "declared_max_floors": 1}])
+        self.assertIn("verified site statement proves",
+                      receipt["note"])
+        # Malformed declared values refused by name
+        # (missing/extra key, bool/non-positive/non-finite
+        # dimension, non-int or < 1 max_floors).
+        for bad in ({"width_m": 12.0, "depth_m": 10.0},
+                    {**self.SITE, "area_m2": 120.0},
+                    {**self.SITE, "width_m": True},
+                    {**self.SITE, "width_m": 0},
+                    {**self.SITE, "depth_m": float("inf")},
+                    {**self.SITE, "max_floors": 0},
+                    {**self.SITE, "max_floors": 1.5},
+                    "12x10"):
+            with self.assertRaises(ValueError):
+                gene_deepening_self_report_receipt(
+                    "neo_chinese", [], consulted=True,
+                    basis="test", program_site=bad)
+
+    def test_fake_provider_true_and_false_site_named(self):
+        # Fake provider (house program: site 12.0 x 10.0,
+        # max_floors 1): credited claim stating the
+        # declared width and floor cap, one stating a
+        # 15 m width and 3 floors. False-site claim keeps
+        # self_reported and gains a named degradation; the
+        # no-citation state is not degraded (covered by
+        # the counts test above).
+        session = ArchitectSession()
+        translation = ProgramTranslation(
+            program=house(), capability_gaps=[],
+            gene_deepening_reports=(
+                GeneDeepeningReport(
+                    gene_id="roof_hierarchy",
+                    deepening="main hall raised",
+                    program_evidence=(
+                        "site_width_m=12 site_floors=1 "
+                        "raised hall")),
+                GeneDeepeningReport(
+                    gene_id="corridor_gallery",
+                    deepening="gallery around court",
+                    program_evidence=(
+                        "site_width_m=15 site_floors=3 "
+                        "gallery"))))
+        with mock.patch.object(
+                agent, "translate_description",
+                return_value=translation):
+            result = session.design(DesignBrief(
+                prompt="中式合院住宅", use_llm=True))
+        receipt = result.decision.gene_deepening_self_report
+        self.assertEqual(receipt["program_site"],
+                         {"width_m": 12.0, "depth_m": 10.0,
+                          "max_floors": 1})
+        checks = {r["gene_id"]: r["evidence_site_check"]
+                  for r in receipt["reports"]}
+        self.assertEqual(checks["roof_hierarchy"]["status"],
+                         "verified")
+        self.assertEqual(receipt["counts"]["self_reported"], 2)
+        self.assertEqual(checks["corridor_gallery"]["status"],
+                         "mismatched_site_cited")
+        self.assertEqual(
+            checks["corridor_gallery"]
+            ["mismatched_statements"],
+            [{"field": "site_width_m", "value": 15.0,
+              "declared_value_m": 12.0,
+              "tolerance_m": 0.06},
+             {"field": "site_floors", "value": 3,
+              "declared_max_floors": 1}])
+        self.assertTrue(any(
+            "corridor_gallery" in d.detail
+            and "mismatched_site_cited" in d.detail
+            for d in result.degradations))
+        self.assertFalse(any(
+            "roof_hierarchy" in d.detail
+            and "evidence site" in d.detail
+            for d in result.degradations))
+        self.assertTrue(any(
+            "evidence site value statements checked "
             "separately" in a
             for a in result.decision.assumptions))

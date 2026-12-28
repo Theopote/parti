@@ -963,6 +963,10 @@ class ArchitectSession:
         # Increment 110: that program's declared entrance
         # edge, for the evidence entrance-edge check.
         _llm_program_entrance_edge = None
+        # Increment 111: that program's declared site
+        # width/depth/max_floors, for the evidence
+        # site-value check.
+        _llm_program_site = None
         # Increment 99: entries actually supplied to the LLM
         # (pre-LLM derivation); None when no site_context was
         # supplied to an attempted LLM call.
@@ -1159,6 +1163,11 @@ class ArchitectSession:
                         for r in llm_prog.rooms}
                     _llm_program_entrance_edge = (
                         llm_prog.site.entrance_edge)
+                    _llm_program_site = {
+                        "width_m": llm_prog.site.width_m,
+                        "depth_m": llm_prog.site.depth_m,
+                        "max_floors":
+                            llm_prog.site.max_floors}
                     decision.source = "llm_planner"
                     _llm_consulted = True
                     _llm_gap_texts = [
@@ -1563,6 +1572,9 @@ class ArchitectSession:
                     if _llm_consulted else None),
                 program_entrance_edge=(
                     _llm_program_entrance_edge
+                    if _llm_consulted else None),
+                program_site=(
+                    _llm_program_site
                     if _llm_consulted else None)))
         _sr = decision.gene_deepening_self_report
         _sr_counts = _sr["counts"]
@@ -1730,6 +1742,33 @@ class ArchitectSession:
                     f"{_edge.get('mismatched_statements')}); "
                     f"claim recorded as self_reported, "
                     f"entrance edge evidence not verified"))
+            # Increment 111: a credited claim stating a
+            # site width/depth outside the predeclared
+            # tolerance or a floor count the output
+            # program does not declare, or citing one
+            # while no program could be named, is named
+            # the same way. no_site_citation is NOT
+            # degraded: evidence may rest on rooms,
+            # adjacency, daylight, area, floor or
+            # entrance edge instead.
+            _site = _row.get("evidence_site_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _site.get("status") in (
+                        "mismatched_site_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence site "
+                    f"check {_site['status']}: cited "
+                    f"statements "
+                    f"{_site.get('cited_statements')} against "
+                    f"output program declared site "
+                    f"{_sr.get('program_site')} "
+                    f"(mismatched "
+                    f"{_site.get('mismatched_statements')}); "
+                    f"claim recorded as self_reported, "
+                    f"site evidence not verified"))
         if _sr_counts["partial_total"] or _sr_counts[
                 "invalid_reports"]:
             decision.assumptions.append(
@@ -1770,8 +1809,14 @@ class ArchitectSession:
                 f"separately: "
                 f"{_sr['evidence_entrance_edge_check_counts']}, "
                 f"a verified statement proving only the "
-                f"site.entrance_edge declaration exactly, "
-                f"crediting no "
+                f"site.entrance_edge declaration exactly; "
+                f"evidence site value statements checked "
+                f"separately: "
+                f"{_sr['evidence_site_check_counts']}, "
+                f"a verified statement proving only the "
+                f"site width/depth declarations within the "
+                f"predeclared tolerance and max_floors "
+                f"exactly, crediting no "
                 f"deepening), and no gene "
                 f"capability, disposition or emission state "
                 f"was upgraded")
