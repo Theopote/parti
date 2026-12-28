@@ -186,8 +186,9 @@ class TestUeEdModeWiring(unittest.TestCase):
         self.assertIn("DrawPoint", EDMODE_CPP)
         # Locked handles drawn, not hidden (manifest contract).
         self.assertIn("locked", EDMODE_CPP)
-        # Honest boundary in the mode itself: drag input not yet.
-        self.assertIn("drag input is the next WP-6 step", EDMODE_CPP)
+        # Increment 123 landed drag input; the honest boundary in
+        # the mode is now uncompiled/unrun, stated in the header.
+        self.assertIn("mouse drag input", EDMODE_H)
 
 
 if __name__ == "__main__":

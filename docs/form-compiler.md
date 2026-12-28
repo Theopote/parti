@@ -126,3 +126,37 @@ Python sculpt 契约（增量 63）也没有 UE 消费端。本增量：
 锚点，鼠标拖拽输入（点选锚点→drag_delta→SculptFormNode
 往返）是 WP-6 下一步，模式内已明说；锚点是否落在面上
 待 Navi UE 5.8.4 真机看；LLM 真跑待 BYOK key。
+
+## 增量 123：WP-6 EdMode 鼠标拖拽输入（第三步）
+
+增量 122 只画锚点，拖拽本身（点选→投影→预览→提交）本增量
+落地，语义收回 Python 契约可验证，UE 只做输入接线：
+
+- `pick_sculpt_handle(recipe, point_m, max_distance_m, locked)`：
+  显式拾取半径内最近锚点；半径外不拾取并具名最近锚点与距离，
+  不静默抓远手柄；move_* 共中心锚点的并列按节点序+手柄序
+  确定性破并具名 tied_with；锁定节点可拾取（回执带 locked）
+  以便拒绝时点名锁定。
+- `ray_drag_delta(node, handle, grab_m, ray_origin, ray_dir)`：
+  鼠标射线投影到拖拽平面（线性：过抓点含拖拽轴、法线尽量
+  朝相机，UE gizmo 口径，借鉴采纳；rotate：过抓点水平面）。
+  射线与轴/平面平行（沿轴看、rotate 水平看）具名拒绝，
+  不读作零。
+- `SculptDrag` 会话：抓取时锁定即 refused_locked 具名；
+  preview 只算本地算术不重编译（回执明说）、snap 具名、
+  would_collapse 在松手前具名预告不钳制；commit 出单个
+  SculptOp（零 delta 具名 noop 不发后端）、cancel 配方不动；
+  已结束拖拽再 preview/commit/cancel 具名报错不复用旧状态。
+- UE：`FPartiSculptEdMode` 新增 InputKey/MouseMove——左键按下
+  按 60cm 显式半径拾取最近锚点（屏幕空间半径未做，明说），
+  锁定按下在 Actor 状态点名拒绝；移动预览 delta 进状态栏
+  （平行射线保留上次预览并具名）；松手经 SculptFormNode
+  发一次后端往返（与详情面板同一入口，rejected/noop 回执
+  具名、场景不动），Esc 取消；rotate 角取负（后端 y 镜像
+  翻转绕向）；拖拽中锚点黄亮。
+
+边界：C++ 未在此编译、未进 UE 真机；拖拽中不实时重编译
+（松手一次往返，预览为本地算术）；Actor transform 按刚体/
+均匀缩放换算 delta；拾取半径为世界 60cm 非屏幕像素；
+锚点落面与拖拽手感待 Navi UE 5.8.4 真机；LLM 真跑待
+BYOK key。

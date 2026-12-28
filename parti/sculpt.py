@@ -518,6 +518,235 @@ def sculpt_and_compile(recipe: FormRecipe, ops: list,
     return out
 
 
+# Increment 123 (WP-6 EdMode, third step): mouse drag input contract.
+# Increment 122 drew the anchors; this is the interaction the mouse
+# handler drives, kept in Python so it is verifiable without UE:
+# pick the nearest anchor within an explicit threshold, project the
+# mouse ray onto the drag plane, preview the snapped delta (with a
+# collapse warning named before release, never a silent clamp), and
+# commit exactly one SculptOp on release. Borrowed, critically
+# assessed: UE transform-gizmo axis dragging (adopted: the drag plane
+# contains the axis and faces the camera as much as the axis allows;
+# looking straight down the axis makes the drag undefined and is
+# refused by name, not read as zero movement). Live recompile on
+# every mouse move is rejected for now: the backend round trip runs
+# once on release, the preview is local arithmetic only -- stated,
+# not hidden, in the receipt notes.
+
+def _sub(a, b):
+    return tuple(a[i] - b[i] for i in range(3))
+
+
+def _dot(a, b):
+    return sum(a[i] * b[i] for i in range(3))
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0])
+
+
+def pick_sculpt_handle(recipe: FormRecipe, point_m,
+                       max_distance_m: float,
+                       locked_node_ids=()) -> dict:
+    """Nearest handle anchor to a recipe-space point, or named none.
+
+    The threshold is the caller's explicit pick radius (the viewport
+    derives it from pixels); a point beyond it picks nothing and says
+    how far the nearest anchor was -- it never grabs a far handle
+    silently. Ties resolve deterministically (recipe node order, then
+    SCULPT_HANDLES order) and are named in the receipt. Locked nodes
+    are pickable so the refusal can name the lock (increment 121:
+    listed, not hidden); ``locked`` rides the receipt.
+    """
+    errs = recipe.validate()
+    if errs:
+        raise ValueError("invalid FormRecipe: " + "; ".join(errs))
+    point = _check_point("point_m", point_m)
+    if (isinstance(max_distance_m, bool)
+            or not isinstance(max_distance_m, (int, float))
+            or not math.isfinite(max_distance_m)
+            or max_distance_m <= 0):
+        raise ValueError(f"max_distance_m must be a finite number "
+                         f"> 0, got {max_distance_m!r}")
+    locked = set(locked_node_ids)
+    unknown_locked = sorted(locked - {n.id for n in recipe.nodes})
+    if unknown_locked:
+        raise ValueError(f"locked_node_ids not in recipe: "
+                         f"{unknown_locked}")
+    ranked = []
+    for node in recipe.nodes:
+        for handle in SCULPT_HANDLES:
+            anchor = handle_anchor_m(node, handle)
+            dist = math.sqrt(_dot(_sub(point, anchor),
+                                  _sub(point, anchor)))
+            ranked.append((dist, node.id, handle, anchor))
+    ranked.sort(key=lambda r: r[0])  # stable: node/handle order ties
+    dist, node_id, handle, anchor = ranked[0]
+    tied = [f"{r[1]}.{r[2]}" for r in ranked[1:]
+            if abs(r[0] - dist) < 1e-9]
+    if dist > max_distance_m:
+        return {"status": "no_handle_within_threshold",
+                "nearest": f"{node_id}.{handle}",
+                "nearest_distance_m": round(dist, 6),
+                "max_distance_m": max_distance_m,
+                "notes": ["nothing picked; nearest anchor named, "
+                          "no far handle grabbed silently"]}
+    return {"status": "picked", "node_id": node_id, "handle": handle,
+            "anchor_m": anchor, "distance_m": round(dist, 6),
+            "locked": node_id in locked,
+            "tied_with": tied,
+            "notes": (["tie broken by recipe node order then "
+                       "SCULPT_HANDLES order"] if tied else [])}
+
+
+def ray_drag_delta(node: FormNode, handle: str, grab_m,
+                   ray_origin_m, ray_direction) -> float:
+    """Delta a mouse ray means for this drag, via the drag plane.
+
+    Linear handles: the plane through the grab point containing the
+    drag axis, normal as camera-facing as the axis allows (UE gizmo
+    convention). Rotate: the horizontal plane through the grab
+    point. A ray parallel to its plane (looking straight down the
+    axis, or level for rotate) has no defined intersection and is
+    refused by name -- the caller keeps the last preview instead of
+    the delta snapping to zero or infinity.
+    """
+    _check_handle(handle)
+    grab = _check_point("grab_m", grab_m)
+    origin = _check_point("ray_origin_m", ray_origin_m)
+    ray = _check_point("ray_direction", ray_direction)
+    ray_len = math.sqrt(_dot(ray, ray))
+    if ray_len < 1e-12:
+        raise ValueError("ray_direction must be non-zero")
+    ray = tuple(v / ray_len for v in ray)
+    if handle == "rotate":
+        normal = (0.0, 0.0, 1.0)
+    else:
+        axis = handle_drag_direction(node, handle)
+        side = _cross(ray, axis)
+        if math.sqrt(_dot(side, side)) < 1e-9:
+            raise ValueError(
+                f"drag ray is parallel to the {handle!r} axis of "
+                f"node {node.id!r}; delta undefined looking down "
+                "the axis, refused rather than read as zero")
+        normal = _cross(axis, side)
+        n_len = math.sqrt(_dot(normal, normal))
+        normal = tuple(v / n_len for v in normal)
+    denom = _dot(ray, normal)
+    if abs(denom) < 1e-9:
+        raise ValueError(
+            f"drag ray is parallel to the {handle!r} drag plane of "
+            f"node {node.id!r}; no intersection, delta refused "
+            "rather than read as zero")
+    t = _dot(_sub(grab, origin), normal) / denom
+    hit = tuple(origin[i] + ray[i] * t for i in range(3))
+    return drag_delta_from_points(node, handle, grab, hit)
+
+
+class SculptDrag:
+    """One viewport drag: grab -> preview(s) -> commit or cancel.
+
+    A locked node refuses at grab time by name (status
+    ``refused_locked``); previews never mutate the recipe and name a
+    would-collapse delta before release; commit returns the single
+    SculptOp for apply_sculpt_ops/sculpt_and_compile, or a named
+    noop when the snapped delta is zero. Updating or committing a
+    finished drag raises by name instead of reusing stale state.
+    """
+
+    def __init__(self, recipe: FormRecipe, node_id: str,
+                 handle: str, grab_m, locked_node_ids=(),
+                 snap_m: float = 0.0):
+        errs = recipe.validate()
+        if errs:
+            raise ValueError("invalid FormRecipe: " + "; ".join(errs))
+        _check_handle(handle)
+        by_id = {n.id: n for n in recipe.nodes}
+        if node_id not in by_id:
+            raise ValueError(f"sculpt target {node_id!r} is not a "
+                             f"node in recipe {recipe.name!r}")
+        if (isinstance(snap_m, bool)
+                or not isinstance(snap_m, (int, float))
+                or not math.isfinite(snap_m) or snap_m < 0):
+            raise ValueError(f"snap_m must be a finite number >= 0, "
+                             f"got {snap_m!r}")
+        self.node = by_id[node_id]
+        self.handle = handle
+        self.grab_m = _check_point("grab_m", grab_m)
+        self.snap_m = float(snap_m)
+        self.locked = node_id in set(locked_node_ids)
+        self.status = "refused_locked" if self.locked else "dragging"
+        self._raw_delta = 0.0
+        self._finished = self.locked
+
+    def _require_active(self, verb: str) -> None:
+        if self._finished:
+            raise ValueError(
+                f"cannot {verb} drag on {self.node.id!r}."
+                f"{self.handle}: drag already finished "
+                f"(status {self.status!r})")
+
+    def _snapped(self, raw: float) -> float:
+        if self.snap_m > 0:
+            return round(round(raw / self.snap_m) * self.snap_m, 6)
+        return round(raw, 6)
+
+    def preview(self, ray_origin_m, ray_direction) -> dict:
+        """Preview dict for the current mouse ray; recipe untouched."""
+        self._require_active("preview")
+        self._raw_delta = ray_drag_delta(
+            self.node, self.handle, self.grab_m,
+            ray_origin_m, ray_direction)
+        delta = self._snapped(self._raw_delta)
+        notes = ["preview only: no recompile until release"]
+        if delta != round(self._raw_delta, 6):
+            notes.append(f"delta {round(self._raw_delta, 6)} "
+                         f"snapped to {delta} (snap {self.snap_m})")
+        would_collapse = False
+        if self.handle in _FACE_DIM_FIELD:
+            dim = getattr(self.node, _FACE_DIM_FIELD[self.handle])
+            would_collapse = dim + delta < MIN_DIM_M
+            if would_collapse:
+                notes.append(
+                    f"delta {delta:+.3f} would collapse "
+                    f"{self.node.id!r} below {MIN_DIM_M} m; release "
+                    "will be rejected by name, not clamped")
+        return {"status": "dragging", "node_id": self.node.id,
+                "handle": self.handle,
+                "raw_delta": round(self._raw_delta, 6),
+                "delta": delta,
+                "unit": HANDLE_AXES[self.handle][2],
+                "would_collapse": would_collapse, "notes": notes}
+
+    def commit(self) -> dict:
+        """Finish the drag: one SculptOp, or a named noop."""
+        self._require_active("commit")
+        self._finished = True
+        delta = self._snapped(self._raw_delta)
+        if delta == 0:
+            self.status = "noop"
+            return {"status": "noop", "op": None,
+                    "notes": [f"{self.node.id}.{self.handle}: "
+                              "drag ended at zero delta; nothing "
+                              "sent to the backend"]}
+        self.status = "committed"
+        return {"status": "committed",
+                "op": SculptOp(self.node.id, self.handle, delta),
+                "notes": ["one op for apply_sculpt_ops / "
+                          "sculpt_and_compile; inverse comes back "
+                          "in the sculpt receipt"]}
+
+    def cancel(self) -> dict:
+        self._require_active("cancel")
+        self._finished = True
+        self.status = "cancelled"
+        return {"status": "cancelled", "op": None,
+                "notes": [f"drag on {self.node.id}.{self.handle} "
+                          "cancelled; recipe untouched"]}
+
+
 class SculptSession:
     """Undo/redo stack semantics for a sculpting session (Ctrl+Z/Y).
 
