@@ -148,6 +148,12 @@ class HybridCompiledScene:
     instances: list      # list[KitInstance]
     material_palettes: dict  # style_id -> {wall, roof, floor, accent}
     metrics: HybridCompileMetrics
+    # Increment 120: style_id -> TectonicKit bindings + UE MID
+    # application receipt, so UE consumes declared PBR starting
+    # parameters instead of guessing from semantic-name
+    # substrings. Empty only for hand-built scenes; compilers
+    # fill it and name unknown style ids as degradations.
+    tectonic_kits: dict = field(default_factory=dict)
     degradations: list = field(default_factory=list)
 
     def to_dict(self) -> dict:

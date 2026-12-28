@@ -41,3 +41,29 @@ triplanar 平铺尺寸（米）、法线强度、做旧易感度
   标准 ArchViz 做法，采纳为映射契约；`uv.py` 参考派生保留
   给导出路径）、母材质实例参数模式（沿 `weathering.py`）。
   拒绝：盲写二进制 `.uasset` 冒充验收、把手调色表说成实测。
+
+## 增量 120：绑定进场景载荷、UE 消费声明参数（2026-12-28）
+
+此前 UE 编译器按语义名子串猜颜色/粗糙度（`SemanticMaterialProps`
+启发式），Python kit 契约从未被消费。本轮：
+
+- 三条编译路径（form/typology/masterplan）的
+  `HybridCompiledScene.tectonic_kits` 携带每 style 的绑定 +
+  `ue_mid_application` 回执；未知 style_id 无 kit 条目并具名
+  `capability_gap`，不静默换 plain。
+- 回执分列 **requested**（Color 线性 RGB，由 sRGB 起始色在
+  Python 一次换算；Roughness；Metallic）与
+  **pending_master_material_params**（triplanar_tile_m /
+  normal_strength / weathering_susceptibility，透明材质另加
+  ior / opacity——kit 契约无 opacity 值，不发明）。
+  requested 不是 applied：父材质未暴露的参数在 UE 里
+  `SetScalarParameterValue` 静默 no-op，BasicShapeMaterial 是否
+  暴露 Roughness/Metallic 只能真机判定。
+- UE 解析器读 `tectonic_kits` 进 `FPartiTectonicBinding`；
+  编译器逐槽优先 DataAsset 覆盖、其次 kit 绑定、最后语义
+  启发式，三种来源逐槽进编译回执 Warnings 并附 pending
+  参数清单；多 style 场景只用第一套 palette/kit 的既有
+  限制由静默改具名。kit 玻璃不请求发明的 opacity。
+- 边界：C++ 未在此编译、未进真机；`.uasset` 母材质、
+  `CanContainContent`、Lumen 观感仍待 Navi UE 5.8.4 机器
+  验收，WP-9 验收标准未达成、不冒充。

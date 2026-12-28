@@ -8,6 +8,7 @@ from typing import Optional
 from ..ir import Degradation
 from ..masterplan import MasterplanResult
 from ..style import PRESETS, StyleDNA
+from ..tectonic_kit import tectonic_kits_for_dnas
 from .site_works import _emit_site_works
 from .types import (
     HYBRID_FRAME,
@@ -32,6 +33,7 @@ def compile_masterplan_hybrid(
     sweeps: list[ProfileSweep] = []
     instances: list[KitInstance] = []
     palettes: dict[str, dict] = {}
+    kit_dnas: list = []
     styles_used: list[str] = []
     degs = list(masterplan.degradations)
 
@@ -97,6 +99,7 @@ def compile_masterplan_hybrid(
                 "hybrid compiler emits axis-aligned buildings only"))
         styles_used.append(style.id)
         palettes[style.id] = asdict(style.materials)
+        kit_dnas.append(style)
         courtyard_total += len(slot.typology_plan.courtyards)
         _compile_building_into(
             slot.id,
@@ -119,6 +122,8 @@ def compile_masterplan_hybrid(
     metrics = _build_metrics(
         compiled, courtyard_total, shells, sweeps, instances, styles_used,
     )
+    kits, kit_degs = tectonic_kits_for_dnas(kit_dnas)
+    degs.extend(kit_degs)
     return HybridCompiledScene(
         schema_version=HYBRID_SCHEMA_VERSION,
         frame=HYBRID_FRAME,
@@ -130,4 +135,5 @@ def compile_masterplan_hybrid(
         material_palettes=palettes,
         metrics=metrics,
         degradations=degs,
+        tectonic_kits=kits,
     )

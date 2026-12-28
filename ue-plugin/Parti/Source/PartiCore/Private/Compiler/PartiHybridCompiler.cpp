@@ -164,7 +164,12 @@ namespace
 	{
 		FLinearColor Color;
 		float Roughness = 0.80f;
+		float Metallic = 0.0f;
 		bool bTranslucent = false;
+		// Increment 120: the kit contract carries no opacity
+		// value, so kit-bound glass requests none and names
+		// opacity pending; only the heuristic spec sets alpha.
+		bool bHasOpacity = true;
 	};
 
 	/** Map semantic StyleDNA material names to PBR starting parameters aligned with tectonic_kit.py. */
@@ -212,9 +217,14 @@ namespace
 		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(BaseMat, Outer);
 		if (MID)
 		{
+			// Requested, not proven applied: a parameter the
+			// parent material does not expose no-ops silently
+			// in UE. The receipt wording keeps that honest
+			// until the WP-9 master material exists.
 			MID->SetVectorParameterValue(TEXT("Color"), Spec.Color);
 			MID->SetScalarParameterValue(TEXT("Roughness"), Spec.Roughness);
-			if (Spec.bTranslucent)
+			MID->SetScalarParameterValue(TEXT("Metallic"), Spec.Metallic);
+			if (Spec.bTranslucent && Spec.bHasOpacity)
 			{
 				MID->SetScalarParameterValue(TEXT("Opacity"), Spec.Color.A);
 			}
@@ -483,11 +493,25 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 	// Style-Aware 5-Slot Architectural Materials (KitAsset overrides auto-MIDs)
 	// -----------------------------------------------------------------
 	FPartiMaterialPalette ActivePal;
+	FString ActiveStyleId;
 	for (const auto& Pair : Scene.MaterialPalettes)
 	{
 		ActivePal = Pair.Value;
+		ActiveStyleId = Pair.Key;
 		break;
 	}
+	if (Scene.MaterialPalettes.Num() > 1)
+	{
+		// Pre-existing limitation, now named instead of silent:
+		// one shell mesh carries one 5-slot material set, so a
+		// multi-style scene renders every building with the
+		// first palette/kit. Per-building slots are future work.
+		Receipt.Warnings.Add(FString::Printf(
+			TEXT("WP-9: scene carries %d style palettes; shell materials use style '%s' only (single 5-slot set), other styles' kits not applied."),
+			Scene.MaterialPalettes.Num(), *ActiveStyleId));
+	}
+	const TArray<FPartiTectonicBinding>* ActiveKit =
+		Scene.TectonicKits.Find(ActiveStyleId);
 	UMaterialInterface* BaseShapeMat = LoadObject<UMaterialInterface>(
 		nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	UMaterialInterface* TranslucentBaseMat = LoadObject<UMaterialInterface>(
@@ -509,13 +533,54 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 				ChosenMat = MatPtr->Get();
 			}
 		}
-		if (!ChosenMat && BaseShapeMat)
+		if (ChosenMat)
 		{
-			ChosenMat = CreateArchitecturalMaterial(
-				OwnerActor,
-				BaseShapeMat,
-				TranslucentBaseMat,
-				SemanticMaterialProps(SlotSemanticNames[SlotIdx], SlotIdx));
+			Receipt.Warnings.Add(FString::Printf(
+				TEXT("WP-9 slot %d (%s): TectonicKit DataAsset override material used; declared kit binding not requested."),
+				SlotIdx, *SlotSemanticNames[SlotIdx]));
+		}
+		else if (BaseShapeMat)
+		{
+			const FPartiTectonicBinding* Binding = nullptr;
+			if (ActiveKit)
+			{
+				for (const FPartiTectonicBinding& B : *ActiveKit)
+				{
+					if (B.Slot == SlotIdx) { Binding = &B; break; }
+				}
+			}
+			if (Binding)
+			{
+				FSemanticMatSpec Spec;
+				Spec.Color = Binding->Color;
+				Spec.Roughness = Binding->Roughness;
+				Spec.Metallic = Binding->Metallic;
+				Spec.bTranslucent = Binding->bTransparent;
+				Spec.bHasOpacity = false;
+				ChosenMat = CreateArchitecturalMaterial(
+					OwnerActor, BaseShapeMat, TranslucentBaseMat, Spec);
+				Receipt.Warnings.Add(FString::Printf(
+					TEXT("WP-9 slot %d (%s, source %s): kit Color/Roughness/Metallic requested on BasicShapeMaterial MID (unverified until master-material .uasset); pending params not applied: %s."),
+					SlotIdx, *Binding->Semantic, *Binding->Source,
+					*FString::Join(Binding->PendingParams, TEXT(", "))));
+			}
+			else
+			{
+				ChosenMat = CreateArchitecturalMaterial(
+					OwnerActor,
+					BaseShapeMat,
+					TranslucentBaseMat,
+					SemanticMaterialProps(SlotSemanticNames[SlotIdx], SlotIdx));
+				Receipt.Warnings.Add(FString::Printf(
+					TEXT("WP-9 slot %d (%s): no TectonicKit binding in scene payload; semantic-name heuristic fallback used, not declared parameters."),
+					SlotIdx, *SlotSemanticNames[SlotIdx]));
+			}
+		}
+		else
+		{
+			Receipt.Warnings.Add(FString::Printf(
+				TEXT("WP-9 slot %d (%s): BasicShapeMaterial failed to load; slot left without material."),
+				SlotIdx, *SlotSemanticNames[SlotIdx]));
 		}
 		ResolvedSlotMats[SlotIdx] = ChosenMat;
 		if (ChosenMat)

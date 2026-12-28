@@ -150,6 +150,46 @@ struct PARTICORE_API FPartiMaterialPalette
 	FString Accent;
 };
 
+/**
+ * Increment 120: one TectonicKit slot binding as declared by
+ * parti/tectonic_kit.py and carried in the scene payload
+ * (tectonic_kits[style_id].ue_mid_application.slots). Color is
+ * linear RGB converted once in Python from the sRGB starting
+ * albedo. PendingParams names what a BasicShapeMaterial MID
+ * cannot receive (triplanar/normal/weathering/IOR/opacity) —
+ * those wait for the WP-9 master-material .uasset and must stay
+ * named in the compile receipt, not silently dropped.
+ */
+USTRUCT(BlueprintType)
+struct PARTICORE_API FPartiTectonicBinding
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	int32 Slot = -1;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	FString Semantic;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	FString Source;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	bool bTransparent = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	FLinearColor Color = FLinearColor::White;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	float Roughness = 0.8f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	float Metallic = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	TArray<FString> PendingParams;
+};
+
 /** Complete 3-channel HybridCompiledScene v2 document. */
 USTRUCT(BlueprintType)
 struct PARTICORE_API FPartiHybridScene
@@ -176,6 +216,12 @@ struct PARTICORE_API FPartiHybridScene
 
 	UPROPERTY(BlueprintReadOnly, Category = "Parti")
 	TMap<FString, FPartiMaterialPalette> MaterialPalettes;
+
+	// Increment 120: style_id -> declared TectonicKit bindings.
+	// Empty for scenes from an older backend; the compiler then
+	// uses its semantic-name heuristic and names that fallback.
+	UPROPERTY(BlueprintReadOnly, Category = "Parti")
+	TMap<FString, TArray<FPartiTectonicBinding>> TectonicKits;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Parti")
 	TArray<FPartiDegradation> Degradations;

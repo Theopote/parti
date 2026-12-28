@@ -21,6 +21,7 @@ from ..form_grammar import FormNode, FormRecipe, evaluate_form_recipe
 from ..geometry import arch_points
 from ..ir import Degradation
 from ..style import PRESETS, StyleDNA
+from ..tectonic_kit import tectonic_kits_for_dnas
 from ..typology import MassingVolume
 from .facades import (
     _LATTICE_KIND,
@@ -925,6 +926,8 @@ def compile_form_recipe_hybrid(
             "base_mass with a south span >= 2.2m)"))
     metrics = _build_metrics(1, len(voids), shells, sweeps,
                              instances, [dna.id])
+    kits, kit_degs = tectonic_kits_for_dnas([dna])
+    degs.extend(kit_degs)
     return HybridCompiledScene(
         schema_version=HYBRID_SCHEMA_VERSION,
         frame=HYBRID_FRAME,
@@ -936,4 +939,5 @@ def compile_form_recipe_hybrid(
         material_palettes={dna.id: asdict(dna.materials)},
         metrics=metrics,
         degradations=degs,
+        tectonic_kits=kits,
     )

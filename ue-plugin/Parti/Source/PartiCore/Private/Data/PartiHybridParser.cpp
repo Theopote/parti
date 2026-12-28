@@ -227,6 +227,66 @@ bool FPartiHybridParser::ParseSceneJson(const FString& JsonString, FPartiHybridS
 		}
 	}
 
+	// Increment 120: TectonicKit bindings per style. Absent on
+	// older backends — left empty, never invented; the compiler
+	// names its heuristic fallback in that case. Malformed
+	// entries are skipped by shape, not repaired into plausible
+	// materials.
+	const TSharedPtr<FJsonObject>* KitsObj = nullptr;
+	if (SceneObj->TryGetObjectField(TEXT("tectonic_kits"), KitsObj) && KitsObj && KitsObj->IsValid())
+	{
+		for (const auto& Pair : (*KitsObj)->Values)
+		{
+			const TSharedPtr<FJsonObject> KitObj = Pair.Value->AsObject();
+			if (!KitObj.IsValid()) continue;
+			const TSharedPtr<FJsonObject>* AppObj = nullptr;
+			if (!KitObj->TryGetObjectField(TEXT("ue_mid_application"), AppObj) || !AppObj || !AppObj->IsValid()) continue;
+			const TArray<TSharedPtr<FJsonValue>>* SlotsArr = nullptr;
+			if (!(*AppObj)->TryGetArrayField(TEXT("slots"), SlotsArr) || !SlotsArr) continue;
+			TArray<FPartiTectonicBinding> Bindings;
+			for (const TSharedPtr<FJsonValue>& SVal : *SlotsArr)
+			{
+				const TSharedPtr<FJsonObject> SObj = SVal->AsObject();
+				if (!SObj.IsValid()) continue;
+				FPartiTectonicBinding B;
+				double SlotNum = -1.0;
+				if (!SObj->TryGetNumberField(TEXT("slot"), SlotNum)) continue;
+				B.Slot = static_cast<int32>(SlotNum);
+				SObj->TryGetStringField(TEXT("semantic"), B.Semantic);
+				SObj->TryGetStringField(TEXT("source"), B.Source);
+				SObj->TryGetBoolField(TEXT("transparent"), B.bTransparent);
+				const TSharedPtr<FJsonObject>* ReqObj = nullptr;
+				if (SObj->TryGetObjectField(TEXT("requested"), ReqObj) && ReqObj && ReqObj->IsValid())
+				{
+					const TArray<TSharedPtr<FJsonValue>>* ColArr = nullptr;
+					if ((*ReqObj)->TryGetArrayField(TEXT("Color"), ColArr) && ColArr && ColArr->Num() == 3)
+					{
+						B.Color = FLinearColor(
+								static_cast<float>((*ColArr)[0]->AsNumber()),
+								static_cast<float>((*ColArr)[1]->AsNumber()),
+								static_cast<float>((*ColArr)[2]->AsNumber()));
+					}
+					double Num = 0.0;
+					if ((*ReqObj)->TryGetNumberField(TEXT("Roughness"), Num)) B.Roughness = static_cast<float>(Num);
+					if ((*ReqObj)->TryGetNumberField(TEXT("Metallic"), Num)) B.Metallic = static_cast<float>(Num);
+				}
+				const TArray<TSharedPtr<FJsonValue>>* PendArr = nullptr;
+				if (SObj->TryGetArrayField(TEXT("pending_master_material_params"), PendArr) && PendArr)
+				{
+					for (const TSharedPtr<FJsonValue>& PVal : *PendArr)
+					{
+						B.PendingParams.Add(PVal->AsString());
+					}
+				}
+				Bindings.Add(MoveTemp(B));
+			}
+			if (Bindings.Num() > 0)
+			{
+				OutScene.TectonicKits.Add(FString(Pair.Key), MoveTemp(Bindings));
+			}
+		}
+	}
+
 	// Degradations
 	const TArray<TSharedPtr<FJsonValue>>* DegArr = nullptr;
 	if (SceneObj->TryGetArrayField(TEXT("degradations"), DegArr) && DegArr)

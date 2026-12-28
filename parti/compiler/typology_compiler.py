@@ -7,6 +7,7 @@ from typing import Optional
 
 from ..ir import Degradation
 from ..style import PRESETS, StyleDNA
+from ..tectonic_kit import tectonic_kits_for_dnas
 from ..typology import TypologyPlan
 from .facades import _emit_volume_tectonics, _trait_degradation
 from .types import (
@@ -205,6 +206,8 @@ def compile_typology_hybrid(
     metrics = _build_metrics(
         1, len(typology_plan.courtyards), shells, sweeps, instances, [style.id],
     )
+    kits, kit_degs = tectonic_kits_for_dnas([style])
+    degs.extend(kit_degs)
     return HybridCompiledScene(
         schema_version=HYBRID_SCHEMA_VERSION,
         frame=HYBRID_FRAME,
@@ -216,4 +219,5 @@ def compile_typology_hybrid(
         material_palettes=palettes,
         metrics=metrics,
         degradations=degs,
+        tectonic_kits=kits,
     )

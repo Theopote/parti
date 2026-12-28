@@ -383,3 +383,137 @@ def kit_for_style_id(style_id: str) -> TectonicKit:
 def demo_kits() -> list:
     """The three WP-9 roadmap demo kits, in roadmap order."""
     return [kit_for_style_id(s) for s in DEMO_KIT_STYLE_IDS]
+
+
+# ------------------------------------------------------------------
+# Increment 120: kit bindings travel with the hybrid scene and the
+# UE compiler consumes them, instead of guessing colour/roughness
+# from semantic-name substrings. What a MaterialInstanceDynamic on
+# the engine BasicShapeMaterial can even receive is limited, and
+# SetScalarParameterValue on a parameter the parent material does
+# not expose silently no-ops in UE — so this receipt says
+# "requested", never "applied", and names every parameter that
+# still waits for the WP-9 master-material .uasset (which only a
+# real UE machine can author/verify; not faked from here).
+UE_MID_REQUESTED_PARAMS = ("Color", "Roughness", "Metallic")
+UE_MASTER_MATERIAL_PENDING_PARAMS = (
+    "triplanar_tile_m", "normal_strength",
+    "weathering_susceptibility", "ior", "opacity")
+
+
+def srgb_hex_to_linear(hex_color: str) -> tuple:
+    """#RRGGBB sRGB -> linear RGB floats (UE FLinearColor space).
+
+    The UE heuristic this replaces hand-wrote linear values; the
+    kit contract stores sRGB starting albedos, so the conversion
+    happens once, here, where it is testable — not per call site.
+    """
+    errs = validate_params("srgb_hex_to_linear", MaterialParams(
+        hex_color, 0.5))
+    if errs:
+        raise ValueError("; ".join(errs))
+    out = []
+    for i in (1, 3, 5):
+        c = int(hex_color[i:i + 2], 16) / 255.0
+        out.append(c / 12.92 if c <= 0.04045
+                   else ((c + 0.055) / 1.055) ** 2.4)
+    return tuple(round(v, 6) for v in out)
+
+
+def ue_mid_application_receipt(kit: TectonicKit) -> dict:
+    """Per-slot: what UE will request on the MID vs what is pending.
+
+    ``requested`` is not ``applied``: whether BasicShapeMaterial
+    exposes Roughness/Metallic is a UE-side fact this Python
+    receipt cannot verify, and a missing parameter no-ops
+    silently in UE. Transparent bindings additionally name
+    ``opacity`` pending — the kit contract carries no opacity
+    value, so none is invented here or in C++.
+    """
+    slots = []
+    for b in kit.bindings:
+        p = b.params
+        pending = ["triplanar_tile_m", "normal_strength",
+                   "weathering_susceptibility"]
+        if p.transparent:
+            pending += ["ior", "opacity"]
+        slots.append({
+            "slot": b.slot, "slot_name": b.slot_name,
+            "semantic": b.semantic, "source": b.source,
+            "transparent": p.transparent,
+            "requested": {
+                "Color": list(srgb_hex_to_linear(
+                    p.base_color_srgb)),
+                "Roughness": p.roughness,
+                "Metallic": p.metallic,
+            },
+            "pending_master_material_params": pending,
+        })
+    return {
+        "kit_id": kit.kit_id, "style_id": kit.style_id,
+        "status": "requested_on_basic_shape_mid_unverified_"
+                  "until_wp9_master_material_uasset",
+        "slots": slots,
+        "not_claimed": (
+            "requested MID parameters are not proof the parent "
+            "material exposes or honours them; triplanar tiling, "
+            "normal strength, weathering, refraction IOR and "
+            "glass opacity wait for the WP-9 master-material "
+            ".uasset authored and verified on a real UE machine"),
+    }
+
+
+def tectonic_kits_for_dnas(dnas) -> tuple:
+    """Scene payload kits per actual StyleDNA + degradations.
+
+    Built from the DNA objects the compiler really used — a
+    caller-overridden palette or roughness must reach UE, not
+    the preset that happens to share the id. Two different DNAs
+    claiming one style id in a scene: first wins and the
+    conflict is named, never silently merged.
+    """
+    kits, degradations, seen = {}, [], {}
+    for dna in dnas:
+        if dna.id in seen:
+            if seen[dna.id] != dna:
+                degradations.append(Degradation(
+                    "capability_gap", f"tectonic_kit:{dna.id}",
+                    f"two different StyleDNA objects claim style "
+                    f"id {dna.id!r} in one scene; the first "
+                    "kit travels, the second is named here and "
+                    "its materials are not applied"))
+            continue
+        seen[dna.id] = dna
+        kit = build_tectonic_kit(dna)
+        entry = kit.to_dict()
+        entry["ue_mid_application"] = ue_mid_application_receipt(kit)
+        kits[dna.id] = entry
+        degradations.extend(kit.degradations)
+    return kits, degradations
+
+
+def tectonic_kits_for_style_ids(style_ids) -> tuple:
+    """Preset-id convenience wrapper over tectonic_kits_for_dnas.
+
+    An unknown style id gets no kit entry and a named
+    capability_gap — the UE side then falls back to its semantic
+    heuristic and must name that fallback in its receipt, rather
+    than this layer silently substituting the plain kit.
+    """
+    kits, degradations = {}, []
+    for style_id in style_ids:
+        if style_id in kits:
+            continue
+        dna = PRESETS.get(style_id)
+        if dna is None:
+            degradations.append(Degradation(
+                "capability_gap", f"tectonic_kit:{style_id}",
+                f"style_id {style_id!r} has no preset, so no "
+                "TectonicKit bindings travel with the scene; UE "
+                "material choice for it is heuristic fallback "
+                "and must be named as such"))
+            continue
+        sub_kits, sub_degs = tectonic_kits_for_dnas([dna])
+        kits.update(sub_kits)
+        degradations.extend(sub_degs)
+    return kits, degradations
