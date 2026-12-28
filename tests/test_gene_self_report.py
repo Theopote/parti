@@ -37,7 +37,11 @@ cross-check: explicit ``site_width_m`` / ``site_depth_m``
 program's declared site width/depth (predeclared
 tolerance max(0.05 m, 0.5% of declared)) and max_floors
 (exactly), counted separately again, never rewriting
-the status.
+the status. Increment 112 (candidate y) adds the
+seven-face ``evidence_coverage`` summary: per-report
+face statuses side by side with per-face counts, never
+merged into a score or ranking, never rewriting the
+status and crediting no deepening.
 
 Candidate p of the AI-architect reasoning line. Increment 101
 found 68 of 87 partial genes have no compiled-scene emission
@@ -60,6 +64,7 @@ import parti.architect_agent as agent
 from parti.architect_agent import ArchitectSession, DesignBrief
 from parti.examples import house
 from parti.gene_expression import (
+    evidence_coverage_summary,
     gene_deepening_self_report_receipt,
     program_evidence_adjacency_check,
     program_evidence_area_check,
@@ -1388,3 +1393,133 @@ class TestEvidenceSiteCheck(unittest.TestCase):
             "evidence site value statements checked "
             "separately" in a
             for a in result.decision.assumptions))
+
+
+class TestEvidenceCoverageSummary(unittest.TestCase):
+    # Increment 112 (candidate y): seven faces side by side.
+    ROOMS = ["living", "kitchen", "bath"]
+    TRUE_EVIDENCE = (
+        "room:living adjacent(room:living,room:kitchen) "
+        "daylight(room:living)=true area(room:living)=28 "
+        "floor(room:living)=0 entrance_edge=south "
+        "site_width_m=12 site_floors=1 hall")
+    FALSE_EVIDENCE = (
+        "room:sky_garden adjacent(room:living,room:bath) "
+        "daylight(room:bath)=true area(room:bath)=12 "
+        "floor(room:bath)=1 entrance_edge=north "
+        "site_width_m=15 site_floors=3 gallery")
+
+    def _receipt(self):
+        def rep(gid, evidence):
+            return GeneDeepeningReport(
+                gene_id=gid, deepening="deepened",
+                program_evidence=evidence)
+        return gene_deepening_self_report_receipt(
+            "neo_chinese",
+            [rep("roof_hierarchy", self.TRUE_EVIDENCE),
+             rep("corridor_gallery", self.FALSE_EVIDENCE),
+             rep("axis_courtyard", "axis, no statements")],
+            consulted=True, basis="test",
+            supplied_partial_ids=["roof_hierarchy",
+                                  "corridor_gallery",
+                                  "axis_courtyard"],
+            program_room_ids=self.ROOMS,
+            program_adjacencies={"living": ["kitchen"],
+                                 "kitchen": ["living"],
+                                 "bath": []},
+            program_daylight={"living": True,
+                              "kitchen": True,
+                              "bath": False},
+            program_areas={"living": 28.0, "kitchen": 10.0,
+                           "bath": 6.0},
+            program_floors={"living": 0, "kitchen": 0,
+                            "bath": 0},
+            program_entrance_edge="south",
+            program_site={"width_m": 12.0, "depth_m": 10.0,
+                          "max_floors": 1})
+
+    def test_seven_faces_side_by_side_no_merged_score(self):
+        receipt = self._receipt()
+        coverage = receipt["evidence_coverage"]
+        self.assertEqual(coverage["faces"], [
+            "room", "adjacency", "daylight", "area",
+            "floor", "entrance_edge", "site"])
+        per = {r["gene_id"]: r
+               for r in coverage["per_report"]}
+        self.assertEqual(per["roof_hierarchy"]["faces"], {
+            face: "verified" for face in coverage["faces"]})
+        self.assertEqual(per["corridor_gallery"]["faces"], {
+            "room": "unknown_room_cited",
+            "adjacency": "undeclared_adjacency_cited",
+            "daylight": "mismatched_daylight_cited",
+            "area": "mismatched_area_cited",
+            "floor": "mismatched_floor_cited",
+            "entrance_edge":
+                "mismatched_entrance_edge_cited",
+            "site": "mismatched_site_cited"})
+        self.assertEqual(per["axis_courtyard"]["faces"], {
+            "room": "no_room_citation",
+            "adjacency": "no_adjacency_citation",
+            "daylight": "no_daylight_citation",
+            "area": "no_area_citation",
+            "floor": "no_floor_citation",
+            "entrance_edge": "no_entrance_edge_citation",
+            "site": "no_site_citation"})
+        # Per-face counts agree with the receipt's own
+        # per-face counters, face by face.
+        for face, key in (
+                ("room", "evidence_room_check_counts"),
+                ("adjacency",
+                 "evidence_adjacency_check_counts"),
+                ("daylight",
+                 "evidence_daylight_check_counts"),
+                ("area", "evidence_area_check_counts"),
+                ("floor", "evidence_floor_check_counts"),
+                ("entrance_edge",
+                 "evidence_entrance_edge_check_counts"),
+                ("site", "evidence_site_check_counts")):
+            self.assertEqual(coverage["face_counts"][face],
+                             receipt[key], face)
+            self.assertEqual(
+                coverage["face_counts"][face]["verified"], 1)
+        # No merged score/ranking/pass-fail anywhere, and
+        # the classification is untouched: false evidence
+        # on every face still reads self_reported.
+        self.assertEqual(
+            set(coverage),
+            {"faces", "per_report", "face_counts", "note"})
+        self.assertIn("never merged", coverage["note"])
+        self.assertEqual(
+            {r["gene_id"]: r["status"]
+             for r in receipt["reports"]},
+            {"roof_hierarchy": "self_reported",
+             "corridor_gallery": "self_reported",
+             "axis_courtyard": "self_reported"})
+        self.assertEqual(receipt["counts"]["self_reported"], 3)
+
+    def test_malformed_rows_refused_by_name(self):
+        receipt = self._receipt()
+        rows = copy.deepcopy(receipt["reports"])
+        # Summary recomputed from rows alone is identical.
+        self.assertEqual(evidence_coverage_summary(rows),
+                         receipt["evidence_coverage"])
+        missing = copy.deepcopy(rows)
+        del missing[0]["evidence_site_check"]
+        with self.assertRaisesRegex(ValueError, "site"):
+            evidence_coverage_summary(missing)
+        bad_status = copy.deepcopy(rows)
+        bad_status[0]["evidence_area_check"] = {
+            "status": "passed"}
+        with self.assertRaisesRegex(ValueError, "area"):
+            evidence_coverage_summary(bad_status)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            evidence_coverage_summary(rows + rows[:1])
+        with self.assertRaisesRegex(ValueError, "gene_id"):
+            evidence_coverage_summary([{"status": "x"}])
+        # Empty is a stated empty summary, not an error.
+        empty = evidence_coverage_summary([])
+        self.assertEqual(empty["per_report"], [])
+        self.assertTrue(all(
+            n == 0 for counts in
+            empty["face_counts"].values()
+            for n in counts.values()))

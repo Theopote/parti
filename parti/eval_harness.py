@@ -143,6 +143,8 @@ from typing import Optional
 
 from .architect_agent import ArchitectSession, DesignBrief, llm_configured
 from .gene_expression import (EVIDENCE_ADJACENCY_CHECK_STATUSES,
+                              EVIDENCE_COVERAGE_FACES,
+                              evidence_coverage_summary,
                               EVIDENCE_AREA_CHECK_STATUSES,
                               EVIDENCE_DAYLIGHT_CHECK_STATUSES,
                               EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES,
@@ -821,6 +823,10 @@ def _self_report_eval_fields(d) -> dict:
     verified statement proves the declarations match (not
     solved site fit or storey use), and no_site_citation
     is counted, never treated as a failed claim.
+    Increment 112: the seven-face ``evidence_coverage``
+    summary is recomputed from the recorded per-report
+    face statuses and compared verbatim; it is listed
+    side by side per face, never merged into a score.
     """
     recorded = getattr(d, "gene_deepening_self_report", None)
     gene_set = STYLE_GENE_SETS.get(d.style_id)
@@ -1018,6 +1024,24 @@ def _self_report_eval_fields(d) -> dict:
                     mismatches.append(
                         "self_report_evidence_site_"
                         f"check_mismatch:{r.get('gene_id')}")
+            # Increment 112: coverage summary recomputed
+            # from the recorded per-report seven face
+            # statuses (not from the recorded summary), so
+            # a tampered summary is named even when every
+            # individual face check is untouched.
+            try:
+                coverage_recomputed = (
+                    evidence_coverage_summary(report_rows))
+            except ValueError as exc:
+                coverage_recomputed = None
+                mismatches.append(
+                    "self_report_evidence_coverage_"
+                    f"unrecomputable:{exc}")
+            if (coverage_recomputed is not None
+                    and recorded.get("evidence_coverage")
+                    != coverage_recomputed):
+                mismatches.append(
+                    "self_report_evidence_coverage_mismatch")
     ids_by = {
         "no_scene_signal": [r["gene_id"] for r in rows
                             if r.get("status") == "self_reported"
@@ -1282,6 +1306,21 @@ def _self_report_eval_fields(d) -> dict:
             if (r.get("evidence_site_check")
                 or {}).get("status")
             == "no_site_citation"],
+        # Increment 112 seven-face coverage, side by side:
+        # per-report face statuses verbatim and per-face
+        # counts, never merged into a score or ranking.
+        "self_report_evidence_coverage_per_report": (
+            ((recorded or {}).get("evidence_coverage")
+             or {}).get("per_report") or []),
+        "self_report_evidence_coverage_face_counts": {
+            face: {
+                status: ((((recorded or {}).get(
+                    "evidence_coverage") or {}).get(
+                        "face_counts") or {}).get(face)
+                    or {}).get(status, 0)
+                for status in statuses}
+            for face, _, statuses
+            in EVIDENCE_COVERAGE_FACES},
     }
 
 
@@ -1727,6 +1766,18 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     c["dimensions"]["gene_expression"]
                     ["self_report_evidence_site_"
                      "mismatched_statements"]],
+                # Increment 112: coverage face counts summed
+                # per face, still never merged across faces.
+                "self_report_evidence_coverage_face_counts": {
+                    face: {
+                        status: sum(
+                            c["dimensions"]["gene_expression"]
+                            ["self_report_evidence_coverage_"
+                             "face_counts"][face][status]
+                            for c in ok)
+                        for status in statuses}
+                    for face, _, statuses
+                    in EVIDENCE_COVERAGE_FACES},
             },
             "gene_selection": {
                 "cases_with_selection": sum(

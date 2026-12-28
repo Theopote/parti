@@ -398,6 +398,27 @@ class EvalHarnessTests(unittest.TestCase):
             "self_report_evidence_site_check_"
             "mismatch:roof_hierarchy",
             dim["self_report_mismatches"])
+        # Increment 112: tampering only the coverage
+        # summary (every face check untouched) is named,
+        # because the harness recomputes it from the
+        # recorded per-report seven face statuses.
+        forged = copy.deepcopy(honest)
+        forged["evidence_coverage"]["face_counts"]["room"][
+            "verified"] = 99
+        decision.gene_deepening_self_report = forged
+        dim = _gene_expression_dimension(result)
+        self.assertFalse(
+            dim["self_report_receipt_matches_recomputed"])
+        self.assertIn(
+            "self_report_evidence_coverage_mismatch",
+            dim["self_report_mismatches"])
+        forged = copy.deepcopy(honest)
+        del forged["evidence_coverage"]
+        decision.gene_deepening_self_report = forged
+        dim = _gene_expression_dimension(result)
+        self.assertIn(
+            "self_report_evidence_coverage_mismatch",
+            dim["self_report_mismatches"])
 
     def test_gene_self_report_fake_provider_partial_and_gap(self):
         # Fake provider (mock translate, no network) reports
@@ -681,6 +702,25 @@ class EvalHarnessTests(unittest.TestCase):
               "tolerance_m": 0.06},
              {"field": "site_floors", "value": 3,
               "declared_max_floors": 1}])
+        # Increment 112 seven-face coverage side by side:
+        # the true-evidence report verified on every face,
+        # the false-evidence report mismatched/unknown on
+        # every face, counted per face and never merged.
+        per = {r["gene_id"]: r["faces"] for r in
+               g["self_report_evidence_coverage_per_report"]}
+        self.assertEqual(set(per["roof_hierarchy"].values()),
+                         {"verified"})
+        self.assertEqual(len(per["roof_hierarchy"]), 7)
+        self.assertNotIn("verified",
+                         per["painting_caisson"].values())
+        cov = g["self_report_evidence_coverage_face_counts"]
+        for face in ("room", "adjacency", "daylight",
+                     "area", "floor", "entrance_edge",
+                     "site"):
+            self.assertEqual(cov[face]["verified"], 1, face)
+            self.assertEqual(
+                agg["self_report_evidence_coverage_"
+                    "face_counts"][face]["verified"], 1, face)
         # The claim did not leak into emission: emitted ids
         # are scene signals only, roof_hierarchy has none.
         self.assertNotIn("roof_hierarchy",

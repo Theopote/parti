@@ -387,3 +387,14 @@ site_width_m=12 site_floors=1 记 verified，gap 报假
 上限声明精确相符，不证求解后布局放得进场地或真用
 那么多层、不记深化之功，证据其余文本未核，基因仍
 partial，LLM 是否按语法陈述待 BYOK key 真跑。
+
+增量 112（候选 y）：gene_expression 维度另消费七面
+覆盖汇总 `self_report_evidence_coverage_per_report`
+（逐报告七面状态原样并列）与
+`self_report_evidence_coverage_face_counts`（逐例+汇总
+各面计数），只并列不合成总分不排名；harness 以记录
+的逐报告七面状态重算汇总，只篡改汇总也具名
+`self_report_evidence_coverage_mismatch`。假 provider
+探针真证据报告七面全 verified、假证据报告七面全
+不符/未知，各面 verified 计数均为 1。边界同上：
+汇总不改写分类、不记深化之功。

@@ -1251,6 +1251,95 @@ def _validated_program_site(program_site):
     return normalised
 
 
+# Increment 112: the seven evidence faces checked beside a
+# self-report (inc. 105-111), in receipt order. Each face
+# keeps its own status vocabulary; the coverage summary
+# below lists them side by side and never merges them.
+EVIDENCE_COVERAGE_FACES = (
+    ("room", "evidence_room_check",
+     EVIDENCE_ROOM_CHECK_STATUSES),
+    ("adjacency", "evidence_adjacency_check",
+     EVIDENCE_ADJACENCY_CHECK_STATUSES),
+    ("daylight", "evidence_daylight_check",
+     EVIDENCE_DAYLIGHT_CHECK_STATUSES),
+    ("area", "evidence_area_check",
+     EVIDENCE_AREA_CHECK_STATUSES),
+    ("floor", "evidence_floor_check",
+     EVIDENCE_FLOOR_CHECK_STATUSES),
+    ("entrance_edge", "evidence_entrance_edge_check",
+     EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES),
+    ("site", "evidence_site_check",
+     EVIDENCE_SITE_CHECK_STATUSES),
+)
+
+
+def evidence_coverage_summary(report_rows) -> dict:
+    """Seven-face evidence coverage, side by side (inc. 112).
+
+    Candidate y: increments 105-111 each check one face of a
+    self-report's ``program_evidence`` and count it
+    separately; nothing yet shows the seven faces of one
+    report together. This summary does exactly that and no
+    more: per report, each face's status verbatim beside
+    the others, plus per-face status counts over the
+    reports. It computes no merged score, no ranking and
+    no pass/fail -- verified on one face says nothing about
+    another face, a no-citation face is not a failed claim,
+    and the summary neither rewrites the self-report
+    classification nor credits any deepening. Malformed
+    rows (missing face, status outside the face's
+    vocabulary, duplicate gene id) are refused by name
+    rather than summarised around.
+    """
+    face_counts = {face: {status: 0 for status in statuses}
+                   for face, _, statuses
+                   in EVIDENCE_COVERAGE_FACES}
+    per_report, seen = [], set()
+    for row in report_rows or ():
+        gene_id = row.get("gene_id") if isinstance(
+            row, dict) else None
+        if not gene_id:
+            raise ValueError(
+                f"evidence coverage row without gene_id: "
+                f"{row!r}; refusing to summarise it")
+        if gene_id in seen:
+            raise ValueError(
+                f"duplicate evidence coverage row for "
+                f"{gene_id!r}; one row per report")
+        seen.add(gene_id)
+        faces = {}
+        for face, key, statuses in EVIDENCE_COVERAGE_FACES:
+            check = row.get(key)
+            status = (check.get("status")
+                      if isinstance(check, dict) else None)
+            if status not in statuses:
+                raise ValueError(
+                    f"evidence coverage for {gene_id!r} face "
+                    f"{face!r} has status {status!r}, not one "
+                    f"of {statuses}; refusing to summarise "
+                    f"a malformed check")
+            faces[face] = status
+            face_counts[face][status] += 1
+        per_report.append({
+            "gene_id": gene_id,
+            "status": row.get("status"),
+            "faces": faces})
+    return {
+        "faces": [face for face, _, _
+                  in EVIDENCE_COVERAGE_FACES],
+        "per_report": per_report,
+        "face_counts": face_counts,
+        "note": ("seven evidence faces listed side by side "
+                 "per report with per-face counts, never "
+                 "merged into a score, ranking or pass/fail: "
+                 "verified on one face says nothing about "
+                 "another, a no-citation face is counted, "
+                 "not a failed claim, and this summary "
+                 "rewrites no self-report classification "
+                 "and credits no deepening"),
+    }
+
+
 def gene_deepening_self_report_receipt(
         style_id: str, reports, *, consulted: bool, basis: str,
         supplied_partial_ids=None,
@@ -1344,7 +1433,11 @@ def gene_deepening_self_report_receipt(
     max(0.05 m, 0.5% of declared), floors exactly; a
     verified statement proves the declarations match, not
     that the solved layout fits the site or uses that many
-    storeys.
+    storeys. Increment 112 adds ``evidence_coverage``: the
+    seven faces of each report listed side by side with
+    per-face counts (``evidence_coverage_summary``), never
+    merged into a score or ranking, rewriting no
+    classification and crediting no deepening.
 
     Honesty boundary: ``self_reported`` records the planner's
     claim with its cited program evidence; only the explicit
@@ -1562,6 +1655,8 @@ def gene_deepening_self_report_receipt(
         "evidence_entrance_edge_check_counts":
             entrance_edge_counts,
         "evidence_site_check_counts": site_counts,
+        "evidence_coverage": evidence_coverage_summary(
+            report_rows),
         "genes": gene_rows, "reports": report_rows,
         "counts": counts,
         "note": ("self_reported is the planner's claim with "
@@ -1620,5 +1715,8 @@ def gene_deepening_self_report_receipt(
                  "no claim was made, not proof the gene was "
                  "ignored. Invalid reports are named, never "
                  "credited; a gap gene can never be "
-                 "self-reported as deepened"),
+                 "self-reported as deepened. "
+                 "evidence_coverage lists the seven faces "
+                 "side by side per report with per-face "
+                 "counts and merges none of them"),
     }

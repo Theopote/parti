@@ -1817,7 +1817,9 @@ class ArchitectSession:
                 f"site width/depth declarations within the "
                 f"predeclared tolerance and max_floors "
                 f"exactly, crediting no "
-                f"deepening), and no gene "
+                f"deepening; evidence_coverage lists the "
+                f"seven faces side by side per report and "
+                f"merges none of them), and no gene "
                 f"capability, disposition or emission state "
                 f"was upgraded")
         if decision.is_masterplan:
