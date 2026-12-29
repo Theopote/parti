@@ -248,3 +248,34 @@ expressed 为 0 时 `needs_attention`，全 expressed 才 `strong`。
   至此外部美学采纳 8 条全部落地（124–131）；VLM 真评审仍等
   BYOK 视觉模型真跑。测试 `tests/test_review.py` 新增 7 个，
   旧断言零改。
+
+## 增量 165：UE critique/apply 客户端与确认门（2026-12-29）
+
+审计发现：增量 160 给 `/v1/critique/apply` 接了外部资产
+映射，但 UE 侧根本没有 critique/apply 客户端，且
+`RequestCritique` 只呈现五维、把报告的 `proposals` 与
+`degradation_notes` 静默丢弃——确认门在编辑器里够不着，
+提案在呈现边界消失。本轮补齐：
+
+- `RequestCritique` 呈现每条提案（id/action/summary/
+  requires_confirmation，明说 not applied）与 degradation
+  notes；proposals 字段缺席具名（旧后端？）、为空明说
+  none offered；提案数组原样经新回调
+  `FOnPartiCritiqueReceived` 交面板，收到审查不应用任何
+  东西。
+- 新增 `RequestCritiqueApply`：确认门客户端镜像——
+  `bConfirmedByArchitect=false` 具名拒绝、什么都不发，
+  客户端永不自动确认；未知 action、畸形 args JSON 同法
+  具名不发送；外部资产映射文本同 158 口径预校验附带
+  （160 服务端已接），畸形整单不发。
+- 面板存提案、新增「确认应用下一条审查提案」按钮：一次
+  点击即建筑师对恰好一条提案的显式确认；无提案/已全部
+  应用具名提示不发送；失败不推进下标、同一提案可重试；
+  成功后换场景并更新后续提案的基底（change_typology/
+  switch_style 改基底、adjust_seed 累加 CurrentSeed），
+  后续提案在已应用状态上重设计、不回退到审查前选择。
+- 边界：C++ 未进 UE 编译、按钮手感与真机换场景待 Navi
+  UE 5.8.4；提案仍是确定性审查的意见、逐条确认不批量
+  自动执行；真跑待 key。测试
+  `tests/test_critique_apply_client.py` 新增 5 个逐函数
+  源码钉（159 教训），旧断言零改。

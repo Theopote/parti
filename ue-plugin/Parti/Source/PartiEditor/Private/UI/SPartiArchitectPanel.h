@@ -34,6 +34,7 @@ private:
 	FReply OnLockCurrentStyleClicked();
 	FReply OnLockCurrentTypologyClicked();
 	FReply OnCaptureAndCritiqueClicked();
+	FReply OnApplyCritiqueProposalClicked();
 	FReply OnSpawnOrSolveSitePolygonClicked();
 	FReply OnCheckBackendClicked();
 	FReply OnStartBackendClicked();
@@ -94,6 +95,19 @@ private:
 	// nothing is sent with a partial mapping.
 	bool ValidateExternalAssetMappingText();
 	FString StatusText = TEXT("就绪。请点击“检查连接”确认本地后端（127.0.0.1:18765）在线。");
+	// Increment 165: proposals from the last critique,
+	// verbatim JSON array; applied one at a time, each
+	// only on an explicit confirm-button click. The
+	// index advances only after a successful apply, so
+	// a failed proposal stays retryable and named.
+	FString PendingCritiqueProposalsJson;
+	int32 NextCritiqueProposalIndex = 0;
+	// Base typology/style the next proposal redesigns
+	// from; updated after a successful change_typology
+	// / switch_style so later proposals build on the
+	// applied state, not the pre-critique selection.
+	FString CritiqueBaseTypology;
+	FString CritiqueBaseStyle;
 	// Increment 119: actor whose design status Tick mirrors.
 	TWeakObjectPtr<APartiBuildingActor> DesignStatusActor;
 	bool bAwaitingDesignStatus = false;

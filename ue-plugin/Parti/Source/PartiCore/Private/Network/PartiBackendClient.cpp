@@ -677,7 +677,7 @@ void FPartiBackendClient::RequestCritique(
 	const FString& Typology,
 	const FString& StyleId,
 	const FString& CapturePath,
-	FOnPartiTextReceived OnComplete)
+	FOnPartiCritiqueReceived OnComplete)
 {
 	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
 	Body->SetStringField(TEXT("session_id"), SessionId);
@@ -706,19 +706,19 @@ void FPartiBackendClient::RequestCritique(
 		{
 			if (!bOk || !Resp.IsValid() || Resp->GetResponseCode() >= 300)
 			{
-				Callback.ExecuteIfBound(false, TEXT("Critique request failed (ensure local backend is running)."));
+				Callback.ExecuteIfBound(false, TEXT("Critique request failed (ensure local backend is running)."), FString());
 				return;
 			}
 			TSharedPtr<FJsonObject> Root;
 			if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Resp->GetContentAsString()), Root) || !Root.IsValid())
 			{
-				Callback.ExecuteIfBound(false, TEXT("Invalid critique JSON."));
+				Callback.ExecuteIfBound(false, TEXT("Invalid critique JSON."), FString());
 				return;
 			}
 			const TSharedPtr<FJsonObject>* Crit = nullptr;
 			if (!Root->TryGetObjectField(TEXT("critique"), Crit) || !Crit || !Crit->IsValid())
 			{
-				Callback.ExecuteIfBound(false, TEXT("Missing critique object."));
+				Callback.ExecuteIfBound(false, TEXT("Missing critique object."), FString());
 				return;
 			}
 			FString Out = FString::Printf(TEXT("Architectural Critique (%s):\n"), *(*Crit)->GetStringField(TEXT("source")));
@@ -735,9 +735,125 @@ void FPartiBackendClient::RequestCritique(
 						*DObj->GetStringField(TEXT("note")));
 				}
 			}
-			Callback.ExecuteIfBound(true, Out);
+			// Increment 165: proposals and degradation notes
+			// were silently dropped here; present both, and
+			// hand the proposals array to the caller verbatim
+			// for confirm-gated apply. Nothing is applied.
+			FString ProposalsJson;
+			const TArray<TSharedPtr<FJsonValue>>* Props = nullptr;
+			if ((*Crit)->TryGetArrayField(TEXT("proposals"), Props) && Props)
+			{
+				FJsonSerializer::Serialize(*Props,
+					TJsonWriterFactory<>::Create(&ProposalsJson));
+				if (Props->Num() == 0)
+				{
+					Out += TEXT("Proposals: none offered by this critique; nothing to confirm-apply.\n");
+				}
+				for (const TSharedPtr<FJsonValue>& PVal : *Props)
+				{
+					const TSharedPtr<FJsonObject> PObj = PVal->AsObject();
+					if (!PObj.IsValid()) continue;
+					bool bRequiresConfirmation = true;
+					PObj->TryGetBoolField(TEXT("requires_confirmation"), bRequiresConfirmation);
+					Out += FString::Printf(TEXT("Proposal %s [%s] %s (requires_confirmation=%s; not applied)\n"),
+						*PObj->GetStringField(TEXT("id")),
+						*PObj->GetStringField(TEXT("action")),
+						*PObj->GetStringField(TEXT("summary")),
+						bRequiresConfirmation ? TEXT("true") : TEXT("false"));
+				}
+			}
+			else
+			{
+				Out += TEXT("Proposals: field absent in critique response (older backend?); none presented, none applied.\n");
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Notes = nullptr;
+			if ((*Crit)->TryGetArrayField(TEXT("degradation_notes"), Notes) && Notes)
+			{
+				for (const TSharedPtr<FJsonValue>& NVal : *Notes)
+				{
+					Out += FString::Printf(TEXT("Degradation: %s\n"), *NVal->AsString());
+				}
+			}
+			Callback.ExecuteIfBound(true, Out, ProposalsJson);
 		});
 	Req->ProcessRequest();
+}
+
+void FPartiBackendClient::RequestCritiqueApply(
+	const FString& BackendUrl,
+	const FString& SessionId,
+	const FString& Action,
+	const FString& ArgsJson,
+	const FString& Prompt,
+	const FString& Typology,
+	const FString& StyleId,
+	int32 Seed,
+	bool bConfirmedByArchitect,
+	FOnPartiSceneReceived OnComplete,
+	const FString& ExternalAssetMappingText)
+{
+	// Increment 165: the confirmation gate, mirrored
+	// client-side. Without an explicit architect
+	// confirmation nothing is sent -- this client never
+	// auto-confirms a proposal.
+	if (!bConfirmedByArchitect)
+	{
+		FPartiHybridScene Scene;
+		OnComplete.ExecuteIfBound(false, Scene,
+			TEXT("Critique proposal NOT applied: explicit architect confirmation required (confirmed gate); nothing sent."));
+		return;
+	}
+	if (Action != TEXT("change_typology")
+		&& Action != TEXT("switch_style")
+		&& Action != TEXT("adjust_seed"))
+	{
+		FPartiHybridScene Scene;
+		OnComplete.ExecuteIfBound(false, Scene, FString::Printf(
+			TEXT("Critique proposal NOT applied: unknown action '%s' (choose change_typology/switch_style/adjust_seed); nothing sent."),
+			*Action));
+		return;
+	}
+	TSharedPtr<FJsonObject> Args;
+	if (!ArgsJson.IsEmpty()
+		&& (!FJsonSerializer::Deserialize(
+				TJsonReaderFactory<>::Create(ArgsJson), Args)
+			|| !Args.IsValid()))
+	{
+		FPartiHybridScene Scene;
+		OnComplete.ExecuteIfBound(false, Scene,
+			TEXT("Critique proposal NOT applied: args JSON malformed; nothing sent."));
+		return;
+	}
+	TSharedPtr<FJsonObject> Mapping;
+	FString MappingError;
+	if (!ParseMappingTextForRequest(ExternalAssetMappingText,
+			Mapping, MappingError))
+	{
+		FPartiHybridScene Scene;
+		OnComplete.ExecuteIfBound(false, Scene, MappingError);
+		return;
+	}
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetBoolField(TEXT("confirmed"), true);
+	Body->SetStringField(TEXT("session_id"), SessionId);
+	Body->SetStringField(TEXT("action"), Action);
+	Body->SetObjectField(TEXT("args"),
+		Args.IsValid() ? Args.ToSharedRef()
+			: MakeShared<FJsonObject>());
+	Body->SetStringField(TEXT("prompt"), Prompt);
+	Body->SetStringField(TEXT("typology"), Typology);
+	Body->SetStringField(TEXT("style_id"), StyleId);
+	Body->SetNumberField(TEXT("seed"), Seed);
+	if (Mapping.IsValid())
+	{
+		Body->SetObjectField(TEXT("external_asset_mapping"),
+			Mapping.ToSharedRef());
+	}
+
+	FString Payload;
+	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
+
+	PostJsonAndParseScene(BackendUrl + TEXT("/v1/critique/apply"), Payload, MoveTemp(OnComplete));
 }
 
 void FPartiBackendClient::RequestSolveSitePolygon(

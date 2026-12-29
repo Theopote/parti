@@ -7,6 +7,13 @@
 
 DECLARE_DELEGATE_ThreeParams(FOnPartiSceneReceived, bool /*bSuccess*/, const FPartiHybridScene& /*Scene*/, const FString& /*ErrorMessage*/);
 DECLARE_DELEGATE_TwoParams(FOnPartiTextReceived, bool /*bSuccess*/, const FString& /*SummaryText*/);
+/** Increment 165: critique report text plus the proposals array
+ *  serialized verbatim (empty when the response carried no
+ *  proposals field -- named in the text, never silently
+ *  dropped). Proposals are confirm-gated: receiving them
+ *  applies nothing; only an explicit architect confirmation
+ *  through RequestCritiqueApply may act on one. */
+DECLARE_DELEGATE_ThreeParams(FOnPartiCritiqueReceived, bool /*bSuccess*/, const FString& /*ReportText*/, const FString& /*ProposalsJson*/);
 DECLARE_DELEGATE_ThreeParams(FOnPartiEnvelopeReceived, bool /*bSuccess*/, const FPartiBuildableEnvelope& /*Envelope*/, const FString& /*ErrorMessage*/);
 DECLARE_DELEGATE_ThreeParams(FOnPartiCamerasReceived, bool /*bSuccess*/, const TArray<FPartiCameraView>& /*Views*/, const FString& /*ErrorMessage*/);
 /** WP-6 form compile: scene plus the exact compiled recipe JSON (empty
@@ -128,7 +135,29 @@ public:
 		const FString& Typology,
 		const FString& StyleId,
 		const FString& CapturePath,
-		FOnPartiTextReceived OnComplete);
+		FOnPartiCritiqueReceived OnComplete);
+
+	/** Increment 165: apply ONE critique proposal via
+	 *  POST /v1/critique/apply. The confirmation gate is
+	 *  mirrored client-side: bConfirmedByArchitect=false
+	 *  fails by name and sends nothing (the panel button
+	 *  click is the confirmation act; this client never
+	 *  auto-confirms). Unknown actions and malformed
+	 *  ArgsJson likewise fail by name, nothing sent.
+	 *  ExternalAssetMappingText rides along like the other
+	 *  scene requests (increment 160 server side). */
+	static void RequestCritiqueApply(
+		const FString& BackendUrl,
+		const FString& SessionId,
+		const FString& Action,
+		const FString& ArgsJson,
+		const FString& Prompt,
+		const FString& Typology,
+		const FString& StyleId,
+		int32 Seed,
+		bool bConfirmedByArchitect,
+		FOnPartiSceneReceived OnComplete,
+		const FString& ExternalAssetMappingText = FString());
 
 	static void RequestSolveSitePolygon(
 		const FString& BackendUrl,

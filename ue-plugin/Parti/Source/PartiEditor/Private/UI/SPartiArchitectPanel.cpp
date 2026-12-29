@@ -20,6 +20,8 @@
 #include "HAL/PlatformProcess.h"
 #include "LevelEditorViewport.h"
 #include "ScopedTransaction.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 #include "Styling/AppStyle.h"
 #include "UDynamicMesh.h"
 #include "Widgets/Input/SButton.h"
@@ -452,6 +454,18 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 								]
 							]
 						]
+					// Increment 165: each click confirms and
+					// applies exactly one stored critique
+					// proposal; proposals never auto-apply.
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+					[
+						SNew(SButton)
+							.HAlign(HAlign_Center)
+							.OnClicked_Raw(this, &SPartiArchitectPanel::OnApplyCritiqueProposalClicked)
+							[
+								SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Confirm & Apply Next Critique Proposal"), TEXT("确认应用下一条审查提案")); })
+							]
+					]
 					)
 				]
 
@@ -1087,13 +1101,142 @@ FReply SPartiArchitectPanel::OnCaptureAndCritiqueClicked()
 	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
 	FPartiBackendClient::RequestCritique(
 		BackendUrl, TEXT("ue_editor"), TEXT("ue_viewport_building"), Typ, Style, CapPath,
-		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Report)
+		FOnPartiCritiqueReceived::CreateLambda(
+			[WeakSelf, Typ, Style](bool bOk, const FString& Report, const FString& ProposalsJson)
 		{
 			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
 			{
+				// Increment 165: store proposals for the
+				// confirm-apply button; receiving a
+				// critique applies nothing by itself.
+				Self->PendingCritiqueProposalsJson = bOk ? ProposalsJson : FString();
+				Self->NextCritiqueProposalIndex = 0;
+				Self->CritiqueBaseTypology = Typ;
+				Self->CritiqueBaseStyle = Style;
 				Self->StatusText = Report;
 			}
 		}));
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnApplyCritiqueProposalClicked()
+{
+	// Increment 165: this click is the architect's
+	// explicit confirmation for exactly one proposal.
+	TArray<TSharedPtr<FJsonValue>> Proposals;
+	if (PendingCritiqueProposalsJson.IsEmpty()
+		|| !FJsonSerializer::Deserialize(
+			TJsonReaderFactory<>::Create(PendingCritiqueProposalsJson),
+			Proposals)
+		|| Proposals.Num() == 0)
+	{
+		StatusText = bUseChinese
+			? TEXT("没有待确认的审查提案：先运行截屏审查，提案不会自动应用。")
+			: TEXT("No critique proposals pending: run Capture & Critique first; proposals never auto-apply.");
+		return FReply::Handled();
+	}
+	if (NextCritiqueProposalIndex >= Proposals.Num())
+	{
+		StatusText = FString::Printf(
+			TEXT("All %d critique proposal(s) already confirm-applied; run critique again for new proposals."),
+			Proposals.Num());
+		return FReply::Handled();
+	}
+	const TSharedPtr<FJsonObject> Proposal =
+		Proposals[NextCritiqueProposalIndex]->AsObject();
+	if (!Proposal.IsValid())
+	{
+		StatusText = TEXT("Stored critique proposal is malformed; nothing sent.");
+		return FReply::Handled();
+	}
+	if (!ValidateExternalAssetMappingText())
+	{
+		return FReply::Handled();
+	}
+	APartiBuildingActor* Actor = FindOrSpawnPartiActor();
+	if (!Actor)
+	{
+		StatusText = bUseChinese ? TEXT("错误：未找到活动编辑关卡。") : TEXT("Error: No active editor world found.");
+		return FReply::Handled();
+	}
+	const FString ProposalId = Proposal->GetStringField(TEXT("id"));
+	const FString Action = Proposal->GetStringField(TEXT("action"));
+	const TSharedPtr<FJsonObject>* ArgsObj = nullptr;
+	FString ArgsJson = TEXT("{}");
+	if (Proposal->TryGetObjectField(TEXT("args"), ArgsObj)
+		&& ArgsObj && ArgsObj->IsValid())
+	{
+		FJsonSerializer::Serialize(ArgsObj->ToSharedRef(),
+			TJsonWriterFactory<>::Create(&ArgsJson));
+	}
+	const FString BaseTyp = CritiqueBaseTypology.IsEmpty()
+		? (SelectedTypology.IsValid() ? *SelectedTypology : TEXT("u_courtyard"))
+		: CritiqueBaseTypology;
+	const FString BaseStyle = CritiqueBaseStyle.IsEmpty()
+		? (SelectedStyle.IsValid() ? *SelectedStyle : TEXT("neo_chinese"))
+		: CritiqueBaseStyle;
+	StatusText = FString::Printf(
+		TEXT("Confirm-applying critique proposal %s [%s] (%d/%d)..."),
+		*ProposalId, *Action,
+		NextCritiqueProposalIndex + 1, Proposals.Num());
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	TWeakObjectPtr<APartiBuildingActor> WeakActor(Actor);
+	const int32 AppliedIndex = NextCritiqueProposalIndex;
+	FPartiBackendClient::RequestCritiqueApply(
+		BackendUrl, TEXT("ue_editor"), Action, ArgsJson,
+		DesignPrompt, BaseTyp, BaseStyle, CurrentSeed,
+		/*bConfirmedByArchitect=*/true,
+		FOnPartiSceneReceived::CreateLambda(
+			[WeakSelf, WeakActor, ProposalId, Action, ArgsJson, AppliedIndex]
+			(bool bOk, const FPartiHybridScene& Scene, const FString& Err)
+		{
+			TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin();
+			if (!Self) return;
+			if (!bOk)
+			{
+				// Index does not advance: the same
+				// proposal stays pending and retryable.
+				Self->StatusText = FString::Printf(
+					TEXT("Critique proposal %s [%s] NOT applied: %s (still pending, click again to retry)"),
+					*ProposalId, *Action, *Err);
+				return;
+			}
+			if (APartiBuildingActor* A = WeakActor.Get())
+			{
+				A->ApplyHybridScene(Scene);
+			}
+			Self->NextCritiqueProposalIndex = AppliedIndex + 1;
+			// Later proposals redesign from the applied
+			// state, not the pre-critique selection.
+			TSharedPtr<FJsonObject> Args;
+			if (FJsonSerializer::Deserialize(
+					TJsonReaderFactory<>::Create(ArgsJson), Args)
+				&& Args.IsValid())
+			{
+				FString Value;
+				if (Action == TEXT("change_typology")
+					&& Args->TryGetStringField(TEXT("typology"), Value))
+				{
+					Self->CritiqueBaseTypology = Value;
+				}
+				else if (Action == TEXT("switch_style")
+					&& Args->TryGetStringField(TEXT("style_id"), Value))
+				{
+					Self->CritiqueBaseStyle = Value;
+				}
+				else if (Action == TEXT("adjust_seed"))
+				{
+					double Delta = 0.0;
+					if (Args->TryGetNumberField(TEXT("seed_delta"), Delta))
+					{
+						Self->CurrentSeed += static_cast<int32>(Delta);
+					}
+				}
+			}
+			Self->StatusText = FString::Printf(
+				TEXT("Critique proposal %s [%s] confirm-applied; scene updated. Click again to confirm the next proposal, if any."),
+				*ProposalId, *Action);
+		}), ExternalAssetMappingText);
 	return FReply::Handled();
 }
 
