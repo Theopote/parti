@@ -27,7 +27,16 @@ bounded per layout by what the
 solver actually places (courtyard_complex has 4 anchors,
 single_plot 1); a composition outside the bound is a contract
 error collected by the parser, never silently truncated by the
-solver's skip path.
+solver's skip path. Increment 139 adds the composition gene
+self-report channel: the composition may carry
+``gene_deepening_reports`` (same shape as the single-building
+channel, increment 103) for partial style genes deepened at
+complex level, evidence citing the composition itself as
+``layout=<layout>`` / ``building:[<name>]``; the architect
+checks them against the genes actually supplied and the
+composition actually output. Per-building bespoke reports
+remain counted, uncredited -- they answer a different prompt
+with a different supplied set.
 """
 from __future__ import annotations
 
@@ -39,7 +48,8 @@ from .examples import cafe, house, office, office_two_floor
 from .ir import Degradation
 from .llm import (CapabilityGap, LlmConfig, LlmTransportError,
                   ProgramParseError, Transport, _parse_gaps,
-                  _string, _unknown_fields, _urllib_transport)
+                  _parse_gene_reports, _string, _unknown_fields,
+                  _urllib_transport)
 from .masterplan import MASTERPLAN_LAYOUTS, MasterplanSpec
 from .style import PRESETS
 from .typology import TYPOLOGIES
@@ -70,7 +80,8 @@ MAX_BUILDINGS_PER_COMPOSITION = max(
 MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN = (
     1 + MAX_BUILDINGS_PER_COMPOSITION)
 
-_TOP_FIELDS = {"layout", "rationale", "buildings", "capability_gaps"}
+_TOP_FIELDS = {"layout", "rationale", "buildings",
+               "capability_gaps", "gene_deepening_reports"}
 _BUILDING_FIELDS = {"name", "typology", "style_id",
                     "program_template", "rationale"}
 
@@ -111,6 +122,8 @@ class MasterplanComposition:
     rationale: str
     buildings: tuple          # tuple[MasterplanBuildingIntent, ...]
     capability_gaps: tuple = ()   # tuple[CapabilityGap, ...]
+    # tuple[GeneDeepeningReport, ...] (increment 139)
+    gene_deepening_reports: tuple = ()
 
     def to_dict(self) -> dict:
         return {"schema": "parti-masterplan-composition-v1",
@@ -118,7 +131,10 @@ class MasterplanComposition:
                 "rationale": self.rationale,
                 "buildings": [b.to_dict() for b in self.buildings],
                 "capability_gaps": [g.to_dict()
-                                    for g in self.capability_gaps]}
+                                    for g in self.capability_gaps],
+                "gene_deepening_reports": [
+                    r.to_dict()
+                    for r in self.gene_deepening_reports]}
 
 
 def parse_masterplan_json(text: str) -> MasterplanComposition:
@@ -227,11 +243,14 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
                     "bound instead of relying on solver truncation")
 
     gaps = _parse_gaps(data.get("capability_gaps"), errors)
+    reports = _parse_gene_reports(
+        data.get("gene_deepening_reports"), errors)
     if errors:
         raise MasterplanParseError(errors)
     return MasterplanComposition(
         layout=layout, rationale=rationale,
-        buildings=tuple(buildings), capability_gaps=tuple(gaps))
+        buildings=tuple(buildings), capability_gaps=tuple(gaps),
+        gene_deepening_reports=tuple(reports))
 
 
 MASTERPLAN_SYSTEM_PROMPT = """\
@@ -257,6 +276,11 @@ Reply with ONE bare JSON object, no markdown fences, no commentary:
     {"kind": "unsupported_feature|ambiguous|missing_info",
      "source_text": "the brief's words",
      "detail": "what you could not express and what you substituted"}
+  ],
+  "gene_deepening_reports": [
+    {"gene_id": "a partial style gene supplied in your context",
+     "deepening": "what you did with its principle at complex level",
+     "program_evidence": "cite this composition explicitly: layout=<layout> and building:[<name>] for every building you rely on"}
   ]
 }
 
@@ -284,7 +308,17 @@ Rules: every building needs its own rationale tied to its \
 position in the complex. Anything in the brief you cannot \
 express (a layout, a program, a landscape move) goes in \
 capability_gaps -- never silently drop it, never invent fields. \
-Unknown fields are rejected."""
+Unknown fields are rejected. gene_deepening_reports is a \
+self-report channel, not a score: include an entry ONLY for a \
+partial style gene supplied in your context that you actually \
+deepened through composition choices in this output, citing \
+those choices in "program_evidence" explicitly as \
+layout=<layout> and building:[<name>] using this output's own \
+layout and building names; never report a gap or expressed \
+gene, never report a gene that was not supplied, and reporting \
+a deepening does not remove the gene's missing part from \
+capability_gaps where the composition leans on it. Omit the \
+field or leave it empty when you deepened nothing."""
 
 
 def _checked_context(name, value):
@@ -335,10 +369,12 @@ def build_masterplan_messages(description: str, site_width_m: float,
             "deepen it or leans on its missing part, never fake "
             "a gap gene (name its id in capability_gaps if the "
             "composition leans on it), and do not silently "
-            "switch to a non-selected candidate's strategy. The "
-            "composition schema has no gene_deepening_reports "
-            "field -- do not invent one; a deepening you cannot "
-            "express in layout/buildings/rationale belongs in "
+            "switch to a non-selected candidate's strategy. "
+            "Report a partial gene you deepened at complex "
+            "level through gene_deepening_reports, citing "
+            "layout=<layout> and building:[<name>] from your "
+            "own composition; a deepening you cannot express "
+            "in layout/buildings/rationale belongs in "
             "capability_gaps.\n\n" + iteration_context)
     user = (f"Site: {site_width_m:g}m wide (west-east) x "
             f"{site_depth_m:g}m deep (south-north), street edge "

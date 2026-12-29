@@ -1255,6 +1255,66 @@ def _validated_program_site(program_site):
 # self-report (inc. 105-111), in receipt order. Each face
 # keeps its own status vocabulary; the coverage summary
 # below lists them side by side and never merges them.
+EVIDENCE_COMPOSITION_CHECK_STATUSES = (
+    "verified", "unknown_building_cited",
+    "mismatched_layout_cited", "no_composition_citation",
+    "composition_unavailable")
+
+_LAYOUT_CITATION_RE = re.compile(r"(?<![A-Za-z0-9_])layout=([a-z_]+)")
+_BUILDING_CITATION_RE = re.compile(r"building:\[([^\]]+)\]")
+
+
+def composition_evidence_check(evidence: str, layout,
+                               building_names) -> dict:
+    """Cross-check composition citations in evidence (inc. 139).
+
+    The masterplan composition channel's counterpart of the
+    room-citation check: evidence cites the composition it
+    claims to deepen explicitly as ``layout=<layout>`` and
+    ``building:[<name>]`` (brackets because building names carry
+    spaces). ``verified`` means every cited layout/building is
+    the composition the planner actually output -- nothing
+    more: it does not prove the gene was deepened, credits no
+    deepening and rewrites no self-report status. Unknown
+    buildings and a layout the composition does not have are
+    named with the citations listed; evidence citing neither
+    is ``no_composition_citation``; ``layout=None`` (caller
+    cannot name the composition) is
+    ``composition_unavailable``, never implied verified.
+    """
+    cited_layouts = []
+    for value in _LAYOUT_CITATION_RE.findall(evidence or ""):
+        if value not in cited_layouts:
+            cited_layouts.append(value)
+    cited_buildings = []
+    for value in _BUILDING_CITATION_RE.findall(evidence or ""):
+        name = value.strip()
+        if name and name not in cited_buildings:
+            cited_buildings.append(name)
+    if layout is None or building_names is None:
+        return {"status": "composition_unavailable",
+                "cited_layouts": cited_layouts,
+                "cited_buildings": cited_buildings,
+                "unknown_buildings": [],
+                "mismatched_layouts": []}
+    known = set(building_names)
+    unknown = [b for b in cited_buildings if b not in known]
+    mismatched = [v for v in cited_layouts if v != layout]
+    if unknown:
+        status = "unknown_building_cited"
+    elif mismatched:
+        status = "mismatched_layout_cited"
+    elif cited_layouts or cited_buildings:
+        status = "verified"
+    else:
+        status = "no_composition_citation"
+    return {"status": status,
+            "cited_layouts": cited_layouts,
+            "cited_buildings": cited_buildings,
+            "unknown_buildings": unknown,
+            "mismatched_layouts": mismatched}
+
+
 EVIDENCE_COVERAGE_FACES = (
     ("room", "evidence_room_check",
      EVIDENCE_ROOM_CHECK_STATUSES),
@@ -1349,7 +1409,9 @@ def gene_deepening_self_report_receipt(
         program_areas=None,
         program_floors=None,
         program_entrance_edge=None,
-        program_site=None) -> dict:
+        program_site=None,
+        composition_layout=None,
+        composition_building_names=None) -> dict:
     """Validate planner self-reports for this design (inc. 103).
 
     Candidate p: the dedicated channel increment 101 said the
@@ -1437,7 +1499,17 @@ def gene_deepening_self_report_receipt(
     seven faces of each report listed side by side with
     per-face counts (``evidence_coverage_summary``), never
     merged into a score or ranking, rewriting no
-    classification and crediting no deepening.
+    classification and crediting no deepening. Increment 139
+    adds the masterplan composition channel: when the caller
+    names ``composition_layout`` + ``composition_building_names``
+    (both or neither, refused otherwise), each report row also
+    carries ``evidence_composition_check`` (explicit
+    ``layout=<layout>`` / ``building:[<name>]`` citations checked
+    against the composition actually output) counted in
+    ``evidence_composition_check_counts`` beside -- never merged
+    into -- the seven program faces, which read
+    ``program_unavailable`` for composition evidence because it
+    cites a layout and buildings, not one program's rooms.
 
     Honesty boundary: ``self_reported`` records the planner's
     claim with its cited program evidence; only the explicit
@@ -1487,6 +1559,29 @@ def gene_deepening_self_report_receipt(
     entrance_edge = _validated_program_entrance_edge(
         program_entrance_edge)
     site = _validated_program_site(program_site)
+    if (composition_layout is None) != (
+            composition_building_names is None):
+        raise ValueError(
+            "composition_layout and composition_building_names "
+            "must be named together or not at all; refusing a "
+            "half-named composition")
+    comp_names = (None if composition_building_names is None
+                  else list(composition_building_names))
+    if comp_names is not None:
+        if (not isinstance(composition_layout, str)
+                or not composition_layout.strip()):
+            raise ValueError(
+                "composition_layout must be a non-empty string")
+        if (not comp_names
+                or len(set(comp_names)) != len(comp_names)
+                or not all(isinstance(n, str) and n.strip()
+                           for n in comp_names)):
+            raise ValueError(
+                f"composition_building_names must be unique "
+                f"non-empty names, got {comp_names!r}")
+    composition_counts = {
+        status: 0 for status in
+        EVIDENCE_COMPOSITION_CHECK_STATUSES}
     evidence_counts = {status: 0 for status in
                        EVIDENCE_ROOM_CHECK_STATUSES}
     adjacency_counts = {status: 0 for status in
@@ -1569,6 +1664,11 @@ def gene_deepening_self_report_receipt(
         site_check = program_evidence_site_check(
             evidence, site)
         site_counts[site_check["status"]] += 1
+        composition_check = None
+        if comp_names is not None:
+            composition_check = composition_evidence_check(
+                evidence, composition_layout, comp_names)
+            composition_counts[composition_check["status"]] += 1
         report_rows.append({
             "gene_id": gene_id, "status": status,
             "deepening": deepening,
@@ -1580,7 +1680,9 @@ def gene_deepening_self_report_receipt(
             "evidence_floor_check": floor_check,
             "evidence_entrance_edge_check":
                 entrance_edge_check,
-            "evidence_site_check": site_check})
+            "evidence_site_check": site_check,
+            **({"evidence_composition_check": composition_check}
+               if composition_check is not None else {})})
     gene_rows = []
     for gene_id in partial_ids:
         if not consulted:
@@ -1617,6 +1719,11 @@ def gene_deepening_self_report_receipt(
         gene_site_check = (
             program_evidence_site_check(evidence, site)
             if evidence is not None else None)
+        gene_composition_check = (
+            composition_evidence_check(
+                evidence, composition_layout, comp_names)
+            if evidence is not None and comp_names is not None
+            else None)
         gene_rows.append({
             "gene_id": gene_id, "status": status,
             "signal_class": (
@@ -1635,8 +1742,11 @@ def gene_deepening_self_report_receipt(
             "evidence_floor_check": gene_floor_check,
             "evidence_entrance_edge_check":
                 gene_entrance_edge_check,
-            "evidence_site_check": gene_site_check})
-    return {
+            "evidence_site_check": gene_site_check,
+            **({"evidence_composition_check":
+                gene_composition_check}
+               if comp_names is not None else {})})
+    receipt = {
         "style_id": style_id, "gene_set": gene_set,
         "planner_consulted": consulted, "basis": basis,
         "supplied_partial_ids": supplied,
@@ -1720,6 +1830,24 @@ def gene_deepening_self_report_receipt(
                  "side by side per report with per-face "
                  "counts and merges none of them"),
     }
+    if comp_names is not None:
+        receipt["composition_layout"] = composition_layout
+        receipt["composition_building_names"] = comp_names
+        receipt["evidence_composition_check_counts"] = (
+            composition_counts)
+        receipt["note"] += (
+            "; composition evidence (increment 139) is checked "
+            "separately in evidence_composition_check: explicit "
+            "layout=<layout> and building:[<name>] citations "
+            "against the composition actually output, counted "
+            "in evidence_composition_check_counts and never "
+            "merged into the seven program faces (which read "
+            "program_unavailable here because composition "
+            "evidence cites a layout and buildings, not one "
+            "program); a verified citation proves only that "
+            "the cited layout/buildings are in the output "
+            "composition, not that the gene was deepened")
+    return receipt
 
 
 SCENE_DIFF_STATUSES = (

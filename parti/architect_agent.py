@@ -993,6 +993,11 @@ class ArchitectSession:
         # gene outside that set is invalid, not credited.
         _llm_gene_reports: list = []
         _supplied_partial_ids = None
+        # Increment 139: layout/building names of the LLM
+        # composition actually output, for the composition
+        # evidence citation check; None off the masterplan path.
+        _llm_composition_layout = None
+        _llm_composition_building_names = None
         # Increment 105: room ids of the program the LLM
         # actually output, for the evidence room-citation
         # cross-check; None until an LLM program exists.
@@ -1197,6 +1202,16 @@ class ArchitectSession:
                             "consume it")
             if composition is not None:
                 _llm_consulted = True
+                # Increment 139: composition self-reports enter
+                # the same receipt as single-building ones,
+                # checked against the partial genes supplied to
+                # the composition prompt and the composition
+                # actually output.
+                _llm_gene_reports = list(
+                    composition.gene_deepening_reports)
+                _llm_composition_layout = composition.layout
+                _llm_composition_building_names = [
+                    b.name for b in composition.buildings]
                 decision.source = "llm_planner"
                 decision.masterplan_composition = (
                     composition.to_dict())
@@ -1273,9 +1288,12 @@ class ArchitectSession:
                         "building_type": prog.building_type,
                         "room_ids": [r.id for r in prog.rooms],
                         "capability_gap_count": len(prog_gaps),
-                        # Self-reports ride along uncredited: the
-                        # composition has no gene-report channel
-                        # yet, so they are counted, never scored.
+                        # Per-building self-reports ride along
+                        # uncredited: they answer the bespoke
+                        # prompt with that building's supplied
+                        # set, so they are counted, never scored
+                        # (the composition channel, increment
+                        # 139, is the credited one).
                         "gene_deepening_reports_uncredited":
                             len(reports)})
                 decision.masterplan_building_programs = {
@@ -1874,11 +1892,13 @@ class ArchitectSession:
         # reports become named degradations so a fake claim
         # (gap gene, withheld gene) is visible, not filed away.
         if _llm_consulted and decision.is_masterplan:
-            # Composition output has no gene-report channel yet;
-            # not_reported counts must not read as the planner
-            # declining to report through a channel it never had.
-            _sr_basis = ("masterplan_llm_consulted_no_gene_"
-                         "report_channel_yet")
+            # Increment 139: the composition carries the
+            # self-report channel; reports are checked against
+            # the partial genes supplied to the composition
+            # prompt and the composition actually output.
+            _sr_basis = ("masterplan_llm_gene_deepening_"
+                         "reports_checked_against_supplied_"
+                         "partial_genes")
         elif _llm_consulted:
             _sr_basis = ("llm_gene_deepening_reports_checked_"
                          "against_supplied_partial_genes")
@@ -1921,6 +1941,12 @@ class ArchitectSession:
                     if _llm_consulted else None),
                 program_site=(
                     _llm_program_site
+                    if _llm_consulted else None),
+                composition_layout=(
+                    _llm_composition_layout
+                    if _llm_consulted else None),
+                composition_building_names=(
+                    _llm_composition_building_names
                     if _llm_consulted else None)))
         _sr = decision.gene_deepening_self_report
         _sr_counts = _sr["counts"]
@@ -2148,6 +2174,30 @@ class ArchitectSession:
                     f"{_site.get('mismatched_statements')}); "
                     f"claim recorded as self_reported, "
                     f"site evidence not verified"))
+        for _row in _sr["reports"]:
+            _comp = _row.get("evidence_composition_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _comp.get("status") in (
+                        "unknown_building_cited",
+                        "mismatched_layout_cited",
+                        "no_composition_citation")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} composition evidence "
+                    f"check {_comp['status']}: cited layouts "
+                    f"{_comp.get('cited_layouts')} / buildings "
+                    f"{_comp.get('cited_buildings')} against "
+                    f"output composition layout "
+                    f"{_sr.get('composition_layout')!r} / "
+                    f"buildings "
+                    f"{_sr.get('composition_building_names')} "
+                    f"(unknown "
+                    f"{_comp.get('unknown_buildings')}, "
+                    f"mismatched layouts "
+                    f"{_comp.get('mismatched_layouts')}); claim "
+                    f"recorded as self_reported, composition "
+                    f"evidence not verified"))
         if _sr_counts["partial_total"] or _sr_counts[
                 "invalid_reports"]:
             decision.assumptions.append(
@@ -2198,9 +2248,17 @@ class ArchitectSession:
                 f"exactly, crediting no "
                 f"deepening; evidence_coverage lists the "
                 f"seven faces side by side per report and "
-                f"merges none of them), and no gene "
-                f"capability, disposition or emission state "
-                f"was upgraded")
+                f"merges none of them"
+                + (f"; composition evidence citations checked "
+                   f"separately: "
+                   f"{_sr['evidence_composition_check_counts']}, "
+                   f"a verified citation proving only that the "
+                   f"cited layout/buildings are in the output "
+                   f"composition"
+                   if "evidence_composition_check_counts" in _sr
+                   else "")
+                + f"), and no gene capability, disposition or "
+                f"emission state was upgraded")
         if decision.is_masterplan:
             decision.assumptions.append(
                 "gene audit scope: audited decision style "

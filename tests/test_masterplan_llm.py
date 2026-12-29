@@ -189,9 +189,12 @@ class ArchitectWiringTests(unittest.TestCase):
         # absence named, none invented (was "not yet supplied").
         self.assertIn("no site_context supplied", joined)
         self.assertIn("carries no iteration context", joined)
+        # Increment 139 flips the no-channel basis pin: the
+        # composition now carries gene_deepening_reports.
         self.assertEqual(
             r.decision.gene_deepening_self_report["basis"],
-            "masterplan_llm_consulted_no_gene_report_channel_yet")
+            "masterplan_llm_gene_deepening_reports_checked_"
+            "against_supplied_partial_genes")
 
     def test_layout_override_named(self):
         comp = parse_masterplan_json(json.dumps(_GOOD))
@@ -228,7 +231,10 @@ class ContextSupplyTests(unittest.TestCase):
         self.assertIn("STRAT", system)
         self.assertIn("name the strategy id", system)
         self.assertIn("ITER", system)
-        self.assertIn("no gene_deepening_reports", system)
+        # Increment 139 flips the no-field pin: iteration
+        # context now points at the composition channel.
+        self.assertIn("gene_deepening_reports", system)
+        self.assertIn("building:[<name>]", system)
         for kw in ("style_context", "site_strategy_context",
                    "iteration_context"):
             with self.assertRaises(ValueError):
@@ -375,6 +381,103 @@ class BespokeProgramTests(unittest.TestCase):
         self.assertEqual(
             r.decision.masterplan_building_programs
             ["llm_calls_spent"], 4)
+
+
+class CompositionSelfReportTests(unittest.TestCase):
+    """Increment 139: composition gene self-report channel."""
+
+    def setUp(self):
+        patcher = mock.patch.object(
+            agent, "translate_description",
+            return_value=(house(), []))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _comp(self, reports):
+        data = json.loads(json.dumps(_GOOD))
+        data["gene_deepening_reports"] = reports
+        return parse_masterplan_json(json.dumps(data))
+
+    def _design(self, comp):
+        with mock.patch.object(
+                agent, "translate_masterplan_description",
+                return_value=comp):
+            return ArchitectSession("mp-sr").design(DesignBrief(
+                prompt="新中式建筑群", use_llm=True,
+                site_width_m=48.0, site_depth_m=42.0))
+
+    def test_parse_strict_shape_and_duplicates(self):
+        comp = self._comp([{
+            "gene_id": "roof_hierarchy", "deepening": "d",
+            "program_evidence":
+                "layout=courtyard_complex building:[Main Hall]"}])
+        self.assertEqual(
+            comp.to_dict()["gene_deepening_reports"][0]["gene_id"],
+            "roof_hierarchy")
+        with self.assertRaises(MasterplanParseError):
+            self._comp([{"gene_id": "roof_hierarchy",
+                         "deepening": "d"}])
+        with self.assertRaises(MasterplanParseError) as ctx:
+            self._comp([
+                {"gene_id": "roof_hierarchy", "deepening": "d",
+                 "program_evidence": "layout=courtyard_complex"},
+                {"gene_id": "roof_hierarchy", "deepening": "d2",
+                 "program_evidence": "layout=courtyard_complex"}])
+        self.assertIn("duplicate report",
+                      "; ".join(ctx.exception.errors))
+
+    def test_credited_against_supplied_and_composition(self):
+        r = self._design(self._comp([{
+            "gene_id": "roof_hierarchy",
+            "deepening": "main hall roof carries the hierarchy",
+            "program_evidence":
+                "layout=courtyard_complex "
+                "building:[Main Hall] building:[South Gatehouse]"}]))
+        sr = r.decision.gene_deepening_self_report
+        self.assertEqual(sr["counts"]["self_reported"], 1)
+        self.assertEqual(
+            sr["evidence_composition_check_counts"]["verified"], 1)
+        self.assertEqual(sr["composition_layout"],
+                         "courtyard_complex")
+        # Seven program faces stay program_unavailable, named
+        # as not applicable to composition evidence.
+        self.assertEqual(
+            sr["evidence_room_check_counts"]
+            ["program_unavailable"], 1)
+        self.assertIn("composition evidence",
+                      "\n".join(r.decision.assumptions))
+
+    def test_gap_and_unknown_building_named_not_credited(self):
+        r = self._design(self._comp([
+            {"gene_id": "painting_caisson", "deepening": "d",
+             "program_evidence":
+                 "layout=courtyard_complex building:[Main Hall]"},
+            {"gene_id": "roof_hierarchy", "deepening": "d",
+             "program_evidence": "building:[Ghost Tower]"}]))
+        sr = r.decision.gene_deepening_self_report
+        rows = {row["gene_id"]: row for row in sr["reports"]}
+        self.assertEqual(rows["painting_caisson"]["status"],
+                         "invalid_not_partial")
+        self.assertEqual(rows["roof_hierarchy"]["status"],
+                         "self_reported")
+        self.assertEqual(
+            rows["roof_hierarchy"]
+            ["evidence_composition_check"]["status"],
+            "unknown_building_cited")
+        self.assertTrue(any(
+            "painting_caisson" in d.detail
+            and "not credited" in d.detail
+            for d in r.degradations))
+        self.assertTrue(any(
+            "composition evidence check unknown_building_cited"
+            in d.detail for d in r.degradations))
+
+    def test_prompt_carries_channel_rules(self):
+        system = build_masterplan_messages(
+            "建筑群", 48.0, 42.0)[0]["content"]
+        self.assertIn("gene_deepening_reports is a", system)
+        self.assertIn("layout=<layout>", system)
+        self.assertIn("never report a gap", system)
 
 
 if __name__ == "__main__":

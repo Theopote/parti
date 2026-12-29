@@ -1,4 +1,4 @@
-# LLM 总图规划（增量 135 第一步、136 供给上下文、137 每栋定制程序）
+# LLM 总图规划（增量 135 第一步、136 供给上下文、137 每栋定制程序、139 composition 基因自报）
 
 ## 为什么
 
@@ -41,6 +41,18 @@
   45 次、固定集全集最坏 80 次，BYOK 计划按
   `masterplan_case_count` 单独声明计价（CLI 自动从所选例
   统计），封顶不足整单 blocked 不截断。
+- composition 基因自报通道（增量 139）：composition 可带
+  `gene_deepening_reports`（与单体增量 103 同形状），只报供给
+  过的 partial 基因在总图层面的深化，证据须显式引用
+  `layout=<layout>` 与 `building:[<name>]`（方括号因栋名带
+  空格）。回执与单体同单
+  （`decision.gene_deepening_self_report`，basis
+  `masterplan_llm_gene_deepening_reports_checked_against_supplied_partial_genes`）：
+  gap/未供给基因具名 invalid 不记功，证据引用核对单列
+  `evidence_composition_check`（verified 只证引用栋/layout
+  真在输出 composition，不证深化属实），七个 program 面读
+  program_unavailable 并具名不适用；逐栋定制自报仍只计数
+  不记功（不同 prompt、不同供给集）。
 
 ## 诚实边界
 - ~~总图 prompt 未供给场地策略与迭代上下文~~ 增量 136 已供给：
@@ -48,11 +60,9 @@
   `iteration_context_prompt`），处置回执转真核对实际供给条目；
   无 site_context / 无上一轮时缺席具名、不发明；回退固定
   composition 时双回执标 `consumed_by_fallback=False`。
-  composition 仍无基因自报通道（prompt 明令不许发明字段，
-  深化表达不了走 capability_gaps）。
-- composition 无基因自报通道，basis 具名
-  `masterplan_llm_consulted_no_gene_report_channel_yet`，
-  not_reported 不读作规划者拒绝自报。
+- ~~composition 无基因自报通道~~ 增量 139 已建（见上）；
+  自报是声称+引用核对，不记深化之功、基因仍 partial，
+  场景差分记功仍须信号严格高于同风格基线。
 - 回滚不重跑 LLM、composition 不随快照重导：回退固定
   composition（既有 rollback 具名口径覆盖）。
 - 未做真实 LLM 总图真跑：假 provider 只证契约。真跑等 Navi
@@ -63,4 +73,4 @@
 
 1. BYOK 真跑扩例含总图例（等 key 插队；全集封顶按 80 次
    声明，见 runbook）。
-2. composition 基因自报通道（现逐栋自报只计数不记功）。
+2. WP-9 .uasset 契约余项 / UE 欠账可独立落地步。
