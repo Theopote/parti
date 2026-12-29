@@ -238,3 +238,25 @@ BYOK key。
 边界：UE 侧异步发送、场景替换、撤销合并未做（待真机与
 撤销语义定夺），C++ 未改未编译；间隔数值由调用方声明，
 本契约不发明默认帧率；LLM 真跑待 BYOK key。
+
+## 增量 145：WP-6 实时拖拽撤销合并契约（第七步）
+
+增量 141 具名的余项「撤销合并未做」：拖拽中每次 live 重编译
+增量若各占一个撤销步，Ctrl+Z 会逐个走中间状态。本增量落
+Python 契约一半，UE 异步发送/场景替换仍具名待真机：
+
+- `SculptSession.apply(ops, coalesce_key=<drag id>)`：同 key
+  连续 applied 批次合并进首批打开的撤销步，回执具名
+  `coalesced into the open undo step`；首批具名
+  `opens a new undo step`。一次 Ctrl+Z 回到拖拽前，中间
+  live 状态不是撤销步；redo 一步回到拖拽终态。
+- 异 key、无 key apply、undo、redo 断链；undo 后重用同 key
+  开新步（永不跨撤销边界合并）。rejected/noop 批次不断链
+  （拖拽中 would-collapse 的 live 增量不劈开撤销步），回执
+  具名。坏 key（空/非字符串）具名拒绝。
+- `undo_depth`/`redo_depth` 供面板呈现；version 仍逐批单调
+  递增，合并隐藏不了编辑次数。
+
+边界：契约只管撤销步粒度，不发送不重编译；UE 侧异步发送、
+场景替换与真机撤销手感待 Navi UE 5.8.4；LLM 真跑待
+BYOK key。

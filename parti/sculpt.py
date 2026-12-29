@@ -1221,6 +1221,18 @@ class SculptSession:
     Versions are monotonic and never reused; a fresh drag after undo
     clears the redo stack and the receipt notes that it did. Empty
     undo/redo are named noops, not exceptions and not silent.
+
+    Increment 145 (the undo-coalescing half named as unbuilt in
+    increment 141): live-recompile increments sent during one drag
+    must not each become an undo step, or Ctrl+Z would walk through
+    intermediate drag states. ``apply(..., coalesce_key=<drag id>)``
+    merges consecutive applied batches carrying the same key into
+    the undo step the first of them opened; the receipt names the
+    merge. A different key, a keyless apply, undo, or redo breaks
+    the chain by name in the next receipt; a rejected/noop batch
+    does not (a would-collapse live increment mid-drag must not
+    split the drag's undo step). Coalescing never merges across an
+    undo boundary: reusing a key after undo opens a fresh step.
     """
 
     def __init__(self, recipe: FormRecipe, locked_node_ids=()):
@@ -1232,12 +1244,42 @@ class SculptSession:
         self.version = 0
         self._undo: list[FormRecipe] = []
         self._redo: list[FormRecipe] = []
+        self._coalesce_key = None
 
-    def apply(self, ops: list, snap_m: float = 0.0) -> SculptReceipt:
+    @property
+    def undo_depth(self) -> int:
+        return len(self._undo)
+
+    @property
+    def redo_depth(self) -> int:
+        return len(self._redo)
+
+    def apply(self, ops: list, snap_m: float = 0.0,
+              coalesce_key=None) -> SculptReceipt:
+        if coalesce_key is not None and (
+                not isinstance(coalesce_key, str)
+                or not coalesce_key.strip()):
+            raise ValueError(
+                "coalesce_key must be a non-empty string naming "
+                f"the drag, or None; got {coalesce_key!r}")
         receipt = apply_sculpt_ops(self.recipe, ops,
                                    self.locked_node_ids, snap_m)
         if receipt.status == "applied":
-            self._undo.append(self.recipe)
+            if (coalesce_key is not None
+                    and coalesce_key == self._coalesce_key):
+                receipt.notes.append(
+                    f"coalesced into the open undo step for drag "
+                    f"{coalesce_key!r}: one Ctrl+Z returns to "
+                    "before the drag, intermediate live states "
+                    "are not separate undo steps")
+            else:
+                self._undo.append(self.recipe)
+                if coalesce_key is not None:
+                    receipt.notes.append(
+                        f"opens a new undo step for drag "
+                        f"{coalesce_key!r}; later live increments "
+                        "with the same coalesce_key merge into it")
+            self._coalesce_key = coalesce_key
             if self._redo:
                 receipt.notes.append(
                     f"redo stack cleared ({len(self._redo)} step(s) "
@@ -1245,6 +1287,10 @@ class SculptSession:
                 self._redo = []
             self.recipe = receipt.recipe
             self.version += 1
+        elif coalesce_key is not None:
+            receipt.notes.append(
+                f"{receipt.status} batch does not break the "
+                f"coalescing chain for drag {coalesce_key!r}")
         return receipt
 
     def undo(self) -> dict:
@@ -1253,6 +1299,7 @@ class SculptSession:
                     "recipe": self.recipe.to_dict(),
                     "notes": ["nothing to undo"]}
         self._redo.append(self.recipe)
+        self._coalesce_key = None
         self.recipe = self._undo.pop()
         self.version += 1
         return {"status": "undone", "version": self.version,
@@ -1264,6 +1311,7 @@ class SculptSession:
                     "recipe": self.recipe.to_dict(),
                     "notes": ["nothing to redo"]}
         self._undo.append(self.recipe)
+        self._coalesce_key = None
         self.recipe = self._redo.pop()
         self.version += 1
         return {"status": "redone", "version": self.version,
