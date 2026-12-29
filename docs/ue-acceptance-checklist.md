@@ -38,6 +38,7 @@ acceptance-evidence/2026-12-26/
   03-nanite-bake.png      烘焙资产与关卡截图
   03-uninstall-reopen.png 卸载插件后重开截图
   04-compiled-geometry.md 四例对账表（或缺口记录）
+  05-live-drag.md         WP-6 live 拖拽状态行原文与录屏/截图
   verdict.md              四项结论汇总（模板见文末）
 ```
 
@@ -230,6 +231,68 @@ vs UE 实测值 vs 差值）、每例降级呈现截图或日志摘录；无入�
 哪一例、面数/面积实际值、降级是少报还是未呈现。不要只写
 「导入有问题」。
 
+## 5. WP-6 live 拖拽（增量 151 接线，2026-12-29 补入本清单）
+
+> 背景：增量 148–150 的节流/场景门/组合管线 C++ 镜像已在宿主机
+> 编译并与 Python 契约差分一致，增量 151 把管线接进 EdMode
+> （MouseMove offer 绝对 delta、100 ms 节流、due 只发送不换
+> 场景、响应 Complete 后仅 swap_scene 才换场景、松手 Finish
+> 尾沿+具名 correction、Esc Cancel 发单笔 applied 口径
+> inverse、撤销按 drag 合并）。**整段 C++ 未进 UE 编译**，本项
+> 就是照出它在真机上是否编译、是否跟手、状态行是否如实。
+> ghost 盒只是被拖节点盒，不冒充重编译场景；拖拽中场景更新
+> 只能来自 applied 响应换场景，不要用 ghost 跟手替代 live
+> 换场景判通过。
+
+**操作步骤**
+
+1. 后端 `python -m parti --serve 18765`，面板生成一栋建筑，
+   选中 Parti Actor，进入 sculpt EdMode（锚点应可见：锁定红、
+   void 品红、实体青；拾取半径 14 px 屏幕空间，正交视图保留
+   显式 60 cm 并具名）。
+2. 按住一个面手柄（如 east）缓慢拖约 1 m 再松手。按下时状态行
+   应含 `ghost box + live recompile every 100 ms`；拖拽中状态
+   行含 `live pipeline offered` 与当前 delta；松手后应出现
+   `finished drained: applied ... (final position reached)`，
+   或先 `finished, awaiting backend responses` 后排空。记录
+   拖拽中场景是否在松手前就已更新（live 换场景）、有无明显
+   卡顿/跳变、最终体块位置与 ghost 是否一致。
+3. 再拖一次，中途按 Esc。状态行应含 `cancelled; restoring
+   swapped total via inverse`（已换过场景时）或 `nothing
+   swapped, nothing owed`（未换过时）；等 2 秒确认体块回到
+   拖拽前位置，不残留半截增量。
+4. 快速连拖：松手后立刻再按下同一手柄。若上一拖拽未排空，
+   应具名拒绝（状态行含 `previous live drag` 与 still 字样），
+   不是静默吞掉或双发；排空后应可正常再拖。
+5. 撤销粒度：一次完整拖拽（松手排空）后按一次 Ctrl+Z，应一
+   步回到拖拽前（同 drag 撤销合并），不是逐增量回退；再
+   Ctrl+Y 一步回终态。
+6. 拖到 would-collapse（面拖使任一维 <0.3 m）：状态行/回执应
+   具名，不静默钳制、不把反转盒当正常场景换上。
+
+**通过判据**
+
+- 插件在真机 UE 编译通过（第 1 项日志含 EdMode 新代码，无
+  Parti 相关 error）；
+- 拖拽中（松手前）场景至少更新一次且最终位置与 ghost 一致，
+  松手状态行 applied 总量与手最终 delta 一致（lost 非零时
+  必须具名 `final position NOT reached`，出现即记部分通过
+  并抄原文，不许改判通过）；
+- Esc 后回到拖拽前位置；未排空再按下具名拒绝；一次 Ctrl+Z
+  回拖拽前、一次 redo 回终态；
+- 全程无静默失败：任何 rejected/failed/correction 都在状态行
+  具名（如 `divergence correction submitted`），出现 correction
+  本身不判失败、未具名才判失败。
+
+**证据留存**：`05-live-drag.md`（每步状态行原文、拖拽距离、
+是否松手前更新、撤销步数）+ 一段录屏或拖拽中/松手后/Esc 后
+三张截图。
+
+**失败时记录**：编译 error 原文（含文件/行号）、状态行原文、
+卡在第几步、场景与 ghost 的偏差量、后端是否收到请求（后端
+日志）。不要只写「拖不动」。
+
+
 ---
 
 ## 结论汇总模板（verdict.md）
@@ -246,6 +309,7 @@ vs UE 实测值 vs 差值）、每例降级呈现截图或日志摘录；无入�
 | 2 插件加载 |  | 02-plugin-load.png, 02-output-log.txt |  |
 | 3 Nanite 烘焙与卸载 |  | 03-nanite-bake.png, 03-uninstall-reopen.png | 注明仅预览壳或整栋 |
 | 4 CompiledGeometry 消费 |  | 04-compiled-geometry.md | 无入口即未通过：缺口 |
+| 5 WP-6 live 拖拽 |  | 05-live-drag.md | ghost 跟手不替代 live 换场景；lost 非零具名即部分通过 |
 
 ## 失败/缺口清单（逐条，含原文报错）
 - < >

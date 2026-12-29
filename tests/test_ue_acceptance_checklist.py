@@ -20,13 +20,14 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
             "## 2. UE 插件加载",
             "## 3. Nanite 烘焙与卸载验证",
             "## 4. CompiledGeometry 消费",
+            "## 5. WP-6 live 拖拽",
         ):
             self.assertIn(heading, DOC)
         # Each item carries steps / pass criteria / evidence / failure record.
-        self.assertEqual(DOC.count("**操作步骤**"), 4)
-        self.assertEqual(DOC.count("**通过判据**"), 4)
-        self.assertEqual(DOC.count("**证据留存**"), 4)
-        self.assertEqual(DOC.count("**失败时记录**"), 4)
+        self.assertEqual(DOC.count("**操作步骤**"), 5)  # +1: section 5 live drag (increment 152)
+        self.assertEqual(DOC.count("**通过判据**"), 5)
+        self.assertEqual(DOC.count("**证据留存**"), 5)
+        self.assertEqual(DOC.count("**失败时记录**"), 5)
 
     def test_golden_numbers_match_manifest(self):
         manifest = json.loads(
@@ -72,6 +73,40 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
         self.assertIn("Bake Native Nanite StaticMesh", panel)
         self.assertIn("烘焙为原生 Nanite 静态网格 (可卸插件)", panel)
         self.assertIn("Bake Native Nanite StaticMesh", DOC)
+
+
+    def test_live_drag_section_pins_edmode_strings(self):
+        # Increment 152: section 5 quotes EdMode status strings and the
+        # 100 ms / 14 px constants; pin them to source so the checklist
+        # cannot drift from what Navi will actually see on the machine.
+        edmode = (
+            ROOT
+            / "ue-plugin/Parti/Source/PartiEditor/Private/EditorModes"
+            / "PartiSculptEdMode.cpp"
+        ).read_text(encoding="utf-8")
+        header = (
+            ROOT
+            / "ue-plugin/Parti/Source/PartiEditor/Public/EditorModes"
+            / "PartiSculptEdMode.h"
+        ).read_text(encoding="utf-8")
+        for needle in (
+            "ghost box + live recompile",
+            "live pipeline",
+            "finished drained: applied",
+            "final position NOT reached",
+            "cancelled; restoring",
+            "previous live drag",
+            "divergence correction submitted",
+        ):
+            self.assertIn(needle, edmode, needle)
+            self.assertIn(needle, DOC, needle)
+        self.assertIn("LiveIntervalMs = 100.0", header)
+        self.assertIn("100 ms", DOC)
+        self.assertIn("PickRadiusPx = 14.0", header)
+        self.assertIn("14 px", DOC)
+        # Honesty: ghost must not substitute for live scene swap.
+        self.assertIn("不要用 ghost 跟手替代 live", DOC)
+        self.assertIn("05-live-drag.md", DOC)
 
 
 if __name__ == "__main__":
