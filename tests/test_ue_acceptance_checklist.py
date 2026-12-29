@@ -23,13 +23,14 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
             "## 5. WP-6 live 拖拽",
             "## 6. WP-9 母材质",
             "## 7. WP-9 外部资产映射",
+            "## 8. critique 提案呈现与逐条确认应用",
         ):
             self.assertIn(heading, DOC)
         # Each item carries steps / pass criteria / evidence / failure record.
-        self.assertEqual(DOC.count("**操作步骤**"), 7)  # +1: section 7 external asset mapping (increment 155)
-        self.assertEqual(DOC.count("**通过判据**"), 7)
-        self.assertEqual(DOC.count("**证据留存**"), 7)
-        self.assertEqual(DOC.count("**失败时记录**"), 7)
+        self.assertEqual(DOC.count("**操作步骤**"), 8)  # +1: section 8 critique apply (increment 168)
+        self.assertEqual(DOC.count("**通过判据**"), 8)
+        self.assertEqual(DOC.count("**证据留存**"), 8)
+        self.assertEqual(DOC.count("**失败时记录**"), 8)
 
     def test_golden_numbers_match_manifest(self):
         manifest = json.loads(
@@ -195,6 +196,73 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
             self.assertIn(token, DOC, token)
         self.assertIn("void SculptFormNode();", header)
         self.assertIn("void SculptFormNodeLive(", header)
+
+    def test_critique_apply_section_pins_panel_client_and_pipeline(self):
+        # Increment 168: section 8 is the real-machine check for the
+        # increment-165 critique/apply client. The button labels and
+        # status strings it tells Navi to expect must be the strings
+        # the panel/client actually emit, and the bar/plain recipe
+        # must still yield the two proposals the steps walk through.
+        panel = (
+            ROOT
+            / "ue-plugin/Parti/Source/PartiEditor/Private/UI/SPartiArchitectPanel.cpp"
+        ).read_text(encoding="utf-8")
+        client = (
+            ROOT
+            / "ue-plugin/Parti/Source/PartiCore/Private/Network/PartiBackendClient.cpp"
+        ).read_text(encoding="utf-8")
+        for needle in (
+            "Capture & 5-Dim Critique",
+            "截屏并五维建筑审查",
+            "Confirm & Apply Next Critique Proposal",
+            "确认应用下一条审查提案",
+            "No critique proposals pending: run Capture & Critique first; proposals never auto-apply.",
+            "Confirm-applying critique proposal",
+            "confirm-applied; scene updated.",
+            "(still pending, click again to retry)",
+            "already confirm-applied; run critique again for new proposals.",
+        ):
+            self.assertIn(needle, panel, needle)
+            self.assertIn(needle, DOC, needle)
+        for needle in (
+            "Architectural Critique (%s):",
+            "requires_confirmation=%s; not applied",
+            "Proposals: none offered by this critique; nothing to confirm-apply.",
+            "Degradation: %s",
+        ):
+            self.assertIn(needle, client, needle)
+        for token in (
+            "Architectural Critique (deterministic_audit):",
+            "requires_confirmation=true; not applied",
+            "Proposals: none offered by this critique; nothing to confirm-apply.",
+            "08-critique-apply.md",
+            # Honesty: deterministic audit is not a vision review, and
+            # a zero-proposal run does not verify the confirm chain.
+            "没有\n> 视觉模型看过图",
+            "不要拿零提案冒充通过",
+        ):
+            self.assertIn(token, DOC, token)
+        from parti.critique_pipeline import run_architectural_critique
+
+        report = run_architectural_critique(
+            session_id="checklist",
+            scene_name="checklist",
+            typology="bar",
+            style_id="plain",
+            captures=[],
+            degradations=[],
+        )
+        self.assertEqual(report.source, "deterministic_audit")
+        self.assertEqual(
+            [(p.id, p.action) for p in report.proposals],
+            [
+                ("prop_courtyard_upgrade", "change_typology"),
+                ("prop_apply_neo_chinese", "switch_style"),
+            ],
+        )
+        for proposal in report.proposals:
+            self.assertIn(proposal.id, DOC, proposal.id)
+            self.assertTrue(proposal.requires_confirmation)
 
 
 if __name__ == "__main__":

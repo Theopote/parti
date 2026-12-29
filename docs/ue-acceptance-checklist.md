@@ -40,7 +40,9 @@ acceptance-evidence/2026-12-26/
   04-compiled-geometry.md 四例对账表（或缺口记录）
   05-live-drag.md         WP-6 live 拖拽状态行原文与录屏/截图
   06-master-materials.md  WP-9 母材质参数清单机检结果与 Lumen 截图
-  verdict.md              四项结论汇总（模板见文末）
+  07-external-asset-mapping.md WP-9 外部资产映射机检与逐路径核对
+  08-critique-apply.md    critique 提案呈现与逐条确认应用状态行原文
+  verdict.md              结论汇总（模板见文末）
 ```
 
 `00-environment.txt` 至少记录：
@@ -442,6 +444,83 @@ Opacity 作者默认值）+ Lumen 截图（两栋）+ 材质图截图。
 **失败时记录**：哪个 semantic、机检四栏原文、sculpt 哪条路径（单次/live）拖拽后哪个槽回退及状态行原文、哪条路径在
 编辑器里不存在或加载报错原文、截图。不要只写「资产不好看」。
 
+## 8. critique 提案呈现与逐条确认应用（增量 165 客户端，2026-12-30 补入）
+
+> 背景：增量 165 前审查提案与 `degradation_notes` 在 UE 呈现端
+> 被静默丢弃、确认门在编辑器里够不着；165 起面板有
+> `Capture & 5-Dim Critique`（中文 `截屏并五维建筑审查`）与
+> `Confirm & Apply Next Critique Proposal`（中文
+> `确认应用下一条审查提案`）两个按钮，提案逐条呈现、一次点击
+> 只确认一条、永不自动应用。**整段 C++ 未进 UE 编译**，本项
+> 照出它在真机上是否编译、呈现是否完整、确认门是否守住。
+> 诚实边界先说清：后端 `/v1/critique` 现为确定性审计
+> （`source=deterministic_audit`），截屏只登记不打开、没有
+> 视觉模型看过图；本项通过只证明呈现与确认链，不证明
+> LLM 视觉审查质量，更不证明提案的设计判断是对的。
+
+**操作步骤**
+
+1. 后端 `python -m parti --serve 18765`，面板生成一栋建筑并
+   截图留底。先在未跑 critique 时点一次
+   `Confirm & Apply Next Critique Proposal`：状态行应为
+   `No critique proposals pending: run Capture & Critique first; proposals never auto-apply.`
+   （中文界面对应中文句），场景不变。
+2. 面板 typology 选 `bar`、style 选 `plain`（当前确定性审计
+   对此组合出两条提案：`prop_courtyard_upgrade`
+   [`change_typology`] 与 `prop_apply_neo_chinese`
+   [`switch_style`]；实际条数/内容与此不同就抄原文记录，
+   不要改选组合凑数），点 `Capture & 5-Dim Critique`。
+   状态区应出现 `Architectural Critique (deterministic_audit):`
+   五维逐条、每条提案一行
+   `Proposal <id> [<action>] <summary> (requires_confirmation=true; not applied)`、
+   以及 `Degradation: ...` 行——含截屏未被检查的具名注记
+   （`capture(s) received but NOT inspected` 一类原文）。
+   与第 1 步截图对照：**跑完 critique 场景必须原样未变**，
+   提案只是呈现。若提案为零，状态行应明说
+   `Proposals: none offered by this critique; nothing to confirm-apply.`，
+   此时确认链未验到，记部分通过、不要拿零提案冒充通过。
+3. 点一次 `Confirm & Apply Next Critique Proposal`：状态行先
+   `Confirm-applying critique proposal <id> [<action>] (1/2)...`，
+   成功后 `Critique proposal <id> [<action>] confirm-applied; scene updated.`
+   且场景只变第一条提案对应的那一处（typology 变
+   `u_courtyard`），第二条不得被顺带应用。
+4. 失败可重试：停掉后端，再点确认按钮应用第二条，状态行应
+   含 `NOT applied:` 与
+   `(still pending, click again to retry)`，场景不变；重启
+   后端再点一次，应应用的仍是同一条第二条提案（失败不推进
+   序号），成功后场景为 `u_courtyard` + `neo_chinese`
+   两处变化都在——第二条从已应用状态出发、不得把第一条的
+   typology 变化打回去。
+5. 两条都应用后再点一次确认按钮：状态行应为
+   `All 2 critique proposal(s) already confirm-applied; run critique again for new proposals.`
+   （条数按实际），不重复发送、不再改场景。
+6. 若第 7 项的映射文本框已填有效映射：确认应用后外部资产
+   槽仍须同一路径（apply 携带 `external_asset_mapping`），
+   不得静默回退 kit 起始参数；映射文本留空时不算此步通过，
+   在证据里明说未声明。
+
+**通过判据**
+
+- 插件在真机 UE 编译通过（第 1 项日志含 165 新代码，无
+  Parti 相关 error）；
+- critique 后提案与 degradation 逐条可见、场景未变；
+  `source` 原文为 `deterministic_audit` 且截屏未检查注记
+  在场——若注记缺席或被写成视觉模型已审，记未通过并抄
+  原文，不许以「审查跑通了」抵；
+- 一次点击只应用一条、顺序与呈现一致；失败不推进序号且
+  可重试同一条；全部应用后再点具名拒绝不重发；
+- 第二条应用后第一条的变化仍在（基底随已应用状态更新）；
+  填了映射时外部槽路径保持不变。
+
+**证据留存**：`08-critique-apply.md`（每步状态行原文、
+critique 全文、所选 typology/style 与提案条数）+ critique
+前/后、第一条应用后、第二条应用后四张截图对照。
+
+**失败时记录**：编译 error 原文（含文件/行号）、卡在第几步、
+状态行原文、场景与预期差在哪一处、后端是否收到
+`/v1/critique` 与 `/v1/critique/apply` 请求（后端日志）。
+不要只写「审查按钮没反应」。
+
 ---
 
 ## 结论汇总模板（verdict.md）
@@ -461,6 +540,7 @@ Opacity 作者默认值）+ Lumen 截图（两栋）+ 材质图截图。
 | 5 WP-6 live 拖拽 |  | 05-live-drag.md | ghost 跟手不替代 live 换场景；lost 非零具名即部分通过 |
 | 6 WP-9 母材质 |  | 06-master-materials.md | 机检 ready 不替代 Lumen 观感判定；回退引擎材质即部分通过 |
 | 7 WP-9 外部资产映射 |  | 07-external-asset-mapping.md | 机检 ready 不证资产存在/授权/观感；路径不存在即部分通过 |
+| 8 critique 确认应用 |  | 08-critique-apply.md | 确定性审计非视觉审查；提案自动应用或失败推进序号即未通过 |
 
 ## 失败/缺口清单（逐条，含原文报错）
 - < >
