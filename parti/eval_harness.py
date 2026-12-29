@@ -1809,7 +1809,8 @@ def _score_case(case: EvalCase, mode: str) -> dict:
     }
 
 
-def run_eval(mode: str = "rule", cases=None) -> dict:
+def run_eval(mode: str = "rule", cases=None,
+             set_version=None) -> dict:
     """Run the fixed intent set (or a caller-supplied subset).
 
     Returns per-case, per-dimension results plus per-dimension
@@ -1829,8 +1830,18 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
         if not c.prompt.strip():
             raise ValueError(f"eval case {c.case_id!r} has an empty prompt")
 
+    # Increment 143: provenance must name the set actually run.
+    # Before this, an extended-set (v2) run archived provenance
+    # claiming intent-set-v1 -- exactly the mislabel a second-
+    # provider comparison would then trust. Caller-supplied cases
+    # without a declared version are named undeclared, never
+    # defaulted to v1; only the no-cases default is v1 by
+    # construction.
     provenance = {
-        "eval_set_version": EVAL_SET_VERSION,
+        "eval_set_version": (
+            set_version if set_version
+            else EVAL_SET_VERSION if cases is None
+            else "caller_supplied_cases_undeclared_set_version"),
         "mode": mode,
         "planner_label": ("BYOK LLM planner (PARTI_LLM_*)"
                           if mode == "llm" else

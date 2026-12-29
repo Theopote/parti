@@ -86,3 +86,26 @@ python -m parti --byok-eval-run \
   花费之前先查。
 - 真跑结果出来前，LLM 是否按简报推理、是否按自报证据语法陈述，
   一律未证实；假 provider 探针只证记录契约，不是 LLM 成绩。
+
+## 第二 provider 对照（增量 143）
+
+两家（或更多）provider 各自真跑留档后，用对照入口并排读：
+
+```bash
+python -m parti --byok-compare-archives byok-a.json,byok-b.json
+```
+
+- 维度与失败类计数**并排分列、永不合并、不宣布胜者**
+  （`merged_score`/`winner` 恒为 null）；读维度，不读裁决。
+- 可比性机检而非假设：各臂须同 eval 集版本（selection 回执与
+  provenance 冲突即具名）、同 selected case ids、同预算最坏
+  次数；任一不符、字段缺失或某臂 blocked，整单具名
+  `not_comparable` 并逐条列因——blocked 臂不贡献分数、不是零分。
+- 同 provider+model+host 的两臂直接拒绝：一家重跑不是第二家。
+- `comparable` 只证纸面同集/同例/同封顶，不证跨代码版本 prompt
+  逐字相同，更不证哪家更像建筑师。第二 provider 真跑仍等
+  Navi 提供该家 key；对照口径先行，真跑后直接套用。
+- 附带修正（增量 143）：`run_eval` provenance 的
+  `eval_set_version` 此前恒写 `intent-set-v1`，扩展集真跑会被
+  误标 v1；现由调用方声明集版本，未声明的自定义例集具名
+  `caller_supplied_cases_undeclared_set_version`，不默认 v1。

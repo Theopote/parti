@@ -508,3 +508,178 @@ def build_blocked_byok_archive(readiness, plan, selection=None,
                      "score, and readiness never proved the "
                      "endpoint accepts the key"),
     }
+
+
+COMPARISON_SCHEMA = "parti-byok-provider-comparison-v1"
+
+
+def _arm_identity(archive):
+    readiness = archive.get("readiness") or {}
+    return {
+        "provider": readiness.get("provider"),
+        "model": readiness.get("model"),
+        "base_url_host": readiness.get("base_url_host"),
+    }
+
+
+def build_provider_comparison(archives, recorded_at=None) -> dict:
+    """Side-by-side archive for a second-provider comparison
+    (increment 143).
+
+    Takes two or more ``parti-byok-eval-archive-v1`` archives and
+    lays their per-dimension summaries and failure-class counts
+    side by side -- never merged, no winner declared, no delta
+    score invented. Comparability is checked, not assumed: arms
+    must share the eval set version (selection receipt, falling
+    back to provenance; a conflict between the two is named),
+    the selected case ids, and the budget worst case. Any
+    mismatch, missing field, or blocked arm makes the comparison
+    ``not_comparable`` with each reason named -- the arms are
+    still archived side by side so the gap is visible, but no
+    reader can mistake it for a fair race. Two arms with the
+    same provider+model+host identity are refused outright: a
+    rerun of one provider is not a second provider. A blocked
+    arm contributes no dimension summary and is never scored
+    as zero.
+    """
+    archives = list(archives or [])
+    if len(archives) < 2:
+        raise ValueError(
+            "provider comparison needs at least two BYOK archives; "
+            f"got {len(archives)} -- one arm is a result, not a "
+            "comparison")
+    arms = []
+    seen_identities = {}
+    for index, archive in enumerate(archives):
+        if not isinstance(archive, dict) \
+                or archive.get("schema") != ARCHIVE_SCHEMA:
+            raise ValueError(
+                f"archive {index} is not a {ARCHIVE_SCHEMA} "
+                "archive; refusing to compare unlabelled payloads")
+        identity = _arm_identity(archive)
+        label = (f"{identity['provider'] or 'provider_unknown'}"
+                 f"/{identity['model'] or 'model_unknown'}"
+                 f"@{identity['base_url_host'] or 'host_unknown'}")
+        key = (identity["provider"], identity["model"],
+               identity["base_url_host"])
+        if all(key):
+            if key in seen_identities:
+                raise ValueError(
+                    f"duplicate provider arm {label}: arms "
+                    f"{seen_identities[key]} and {index} share "
+                    "provider+model+host; a rerun of one provider "
+                    "is not a second provider")
+            seen_identities[key] = index
+        selection = archive.get("case_selection") or {}
+        provenance = archive.get("provenance") or {}
+        plan = archive.get("budget_plan") or {}
+        arms.append({
+            "index": index,
+            "label": label,
+            "identity": identity,
+            "identity_complete": all(key),
+            "eval_status": archive.get("eval_status"),
+            "recorded_at": archive.get("recorded_at"),
+            "set_version_selection":
+                selection.get("eval_set_version"),
+            "set_version_provenance":
+                provenance.get("eval_set_version"),
+            "selected_case_ids":
+                selection.get("selected_case_ids"),
+            "worst_case_calls": plan.get("worst_case_calls"),
+            "masterplan_case_count":
+                plan.get("masterplan_case_count"),
+            "failure_class_counts":
+                archive.get("failure_class_counts"),
+            "summary_by_dimension":
+                archive.get("summary_by_dimension"),
+        })
+    reasons = []
+    for arm in arms:
+        if not arm["identity_complete"]:
+            reasons.append(
+                f"arm {arm['index']} ({arm['label']}): provider "
+                "identity incomplete (provider/model/host not all "
+                "recorded); cannot prove it is a distinct provider")
+        if arm["eval_status"] == "blocked" \
+                or arm["summary_by_dimension"] is None:
+            reasons.append(
+                f"arm {arm['index']} ({arm['label']}): blocked / "
+                "no dimension summary -- no case ran under this "
+                "provider; it contributes no score, not a zero")
+        sel, prov = (arm["set_version_selection"],
+                     arm["set_version_provenance"])
+        if sel and prov and sel != prov:
+            reasons.append(
+                f"arm {arm['index']} ({arm['label']}): set version "
+                f"conflict -- selection says {sel!r}, provenance "
+                f"says {prov!r}; neither is trusted for comparison")
+        if not (sel or prov):
+            reasons.append(
+                f"arm {arm['index']} ({arm['label']}): eval set "
+                "version not recorded; not assumed to match")
+        if not arm["selected_case_ids"]:
+            reasons.append(
+                f"arm {arm['index']} ({arm['label']}): selected "
+                "case ids not recorded; same-case-set unproven")
+        if arm["worst_case_calls"] is None:
+            reasons.append(
+                f"arm {arm['index']} ({arm['label']}): budget "
+                "worst case not recorded; same-cap unproven")
+    def _distinct(field, transform=lambda v: v):
+        return {transform(a[field]) for a in arms
+                if a[field] is not None}
+    versions = {a["set_version_selection"]
+                or a["set_version_provenance"] for a in arms}
+    versions.discard(None)
+    if len(versions) > 1:
+        reasons.append(
+            f"eval set versions differ across arms: "
+            f"{sorted(versions)}; results cover different case "
+            "sets and are not a fair race")
+    case_sets = _distinct("selected_case_ids", tuple)
+    if len(case_sets) > 1:
+        reasons.append(
+            "selected case ids differ across arms; per-dimension "
+            "counts cover different cases")
+    caps = _distinct("worst_case_calls")
+    if len(caps) > 1:
+        reasons.append(
+            f"budget worst-case calls differ across arms: "
+            f"{sorted(caps)}; arms ran under different caps")
+    dimensions = []
+    for arm in arms:
+        for dim in (arm["summary_by_dimension"] or {}):
+            if dim not in dimensions:
+                dimensions.append(dim)
+    return {
+        "schema": COMPARISON_SCHEMA,
+        "label": ("BYOK provider comparison -- dimensions side by "
+                  "side, never merged, no winner declared; a "
+                  "not_comparable status means the arms did not "
+                  "run the same race"),
+        "recorded_at": recorded_at,
+        "recorded_at_source": ("caller-supplied" if recorded_at
+                               else "not recorded"),
+        "status": "not_comparable" if reasons else "comparable",
+        "not_comparable_reasons": reasons,
+        "arms": [{k: v for k, v in arm.items()
+                  if k != "summary_by_dimension"} for arm in arms],
+        "dimensions_side_by_side": {
+            dim: {arm["label"]: (arm["summary_by_dimension"]
+                                 or {}).get(dim)
+                  for arm in arms}
+            for dim in dimensions},
+        "failure_class_counts_side_by_side": {
+            arm["label"]: arm["failure_class_counts"]
+            for arm in arms},
+        "merged_score": None,
+        "winner": None,
+        "boundary": ("comparable means same set version, same "
+                     "selected cases and same worst-case cap on "
+                     "paper; it does not prove identical prompts "
+                     "across code versions, endpoint behaviour, "
+                     "or that either provider reasons like an "
+                     "architect -- read the dimensions, not a "
+                     "verdict"),
+    }

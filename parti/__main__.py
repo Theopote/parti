@@ -188,7 +188,36 @@ def main(argv=None) -> None:
                              "presets over one declared baseline; "
                              "calibration data only, no threshold "
                              "is set and nothing passes or fails")
+    parser.add_argument("--byok-compare-archives", default=None,
+                        metavar="A.json,B.json",
+                        help="compare two or more BYOK eval "
+                             "archive JSON files side by side "
+                             "(increment 143): dimensions never "
+                             "merged, no winner; mismatched set "
+                             "version/cases/cap or a blocked arm "
+                             "is named not_comparable")
     args = parser.parse_args(argv)
+
+    if args.byok_compare_archives:
+        from .byok_eval import build_provider_comparison
+        paths = [p.strip() for p in
+                 args.byok_compare_archives.split(",") if p.strip()]
+        try:
+            archives = []
+            for path in paths:
+                with open(path, encoding="utf-8") as fh:
+                    archives.append(json.load(fh))
+            comparison = build_provider_comparison(archives)
+        except (OSError, ValueError) as exc:
+            print(json.dumps(
+                {"status": "blocked",
+                 "blocked_reason": str(exc),
+                 "note": "no comparison was built; archives are "
+                         "read-only inputs, nothing was run"},
+                ensure_ascii=False, indent=2))
+            return
+        print(json.dumps(comparison, ensure_ascii=False, indent=2))
+        return
 
     if args.aesthetic_distribution:
         from .aesthetic_checks import (
@@ -289,7 +318,8 @@ def main(argv=None) -> None:
                 readiness, plan, selection=selection)
         else:
             archive = build_byok_archive(
-                run_eval("llm", cases=selected), readiness, plan,
+                run_eval("llm", cases=selected,
+                         set_version=set_version), readiness, plan,
                 selection=selection)
         if args.byok_archive_out:
             with open(args.byok_archive_out, "x",

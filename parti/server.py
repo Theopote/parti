@@ -44,7 +44,8 @@ from .site import (NeighborBuilding, Setbacks, SiteContext,
 from .site_strategy import derive_site_strategies
 from .plot_polygon import PlotPolygon, solve_plot_polygon, solve_plot_subdivision
 from .drawing_svg import export_drawing_pack
-from .eval_harness import FIXED_INTENT_SET, run_eval
+from .eval_harness import (EVAL_SET_VERSION, FIXED_INTENT_SET,
+                           run_eval)
 from .gene_retrieval import select_genes_for_intent
 from .scene_export import export_hybrid_scene_obj
 from .sculpt import SculptOp, sculpt_and_compile, sculpt_handle_manifest
@@ -384,7 +385,8 @@ def handle_eval_request(body: dict) -> dict:
             raise ValueError(f"unknown eval case_ids {unknown}; "
                              f"known: {sorted(by_id)}")
         cases = [by_id[c] for c in case_ids]
-    return run_eval(mode=mode, cases=cases)
+    return run_eval(mode=mode, cases=cases,
+                    set_version=EVAL_SET_VERSION)
 
 
 def handle_gene_select_request(body: dict) -> dict:
