@@ -12,11 +12,18 @@ typology, style and a stated rationale) and the deterministic
 never places geometry: slot anchors, spacing, coverage and every
 overflow stay solver-measured and named as degradations.
 
-Honest boundary of step 1: each building's interior program is one
-of the four example templates (house/cafe/office/office2), chosen
-by the LLM and named as a template stand-in in the receipt -- a
-bespoke per-building program is the next step, not silently
-implied here. Building count is bounded per layout by what the
+Honest boundary of step 1 was: each building's interior program
+one of the four example templates (house/cafe/office/office2),
+chosen by the LLM and named as a template stand-in. Increment 137
+adds the bespoke step: after a composition lands, each building
+goes through the single-building LLM translation with its own
+brief (role in the complex, typology, style, the template it
+replaces); a per-building failure falls back to that building's
+template BY NAME and never sinks the composition. Call accounting
+is part of the contract: one masterplan design costs
+1 composition call + 1 call per building (at most 8), so the
+BYOK plan can cap it before any key is spent. Building count is
+bounded per layout by what the
 solver actually places (courtyard_complex has 4 anchors,
 single_plot 1); a composition outside the bound is a contract
 error collected by the parser, never silently truncated by the
@@ -53,6 +60,15 @@ LAYOUT_BUILDING_BOUNDS = {
     "street_block": (1, 8),
     "hillside_cluster": (1, 8),
 }
+
+# Increment 137 call accounting: one LLM masterplan design makes
+# 1 composition call plus one bespoke-program call per building.
+# The bound below is what the BYOK budget plan caps against; a
+# design that consults the LLM never exceeds it.
+MAX_BUILDINGS_PER_COMPOSITION = max(
+    hi for _lo, hi in LAYOUT_BUILDING_BOUNDS.values())
+MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN = (
+    1 + MAX_BUILDINGS_PER_COMPOSITION)
 
 _TOP_FIELDS = {"layout", "rationale", "buildings", "capability_gaps"}
 _BUILDING_FIELDS = {"name", "typology", "style_id",
@@ -372,32 +388,83 @@ def translate_masterplan_description(
     return parse_masterplan_json(content)
 
 
+def bespoke_building_brief(composition: MasterplanComposition,
+                           building: MasterplanBuildingIntent,
+                           brief: str) -> str:
+    """The single-building brief for one composition building.
+
+    Carries the whole-complex idea and this building's role so the
+    bespoke program is designed as part of the complex, not as an
+    isolated house/cafe that happens to share a site. The template
+    the composition assigned is named as the stand-in being
+    replaced, so the planner knows the program family it refines.
+    """
+    if not isinstance(brief, str) or not brief.strip():
+        raise ValueError("brief must be a non-empty string")
+    siblings = ", ".join(
+        f"{b.name} ({b.typology})" for b in composition.buildings
+        if b.name != building.name) or "none"
+    return (
+        f"Design the interior program for ONE building of a "
+        f"masterplan complex.\n"
+        f"Overall brief: {brief.strip()}\n"
+        f"Complex layout: {composition.layout}; complex idea: "
+        f"{composition.rationale}\n"
+        f"This building: {building.name} -- typology "
+        f"{building.typology}, style {building.style_id}; its "
+        f"role in the complex: {building.rationale}\n"
+        f"Sibling buildings (do not duplicate their program): "
+        f"{siblings}\n"
+        f"The composition assigned the {building.program_template!r} "
+        f"example template as a stand-in; replace it with a bespoke "
+        f"program fitted to this building's role. Anything you "
+        f"cannot express belongs in capability_gaps.")
+
+
 def composition_to_spec(composition: MasterplanComposition,
                         site_width_m: float, site_depth_m: float,
-                        style_family: str):
+                        style_family: str, programs=None):
     """Build the solver spec from an LLM composition.
 
-    Returns (MasterplanSpec, degradations). The template stand-in
-    boundary is named per building: the LLM chose the composition,
-    the interior program is still an example template.
+    ``programs`` maps building name -> bespoke Program from the
+    per-building LLM translation (increment 137). Buildings absent
+    from it keep their example template, named per building --
+    the caller names WHY (translation failed / not attempted) in
+    its own receipt; this function never implies a template is
+    bespoke. Unknown program names are refused by name instead of
+    silently dropped.
+    Returns (MasterplanSpec, degradations).
     """
+    programs = dict(programs or {})
+    known = {b.name for b in composition.buildings}
+    unknown = sorted(set(programs) - known)
+    if unknown:
+        raise ValueError(
+            f"bespoke programs for unknown buildings {unknown}; "
+            f"composition buildings are {sorted(known)}")
     degs = []
-    programs = []
+    spec_programs = []
     for b in composition.buildings:
-        programs.append((b.name, _TEMPLATE_BUILDERS[b.program_template](),
-                         b.typology, b.style_id))
+        bespoke = programs.get(b.name)
+        if bespoke is not None:
+            spec_programs.append(
+                (b.name, bespoke, b.typology, b.style_id))
+            continue
+        spec_programs.append(
+            (b.name, _TEMPLATE_BUILDERS[b.program_template](),
+             b.typology, b.style_id))
         degs.append(Degradation(
             "capability_gap", f"masterplan_llm:{b.name}",
             f"{b.name}: interior program is the "
             f"{b.program_template!r} example template chosen by "
             "the LLM planner, not a bespoke program for this "
-            "building (step-1 boundary)"))
+            "building"))
     spec = MasterplanSpec(
         name=f"parti_{composition.layout}_llm",
         layout=composition.layout,
         site_width_m=site_width_m,
         site_depth_m=site_depth_m,
         style_family=style_family,
-        building_programs=programs,
+        building_programs=spec_programs,
     )
     return spec, degs

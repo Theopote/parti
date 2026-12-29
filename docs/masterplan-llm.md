@@ -1,4 +1,4 @@
-# LLM 总图规划（增量 135 第一步、136 供给上下文）
+# LLM 总图规划（增量 135 第一步、136 供给上下文、137 每栋定制程序）
 
 ## 为什么
 
@@ -28,14 +28,21 @@
   `use_llm=False` 不调用、无 gap（调用方选规则规划）。
 - eval honesty：`not_consulted_by_design` 改为读具名 degradation
   本身，不再按例形状假设；总图 llm 例失败与单体同口径计
-  attempted_fell_back。BYOK 计划最坏调用数口径同步（总图轮次
-  现咨询 LLM，5 次/例封顶不变）。
+  attempted_fell_back。
+- 每栋定制程序（增量 137）：composition 落地后逐栋走单体
+  `translate_description`，简报带整图立意、本栋角色、兄弟建筑
+  清单与被替换的模板名，风格基因按本栋 style 取子集；逐栋
+  失败具名回退该栋示例模板（degradation + capability_gaps
+  双记），不拖垮整图。回执
+  `decision.masterplan_building_programs` 逐栋记
+  llm_bespoke/template_fallback_named 与本轮实际花费调用数。
+  调用封顶先算清：一次总图设计 = 1 composition + 每栋 1 次
+  （栋数界 ≤8），至多 9 次；eval 每例 5 轮，总图例最坏
+  45 次、固定集全集最坏 80 次，BYOK 计划按
+  `masterplan_case_count` 单独声明计价（CLI 自动从所选例
+  统计），封顶不足整单 blocked 不截断。
 
-## 诚实边界（第一步未做）
-
-- 每栋室内程序仍是四个示例模板（house/cafe/office/office2）
-  之一，LLM 选模板、逐栋具名 "example template"——定制程序
-  （每栋走单体 LLM 翻译）是下一步，不冒充已做。
+## 诚实边界
 - ~~总图 prompt 未供给场地策略与迭代上下文~~ 增量 136 已供给：
   与单体同口径派生/裁剪/回执（`site_strategy_prompt` /
   `iteration_context_prompt`），处置回执转真核对实际供给条目；
@@ -54,6 +61,6 @@
 
 ## 下一步候选
 
-1. 每栋定制程序：composition 选定的建筑逐栋走单体 LLM 翻译
-   （调用数与费用封顶须先算清，BYOK 计划口径同步）。
-3. BYOK 真跑扩例含总图例（等 key 插队）。
+1. BYOK 真跑扩例含总图例（等 key 插队；全集封顶按 80 次
+   声明，见 runbook）。
+2. composition 基因自报通道（现逐栋自报只计数不记功）。

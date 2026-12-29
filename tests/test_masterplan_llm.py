@@ -14,8 +14,10 @@ from parti.architect_agent import ArchitectSession, DesignBrief
 from parti.llm import LlmConfig, LlmConfigError, LlmTransportError
 from parti.site import NeighborBuilding, Setbacks, SiteContext
 from parti.masterplan import solve_masterplan
+from parti.examples import house
 from parti.masterplan_llm import (
-    MasterplanParseError, build_masterplan_messages,
+    MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN, MasterplanParseError,
+    bespoke_building_brief, build_masterplan_messages,
     composition_to_spec, parse_masterplan_json,
     translate_masterplan_description)
 
@@ -138,15 +140,34 @@ class TranslateAndSpecTests(unittest.TestCase):
 
 
 class ArchitectWiringTests(unittest.TestCase):
+    def setUp(self):
+        # Increment 137: bespoke per-building translation must
+        # never reach a real provider from these tests.
+        patcher = mock.patch.object(
+            agent, "translate_description",
+            return_value=(house(), []))
+        patcher.start()
+        self.addCleanup(patcher.stop)
     def test_llm_composition_built_and_recorded(self):
         comp = parse_masterplan_json(json.dumps(_GOOD))
+        # Increment 137: each building then goes through the
+        # single-building translation for its bespoke program.
         with mock.patch.object(
                 agent, "translate_masterplan_description",
-                return_value=comp) as mp:
+                return_value=comp) as mp, \
+                mock.patch.object(
+                    agent, "translate_description",
+                    return_value=(house(), [])) as single:
             r = ArchitectSession("mp-llm").design(DesignBrief(
                 prompt="新中式建筑群", use_llm=True,
                 site_width_m=48.0, site_depth_m=42.0))
         self.assertEqual(mp.call_count, 1)
+        self.assertEqual(single.call_count, 3)
+        receipt = r.decision.masterplan_building_programs
+        self.assertEqual(receipt["llm_calls_spent"], 4)
+        self.assertEqual(
+            [row["source"] for row in receipt["buildings"]],
+            ["llm_bespoke"] * 3)
         self.assertEqual(r.decision.source, "llm_planner")
         self.assertEqual(
             r.decision.masterplan_composition["layout"],
@@ -155,11 +176,13 @@ class ArchitectWiringTests(unittest.TestCase):
             [b["name"] for b in
              r.decision.masterplan_composition["buildings"]],
             ["Main Hall", "West Pavilion", "South Gatehouse"])
-        # LLM capability gap and template boundary both named.
+        # LLM capability gap named; bespoke programs landed, so
+        # no template stand-in degradation remains (increment
+        # 137 flips the step-1 template pin).
         self.assertTrue(any("reflecting pool" in g
                             for g in r.decision.capability_gaps))
-        self.assertTrue(any("example template" in d.detail
-                            for d in r.degradations))
+        self.assertFalse(any("example template" in d.detail
+                             for d in r.degradations))
         joined = "\n".join(r.decision.assumptions)
         self.assertIn("LLM-planned 3 building(s)", joined)
         # Increment 136: no site_context / previous round --
@@ -189,6 +212,13 @@ class ContextSupplyTests(unittest.TestCase):
     """Increment 136: site strategies + iteration context join
     the masterplan prompt; disposition receipts check what was
     actually supplied instead of enumerating not_consulted."""
+
+    def setUp(self):
+        patcher = mock.patch.object(
+            agent, "translate_description",
+            return_value=(house(), []))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_messages_carry_contexts_and_refuse_empty(self):
         msgs = build_masterplan_messages(
@@ -276,6 +306,75 @@ class ContextSupplyTests(unittest.TestCase):
                       "consume it", joined)
         disp = r.decision.site_strategy_disposition
         self.assertIn("did_not_consume", disp["basis"])
+
+
+class BespokeProgramTests(unittest.TestCase):
+    """Increment 137: per-building bespoke programs, named
+    per-building template fallback, call accounting."""
+
+    def test_brief_carries_role_siblings_and_template(self):
+        comp = parse_masterplan_json(json.dumps(_GOOD))
+        text = bespoke_building_brief(
+            comp, comp.buildings[0], "新中式建筑群")
+        self.assertIn("Main Hall", text)
+        self.assertIn("north anchor closing the axis", text)
+        self.assertIn("West Pavilion", text)
+        self.assertIn("'office2' example template", text)
+        with self.assertRaises(ValueError):
+            bespoke_building_brief(comp, comp.buildings[0], "  ")
+
+    def test_spec_uses_bespoke_and_names_rest(self):
+        comp = parse_masterplan_json(json.dumps(_GOOD))
+        prog = house()
+        spec, degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese",
+            programs={"Main Hall": prog})
+        self.assertIs(spec.building_programs[0][1], prog)
+        self.assertEqual(len(degs), 2)
+        self.assertTrue(all("example template" in d.detail
+                            for d in degs))
+        with self.assertRaises(ValueError):
+            composition_to_spec(
+                comp, 48.0, 42.0, "neo_chinese",
+                programs={"Ghost": prog})
+
+    def test_call_bound_is_composition_plus_buildings(self):
+        self.assertEqual(MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN, 9)
+
+    def test_one_building_failure_falls_back_named(self):
+        comp = parse_masterplan_json(json.dumps(_GOOD))
+        calls = []
+
+        def flaky(prompt, style_context=None):
+            calls.append(prompt)
+            if "West Pavilion --" in prompt:
+                raise LlmTransportError("fake provider down")
+            return house(), []
+
+        with mock.patch.object(
+                agent, "translate_masterplan_description",
+                return_value=comp), \
+                mock.patch.object(agent, "translate_description",
+                                  flaky):
+            r = ArchitectSession("mp-bespoke-fb").design(
+                DesignBrief(prompt="新中式建筑群", use_llm=True,
+                            site_width_m=48.0, site_depth_m=42.0))
+        self.assertEqual(r.decision.source, "llm_planner")
+        rows = {row["name"]: row for row in
+                r.decision.masterplan_building_programs["buildings"]}
+        self.assertEqual(rows["Main Hall"]["source"],
+                         "llm_bespoke")
+        self.assertEqual(rows["West Pavilion"]["source"],
+                         "template_fallback_named")
+        self.assertIn("fake provider down",
+                      rows["West Pavilion"]["reason"])
+        self.assertTrue(any(
+            "West Pavilion" in d.detail
+            and "example template" in d.detail
+            for d in r.degradations))
+        self.assertEqual(
+            r.decision.masterplan_building_programs
+            ["llm_calls_spent"], 4)
 
 
 if __name__ == "__main__":

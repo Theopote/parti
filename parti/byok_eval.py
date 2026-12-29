@@ -18,9 +18,12 @@ instead of improvised:
   evidence does not support a class. Unknown is never guessed into
   a class.
 - :func:`plan_byok_eval` -- call-count and cost caps declared
-  *before* the run. The harness makes up to five BYOK calls per
-  case (eval_harness provenance), so the worst case is
-  ``5 * case_count``; a cap below that blocks the plan by name --
+  *before* the run. The harness makes up to five design rounds
+  per case (eval_harness provenance); a single-building round is
+  one call, a masterplan round is 1 composition call + 1 bespoke
+  call per building (at most 9, increment 137), so masterplan
+  cases must be declared and costed separately -- a cap below
+  the worst case blocks the plan by name --
   the case set is never silently truncated to fit a cap. Parti
   knows no provider pricing, so a cost cap is only checkable when
   the caller also declares a per-call cost ceiling; otherwise the
@@ -51,11 +54,19 @@ from .llm import LlmConfig, LlmConfigError, LlmTransportError, \
 
 REQUIRED_ENV = ("PARTI_LLM_BASE_URL", "PARTI_LLM_API_KEY",
                 "PARTI_LLM_MODEL")
-# eval_harness provenance: llm mode makes up to five BYOK calls per
-# case (first round, iteration round, candidate probe round, site
-# probe round; masterplan rounds consult the LLM for
-# composition since increment 135).
-MAX_CALLS_PER_CASE = 5
+# eval_harness provenance: llm mode makes up to five design
+# rounds per case (first round, iteration round, candidate probe
+# round + following round, site probe round). A single-building
+# round is one BYOK call; a masterplan round since increment 137
+# is 1 composition call + 1 bespoke-program call per building
+# (composition bound 8), so a masterplan case's worst case is
+# 5 rounds x 9 calls. Masterplan cases are declared explicitly
+# to plan_byok_eval -- never assumed away.
+MAX_DESIGN_ROUNDS_PER_CASE = 5
+MAX_CALLS_PER_CASE = MAX_DESIGN_ROUNDS_PER_CASE
+MAX_CALLS_PER_MASTERPLAN_DESIGN = 9
+MAX_CALLS_PER_MASTERPLAN_CASE = (
+    MAX_DESIGN_ROUNDS_PER_CASE * MAX_CALLS_PER_MASTERPLAN_DESIGN)
 ARCHIVE_SCHEMA = "parti-byok-eval-archive-v1"
 FAILURE_CATEGORIES = ("connection", "auth", "parse", "discipline",
                       "config", "unknown")
@@ -257,15 +268,18 @@ def select_byok_cases(available_cases, requested_ids=None):
 
 def plan_byok_eval(case_count, max_calls=None, max_cost=None,
                    declared_cost_per_call=None, currency=None,
-                   case_ids=None) -> dict:
+                   case_ids=None, masterplan_case_count=0) -> dict:
     """Declare the call/cost caps for a real BYOK eval run.
 
     ``max_calls`` must be declared explicitly and cover the worst
-    case (``MAX_CALLS_PER_CASE * case_count``); below that the plan
-    is blocked by name with the two honest options (raise the cap,
-    or explicitly select fewer cases) -- cases are never dropped
-    silently. A cost cap needs a caller-declared per-call ceiling
-    and currency; Parti invents no provider pricing.
+    case: ``MAX_CALLS_PER_CASE`` per single-building case plus
+    ``MAX_CALLS_PER_MASTERPLAN_CASE`` per declared masterplan
+    case (increment 137: composition + per-building bespoke
+    calls). Below that the plan is blocked by name with the two
+    honest options (raise the cap, or explicitly select fewer
+    cases) -- cases are never dropped silently. A cost cap needs
+    a caller-declared per-call ceiling and currency; Parti
+    invents no provider pricing.
     """
     if (isinstance(case_count, bool)
             or not isinstance(case_count, int) or case_count <= 0):
@@ -280,11 +294,24 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
             raise ValueError(
                 f"case_ids must be {case_count} unique non-empty "
                 f"ids matching case_count, got {case_ids!r}")
-    worst = MAX_CALLS_PER_CASE * case_count
+    if (isinstance(masterplan_case_count, bool)
+            or not isinstance(masterplan_case_count, int)
+            or not 0 <= masterplan_case_count <= case_count):
+        raise ValueError(
+            f"masterplan_case_count must be an int between 0 and "
+            f"case_count ({case_count}), got "
+            f"{masterplan_case_count!r}")
+    worst = (MAX_CALLS_PER_CASE
+             * (case_count - masterplan_case_count)
+             + MAX_CALLS_PER_MASTERPLAN_CASE
+             * masterplan_case_count)
     plan = {
         "case_count": case_count,
         "case_ids": case_ids,
+        "masterplan_case_count": masterplan_case_count,
         "max_calls_per_case": MAX_CALLS_PER_CASE,
+        "max_calls_per_masterplan_case":
+            MAX_CALLS_PER_MASTERPLAN_CASE,
         "worst_case_calls": worst,
         "max_calls_declared": max_calls,
         "cost_cap_declared": max_cost,
@@ -294,10 +321,14 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
         "cost_status": "not_declared",
         "status": "blocked",
         "blocked_reasons": [],
-        "note": ("worst case assumes every round consults the LLM "
-                 "(masterplan rounds included since increment "
-                 "135); a real run may use fewer calls, never "
-                 "more than the cap allows"),
+        "note": ("worst case assumes every round consults the LLM; "
+                 "masterplan rounds cost 1 composition call + 1 "
+                 "bespoke call per building (at most "
+                 f"{MAX_CALLS_PER_MASTERPLAN_DESIGN} per design, "
+                 "increment 137) and masterplan cases must be "
+                 "declared via masterplan_case_count; a real run "
+                 "may use fewer calls, never more than the cap "
+                 "allows"),
     }
     if max_calls is None:
         plan["blocked_reasons"].append(
@@ -311,10 +342,12 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
         if max_calls < worst:
             plan["blocked_reasons"].append(
                 f"max_calls {max_calls} is below the worst case "
-                f"{worst} ({MAX_CALLS_PER_CASE} per case x "
-                f"{case_count} cases); raise the cap or explicitly "
-                "select fewer cases -- the case set is never "
-                "truncated silently to fit")
+                f"{worst} ({MAX_CALLS_PER_CASE} per single-building "
+                f"case, {MAX_CALLS_PER_MASTERPLAN_CASE} per "
+                f"masterplan case, {masterplan_case_count} of "
+                f"{case_count} cases declared masterplan); raise "
+                "the cap or explicitly select fewer cases -- the "
+                "case set is never truncated silently to fit")
     if max_cost is not None:
         _positive_number(max_cost, "max_cost")
         if declared_cost_per_call is None or not currency:

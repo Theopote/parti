@@ -876,8 +876,11 @@ class EvalHarnessTests(unittest.TestCase):
                           d["history_source"])
         # Increments 95/96: candidate + site probes add rounds;
         # provenance names the honest total instead of the old
-        # two-call figure.
-        self.assertIn("up to five BYOK calls per case",
+        # two-call figure. Increment 137: masterplan rounds cost
+        # composition + per-building bespoke calls, worst 45.
+        self.assertIn("up to five design rounds per case",
+                      r["provenance"]["candidate_probe_per_case"])
+        self.assertIn("worst case is 45 BYOK calls",
                       r["provenance"]["candidate_probe_per_case"])
         self.assertIn("not an architect preference",
                       r["provenance"]["candidate_probe_per_case"])
@@ -1083,10 +1086,15 @@ class EvalHarnessTests(unittest.TestCase):
             calls.append(1)
             return composition
 
+        # Increment 137 flips the old pin: the single-building
+        # translator now serves each composition building's
+        # bespoke program (fake returns the house program).
+        bespoke_calls = []
+
         def fake_single(*args, **kwargs):
-            raise LlmTransportError(
-                "single-building translator must not serve a "
-                "masterplan case")
+            bespoke_calls.append(1)
+            from parti.examples import house as _house
+            return _house(), []
 
         with mock.patch.dict(os.environ, _FAKE_LLM_ENV), \
                 mock.patch.object(
@@ -1096,6 +1104,8 @@ class EvalHarnessTests(unittest.TestCase):
                                   fake_single):
             r = run_eval("llm", cases=[case])
         self.assertGreaterEqual(len(calls), 1)
+        # 2 buildings per composition round, bespoke each time.
+        self.assertEqual(len(bespoke_calls), 2 * len(calls))
         honesty = r["cases"][0]["dimensions"]["honesty"]
         self.assertEqual(honesty["llm_consultation"], "consulted")
         self.assertTrue(honesty["source_matched"])

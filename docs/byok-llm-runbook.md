@@ -9,14 +9,14 @@ Navi 提供 key；本页是 key 到位前就绪的入口、封顶、失败分类
 
 ```bash
 # 1) 只看就绪与封顶计划（不触网、不打印 key）
-python -m parti --byok-eval-plan --byok-max-calls 40
+python -m parti --byok-eval-plan --byok-max-calls 80
 
 # 2) 真跑（key 只经环境变量，绝不入仓、不入日志、不写进命令历史文件）
 export PARTI_LLM_BASE_URL=...   # 例 https://api.example.com/v1
 export PARTI_LLM_API_KEY=...    # Navi 的 BYOK key，只进环境
 export PARTI_LLM_MODEL=...
 # 可选：export PARTI_LLM_PROVIDER=openai_compatible|gemini|anthropic
-python -m parti --byok-eval-run --byok-max-calls 40 > byok-archive.json
+python -m parti --byok-eval-run --byok-max-calls 80 > byok-archive.json
 
 # 3) 显式子集 + 费用封顶 + 留档落盘（增量 114；子集封顶按子集重算，
 #    未知 case id 具名拒绝；archive-out 拒绝覆盖已有文件，真跑前先查）
@@ -38,8 +38,12 @@ python -m parti --byok-eval-run \
 
 ## 封顶（跑前声明，不事后解释）
 
-- 固定意图集 8 例，llm 模式每例至多 5 次 BYOK 调用（首轮、迭代
-  轮、候选探针轮、场地探针轮；总图轮不咨询 LLM），最坏 40 次。
+- 固定意图集 8 例，llm 模式每例至多 5 轮设计（首轮、迭代轮、
+  候选探针轮+后续轮、场地探针轮）。单体轮 1 次调用；总图轮
+  = 1 次 composition + 每栋 1 次定制程序（栋数 ≤8，至多 9 次，
+  增量 137），总图例最坏 45 次。全集含 1 例总图，最坏
+  7×5+45=80 次；计划按 masterplan_case_count 单独计价，
+  CLI 自动统计所选例中的总图例。
 - `--byok-max-calls` 必须显式声明且 ≥ 最坏次数；低于最坏值整单
   blocked——**不静默截断用例集去凑封顶**，要少跑就显式选子集
   （CLI `--byok-case-ids` 或 `POST /v1/eval/run` 的 `case_ids`）

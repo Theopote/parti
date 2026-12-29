@@ -218,7 +218,13 @@ def main(argv=None) -> None:
                 max_cost=args.byok_max_cost,
                 declared_cost_per_call=args.byok_cost_per_call,
                 currency=args.byok_currency,
-                case_ids=selection["selected_case_ids"])
+                case_ids=selection["selected_case_ids"],
+                # Increment 137: masterplan rounds cost composition
+                # + per-building bespoke calls; declare them so
+                # the cap covers the real worst case.
+                masterplan_case_count=sum(
+                    1 for c in selected
+                    if c.expected_masterplan is True))
         except ValueError as exc:
             print(json.dumps(
                 {"status": "blocked", "readiness": readiness,

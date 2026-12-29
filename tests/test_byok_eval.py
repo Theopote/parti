@@ -12,6 +12,8 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 from parti.byok_eval import (ARCHIVE_SCHEMA, MAX_CALLS_PER_CASE,
+                             MAX_CALLS_PER_MASTERPLAN_CASE,
+                             MAX_CALLS_PER_MASTERPLAN_DESIGN,
                              build_blocked_byok_archive,
                              build_byok_archive, byok_readiness,
                              classify_llm_failure, plan_byok_eval,
@@ -130,6 +132,25 @@ class TestBudgetPlan(unittest.TestCase):
                                declared_cost_per_call=0.1,
                                currency="USD")
         self.assertEqual(under["status"], "ready")
+
+    def test_masterplan_case_costed_separately(self):
+        # Increment 137: 5 rounds x (1 composition + up to 8
+        # bespoke) = 45 for a masterplan case; the fixed set's
+        # one masterplan case lifts the full-set worst to 80.
+        from parti.masterplan_llm import (
+            MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN)
+        self.assertEqual(MAX_CALLS_PER_MASTERPLAN_DESIGN,
+                         MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN)
+        self.assertEqual(MAX_CALLS_PER_MASTERPLAN_CASE, 45)
+        plan = plan_byok_eval(8, max_calls=79,
+                              masterplan_case_count=1)
+        self.assertEqual(plan["worst_case_calls"], 80)
+        self.assertEqual(plan["status"], "blocked")
+        ready = plan_byok_eval(8, max_calls=80,
+                               masterplan_case_count=1)
+        self.assertEqual(ready["status"], "ready")
+        with self.assertRaises(ValueError):
+            plan_byok_eval(8, masterplan_case_count=9)
 
     def test_bad_inputs_rejected(self):
         for kwargs in ({"case_count": 0}, {"case_count": True},

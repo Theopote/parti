@@ -32,7 +32,8 @@ from .ir import Degradation, Program, Site
 from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
-from .masterplan_llm import (composition_to_spec,
+from .masterplan_llm import (bespoke_building_brief,
+                             composition_to_spec,
                              translate_masterplan_description)
 from .site import SiteContext
 from .site_strategy import (derive_site_strategies,
@@ -250,6 +251,13 @@ class PartiDecision:
     # ran. Rollback does not carry it: composition is not
     # re-derived, the fixed composition runs and is named.
     masterplan_composition: Optional[dict] = None
+    # Increment 137: per-building interior-program provenance for
+    # an LLM composition -- bespoke (single-building LLM
+    # translation) vs template fallback named with its reason,
+    # plus the LLM call count this design actually spent
+    # (1 composition + 1 per building attempted). None when no
+    # LLM composition ran.
+    masterplan_building_programs: Optional[dict] = None
     # Increment 91: receipt for the site-strategy brief actually
     # put in the LLM prompt (strategy ids by status, chars,
     # entrance edge used and its source). None when the LLM was
@@ -1207,18 +1215,95 @@ class ArchitectSession:
                         f"{decision.masterplan_layout!r}; scene "
                         f"built on the LLM layout")
                     decision.masterplan_layout = composition.layout
+                # Increment 137: bespoke per-building programs.
+                # Each building goes through the single-building
+                # LLM translation with its role in the complex;
+                # a failure falls back to that building's
+                # template BY NAME and never sinks the
+                # composition. Calls spent: 1 composition + 1
+                # per building (bounded, see masterplan_llm).
+                bespoke = {}
+                program_rows = []
+                for b in composition.buildings:
+                    if b.style_id == decision.style_id:
+                        b_context = style_context
+                    else:
+                        b_sel = select_genes_for_intent(
+                            b.style_id, brief.prompt)
+                        b_context = (b_sel.brief
+                                     if b_sel is not None else None)
+                    try:
+                        translation = translate_description(
+                            bespoke_building_brief(
+                                composition, b, brief.prompt),
+                            style_context=b_context)
+                    except (LlmConfigError, LlmTransportError,
+                            ProgramParseError) as exc:
+                        detail = (
+                            f"{b.name}: bespoke program "
+                            f"translation unavailable ({exc}); "
+                            f"fell back to the "
+                            f"{b.program_template!r} example "
+                            f"template -- named, not silent")
+                        degs.append(Degradation(
+                            "capability_gap",
+                            f"masterplan_llm:{b.name}", detail))
+                        decision.capability_gaps.append(detail)
+                        program_rows.append({
+                            "name": b.name,
+                            "source": "template_fallback_named",
+                            "program_template": b.program_template,
+                            "reason": str(exc)})
+                        continue
+                    prog, prog_gaps = translation
+                    bespoke[b.name] = prog
+                    for g in prog_gaps:
+                        detail = f"{b.name}: {g.detail}"
+                        degs.append(Degradation(
+                            "capability_gap",
+                            f"masterplan_llm:{b.name}", detail))
+                        decision.capability_gaps.append(detail)
+                    reports = getattr(
+                        translation, "gene_deepening_reports", ())
+                    program_rows.append({
+                        "name": b.name,
+                        "source": "llm_bespoke",
+                        "program_template_replaced":
+                            b.program_template,
+                        "building_type": prog.building_type,
+                        "room_ids": [r.id for r in prog.rooms],
+                        "capability_gap_count": len(prog_gaps),
+                        # Self-reports ride along uncredited: the
+                        # composition has no gene-report channel
+                        # yet, so they are counted, never scored.
+                        "gene_deepening_reports_uncredited":
+                            len(reports)})
+                decision.masterplan_building_programs = {
+                    "schema":
+                        "parti-masterplan-building-programs-v1",
+                    "llm_calls_spent":
+                        1 + len(composition.buildings),
+                    "llm_calls_basis": (
+                        "1 composition call + 1 bespoke-program "
+                        "call per building attempted"),
+                    "buildings": program_rows,
+                }
                 decision.assumptions.append(
                     f"masterplan composition: LLM-planned "
                     f"{len(composition.buildings)} building(s) "
                     f"({', '.join(b.name for b in composition.buildings)}); "
                     f"rationale and per-building intent in "
                     f"decision.masterplan_composition; interior "
-                    f"programs are example templates (named per "
-                    f"building), placement/spacing/coverage "
-                    f"measured by solve_masterplan")
+                    f"programs bespoke per building where the "
+                    f"translation landed, template fallback named "
+                    f"per building otherwise "
+                    f"(decision.masterplan_building_programs); "
+                    f"placement/spacing/coverage measured by "
+                    f"solve_masterplan")
                 spec, spec_degs = composition_to_spec(
                     composition, decision.site_width_m,
-                    decision.site_depth_m, decision.style_id)
+                    decision.site_depth_m, decision.style_id,
+                    programs=bespoke)
                 degs.extend(spec_degs)
             else:
                 # Fixed composition: only Main Hall follows the
@@ -1234,7 +1319,8 @@ class ArchitectSession:
             decision.assumptions.append(
                 f"max_floors: decision value {decision.max_floors} "
                 "not applied to masterplan buildings (each "
-                "program template keeps its own floor cap)")
+                "building program -- bespoke or template -- keeps "
+                "its own floor cap)")
             mp = solve_masterplan(spec, seed=brief.seed)
             scene = compile_masterplan_hybrid(mp)
             degs.extend(scene.degradations)
