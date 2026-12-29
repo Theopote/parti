@@ -1608,15 +1608,17 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                 _check(name, case.brief_kwargs[name], actual))
 
     expected_source = "llm_planner" if mode == "llm" else "rule_planner"
-    # Increment 134: a masterplan in llm mode is not a silent
-    # fallback -- the masterplan branch never consults the LLM
-    # by design (fixed composition; LLM masterplan planning is
-    # the named capability gap). Only a single-building case
-    # that attempted the LLM and fell back to the rule planner
-    # is silent_fallback_detected.
+    # Increment 134/135: not-consulted-by-design is read from
+    # the named degradation itself, not assumed from the case
+    # shape. Since increment 135 the masterplan branch consults
+    # the LLM like single buildings, so a masterplan llm-mode
+    # case whose source is not llm_planner attempted and fell
+    # back (named in degradations) -- counted the same as a
+    # single-building fallback, never hidden as by-design.
     not_consulted_by_design = (
-        mode == "llm" and d.is_masterplan
-        and d.source != "llm_planner")
+        mode == "llm" and d.source != "llm_planner"
+        and any("not consulted for masterplans" in deg.detail
+                for deg in result.degradations))
     if not_consulted_by_design:
         llm_consultation = "not_consulted_by_design"
     elif d.source == "llm_planner":

@@ -15,6 +15,7 @@ from parti.architect_agent import (ArchitectSession, DesignBrief,
                                    LockedElement, plan_from_brief)
 from parti.examples import house
 from parti.ir import Program, Site
+from parti.llm import LlmTransportError
 
 
 class TestAssumptions(unittest.TestCase):
@@ -150,35 +151,53 @@ class TestSessionExecutionHonesty(unittest.TestCase):
                             for a in r.decision.assumptions))
 
     def test_masterplan_fixed_composition_and_floors_named(self):
+        # Increment 135: use_llm=True now consults the LLM for
+        # composition; a failed call falls back to the fixed
+        # composition BY NAME (was: never consulted, increment
+        # 134 pin flipped with attribution).
         s = ArchitectSession("t5")
-        r = s.design(DesignBrief(prompt="新中式建筑群", use_llm=True,
-                                 max_floors=4))
+        with mock.patch.object(
+                agent, "translate_masterplan_description",
+                side_effect=LlmTransportError("fake provider down")):
+            r = s.design(DesignBrief(prompt="新中式建筑群",
+                                     use_llm=True, max_floors=4))
         joined = "\n".join(r.decision.assumptions)
         self.assertIn("fixed 4-building program", joined)
         self.assertIn("not applied to masterplan buildings", joined)
-        self.assertTrue(any("not consulted for masterplans" in d.detail
-                            for d in r.degradations))
+        self.assertEqual(r.decision.source, "rule_planner")
+        self.assertIsNone(r.decision.masterplan_composition)
+        self.assertTrue(any(
+            "LLM masterplan planning unavailable" in d.detail
+            and "fell back to fixed rule composition" in d.detail
+            for d in r.degradations))
 
-    def test_masterplan_auto_mode_names_llm_gap_not_silent(self):
-        # Increment 134: use_llm=None (auto) with PARTI_LLM_*
-        # configured must name the not-consulted gap too --
-        # previously only explicit use_llm=True did, so the
-        # auto masterplan looked like a silent fallback.
+    def test_masterplan_auto_mode_consults_and_names_fallback(self):
+        # Increment 135 (flips the 134 pin): auto mode with
+        # PARTI_LLM_* configured consults the LLM for the
+        # masterplan composition; failure is a named fallback,
+        # and explicit use_llm=False never calls it.
         env = {"PARTI_LLM_BASE_URL": "https://fake.invalid",
                "PARTI_LLM_API_KEY": "fake-not-a-key",
                "PARTI_LLM_MODEL": "fake-model"}
-        with mock.patch.dict(os.environ, env):
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(
+                    agent, "translate_masterplan_description",
+                    side_effect=LlmTransportError("fake down")) as mp:
             r = ArchitectSession("t5-auto").design(
                 DesignBrief(prompt="新中式建筑群"))
-        self.assertTrue(any("not consulted for masterplans" in d.detail
-                            for d in r.degradations))
-        self.assertTrue(any("not consulted for masterplans" in g
-                            for g in r.decision.capability_gaps))
-        # Explicit use_llm=False is the caller choosing rule:
-        # no gap named.
-        r2 = ArchitectSession("t5-off").design(
-            DesignBrief(prompt="新中式建筑群", use_llm=False))
-        self.assertFalse(any("not consulted for masterplans" in d.detail
+        self.assertEqual(mp.call_count, 1)
+        self.assertTrue(any(
+            "fell back to fixed rule composition" in d.detail
+            for d in r.degradations))
+        self.assertTrue(any(
+            "fell back to fixed rule composition" in g
+            for g in r.decision.capability_gaps))
+        with mock.patch.object(
+                agent, "translate_masterplan_description") as mp2:
+            r2 = ArchitectSession("t5-off").design(
+                DesignBrief(prompt="新中式建筑群", use_llm=False))
+        self.assertEqual(mp2.call_count, 0)
+        self.assertFalse(any("LLM masterplan" in d.detail
                              for d in r2.degradations))
 
     def test_rollback_preserves_seed_and_names_rederivation(self):

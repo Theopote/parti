@@ -32,6 +32,8 @@ from .ir import Degradation, Program, Site
 from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
                   translate_description)
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
+from .masterplan_llm import (composition_to_spec,
+                             translate_masterplan_description)
 from .site import SiteContext
 from .site_strategy import (derive_site_strategies,
                             site_strategy_disposition_receipt,
@@ -242,6 +244,12 @@ class PartiDecision:
     # so withheld gene knowledge is on the record. None when the
     # LLM was not consulted or the style has no gene set.
     gene_selection: Optional[dict] = None
+    # Increment 135: the LLM masterplan composition actually
+    # built from (layout, per-building intent + rationale,
+    # capability gaps), or None when the fixed rule composition
+    # ran. Rollback does not carry it: composition is not
+    # re-derived, the fixed composition runs and is named.
+    masterplan_composition: Optional[dict] = None
     # Increment 91: receipt for the site-strategy brief actually
     # put in the LLM prompt (strategy ids by status, chars,
     # entrance edge used and its source). None when the LLM was
@@ -1007,39 +1015,125 @@ class ArchitectSession:
         # supplied to an attempted LLM call.
         _site_prompt_entries = None
         if decision.is_masterplan:
-            # Increment 134: auto mode (use_llm=None with
-            # PARTI_LLM_* configured) counts too -- previously
-            # only an explicit use_llm=True named this gap, so
-            # an auto-mode masterplan left no trace that the LLM
-            # was never consulted and eval mislabelled it a
-            # silent fallback. Explicit use_llm=False is the
-            # caller choosing the rule planner: no gap named.
+            # Increment 135: the masterplan branch consults the
+            # LLM (step 1 of LLM masterplan planning): it reasons
+            # about layout + composition, solve_masterplan stays
+            # the checking/executing layer. Failure falls back to
+            # the fixed composition BY NAME; explicit use_llm=False
+            # is the caller choosing the rule planner, no gap.
             llm_would_consult = (
                 brief.use_llm if brief.use_llm is not None
                 else llm_configured())
-            if llm_would_consult:
+            composition = None
+            if llm_would_consult and not brief.prompt.strip():
                 gap_detail = (
-                    "LLM planning requested or auto-configured "
-                    "but not consulted for masterplans; "
-                    "deterministic rule planner used -- named "
-                    "capability gap, not a silent fallback")
+                    "LLM masterplan planning requested or "
+                    "auto-configured but prompt is empty; fixed "
+                    "rule composition used -- named capability "
+                    "gap, not a silent fallback")
                 degs.append(Degradation(
                     "capability_gap", "llm_planner", gap_detail))
                 decision.capability_gaps.append(gap_detail)
-            # The composition below is fixed: only Main Hall follows the
-            # decision typology, and decision.max_floors is not applied
-            # to any building. Name both instead of implying the brief
-            # determined the whole complex.
+            if llm_would_consult and brief.prompt.strip():
+                selection = select_genes_for_intent(
+                    decision.style_id, brief.prompt)
+                _gene_selection_obj = selection
+                if selection is not None:
+                    _supplied_partial_ids = [
+                        g.id for g in selection.selected
+                        if g.capability == "partial"]
+                    style_context = selection.brief
+                    decision.gene_selection = selection.to_dict()
+                    decision.assumptions.append(
+                        f"style genes: {selection.gene_set} "
+                        f"intent-retrieved subset "
+                        f"({len(selection.selected)} of "
+                        f"{len(selection.selected) + len(selection.not_selected_ids)} "
+                        f"genes, {len(style_context)} chars) "
+                        f"supplied to the LLM masterplan prompt "
+                        f"for style {decision.style_id!r}; not "
+                        f"selected: "
+                        f"{list(selection.not_selected_ids)}; "
+                        f"{len(selection.conflicts)} conflict "
+                        f"proposal(s) left unresolved for explicit "
+                        f"choice")
+                else:
+                    style_context = None
+                    decision.assumptions.append(
+                        f"style genes: no gene set yet for style "
+                        f"{decision.style_id!r}; LLM masterplan "
+                        f"prompt carries no style culture context")
+                decision.assumptions.append(
+                    "masterplan LLM prompt: brief, site size and "
+                    "style genes supplied; site strategies and "
+                    "iteration context not yet supplied to the "
+                    "masterplan prompt (named step-1 boundary)")
+                try:
+                    composition = translate_masterplan_description(
+                        brief.prompt, decision.site_width_m,
+                        decision.site_depth_m,
+                        style_context=style_context)
+                except (LlmConfigError, LlmTransportError,
+                        ProgramParseError) as exc:
+                    _llm_attempt_failed = True
+                    gap_detail = (
+                        f"LLM masterplan planning unavailable "
+                        f"({exc}); fell back to fixed rule "
+                        f"composition -- named, not silent")
+                    degs.append(Degradation(
+                        "capability_gap", "llm_planner", gap_detail))
+                    decision.capability_gaps.append(gap_detail)
+                    if decision.gene_selection is not None:
+                        decision.gene_selection[
+                            "consumed_by_fallback"] = False
+            if composition is not None:
+                _llm_consulted = True
+                decision.source = "llm_planner"
+                decision.masterplan_composition = (
+                    composition.to_dict())
+                _llm_gap_texts = [
+                    text for g in composition.capability_gaps
+                    for text in (g.detail, g.source_text)]
+                decision.capability_gaps = [
+                    g.detail for g in composition.capability_gaps]
+                for g in composition.capability_gaps:
+                    degs.append(Degradation(
+                        "capability_gap", "llm_planner", g.detail))
+                if composition.layout != decision.masterplan_layout:
+                    decision.assumptions.append(
+                        f"masterplan_layout: LLM composition chose "
+                        f"{composition.layout!r} over rule-resolved "
+                        f"{decision.masterplan_layout!r}; scene "
+                        f"built on the LLM layout")
+                    decision.masterplan_layout = composition.layout
+                decision.assumptions.append(
+                    f"masterplan composition: LLM-planned "
+                    f"{len(composition.buildings)} building(s) "
+                    f"({', '.join(b.name for b in composition.buildings)}); "
+                    f"rationale and per-building intent in "
+                    f"decision.masterplan_composition; interior "
+                    f"programs are example templates (named per "
+                    f"building), placement/spacing/coverage "
+                    f"measured by solve_masterplan")
+                spec, spec_degs = composition_to_spec(
+                    composition, decision.site_width_m,
+                    decision.site_depth_m, decision.style_id)
+                degs.extend(spec_degs)
+            else:
+                # Fixed composition: only Main Hall follows the
+                # decision typology. Named, never implied to be
+                # what the brief asked for.
+                decision.assumptions.append(
+                    "masterplan composition: fixed 4-building "
+                    f"program (Main Hall={decision.typology}, "
+                    "West Pavilion=l_wing, East Tea House=bar, "
+                    "South Gatehouse=bar); only Main Hall follows "
+                    "the decision typology")
+                spec = _masterplan_spec(decision)
             decision.assumptions.append(
-                "masterplan composition: fixed 4-building program "
-                f"(Main Hall={decision.typology}, West Pavilion=l_wing, "
-                "East Tea House=bar, South Gatehouse=bar); only Main Hall "
-                "follows the decision typology")
-            decision.assumptions.append(
-                f"max_floors: decision value {decision.max_floors} not "
-                "applied to masterplan buildings (each example program "
-                "keeps its own floor cap)")
-            spec = _masterplan_spec(decision)
+                f"max_floors: decision value {decision.max_floors} "
+                "not applied to masterplan buildings (each "
+                "program template keeps its own floor cap)")
             mp = solve_masterplan(spec, seed=brief.seed)
             scene = compile_masterplan_hybrid(mp)
             degs.extend(scene.degradations)
@@ -1334,7 +1428,10 @@ class ArchitectSession:
             _site_consulted = False
         elif decision.is_masterplan:
             _site_disp_entries = _final_site_entries
-            _site_disp_basis = "masterplan_llm_not_consulted"
+            _site_disp_basis = (
+                "masterplan_llm_consulted_site_strategies_"
+                "not_supplied" if _llm_consulted else
+                "masterplan_llm_not_consulted")
             _site_consulted = False
         elif brief.site_context is None:
             _site_disp_entries = []
@@ -1483,8 +1580,11 @@ class ArchitectSession:
                              "rerun_original_disposition_not_"
                              "carried" + _pf_suffix)
             elif decision.is_masterplan:
-                _pf_basis = ("masterplan_llm_not_consulted"
-                             + _pf_suffix)
+                _pf_basis = (
+                    "masterplan_llm_consulted_iteration_"
+                    "context_not_supplied" if _llm_consulted
+                    else "masterplan_llm_not_consulted"
+                ) + _pf_suffix
             elif not brief.prompt.strip():
                 _pf_basis = ("empty_prompt_no_iteration_"
                              "context_supplied_to_llm"
@@ -1582,7 +1682,13 @@ class ArchitectSession:
         # Basis mirrors the other disposition receipts; invalid
         # reports become named degradations so a fake claim
         # (gap gene, withheld gene) is visible, not filed away.
-        if _llm_consulted:
+        if _llm_consulted and decision.is_masterplan:
+            # Composition output has no gene-report channel yet;
+            # not_reported counts must not read as the planner
+            # declining to report through a channel it never had.
+            _sr_basis = ("masterplan_llm_consulted_no_gene_"
+                         "report_channel_yet")
+        elif _llm_consulted:
             _sr_basis = ("llm_gene_deepening_reports_checked_"
                          "against_supplied_partial_genes")
         elif _llm_attempt_failed:

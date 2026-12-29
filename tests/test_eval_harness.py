@@ -22,6 +22,7 @@ from parti.examples import house
 from parti.llm import (CapabilityGap, GapKind,
                        GeneDeepeningReport, LlmTransportError,
                        ProgramTranslation)
+from parti.masterplan_llm import parse_masterplan_json
 from parti.server import handle_eval_request
 
 # Increment 97: fake-provider contract for the llm recorded
@@ -1054,35 +1055,56 @@ class EvalHarnessTests(unittest.TestCase):
             ["partial_focus_unnamed_no_evidence_count"],
             it["partial_focus_count"])
 
-    def test_llm_masterplan_not_consulted_by_design_not_fallback(self):
-        # Increment 134: the classical-museum masterplan case
-        # never consults the LLM by design; labelling it
-        # silent_fallback (as the 2026-12-28 BYOK run did)
-        # misreads a named capability gap as a discipline
-        # failure. Zero provider calls is the proof.
+    def test_llm_masterplan_consulted_not_by_design(self):
+        # Increment 135 (flips the 134 pin): the masterplan
+        # branch now consults the LLM for composition, so the
+        # classical-museum case in llm mode is consulted like a
+        # single building -- source llm_planner, never
+        # not_consulted_by_design. Fake provider: contract only,
+        # not an LLM result.
         case = [c for c in FIXED_INTENT_SET
                 if c.case_id == "classical-museum-complex"][0]
+        composition = parse_masterplan_json(
+            '{"layout": "courtyard_complex",'
+            ' "rationale": "axis and plaza",'
+            ' "buildings": ['
+            '  {"name": "Main Hall", "typology": "bar",'
+            '   "style_id": "classical",'
+            '   "program_template": "office2",'
+            '   "rationale": "north anchor"},'
+            '  {"name": "West Wing", "typology": "l_wing",'
+            '   "style_id": "classical",'
+            '   "program_template": "office",'
+            '   "rationale": "frames plaza"}],'
+            ' "capability_gaps": []}')
         calls = []
 
-        def fake(*args, **kwargs):
+        def fake_mp(*args, **kwargs):
             calls.append(1)
-            raise LlmTransportError("must not be called")
+            return composition
+
+        def fake_single(*args, **kwargs):
+            raise LlmTransportError(
+                "single-building translator must not serve a "
+                "masterplan case")
 
         with mock.patch.dict(os.environ, _FAKE_LLM_ENV), \
+                mock.patch.object(
+                    agent, "translate_masterplan_description",
+                    fake_mp), \
                 mock.patch.object(agent, "translate_description",
-                                  fake):
+                                  fake_single):
             r = run_eval("llm", cases=[case])
-        self.assertEqual(calls, [])
+        self.assertGreaterEqual(len(calls), 1)
         honesty = r["cases"][0]["dimensions"]["honesty"]
-        self.assertEqual(honesty["llm_consultation"],
-                         "not_consulted_by_design")
-        self.assertTrue(honesty["not_consulted_by_design"])
+        self.assertEqual(honesty["llm_consultation"], "consulted")
+        self.assertTrue(honesty["source_matched"])
+        self.assertFalse(honesty["not_consulted_by_design"])
         self.assertFalse(honesty["silent_fallback_detected"])
-        self.assertGreaterEqual(honesty["capability_gap_count"], 1)
         summary = r["summary_by_dimension"]["honesty"]
         self.assertEqual(summary["silent_fallback_cases"], [])
         self.assertEqual(summary["not_consulted_by_design_cases"],
-                         ["classical-museum-complex"])
+                         [])
 
     def test_llm_fallback_fake_provider_named_not_consumed(self):
         r, calls = self._run_llm_fake_provider(

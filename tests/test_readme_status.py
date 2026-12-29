@@ -18,7 +18,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 class ReadmeStatusTests(unittest.TestCase):
     def test_status_date_and_increment_are_current(self):
-        self.assertIn("当前状态（2026-12-29，增量 134）", README)
+        self.assertIn("当前状态（2026-12-29，增量 135）", README)
         self.assertNotIn("当前状态（2026-12-26）", README)
 
     def test_stale_claims_removed(self):
@@ -39,7 +39,7 @@ class ReadmeStatusTests(unittest.TestCase):
             "CompiledGeometry 维持冻结走 Hybrid",
             "BYOK 真实 LLM 首跑已完成一次",
             "单体 7/7 无静默回退",
-            "总图 1 例按设计未咨询 LLM",
+            "总图 1 例当时按设计未咨询 LLM",
         ):
             self.assertIn(claim, README)
 

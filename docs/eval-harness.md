@@ -148,6 +148,11 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   architect auto 模式（use_llm=None 且 PARTI_LLM_* 已配置）
   总图同样记 capability_gap，显式 use_llm=False 不记。
   LLM 总图规划为队列下一项（SD 第一）。
+- 增量 135：LLM 总图规划第一步落地（见
+  [masterplan-llm.md](masterplan-llm.md)），总图分支现咨询 LLM
+  出 composition；`not_consulted_by_design` 改读具名
+  degradation 本身，总图例失败与单体同口径计
+  attempted_fell_back。首跑 7/7+总图未接入仍是当时的历史口径。
 - 增量 97：四维度（gene_selection / iteration_context /
   candidate_selection / site_strategy）的 llm 记录分支
   （`planner_recorded_*`、`recorded_matches_recomputed`、

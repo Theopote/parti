@@ -53,7 +53,8 @@ REQUIRED_ENV = ("PARTI_LLM_BASE_URL", "PARTI_LLM_API_KEY",
                 "PARTI_LLM_MODEL")
 # eval_harness provenance: llm mode makes up to five BYOK calls per
 # case (first round, iteration round, candidate probe round, site
-# probe round; masterplan rounds do not consult the LLM).
+# probe round; masterplan rounds consult the LLM for
+# composition since increment 135).
 MAX_CALLS_PER_CASE = 5
 ARCHIVE_SCHEMA = "parti-byok-eval-archive-v1"
 FAILURE_CATEGORIES = ("connection", "auth", "parse", "discipline",
@@ -293,9 +294,10 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
         "cost_status": "not_declared",
         "status": "blocked",
         "blocked_reasons": [],
-        "note": ("worst case assumes every round consults the LLM; "
-                 "masterplan rounds do not, so a real run may use "
-                 "fewer calls, never more than the cap allows"),
+        "note": ("worst case assumes every round consults the LLM "
+                 "(masterplan rounds included since increment "
+                 "135); a real run may use fewer calls, never "
+                 "more than the cap allows"),
     }
     if max_calls is None:
         plan["blocked_reasons"].append(
@@ -379,9 +381,10 @@ def build_byok_archive(result, readiness, plan, env=None,
         if honesty.get("silent_fallback_detected"):
             counts["discipline"] += 1
             discipline_cases.append(case.get("case_id"))
-        # Increment 134: not-consulted-by-design (masterplan
-        # branch never consults the LLM) is listed separately
-        # and never counts as a discipline failure.
+        # Increment 134/135: not-consulted-by-design (read from
+        # the named degradation; masterplan rounds consult the
+        # LLM since 135) is listed separately and never counts
+        # as a discipline failure.
         if honesty.get("not_consulted_by_design"):
             not_consulted_cases.append(case.get("case_id"))
     return {
