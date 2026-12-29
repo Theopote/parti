@@ -1,4 +1,4 @@
-# LLM 总图规划（增量 135，第一步）
+# LLM 总图规划（增量 135 第一步、136 供给上下文）
 
 ## 为什么
 
@@ -36,9 +36,13 @@
 - 每栋室内程序仍是四个示例模板（house/cafe/office/office2）
   之一，LLM 选模板、逐栋具名 "example template"——定制程序
   （每栋走单体 LLM 翻译）是下一步，不冒充已做。
-- 总图 prompt 供给 brief + 场地 + 风格基因；场地策略与迭代
-  上下文未供给，assumptions 与处置回执 basis 具名
-  （`masterplan_llm_consulted_site_strategies_not_supplied` 等）。
+- ~~总图 prompt 未供给场地策略与迭代上下文~~ 增量 136 已供给：
+  与单体同口径派生/裁剪/回执（`site_strategy_prompt` /
+  `iteration_context_prompt`），处置回执转真核对实际供给条目；
+  无 site_context / 无上一轮时缺席具名、不发明；回退固定
+  composition 时双回执标 `consumed_by_fallback=False`。
+  composition 仍无基因自报通道（prompt 明令不许发明字段，
+  深化表达不了走 capability_gaps）。
 - composition 无基因自报通道，basis 具名
   `masterplan_llm_consulted_no_gene_report_channel_yet`，
   not_reported 不读作规划者拒绝自报。
@@ -52,5 +56,4 @@
 
 1. 每栋定制程序：composition 选定的建筑逐栋走单体 LLM 翻译
    （调用数与费用封顶须先算清，BYOK 计划口径同步）。
-2. 场地策略 + 迭代上下文进总图 prompt，处置回执转真核对。
 3. BYOK 真跑扩例含总图例（等 key 插队）。

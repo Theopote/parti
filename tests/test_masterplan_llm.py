@@ -11,7 +11,8 @@ from unittest import mock
 
 import parti.architect_agent as agent
 from parti.architect_agent import ArchitectSession, DesignBrief
-from parti.llm import LlmConfig, LlmTransportError
+from parti.llm import LlmConfig, LlmConfigError, LlmTransportError
+from parti.site import NeighborBuilding, Setbacks, SiteContext
 from parti.masterplan import solve_masterplan
 from parti.masterplan_llm import (
     MasterplanParseError, build_masterplan_messages,
@@ -161,8 +162,10 @@ class ArchitectWiringTests(unittest.TestCase):
                             for d in r.degradations))
         joined = "\n".join(r.decision.assumptions)
         self.assertIn("LLM-planned 3 building(s)", joined)
-        self.assertIn("site strategies and iteration context "
-                      "not yet supplied", joined)
+        # Increment 136: no site_context / previous round --
+        # absence named, none invented (was "not yet supplied").
+        self.assertIn("no site_context supplied", joined)
+        self.assertIn("carries no iteration context", joined)
         self.assertEqual(
             r.decision.gene_deepening_self_report["basis"],
             "masterplan_llm_consulted_no_gene_report_channel_yet")
@@ -180,6 +183,99 @@ class ArchitectWiringTests(unittest.TestCase):
                          "courtyard_complex")
         self.assertTrue(any("LLM composition chose" in a
                             for a in r.decision.assumptions))
+
+
+class ContextSupplyTests(unittest.TestCase):
+    """Increment 136: site strategies + iteration context join
+    the masterplan prompt; disposition receipts check what was
+    actually supplied instead of enumerating not_consulted."""
+
+    def test_messages_carry_contexts_and_refuse_empty(self):
+        msgs = build_masterplan_messages(
+            "建筑群", 48.0, 42.0, site_strategy_context="STRAT",
+            iteration_context="ITER")
+        system = msgs[0]["content"]
+        self.assertIn("STRAT", system)
+        self.assertIn("name the strategy id", system)
+        self.assertIn("ITER", system)
+        self.assertIn("no gene_deepening_reports", system)
+        for kw in ("style_context", "site_strategy_context",
+                   "iteration_context"):
+            with self.assertRaises(ValueError):
+                build_masterplan_messages(
+                    "建筑群", 48.0, 42.0, **{kw: "  "})
+
+    def _ctx(self):
+        return SiteContext(
+            48, 42, setbacks=Setbacks(south=4, north=1, east=1,
+                                      west=1),
+            street_edges=("south",),
+            preferred_main_orientation="S", max_coverage=0.5)
+
+    def test_site_strategies_supplied_and_disposition_checked(self):
+        comp = parse_masterplan_json(json.dumps(_GOOD))
+        captured = {}
+
+        def fake(prompt, w, d, style_context=None,
+                 site_strategy_context=None,
+                 iteration_context=None):
+            captured["site"] = site_strategy_context
+            captured["iter"] = iteration_context
+            return comp
+
+        tower = NeighborBuilding("SouthTower", 5, -20, 15, -6, 30)
+        with mock.patch.object(
+                agent, "translate_masterplan_description", fake):
+            r = ArchitectSession("mp-ctx").design(DesignBrief(
+                prompt="新中式建筑群", use_llm=True,
+                site_width_m=48.0, site_depth_m=42.0,
+                site_context=self._ctx(), site_neighbors=[tower],
+                entrance_edge="south", view_compass="S"))
+        self.assertIn("borrow_view_s_blocked", captured["site"])
+        self.assertIsNotNone(r.decision.site_strategy_prompt)
+        disp = r.decision.site_strategy_disposition
+        self.assertEqual(
+            disp["basis"],
+            "llm_capability_gaps_checked_for_strategy_id")
+        self.assertEqual(disp["counts"]["not_consulted"], 0)
+
+    def test_second_round_carries_iteration_context(self):
+        comp = parse_masterplan_json(json.dumps(_GOOD))
+        captured = []
+
+        def fake(prompt, w, d, style_context=None,
+                 site_strategy_context=None,
+                 iteration_context=None):
+            captured.append(iteration_context)
+            return comp
+
+        session = ArchitectSession("mp-iter")
+        brief = DesignBrief(prompt="新中式建筑群", use_llm=True,
+                            site_width_m=48.0, site_depth_m=42.0)
+        with mock.patch.object(
+                agent, "translate_masterplan_description", fake):
+            session.design(brief)
+            r2 = session.design(brief)
+        self.assertIsNone(captured[0])
+        self.assertIsNotNone(captured[1])
+        self.assertIsNotNone(r2.decision.iteration_context_prompt)
+
+    def test_fallback_marks_contexts_not_consumed(self):
+        with mock.patch.object(
+                agent, "translate_masterplan_description",
+                side_effect=LlmConfigError("no key")):
+            r = ArchitectSession("mp-fb").design(DesignBrief(
+                prompt="新中式建筑群", use_llm=True,
+                site_width_m=48.0, site_depth_m=42.0,
+                site_context=self._ctx(), entrance_edge="south"))
+        self.assertEqual(
+            r.decision.site_strategy_prompt["consumed_by_fallback"],
+            False)
+        joined = "\n".join(r.decision.assumptions)
+        self.assertIn("fixed-composition fallback did not "
+                      "consume it", joined)
+        disp = r.decision.site_strategy_disposition
+        self.assertIn("did_not_consume", disp["basis"])
 
 
 if __name__ == "__main__":

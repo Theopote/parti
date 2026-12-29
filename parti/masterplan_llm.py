@@ -271,10 +271,28 @@ capability_gaps -- never silently drop it, never invent fields. \
 Unknown fields are rejected."""
 
 
+def _checked_context(name, value):
+    if value is not None and (not isinstance(value, str)
+                              or not value.strip()):
+        raise ValueError(f"{name} must be a non-empty string or None")
+    return value
+
+
 def build_masterplan_messages(description: str, site_width_m: float,
                               site_depth_m: float,
-                              style_context: Optional[str] = None
+                              style_context: Optional[str] = None,
+                              site_strategy_context: Optional[str] = None,
+                              iteration_context: Optional[str] = None
                               ) -> list:
+    """Messages for one masterplan translation (increment 136 adds
+    the site-strategy and iteration briefs the single-building
+    prompt has carried since increments 91/92; before that the
+    masterplan LLM composed without the site analysis or the
+    previous round, named as a step-1 boundary). An empty context
+    of any kind is refused by name instead of silently dropped."""
+    _checked_context("style_context", style_context)
+    _checked_context("site_strategy_context", site_strategy_context)
+    _checked_context("iteration_context", iteration_context)
     system = (MASTERPLAN_SYSTEM_PROMPT
               .replace("__TYPOLOGIES__", ", ".join(TYPOLOGIES))
               .replace("__STYLES__", ", ".join(sorted(PRESETS))))
@@ -282,6 +300,30 @@ def build_masterplan_messages(description: str, site_width_m: float,
         system += ("\n\nStyle culture genes for the resolved style "
                    "(design knowledge to reason with, not a "
                    "checklist to recite):\n" + style_context)
+    if site_strategy_context:
+        system += (
+            "\n\nSite analysis strategies for this plot follow. "
+            "Apply them with judgement to the composition (layout "
+            "choice, which building carries the principal role, "
+            "how the complex meets street, sun, wind and "
+            "neighbours); do not silently resolve a conflict "
+            "entry or invent a blocked entry's missing fact -- "
+            "name the strategy id in capability_gaps instead.\n\n"
+            + site_strategy_context)
+    if iteration_context:
+        system += (
+            "\n\nIteration context for this session follows. "
+            "Treat the partial genes as this round's design "
+            "focus at complex level: name a partial gene id in "
+            "capability_gaps only if the composition cannot "
+            "deepen it or leans on its missing part, never fake "
+            "a gap gene (name its id in capability_gaps if the "
+            "composition leans on it), and do not silently "
+            "switch to a non-selected candidate's strategy. The "
+            "composition schema has no gene_deepening_reports "
+            "field -- do not invent one; a deepening you cannot "
+            "express in layout/buildings/rationale belongs in "
+            "capability_gaps.\n\n" + iteration_context)
     user = (f"Site: {site_width_m:g}m wide (west-east) x "
             f"{site_depth_m:g}m deep (south-north), street edge "
             f"south.\nBrief: {description}")
@@ -293,7 +335,9 @@ def translate_masterplan_description(
         description: str, site_width_m: float, site_depth_m: float,
         config: Optional[LlmConfig] = None,
         transport: Optional[Transport] = None,
-        style_context: Optional[str] = None
+        style_context: Optional[str] = None,
+        site_strategy_context: Optional[str] = None,
+        iteration_context: Optional[str] = None
         ) -> MasterplanComposition:
     """Translate a brief into a MasterplanComposition via BYOK LLM.
 
@@ -308,7 +352,9 @@ def translate_masterplan_description(
     payload = {"model": cfg.model,
                "messages": build_masterplan_messages(
                    description, site_width_m, site_depth_m,
-                   style_context=style_context),
+                   style_context=style_context,
+                   site_strategy_context=site_strategy_context,
+                   iteration_context=iteration_context),
                "temperature": 0}
     send = transport if transport is not None else _urllib_transport
     response = send(cfg, payload)

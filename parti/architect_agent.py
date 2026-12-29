@@ -1063,16 +1063,100 @@ class ArchitectSession:
                         f"style genes: no gene set yet for style "
                         f"{decision.style_id!r}; LLM masterplan "
                         f"prompt carries no style culture context")
-                decision.assumptions.append(
-                    "masterplan LLM prompt: brief, site size and "
-                    "style genes supplied; site strategies and "
-                    "iteration context not yet supplied to the "
-                    "masterplan prompt (named step-1 boundary)")
+                # Increment 136: site strategies and iteration
+                # context join the masterplan prompt (the
+                # single-building prompt has carried both since
+                # increments 91/92). Same derivation/receipts as
+                # that path, so the disposition receipts below
+                # check the entries actually supplied instead of
+                # enumerating them not_consulted.
+                site_strategy_context = None
+                if brief.site_context is not None:
+                    pre = derive_site_strategies(
+                        brief.site_context,
+                        neighbors=brief.site_neighbors,
+                        entrance_edge=brief.entrance_edge,
+                        view_compass=brief.view_compass,
+                        terrain_drop_m=brief.terrain_drop_m,
+                        terrain_high_edge=brief.terrain_high_edge)
+                    site_strategy_context = strategy_brief(pre)
+                    _site_prompt_entries = list(pre.strategies)
+                    by_status = {
+                        st: [e.id for e in pre.strategies
+                             if e.status == st]
+                        for st in ("proposed", "conflict",
+                                   "blocked")}
+                    decision.site_strategy_prompt = {
+                        "supplied_to_llm_prompt": True,
+                        "chars": len(site_strategy_context),
+                        "strategy_ids_by_status": by_status,
+                        "entrance_edge_used": brief.entrance_edge,
+                        "entrance_source": (
+                            "caller-stated"
+                            if brief.entrance_edge is not None
+                            else "not stated before LLM call"),
+                        "note": ("final decision.site_strategies "
+                                 "is re-derived after compilation "
+                                 "and may differ if the entrance "
+                                 "edge differs from the one used "
+                                 "here; conflict/blocked entries "
+                                 "were not auto-resolved"),
+                    }
+                    decision.assumptions.append(
+                        f"site strategies: {len(pre.strategies)} "
+                        f"entr"
+                        f"{'y' if len(pre.strategies) == 1 else 'ies'} "
+                        f"({len(site_strategy_context)} chars, "
+                        f"proposed {len(by_status['proposed'])}/"
+                        f"conflict {len(by_status['conflict'])}/"
+                        f"blocked {len(by_status['blocked'])}) "
+                        f"supplied to the LLM masterplan prompt "
+                        f"with basis and not_claimed; entrance "
+                        f"edge {brief.entrance_edge!r} "
+                        f"({decision.site_strategy_prompt['entrance_source']})")
+                else:
+                    decision.assumptions.append(
+                        "site strategies: no site_context supplied; "
+                        "LLM masterplan prompt carries no "
+                        "site-strategy context (none invented)")
+                selected_gene_ids = (
+                    decision.gene_selection["selected_ids"]
+                    if decision.gene_selection is not None
+                    else None)
+                iteration_context, iteration_receipt = (
+                    iteration_brief(
+                        decision.proposal_context,
+                        decision.candidate_comparison,
+                        current_style_id=decision.style_id,
+                        selected_gene_ids=selected_gene_ids,
+                        candidate_source=(
+                            decision
+                            .candidate_comparison_source)))
+                if iteration_receipt is not None:
+                    decision.iteration_context_prompt = (
+                        iteration_receipt)
+                    decision.assumptions.append(
+                        "iteration context: "
+                        f"{iteration_receipt['sources']} "
+                        f"({iteration_receipt['chars']} chars) "
+                        "supplied to the LLM masterplan prompt "
+                        "trimmed by the intent subset; gap genes "
+                        "in full, expressed ids and candidate "
+                        "metrics withheld to the decision record")
+                else:
+                    decision.assumptions.append(
+                        "iteration context: no previous gene "
+                        "audit and no candidate selection in "
+                        "this session; LLM masterplan prompt "
+                        "carries no iteration context (none "
+                        "invented)")
                 try:
                     composition = translate_masterplan_description(
                         brief.prompt, decision.site_width_m,
                         decision.site_depth_m,
-                        style_context=style_context)
+                        style_context=style_context,
+                        site_strategy_context=site_strategy_context,
+                        iteration_context=iteration_context)
                 except (LlmConfigError, LlmTransportError,
                         ProgramParseError) as exc:
                     _llm_attempt_failed = True
@@ -1086,6 +1170,23 @@ class ArchitectSession:
                     if decision.gene_selection is not None:
                         decision.gene_selection[
                             "consumed_by_fallback"] = False
+                    if decision.site_strategy_prompt is not None:
+                        decision.site_strategy_prompt[
+                            "consumed_by_fallback"] = False
+                        decision.assumptions.append(
+                            "site strategies: brief was supplied "
+                            "to the attempted LLM masterplan call "
+                            "only; the fixed-composition fallback "
+                            "did not consume it")
+                    if decision.iteration_context_prompt is not None:
+                        decision.iteration_context_prompt[
+                            "consumed_by_fallback"] = False
+                        decision.assumptions.append(
+                            "iteration context: brief was "
+                            "supplied to the attempted LLM "
+                            "masterplan call only; the "
+                            "fixed-composition fallback did not "
+                            "consume it")
             if composition is not None:
                 _llm_consulted = True
                 decision.source = "llm_planner"
@@ -1428,9 +1529,13 @@ class ArchitectSession:
             _site_consulted = False
         elif decision.is_masterplan:
             _site_disp_entries = _final_site_entries
+            # Increment 136: a consulted masterplan with
+            # site_context supplies strategies and is checked
+            # above; reaching here consulted means no
+            # site_context was given, named as such.
             _site_disp_basis = (
-                "masterplan_llm_consulted_site_strategies_"
-                "not_supplied" if _llm_consulted else
+                "masterplan_llm_consulted_no_site_context_"
+                "supplied" if _llm_consulted else
                 "masterplan_llm_not_consulted")
             _site_consulted = False
         elif brief.site_context is None:
