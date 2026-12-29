@@ -1316,3 +1316,248 @@ class SculptSession:
         self.version += 1
         return {"status": "redone", "version": self.version,
                 "recipe": self.recipe.to_dict(), "notes": []}
+
+
+# Increment 146 (WP-6): async send + scene-swap contract, the last
+# named remainder from increment 141 (throttle decides *when* a live
+# increment may go; 145 merged its undo step; nothing yet said what
+# happens when the recompile round trip is slower than the hand).
+# Failure modes this pins by name, none of them silent:
+# - a second due increment while one is in flight must not launch a
+#   parallel request whose response could land after a newer scene
+#   (stale scene overwriting fresh geometry); it queues as pending,
+#   and pending increments *accumulate* -- replacing the pending
+#   delta with the newest one would silently lose the middle of the
+#   drag, because these are increments, not absolute positions.
+# - a response that is not the in-flight sequence (duplicate, late,
+#   or from a cancelled drag) never swaps the scene; it is named
+#   discarded, with the reason.
+# - a rejected/failed response keeps the current scene by name and
+#   still promotes the pending increment, naming that the rejected
+#   delta was not applied so the drag total diverges from the hand.
+# - cancel does not pretend the in-flight request never happened:
+#   the backend may already have applied it, so the inverse owed
+#   grows by name when its response arrives applied.
+# Borrowed, critically assessed: latest-wins request coalescing from
+# UI search-as-you-type (adapted: single in flight + accumulated
+# pending; rejected in its usual form, where pending replaces --
+# correct for absolute queries, lossy for delta increments);
+# sequence-number stale-response rejection from network protocols
+# (adopted). The gate sends nothing and swaps nothing itself: a
+# receipt says send_now / swap_scene, the UE caller does both, and
+# that wiring plus real-machine feel stay named pending.
+
+
+class LiveSceneSwapGate:
+    """One in-flight live recompile; pending deltas accumulate."""
+
+    def __init__(self, drag_id: str):
+        if not isinstance(drag_id, str) or not drag_id.strip():
+            raise ValueError(
+                "drag_id must be a non-empty string naming the "
+                f"drag (it is also the undo coalesce_key), got "
+                f"{drag_id!r}")
+        self.drag_id = drag_id
+        self._next_seq = 1
+        self._in_flight = None  # (seq, delta)
+        self._pending_delta = 0.0
+        self._pending_count = 0
+        self._cancelled = False
+        self._cancelled_seq = None
+        self.applied_scene_seq = None
+        self.applied_delta_total = 0.0
+        self.inverse_owed = 0.0
+        self.submitted = 0
+        self.coalesced_pending = 0
+        self.discarded_responses = 0
+
+    def _receipt(self, status, notes, **extra):
+        out = {
+            "schema": "parti-live-scene-swap-v1",
+            "status": status,
+            "drag_id": self.drag_id,
+            "in_flight_seq": (self._in_flight[0]
+                              if self._in_flight else None),
+            "pending_delta": round(self._pending_delta, 6),
+            "pending_count": self._pending_count,
+            "applied_scene_seq": self.applied_scene_seq,
+            "applied_delta_total": round(
+                self.applied_delta_total, 6),
+            "inverse_owed": round(self.inverse_owed, 6),
+            "submitted": self.submitted,
+            "coalesced_pending": self.coalesced_pending,
+            "discarded_responses": self.discarded_responses,
+            "notes": notes + [
+                "gate decision only: nothing was sent or swapped "
+                "by this receipt; send_now/swap_scene are the UE "
+                "caller's to perform, wiring not yet in the "
+                "viewport"],
+        }
+        out.update(extra)
+        return out
+
+    def submit(self, delta) -> dict:
+        """Offer one due live increment (delta_since_last_due)."""
+        if self._cancelled:
+            raise ValueError(
+                f"cannot submit to cancelled gate for drag "
+                f"{self.drag_id!r}; one gate per drag")
+        delta = _check_finite_number("delta", delta)
+        if delta == 0:
+            return self._receipt(
+                "noop_zero_delta_not_sent",
+                ["zero increment is not sent and does not queue"],
+                send_now=None)
+        self.submitted += 1
+        if self._in_flight is not None:
+            self._pending_delta = round(
+                self._pending_delta + delta, 6)
+            self._pending_count += 1
+            if self._pending_count > 1:
+                self.coalesced_pending += 1
+            return self._receipt(
+                "queued_pending_accumulated",
+                [f"seq {self._in_flight[0]} still in flight; "
+                 "increment queued and accumulated into "
+                 f"pending_delta {round(self._pending_delta, 6)} "
+                 "(increments accumulate, never replace -- "
+                 "replacing would lose the middle of the drag); "
+                 "no parallel request is launched, so no stale "
+                 "scene can land after a newer one"],
+                send_now=None)
+        seq = self._next_seq
+        self._next_seq += 1
+        self._in_flight = (seq, delta)
+        return self._receipt(
+            "send_now",
+            [f"send increment {round(delta, 6)} as seq {seq} "
+             f"with coalesce_key {self.drag_id!r}"],
+            send_now={"seq": seq, "delta": round(delta, 6),
+                      "coalesce_key": self.drag_id})
+
+    def _promote_pending(self):
+        """Return send_now for accumulated pending, or None."""
+        if self._pending_count == 0 or self._pending_delta == 0:
+            if self._pending_count:
+                note = ("pending increments accumulated to zero; "
+                        "nothing left to send, named not dropped "
+                        "silently")
+            else:
+                note = None
+            self._pending_delta = 0.0
+            self._pending_count = 0
+            return None, note
+        seq = self._next_seq
+        self._next_seq += 1
+        delta = self._pending_delta
+        count = self._pending_count
+        self._in_flight = (seq, delta)
+        self._pending_delta = 0.0
+        self._pending_count = 0
+        return ({"seq": seq, "delta": round(delta, 6),
+                 "coalesce_key": self.drag_id},
+                f"{count} pending increment(s) promoted as one "
+                f"send, seq {seq}, accumulated delta "
+                f"{round(delta, 6)}")
+
+    def complete(self, seq, outcome: str) -> dict:
+        """Record a backend response; only in-flight may swap."""
+        if (isinstance(seq, bool) or not isinstance(seq, int)
+                or seq < 1):
+            raise ValueError(f"seq must be a positive int, got "
+                             f"{seq!r}")
+        if outcome not in ("applied", "rejected", "failed"):
+            raise ValueError(
+                "outcome must be applied/rejected/failed, got "
+                f"{outcome!r}; an unclassified response cannot "
+                "swap the scene")
+        if seq == self._cancelled_seq:
+            self.discarded_responses += 1
+            notes = [f"response for cancelled seq {seq} "
+                     "discarded by name; scene not swapped"]
+            if outcome == "applied":
+                delta = self._cancelled_delta
+                self.inverse_owed = round(
+                    self.inverse_owed - delta, 6)
+                notes.append(
+                    f"backend had already applied {round(delta, 6)}"
+                    " before the cancel landed; discarding the "
+                    "response does not undo it, inverse_owed "
+                    f"grows to {round(self.inverse_owed, 6)}")
+            self._cancelled_seq = None
+            return self._receipt("discarded_cancelled_response",
+                                 notes, swap_scene=False,
+                                 send_now=None)
+        if self._in_flight is None or seq != self._in_flight[0]:
+            self.discarded_responses += 1
+            return self._receipt(
+                "discarded_stale_response",
+                [f"response seq {seq} is not the in-flight seq "
+                 f"({self._in_flight[0] if self._in_flight else None}"
+                 "); duplicate/late responses never swap the "
+                 "scene over newer geometry"],
+                swap_scene=False, send_now=None)
+        _, delta = self._in_flight
+        self._in_flight = None
+        notes = []
+        if outcome == "applied":
+            self.applied_scene_seq = seq
+            self.applied_delta_total = round(
+                self.applied_delta_total + delta, 6)
+            status = "swap_scene"
+            notes.append(
+                f"seq {seq} applied; swap the viewport scene to "
+                "this response (applied seqs strictly increase, "
+                "a stale scene cannot overwrite it)")
+        else:
+            status = f"scene_kept_{outcome}"
+            notes.append(
+                f"seq {seq} {outcome}; current scene kept by "
+                f"name, increment {round(delta, 6)} was not "
+                "applied, so the applied total diverges from "
+                "the hand by that amount until a later "
+                "increment covers it")
+        send_now, promote_note = self._promote_pending()
+        if promote_note:
+            notes.append(promote_note)
+        return self._receipt(status, notes,
+                             swap_scene=(outcome == "applied"),
+                             send_now=send_now)
+
+    def cancel(self) -> dict:
+        """Cancel the drag; name what is still owed, honestly."""
+        if self._cancelled:
+            raise ValueError(
+                f"gate for drag {self.drag_id!r} already "
+                "cancelled; one gate per drag")
+        self._cancelled = True
+        notes = []
+        if self._pending_count:
+            notes.append(
+                f"{self._pending_count} pending increment(s) "
+                f"totalling {round(self._pending_delta, 6)} "
+                "dropped unsent by name")
+            self._pending_delta = 0.0
+            self._pending_count = 0
+        if self._in_flight is not None:
+            self._cancelled_seq, self._cancelled_delta = \
+                self._in_flight
+            self._in_flight = None
+            notes.append(
+                f"seq {self._cancelled_seq} is still in flight; "
+                "its outcome is unknown at cancel time -- if "
+                "the backend applied it, complete() will grow "
+                "inverse_owed by name when the response arrives")
+        self.inverse_owed = round(-self.applied_delta_total, 6) \
+            if self.applied_delta_total else self.inverse_owed
+        if self.applied_delta_total:
+            notes.append(
+                f"already-swapped increments total "
+                f"{round(self.applied_delta_total, 6)}; caller "
+                f"owes inverse {round(self.inverse_owed, 6)} "
+                "(or one undo of the coalesced step) to restore "
+                "the pre-drag recipe")
+        if not notes:
+            notes.append("nothing sent, nothing owed")
+        return self._receipt("cancelled", notes, swap_scene=False,
+                             send_now=None)

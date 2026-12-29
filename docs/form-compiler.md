@@ -260,3 +260,31 @@ Python 契约一半，UE 异步发送/场景替换仍具名待真机：
 边界：契约只管撤销步粒度，不发送不重编译；UE 侧异步发送、
 场景替换与真机撤销手感待 Navi UE 5.8.4；LLM 真跑待
 BYOK key。
+
+## 增量 146：WP-6 异步发送/场景替换契约（第八步）
+
+增量 141 具名的最后一项余项：节流决定何时可发、145 合并撤销
+步，但重编译往返慢于手速时发生什么此前未定。本增量落 Python
+契约一半，UE 调用方执行发送/替换仍具名待真机：
+
+- `LiveSceneSwapGate(drag_id)`（schema
+  `parti-live-scene-swap-v1`，drag_id 即撤销 coalesce_key）：
+  单在途——在途时新 due 增量不并行发送（防旧场景后到覆盖新
+  几何），排队为 pending 且增量**累积**不替换（借 UI
+  search-as-you-type 的 latest-wins 并批判修正：绝对查询可
+  替换，增量替换会静默丢拖拽中段）；在途完成时 pending 合并
+  为一次发送，累积为零具名不发。
+- `complete(seq, outcome)`：只有在途 seq 的 applied 响应可
+  `swap_scene`（applied seq 严格递增）；重复/迟到响应具名
+  `discarded_stale_response` 永不换场景；rejected/failed 具名
+  保留当前场景、仍提升 pending 并明说被拒增量未应用、与手
+  的总量分叉。坏 seq/outcome 具名拒绝且不消费在途。
+- `cancel()` 不假装在途请求没发生：pending 丢弃具名、已换
+  场景增量给出逆增量 `inverse_owed`、在途结果未知具名；其
+  响应后到且已 applied 时丢弃响应但逆增量具名增长（丢响应
+  不等于撤销后端已应用的增量）。零增量具名不发，取消后
+  submit 具名拒绝。
+
+边界：门自身不发送不替换，`send_now`/`swap_scene` 由 UE
+调用方执行，接线与真机手感待 Navi UE 5.8.4；LLM 真跑待
+BYOK key。
