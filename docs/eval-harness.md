@@ -136,6 +136,18 @@ architect planner，确定性检查按维度分列打分，**永不合并总分*
   无 key 时整单 `blocked` 并点名原因，一例不跑——绝不把 rule
   planner 的分数贴 LLM 标签。中途回退 rule 的个例在 honesty
   维度点名 `silent_fallback_detected`。
+- 增量 134：总图例在 `llm` 模式下是
+  `not_consulted_by_design`（总图分支按设计不咨询 LLM、固定
+  composition，具名 capability_gap），**不是**静默回退——
+  2026-12-28 BYOK 首跑把古典美术馆例标 silent_fallback 属
+  误标，真跑口径应读单体 7/7 无静默回退、总图 0/1 未接入。
+  honesty 维度 `llm_consultation` 四态分列（consulted /
+  attempted_fell_back_to_rule / not_consulted_by_design /
+  not_applicable_rule_mode），汇总与 BYOK 留档
+  `not_consulted_by_design_cases` 单列、不计纪律失败；
+  architect auto 模式（use_llm=None 且 PARTI_LLM_* 已配置）
+  总图同样记 capability_gap，显式 use_llm=False 不记。
+  LLM 总图规划为队列下一项（SD 第一）。
 - 增量 97：四维度（gene_selection / iteration_context /
   candidate_selection / site_strategy）的 llm 记录分支
   （`planner_recorded_*`、`recorded_matches_recomputed`、

@@ -6,6 +6,7 @@ brief did not determine must appear in ``decision.assumptions`` (or
 errors rather than quietly replaced defaults.
 """
 import math
+import os
 import unittest
 from unittest import mock
 
@@ -157,6 +158,28 @@ class TestSessionExecutionHonesty(unittest.TestCase):
         self.assertIn("not applied to masterplan buildings", joined)
         self.assertTrue(any("not consulted for masterplans" in d.detail
                             for d in r.degradations))
+
+    def test_masterplan_auto_mode_names_llm_gap_not_silent(self):
+        # Increment 134: use_llm=None (auto) with PARTI_LLM_*
+        # configured must name the not-consulted gap too --
+        # previously only explicit use_llm=True did, so the
+        # auto masterplan looked like a silent fallback.
+        env = {"PARTI_LLM_BASE_URL": "https://fake.invalid",
+               "PARTI_LLM_API_KEY": "fake-not-a-key",
+               "PARTI_LLM_MODEL": "fake-model"}
+        with mock.patch.dict(os.environ, env):
+            r = ArchitectSession("t5-auto").design(
+                DesignBrief(prompt="新中式建筑群"))
+        self.assertTrue(any("not consulted for masterplans" in d.detail
+                            for d in r.degradations))
+        self.assertTrue(any("not consulted for masterplans" in g
+                            for g in r.decision.capability_gaps))
+        # Explicit use_llm=False is the caller choosing rule:
+        # no gap named.
+        r2 = ArchitectSession("t5-off").design(
+            DesignBrief(prompt="新中式建筑群", use_llm=False))
+        self.assertFalse(any("not consulted for masterplans" in d.detail
+                             for d in r2.degradations))
 
     def test_rollback_preserves_seed_and_names_rederivation(self):
         s = ArchitectSession("t6")

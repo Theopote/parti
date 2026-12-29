@@ -1007,11 +1007,25 @@ class ArchitectSession:
         # supplied to an attempted LLM call.
         _site_prompt_entries = None
         if decision.is_masterplan:
-            if brief.use_llm:
+            # Increment 134: auto mode (use_llm=None with
+            # PARTI_LLM_* configured) counts too -- previously
+            # only an explicit use_llm=True named this gap, so
+            # an auto-mode masterplan left no trace that the LLM
+            # was never consulted and eval mislabelled it a
+            # silent fallback. Explicit use_llm=False is the
+            # caller choosing the rule planner: no gap named.
+            llm_would_consult = (
+                brief.use_llm if brief.use_llm is not None
+                else llm_configured())
+            if llm_would_consult:
+                gap_detail = (
+                    "LLM planning requested or auto-configured "
+                    "but not consulted for masterplans; "
+                    "deterministic rule planner used -- named "
+                    "capability gap, not a silent fallback")
                 degs.append(Degradation(
-                    "capability_gap", "llm_planner",
-                    "LLM planning requested but not consulted for "
-                    "masterplans; deterministic rule planner used"))
+                    "capability_gap", "llm_planner", gap_detail))
+                decision.capability_gaps.append(gap_detail)
             # The composition below is fixed: only Main Hall follows the
             # decision typology, and decision.max_floors is not applied
             # to any building. Name both instead of implying the brief

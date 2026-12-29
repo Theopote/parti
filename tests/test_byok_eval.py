@@ -153,6 +153,10 @@ class TestArchive(unittest.TestCase):
                 {"case_id": "b", "status": "ok",
                  "dimensions": {"honesty": {
                      "silent_fallback_detected": True}}},
+                {"case_id": "c", "status": "ok",
+                 "dimensions": {"honesty": {
+                     "silent_fallback_detected": False,
+                     "not_consulted_by_design": True}}},
             ],
         }
 
@@ -166,6 +170,10 @@ class TestArchive(unittest.TestCase):
             archive["failure_class_counts"]["discipline"], 1)
         self.assertEqual(
             archive["discipline_silent_fallback_cases"], ["b"])
+        # Increment 134: not-consulted-by-design listed
+        # separately, never a discipline failure.
+        self.assertEqual(
+            archive["not_consulted_by_design_cases"], ["c"])
         self.assertNotIn(FAKE_KEY, json.dumps(archive))
 
     def test_rule_result_refused_under_llm_label(self):

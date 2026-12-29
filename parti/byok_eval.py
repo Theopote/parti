@@ -370,6 +370,7 @@ def build_byok_archive(result, readiness, plan, env=None,
             "PARTI_LLM_API_KEY value; keys never enter an archive")
     counts = {category: 0 for category in FAILURE_CATEGORIES}
     discipline_cases = []
+    not_consulted_cases = []
     for case in result.get("cases", []):
         if case.get("status") == "error" and case.get("error"):
             counts[classify_llm_failure(case["error"])
@@ -378,6 +379,11 @@ def build_byok_archive(result, readiness, plan, env=None,
         if honesty.get("silent_fallback_detected"):
             counts["discipline"] += 1
             discipline_cases.append(case.get("case_id"))
+        # Increment 134: not-consulted-by-design (masterplan
+        # branch never consults the LLM) is listed separately
+        # and never counts as a discipline failure.
+        if honesty.get("not_consulted_by_design"):
+            not_consulted_cases.append(case.get("case_id"))
     return {
         "schema": ARCHIVE_SCHEMA,
         "label": ("BYOK LLM eval result (PARTI_LLM_*); keep separate "
@@ -393,6 +399,7 @@ def build_byok_archive(result, readiness, plan, env=None,
         "provenance": provenance,
         "failure_class_counts": counts,
         "discipline_silent_fallback_cases": discipline_cases,
+        "not_consulted_by_design_cases": not_consulted_cases,
         "summary_by_dimension": result.get("summary_by_dimension"),
         "cases": result.get("cases", []),
         "boundary": ("archive records what the run produced; a "
@@ -454,6 +461,7 @@ def build_blocked_byok_archive(readiness, plan, selection=None,
         "failure_class_counts": {category: 0
                                  for category in FAILURE_CATEGORIES},
         "discipline_silent_fallback_cases": [],
+        "not_consulted_by_design_cases": [],
         "summary_by_dimension": None,
         "cases": [],
         "boundary": ("blocked archive proves only that no case "

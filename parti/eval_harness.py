@@ -1608,6 +1608,23 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                 _check(name, case.brief_kwargs[name], actual))
 
     expected_source = "llm_planner" if mode == "llm" else "rule_planner"
+    # Increment 134: a masterplan in llm mode is not a silent
+    # fallback -- the masterplan branch never consults the LLM
+    # by design (fixed composition; LLM masterplan planning is
+    # the named capability gap). Only a single-building case
+    # that attempted the LLM and fell back to the rule planner
+    # is silent_fallback_detected.
+    not_consulted_by_design = (
+        mode == "llm" and d.is_masterplan
+        and d.source != "llm_planner")
+    if not_consulted_by_design:
+        llm_consultation = "not_consulted_by_design"
+    elif d.source == "llm_planner":
+        llm_consultation = "consulted"
+    elif mode == "llm":
+        llm_consultation = "attempted_fell_back_to_rule"
+    else:
+        llm_consultation = "not_applicable_rule_mode"
     scene = result.scene
     return {
         "case_id": case.case_id,
@@ -1620,8 +1637,11 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                 "expected_source": expected_source,
                 "actual_source": d.source,
                 "source_matched": d.source == expected_source,
+                "llm_consultation": llm_consultation,
+                "not_consulted_by_design": not_consulted_by_design,
                 "silent_fallback_detected": (
-                    mode == "llm" and d.source != "llm_planner"),
+                    mode == "llm" and d.source != "llm_planner"
+                    and not not_consulted_by_design),
                 "assumptions_count": len(d.assumptions),
                 "capability_gap_count": len(d.capability_gaps),
                 "degradation_count": len(result.degradations),
@@ -1750,6 +1770,10 @@ def run_eval(mode: str = "rule", cases=None) -> dict:
                     c["case_id"] for c in ok
                     if c["dimensions"]["honesty"]
                     ["silent_fallback_detected"]],
+                "not_consulted_by_design_cases": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["honesty"]
+                    ["not_consulted_by_design"]],
                 "total_degradations": sum(
                     c["dimensions"]["honesty"]["degradation_count"]
                     for c in ok),

@@ -1054,6 +1054,36 @@ class EvalHarnessTests(unittest.TestCase):
             ["partial_focus_unnamed_no_evidence_count"],
             it["partial_focus_count"])
 
+    def test_llm_masterplan_not_consulted_by_design_not_fallback(self):
+        # Increment 134: the classical-museum masterplan case
+        # never consults the LLM by design; labelling it
+        # silent_fallback (as the 2026-12-28 BYOK run did)
+        # misreads a named capability gap as a discipline
+        # failure. Zero provider calls is the proof.
+        case = [c for c in FIXED_INTENT_SET
+                if c.case_id == "classical-museum-complex"][0]
+        calls = []
+
+        def fake(*args, **kwargs):
+            calls.append(1)
+            raise LlmTransportError("must not be called")
+
+        with mock.patch.dict(os.environ, _FAKE_LLM_ENV), \
+                mock.patch.object(agent, "translate_description",
+                                  fake):
+            r = run_eval("llm", cases=[case])
+        self.assertEqual(calls, [])
+        honesty = r["cases"][0]["dimensions"]["honesty"]
+        self.assertEqual(honesty["llm_consultation"],
+                         "not_consulted_by_design")
+        self.assertTrue(honesty["not_consulted_by_design"])
+        self.assertFalse(honesty["silent_fallback_detected"])
+        self.assertGreaterEqual(honesty["capability_gap_count"], 1)
+        summary = r["summary_by_dimension"]["honesty"]
+        self.assertEqual(summary["silent_fallback_cases"], [])
+        self.assertEqual(summary["not_consulted_by_design_cases"],
+                         ["classical-museum-complex"])
+
     def test_llm_fallback_fake_provider_named_not_consumed(self):
         r, calls = self._run_llm_fake_provider(
             side_effect=LlmTransportError("fake provider down"))
