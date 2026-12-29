@@ -3,6 +3,20 @@
 `parti/eval_harness.py`：固定意图集（`intent-set-v1`，8 例）跑
 architect planner，确定性检查按维度分列打分，**永不合并总分**。
 
+增量 142 扩例准备：`EXTENDED_INTENT_SET_V2`
+（`intent-set-v2-extended`，16 例 = v1 8 例 + 新增 8 例）显式
+opt-in（`--byok-eval-set extended`），v1 不动保留档可比。
+新增例补齐 v1 从未行使的 5 个基因风格（islamic_courtyard /
+gothic_stone / southeast_asian_tropical / art_deco_tower /
+brutalist_monolith）、4 种 typology（o_courtyard / l_wing /
+stepped_terrace / bar）与第二个总图例（新中式校园）；期望仍由
+意图文本导出、意图未定者留空具名。`intent_set_coverage()`
+回执逐名列 covered/uncovered（plain 无基因集具名排除、非缺口），
+选择回执携带集版本+覆盖，留档不会被读成另一集的结果。
+扩展集最坏调用 14×5+2×45=160 次，80 次封顶具名 blocked 不截断。
+**扩展集尚未有 LLM 真跑**（等 key 插队）；rule 模式通过只证
+案例可执行，不证 LLM 质量。
+
 ## 维度（分列，不合成）
 
 - `intent`：风格 / typology / 是否总图，期望由意图文本本身导出，

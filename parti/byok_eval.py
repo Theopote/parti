@@ -216,7 +216,8 @@ def _positive_number(value, name):
     return value
 
 
-def select_byok_cases(available_cases, requested_ids=None):
+def select_byok_cases(available_cases, requested_ids=None,
+                      set_label="fixed_intent_set"):
     """Resolve an explicit case subset against the fixed intent set.
 
     ``requested_ids=None`` selects every available case (named as
@@ -234,7 +235,9 @@ def select_byok_cases(available_cases, requested_ids=None):
                          f"{available_ids}")
     if requested_ids is None:
         return available, {
-            "selection": "all_fixed_intent_set",
+            # Increment 142: label names the actual set; the
+            # default keeps v1 receipts byte-identical.
+            "selection": f"all_{set_label}",
             "selected_case_ids": available_ids,
             "available_case_ids": available_ids,
             "note": ("no subset declared; the whole fixed intent "
@@ -262,7 +265,7 @@ def select_byok_cases(available_cases, requested_ids=None):
         "note": ("explicit subset in fixed-intent-set order; the "
                  "call/cost cap is computed for this subset only, "
                  "and results cover these cases only -- not the "
-                 "whole fixed intent set"),
+                 f"whole {set_label}"),
     }
 
 

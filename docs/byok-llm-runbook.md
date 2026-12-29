@@ -10,6 +10,9 @@ Navi 提供 key；本页是 key 到位前就绪的入口、封顶、失败分类
 ```bash
 # 1) 只看就绪与封顶计划（不触网、不打印 key）
 python -m parti --byok-eval-plan --byok-max-calls 80
+# 扩展集 intent-set-v2-extended（16 例、2 总图、最坏 160 次，
+# 增量 142；默认 fixed=v1 8 例保留档可比）：
+python -m parti --byok-eval-plan --byok-eval-set extended --byok-max-calls 160
 
 # 2) 真跑（key 只经环境变量，绝不入仓、不入日志、不写进命令历史文件）
 export PARTI_LLM_BASE_URL=...   # 例 https://api.example.com/v1

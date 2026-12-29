@@ -176,6 +176,7 @@ from .iteration_context import iteration_brief
 from .site import NeighborBuilding, Setbacks, SiteContext
 from .site_strategy import derive_site_strategies, strategy_brief
 from .style_genes import GENE_SETS, STYLE_GENE_SETS, gene_brief_for_style
+from .typology import TYPOLOGIES
 
 EVAL_SET_VERSION = "intent-set-v1"
 
@@ -242,6 +243,146 @@ FIXED_INTENT_SET = (
         expected_style="high_tech", expected_typology="podium_tower",
         expected_masterplan=False),
 )
+
+# Increment 142: extended intent set v2 (eval expansion prep).
+# FIXED_INTENT_SET (v1, 8 cases) is untouched so every archived
+# run stays comparable; the extended set is additive and must be
+# selected explicitly (--byok-eval-set extended). The eight added
+# cases close the coverage gaps intent_set_coverage() names for
+# v1: five gene styles never exercised (islamic_courtyard,
+# gothic_stone, southeast_asian_tropical, art_deco_tower,
+# brutalist_monolith), four typologies never asserted
+# (o_courtyard, l_wing, stepped_terrace, bar), and a second
+# masterplan case in a different style. Expectations are derived
+# from the intent text itself, same rule as v1: where the intent
+# does not determine a typology it stays None, never back-filled
+# from planner output. No LLM has run this set yet; a rule-mode
+# pass proves only that the cases execute, not LLM quality.
+EXTENDED_EVAL_SET_VERSION = "intent-set-v2-extended"
+EXTENDED_INTENT_SET_V2 = FIXED_INTENT_SET + (
+    EvalCase(
+        "islamic-courtyard-house",
+        "伊斯兰合院住宅，内庭院，36x30米，2层",
+        {"site_width_m": 36.0, "site_depth_m": 30.0, "max_floors": 2},
+        expected_style="islamic_courtyard",
+        expected_typology="o_courtyard", expected_masterplan=False),
+    EvalCase(
+        "gothic-stone-chapel",
+        "哥特石砌礼拜堂，玫瑰窗",
+        {},
+        expected_style="gothic_stone", expected_masterplan=False),
+    EvalCase(
+        "southeast-asian-stilt-house",
+        "东南亚热带高脚屋住宅",
+        {},
+        expected_style="southeast_asian_tropical",
+        expected_masterplan=False),
+    EvalCase(
+        "art-deco-tower",
+        "装饰艺术塔楼办公，30x30米，12层",
+        {"site_width_m": 30.0, "site_depth_m": 30.0, "max_floors": 12},
+        expected_style="art_deco_tower",
+        expected_typology="podium_tower", expected_masterplan=False),
+    EvalCase(
+        "brutalist-social-housing",
+        "粗野主义社会住宅板楼，60x18米，6层",
+        {"site_width_m": 60.0, "site_depth_m": 18.0, "max_floors": 6},
+        expected_style="brutalist_monolith", expected_typology="bar",
+        expected_masterplan=False),
+    EvalCase(
+        "kyoto-l-wing-teahouse",
+        "日式L形转角院茶室",
+        {},
+        expected_style="kyoto_machiya", expected_typology="l_wing",
+        expected_masterplan=False),
+    EvalCase(
+        "nordic-stepped-terrace-house",
+        "北欧木屋退台露台住宅",
+        {},
+        expected_style="nordic_timber",
+        expected_typology="stepped_terrace",
+        expected_masterplan=False),
+    EvalCase(
+        "neo-chinese-campus-masterplan",
+        "新中式校园建筑群，总图规划",
+        {},
+        expected_style="neo_chinese", expected_masterplan=True),
+)
+
+
+def intent_set_coverage(cases, set_version) -> dict:
+    """Coverage receipt for an eval intent set (increment 142).
+
+    Reports, by name, which gene styles and typologies the set's
+    intent-derived expectations cover and which they never
+    exercise, how many masterplan cases it carries, and which
+    cases assert no expectation for a field. ``plain`` has no
+    gene set by design and is named as excluded from the gene
+    universe, never counted as a gap. Malformed sets (empty,
+    duplicate ids, unknown expected style/typology, empty
+    prompt) are refused by name instead of being measured.
+    Coverage describes the case set only; it is not a planner
+    score and proves nothing about LLM quality.
+    """
+    cases = list(cases)
+    if not cases:
+        raise ValueError("intent set is empty; coverage of no "
+                         "cases proves nothing")
+    ids = [c.case_id for c in cases]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"duplicate eval case ids: {ids}")
+    for c in cases:
+        if not c.prompt.strip():
+            raise ValueError(f"eval case {c.case_id!r} has an "
+                             "empty prompt")
+        if (c.expected_style is not None
+                and c.expected_style not in STYLE_GENE_SETS
+                and c.expected_style != "plain"):
+            raise ValueError(
+                f"eval case {c.case_id!r} expects unknown style "
+                f"{c.expected_style!r}; known gene styles are "
+                f"{sorted(STYLE_GENE_SETS)} plus 'plain'")
+        if (c.expected_typology is not None
+                and c.expected_typology not in TYPOLOGIES):
+            raise ValueError(
+                f"eval case {c.case_id!r} expects unknown "
+                f"typology {c.expected_typology!r}; known "
+                f"typologies are {list(TYPOLOGIES)}")
+    covered_styles = sorted({c.expected_style for c in cases
+                             if c.expected_style in STYLE_GENE_SETS})
+    covered_typologies = sorted({c.expected_typology for c in cases
+                                 if c.expected_typology is not None})
+    masterplan_ids = [c.case_id for c in cases
+                      if c.expected_masterplan is True]
+    return {
+        "set_version": set_version,
+        "case_count": len(cases),
+        "case_ids": ids,
+        "gene_style_universe": sorted(STYLE_GENE_SETS),
+        "covered_gene_styles": covered_styles,
+        "uncovered_gene_styles": sorted(
+            set(STYLE_GENE_SETS) - set(covered_styles)),
+        "excluded_from_gene_universe": {
+            "plain": "no gene set by design; not a coverage gap"},
+        "typology_universe": list(TYPOLOGIES),
+        "covered_typologies": covered_typologies,
+        "uncovered_typologies": [t for t in TYPOLOGIES
+                                 if t not in covered_typologies],
+        "masterplan_case_ids": masterplan_ids,
+        "masterplan_case_count": len(masterplan_ids),
+        "cases_without_style_expectation": [
+            c.case_id for c in cases if c.expected_style is None],
+        "cases_without_typology_expectation": [
+            c.case_id for c in cases
+            if c.expected_typology is None],
+        "cases_without_masterplan_expectation": [
+            c.case_id for c in cases
+            if c.expected_masterplan is None],
+        "note": ("coverage describes the case set's intent-derived "
+                 "expectations only; it is not a planner score, "
+                 "and an uncovered style/typology is named here "
+                 "rather than silently absent from the benchmark"),
+    }
 
 
 def _check(field_name, expected, actual):

@@ -116,6 +116,16 @@ def main(argv=None) -> None:
                              "--byok-max-calls covering the worst "
                              "case) and print the archive JSON; "
                              "blocked by name otherwise, no case run")
+    parser.add_argument("--byok-eval-set", default="fixed",
+                        choices=["fixed", "extended"],
+                        help="eval intent set for --byok-eval-plan/"
+                             "--byok-eval-run: fixed = intent-set-v1 "
+                             "(8 cases, worst case 80 calls, the "
+                             "default so archived runs stay "
+                             "comparable); extended = "
+                             "intent-set-v2-extended (16 cases, "
+                             "2 masterplan, worst case 160 calls; "
+                             "increment 142, no LLM run yet)")
     parser.add_argument("--byok-max-calls", type=int, default=None,
                         metavar="N",
                         help="declared call cap for --byok-eval-plan/"
@@ -206,13 +216,36 @@ def main(argv=None) -> None:
         from .byok_eval import (build_blocked_byok_archive,
                                 build_byok_archive, byok_readiness,
                                 plan_byok_eval, select_byok_cases)
-        from .eval_harness import FIXED_INTENT_SET, run_eval
+        from .eval_harness import (EVAL_SET_VERSION,
+                                   EXTENDED_EVAL_SET_VERSION,
+                                   EXTENDED_INTENT_SET_V2,
+                                   FIXED_INTENT_SET,
+                                   intent_set_coverage, run_eval)
         readiness = byok_readiness()
         requested = (None if args.byok_case_ids is None else
                      args.byok_case_ids.split(","))
         try:
+            # Increment 142: the extended set is opt-in only;
+            # default fixed keeps v1 archives comparable. The
+            # selection receipt carries the set version and its
+            # coverage so an archive can never be read as the
+            # other set's result.
+            case_set = (EXTENDED_INTENT_SET_V2
+                        if args.byok_eval_set == "extended"
+                        else FIXED_INTENT_SET)
+            set_version = (EXTENDED_EVAL_SET_VERSION
+                           if args.byok_eval_set == "extended"
+                           else EVAL_SET_VERSION)
             selected, selection = select_byok_cases(
-                FIXED_INTENT_SET, requested)
+                case_set, requested,
+                set_label=("extended_intent_set_v2"
+                           if args.byok_eval_set == "extended"
+                           else "fixed_intent_set"))
+            selection = dict(
+                selection, case_set=args.byok_eval_set,
+                eval_set_version=set_version,
+                intent_set_coverage=intent_set_coverage(
+                    case_set, set_version))
             plan = plan_byok_eval(
                 len(selected), max_calls=args.byok_max_calls,
                 max_cost=args.byok_max_cost,
