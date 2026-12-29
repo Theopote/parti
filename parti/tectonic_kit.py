@@ -749,3 +749,167 @@ def validate_master_material_pair(opaque_declared,
             "not prove either graph uses them, nor any Lumen "
             "visual quality — that needs the real UE machine"),
     }
+
+
+# ------------------------------------------------------------------
+# Increment 154: external-asset (Megascans/Fab) mapping contract.
+#
+# Increment 78 left external_asset_hint as search keywords and
+# external_asset_path always None, with the one-click mapping
+# tutorial waiting for a real asset-library round. The paths live
+# in the user's UE project, so Python still invents none. What
+# lands here is the machine-checkable half of that tutorial: a
+# per-demo-kit mapping plan (which semantic, which hint, which
+# parent-material variant) and a validator for a user-declared
+# semantic -> UE asset path mapping. Unmapped semantics are named
+# incomplete, never silently left on the starting parameters;
+# unknown semantics and malformed paths are named, never dropped;
+# one asset path serving both a transparent and an opaque
+# semantic is a named variant conflict (glass cannot quietly
+# double as a wall). A ready verdict proves only that every
+# required semantic declares a syntactically UE-shaped path — not
+# that the asset exists in the project, is licensed, or looks
+# right under Lumen; that judgement needs the real UE machine.
+
+def external_asset_mapping_plan(style_ids=DEMO_KIT_STYLE_IDS) -> dict:
+    """The mapping worksheet for the WP-9 demo kits, as data.
+
+    One row per kit slot in roadmap order: semantic, search hint,
+    transparency and the parent-material variant it needs.
+    ``external_asset_path`` stays None and status stays
+    ``unmapped_named`` until the user declares a real path from
+    their own library and validate_external_asset_mapping checks
+    it. An unknown style id raises (kit_for_style_id discipline),
+    never a silent plain substitution.
+    """
+    rows = []
+    for style_id in style_ids:
+        kit = kit_for_style_id(style_id)
+        for b in kit.bindings:
+            rows.append({
+                "style_id": style_id,
+                "slot": b.slot, "slot_name": b.slot_name,
+                "semantic": b.semantic,
+                "external_asset_hint":
+                    b.params.external_asset_hint,
+                "transparent": b.params.transparent,
+                "required_parent_variant": (
+                    "transparent" if b.params.transparent
+                    else "opaque"),
+                "external_asset_path": None,
+                "status": "unmapped_named",
+            })
+    return {
+        "schema": "parti-external-asset-mapping-plan-v1",
+        "style_ids": list(style_ids),
+        "rows": rows,
+        "required_semantics": sorted({r["semantic"]
+                                      for r in rows}),
+        "not_claimed": (
+            "hints are search keywords for the user's own "
+            "Megascans/Fab library; no asset path is invented "
+            "here, and an unmapped semantic keeps its kit "
+            "starting parameters named as such, not as a "
+            "mapped external material"),
+    }
+
+
+def _asset_path_problem(path):
+    """None if UE-asset-path-shaped, else the named problem.
+
+    UE object paths look like /Game/Materials/M_Brick or
+    /Parti/Materials/M_Parti_ArchPBR: leading slash, no
+    whitespace, no trailing slash, at least a mount point and a
+    name. Existence in the user's project is not checked here
+    and is not claimed.
+    """
+    if not isinstance(path, str) or not path.strip():
+        return "path must be a non-empty string"
+    if path != path.strip() or any(c.isspace() for c in path):
+        return "path must not contain whitespace"
+    if not path.startswith("/"):
+        return ("path must be a UE object path starting with "
+                "'/' (e.g. /Game/...), not a filesystem path")
+    if path.endswith("/") or "//" in path:
+        return "path must not end with '/' or contain '//'"
+    if len([seg for seg in path.split("/") if seg]) < 2:
+        return ("path needs at least a mount point and an "
+                "asset name (e.g. /Game/M_Brick)")
+    return None
+
+
+def validate_external_asset_mapping(declared,
+                                    style_ids=DEMO_KIT_STYLE_IDS
+                                    ) -> dict:
+    """Check a user-declared semantic -> asset path mapping.
+
+    ``declared`` maps semantic names to UE asset paths from the
+    user's own library. Required semantics are those the given
+    kits bind (default: the three WP-9 demo kits). Missing
+    required semantics, unknown semantics, malformed paths and
+    transparent/opaque variant conflicts on one shared path are
+    each named; extra known semantics beyond the required set
+    are listed, not an error; sharing one path among same-
+    variant semantics is listed as reuse, not silently assumed
+    intended. Ready only when every required semantic maps to a
+    well-formed path with no named problem.
+    """
+    plan = external_asset_mapping_plan(style_ids)
+    required = plan["required_semantics"]
+    if not isinstance(declared, dict):
+        raise ValueError(
+            "external asset mapping must be a dict of "
+            f"semantic -> UE asset path, got {declared!r}")
+    unknown, malformed, mapped = [], [], {}
+    for semantic, path in declared.items():
+        if semantic not in SEMANTIC_MATERIALS:
+            unknown.append({"semantic": semantic,
+                            "declared_path": path})
+            continue
+        problem = _asset_path_problem(path)
+        if problem:
+            malformed.append({"semantic": semantic,
+                              "declared_path": path,
+                              "problem": problem})
+            continue
+        mapped[semantic] = path
+    unmapped = [s for s in required if s not in mapped]
+    by_path = {}
+    for semantic, path in mapped.items():
+        by_path.setdefault(path, []).append(semantic)
+    reuse, variant_conflicts = [], []
+    for path, semantics in sorted(by_path.items()):
+        if len(semantics) < 2:
+            continue
+        variants = {("transparent"
+                     if SEMANTIC_MATERIALS[s].transparent
+                     else "opaque") for s in semantics}
+        entry = {"external_asset_path": path,
+                 "semantics": sorted(semantics)}
+        if len(variants) > 1:
+            variant_conflicts.append(entry)
+        else:
+            reuse.append(entry)
+    extra = sorted(s for s in mapped if s not in required)
+    ready = (not unmapped and not unknown and not malformed
+             and not variant_conflicts)
+    return {
+        "schema": "parti-external-asset-mapping-v1",
+        "style_ids": list(style_ids),
+        "status": ("mapping_ready_named" if ready
+                   else "incomplete_named"),
+        "mapped": {s: mapped[s] for s in sorted(mapped)},
+        "unmapped_required_semantics": unmapped,
+        "unknown_semantics": unknown,
+        "malformed_paths": malformed,
+        "variant_conflicts": variant_conflicts,
+        "shared_path_reuse": reuse,
+        "extra_mapped_semantics_not_required": extra,
+        "not_claimed": (
+            "a ready mapping proves every required semantic "
+            "declares a well-formed UE asset path with no "
+            "variant conflict; it does not prove the asset "
+            "exists in the user's project, is licensed for "
+            "use, or looks right under Lumen — that needs "
+            "the real UE machine"),
+    }

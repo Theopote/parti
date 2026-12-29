@@ -141,3 +141,27 @@ triplanar 平铺尺寸（米）、法线强度、做旧易感度
 - 边界不变：两个 `.uasset` 尚不存在，C++ 未进 UE 编译；
   `.uasset` 制作、材质图接通与 Lumen 观感仍待 Navi UE 5.8.4
   真机，WP-9 验收标准未达成、不冒充。真跑待 key。
+
+## 增量 154：外部资产映射契约（Megascans/Fab，2026-12-29）
+
+增量 78 把 `external_asset_hint` 留作检索关键词、
+`external_asset_path` 恒为 `None`，一键映射教程待真机资产包
+轮次。路径在用户自己的 UE 工程里，Python 仍不编造；本轮落地
+教程中可机检的一半：
+
+- `external_asset_mapping_plan()`：三套示范 kit 逐槽映射工作表
+  （15 行：style/槽/语义/检索 hint/透明与否/所需父材质
+  variant），路径恒 `None`、状态恒 `unmapped_named`，直到
+  用户声明自有库中的真实路径。未知 style_id 报错，不静默
+  换 plain。
+- `validate_external_asset_mapping(declared)`：校验用户声明的
+  语义→UE 资产路径映射。必需语义未映射、未知语义、畸形路径
+  （非 UE 对象路径形状，如文件系统路径/含空格）逐名列出；
+  同一路径同时服务透明与不透明语义具名 variant 冲突并阻塞
+  ready（玻璃不能悄悄兼作墙）；同 variant 共用路径单列
+  reuse；超出必需集的已知语义单列不算错。
+- 边界不变：ready 只证每个必需语义声明了形状合法的 UE 资产
+  路径且无 variant 冲突，不证资产在用户工程中存在、已授权
+  使用或 Lumen 下观感正确；真实映射与判定仍待 Navi UE
+  5.8.4 真机与自有资产库，WP-9 验收标准未达成、不冒充。
+  真跑待 key。
