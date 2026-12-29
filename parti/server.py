@@ -101,6 +101,38 @@ def _str_field(value: Any, name: str) -> str:
     return value
 
 
+def _external_asset_mapping(body: dict):
+    """WP-9 declared mapping (increment 157).
+
+    Absent field -> None (no mapping declared, payload
+    unchanged). Present must be an object of semantic ->
+    UE asset path strings; anything else is named and
+    rejected at the boundary, never coerced. Unknown or
+    malformed semantics inside a well-typed object are not
+    rejected here: the application receipt names them per
+    slot and keeps kit starting parameters (increment 156).
+    An explicit empty object is a declared empty mapping
+    (every slot named fallback), not a silent default.
+    """
+    if "external_asset_mapping" not in body:
+        return None
+    raw = body["external_asset_mapping"]
+    if not isinstance(raw, dict):
+        raise ValueError(
+            "external_asset_mapping must be an object of "
+            f"semantic -> UE asset path strings, got {raw!r}")
+    for semantic, path in raw.items():
+        if not isinstance(semantic, str) or not semantic:
+            raise ValueError(
+                "external_asset_mapping keys must be non-empty "
+                f"semantic names, got {semantic!r}")
+        if not isinstance(path, str):
+            raise ValueError(
+                f"external_asset_mapping[{semantic!r}] must be "
+                f"a UE asset path string, got {path!r}")
+    return dict(raw)
+
+
 def _session_id(body: dict) -> str:
     sid = body.get("session_id")
     if sid is None:
@@ -153,7 +185,8 @@ def handle_compile_request(body: dict) -> dict:
     """Pure function backing POST /v1/compile (easy to unit-test)."""
     _reject_unknown(body, {"example", "site_width_m", "site_depth_m",
                            "max_floors", "floor_height_m", "typology",
-                           "style_id", "seed", "scene_name"}, "/v1/compile")
+                           "style_id", "seed", "scene_name",
+                           "external_asset_mapping"}, "/v1/compile")
     prog = _program_from_request(body)
     typology = _str_field(body.get("typology", "l_wing"), "typology")
     style_id = _str_field(body.get("style_id", "neo_chinese"), "style_id")
@@ -163,6 +196,7 @@ def handle_compile_request(body: dict) -> dict:
     tp = solve_typology(prog, typology=typology, seed=seed)
     scene = compile_typology_hybrid(
         tp, dna=PRESETS[style_id],
+        external_asset_mapping=_external_asset_mapping(body),
         scene_name=_str_field(
             body.get("scene_name", f"{prog.building_type}_{typology}_{style_id}"),
             "scene_name"),
@@ -446,7 +480,8 @@ def _solve_masterplan_request(body: dict):
                            "name", "neighbors", "neighbor_radius_m",
                            "neighbor_min_gap_m", "north_offset_deg",
                            "plot_polygon", "skyline_gradient",
-                           "interior_fitout"},
+                           "interior_fitout",
+                           "external_asset_mapping"},
                     "/v1/masterplan")
     layout = _str_field(body.get("layout", "courtyard_complex"), "layout")
     style_family = _str_field(body.get("style_family", "neo_chinese"),
@@ -630,7 +665,9 @@ def _solve_masterplan_request(body: dict):
             building_programs=bldg_programs,
         )
         mp = solve_masterplan(spec, seed=seed)
-    scene = compile_masterplan_hybrid(mp)
+    scene = compile_masterplan_hybrid(
+        mp,
+        external_asset_mapping=_external_asset_mapping(body))
     scene_dict = scene.to_dict()
     degradations = list(scene_dict["degradations"])
     if neighbor_context is not None:
@@ -738,7 +775,8 @@ def handle_form_compile_request(body: dict) -> dict:
     ``recipe`` (a full FormRecipe object) must be given; neither
     silently defaults to the other.
     """
-    _reject_unknown(body, {"preset", "recipe", "style_id", "roof_form"},
+    _reject_unknown(body, {"preset", "recipe", "style_id", "roof_form",
+                           "external_asset_mapping"},
                     "/v1/form/compile")
     has_preset = "preset" in body
     has_recipe = "recipe" in body
@@ -783,7 +821,9 @@ def handle_form_compile_request(body: dict) -> dict:
             for n in recipe.nodes
         ]
         recipe = _dc_replace(recipe, nodes=updated_nodes)
-    scene = compile_form_recipe_hybrid(recipe, dna=dna)
+    scene = compile_form_recipe_hybrid(
+        recipe, dna=dna,
+        external_asset_mapping=_external_asset_mapping(body))
     scene_dict = scene.to_dict()
     return {
         "status": "ok",

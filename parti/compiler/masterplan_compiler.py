@@ -26,8 +26,15 @@ from .typology_compiler import _compile_building_into
 def compile_masterplan_hybrid(
     masterplan: MasterplanResult,
     style_overrides: Optional[dict[str, StyleDNA]] = None,
+    external_asset_mapping: Optional[dict] = None,
 ) -> HybridCompiledScene:
-    """Compile an entire Masterplan (multi-building complex + plazas) into one scene."""
+    """Compile an entire Masterplan (multi-building complex + plazas) into one scene.
+
+    Increment 157: one declared ``external_asset_mapping``
+    (semantic -> UE asset path) applies to every kit in the
+    scene; per-style mappings are not claimed. ``None``
+    (default) leaves the payload exactly as before.
+    """
     overrides = style_overrides or {}
     shells: list[ShellMesh] = []
     sweeps: list[ProfileSweep] = []
@@ -122,7 +129,8 @@ def compile_masterplan_hybrid(
     metrics = _build_metrics(
         compiled, courtyard_total, shells, sweeps, instances, styles_used,
     )
-    kits, kit_degs = tectonic_kits_for_dnas(kit_dnas)
+    kits, kit_degs = tectonic_kits_for_dnas(
+        kit_dnas, external_asset_mapping)
     degs.extend(kit_degs)
     return HybridCompiledScene(
         schema_version=HYBRID_SCHEMA_VERSION,

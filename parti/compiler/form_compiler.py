@@ -345,7 +345,9 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
 
 def compile_form_recipe_hybrid(
         recipe: FormRecipe,
-        dna: Optional[StyleDNA] = None) -> HybridCompiledScene:
+        dna: Optional[StyleDNA] = None,
+        external_asset_mapping: Optional[dict] = None,
+        ) -> HybridCompiledScene:
     """Compile a FormRecipe into a 3-channel HybridCompiledScene.
 
     Node x_m/y_m is the unrotated min corner; rotation_deg rotates
@@ -353,7 +355,10 @@ def compile_form_recipe_hybrid(
     FORM_OPS emits geometry; every shortfall (rotated
     carve, interpenetration, floating mass, unsupported bridge end,
     style features this compiler does not emit) is a named
-    Degradation, never a silent substitution.
+    Degradation, never a silent substitution. Increment 157:
+    ``external_asset_mapping`` (semantic -> UE asset path,
+    user-declared) is plumbed to the tectonic kit; ``None``
+    (default) leaves the payload exactly as before.
     """
     evaluation = evaluate_form_recipe(recipe)  # raises when invalid
     if dna is None:
@@ -926,7 +931,8 @@ def compile_form_recipe_hybrid(
             "base_mass with a south span >= 2.2m)"))
     metrics = _build_metrics(1, len(voids), shells, sweeps,
                              instances, [dna.id])
-    kits, kit_degs = tectonic_kits_for_dnas([dna])
+    kits, kit_degs = tectonic_kits_for_dnas(
+        [dna], external_asset_mapping)
     degs.extend(kit_degs)
     return HybridCompiledScene(
         schema_version=HYBRID_SCHEMA_VERSION,

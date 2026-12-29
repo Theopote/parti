@@ -189,8 +189,16 @@ def compile_typology_hybrid(
     typology_plan: TypologyPlan,
     dna: Optional[StyleDNA] = None,
     scene_name: str = "parti_building",
+    external_asset_mapping: Optional[dict] = None,
 ) -> HybridCompiledScene:
-    """Compile one TypologyPlan + StyleDNA into a 3-channel HybridCompiledScene."""
+    """Compile one TypologyPlan + StyleDNA into a 3-channel HybridCompiledScene.
+
+    Increment 157: ``external_asset_mapping`` (semantic -> UE
+    asset path, user-declared) is plumbed to the tectonic kits
+    so a declared mapping can actually reach the payload
+    through a compile path; ``None`` (default) leaves the
+    payload exactly as before, no mapping implied.
+    """
     style = dna or PRESETS["plain"]
     _validate_dna(style)
     shells: list[ShellMesh] = []
@@ -206,7 +214,8 @@ def compile_typology_hybrid(
     metrics = _build_metrics(
         1, len(typology_plan.courtyards), shells, sweeps, instances, [style.id],
     )
-    kits, kit_degs = tectonic_kits_for_dnas([style])
+    kits, kit_degs = tectonic_kits_for_dnas(
+        [style], external_asset_mapping)
     degs.extend(kit_degs)
     return HybridCompiledScene(
         schema_version=HYBRID_SCHEMA_VERSION,
