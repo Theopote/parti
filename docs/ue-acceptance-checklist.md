@@ -39,6 +39,7 @@ acceptance-evidence/2026-12-26/
   03-uninstall-reopen.png 卸载插件后重开截图
   04-compiled-geometry.md 四例对账表（或缺口记录）
   05-live-drag.md         WP-6 live 拖拽状态行原文与录屏/截图
+  06-master-materials.md  WP-9 母材质参数清单机检结果与 Lumen 截图
   verdict.md              四项结论汇总（模板见文末）
 ```
 
@@ -293,6 +294,82 @@ vs UE 实测值 vs 差值）、每例降级呈现截图或日志摘录；无入�
 日志）。不要只写「拖不动」。
 
 
+## 6. WP-9 母材质 `.uasset` 制作与验收（增量 153，2026-12-29 补入）
+
+> 背景：增量 140 定母材质参数契约、144 按 variant 机检清单，
+> 153 起编译器优先加载插件母材质
+> `/Parti/Materials/M_Parti_ArchPBR`（不透明）与
+> `/Parti/Materials/M_Parti_ArchGlass`（透明玻璃），缺失时回退
+> 引擎 `BasicShapeMaterial` / `M_SimpleTranslucent` 并在回执
+> 具名（`WP-9 parent materials: ...` 一行）。**两个 `.uasset`
+> 尚不存在**，本项就是在真机上把它们做出来并判定；参数暴露
+> 齐套不等于材质图真的使用它们，更不等于 Lumen 观感达标，
+> 三层分别记，不要用机检 ready 替代观感判定。
+
+参数契约（与 `parti/tectonic_kit.py` 的
+`MASTER_MATERIAL_PARAM_CONTRACT` 逐项一致，测试钉死防漂移；
+`all` = 两张母材质都要暴露，`transparent` = 仅玻璃母材质）：
+
+| 参数名 | 类型 | required_for | kit 来源字段 |
+|---|---|---|---|
+| `Color` | vector | all | base_color_srgb（Python 已转线性） |
+| `Roughness` | scalar | all | roughness |
+| `Metallic` | scalar | all | metallic |
+| `TriplanarTileM` | scalar | all | triplanar_tile_m（世界对齐平铺米制） |
+| `NormalStrength` | scalar | all | normal_strength |
+| `WeatheringSusceptibility` | scalar | all | weathering_susceptibility |
+| `IOR` | scalar | transparent | ior（玻璃 1.52） |
+| `Opacity` | scalar | transparent | 无 kit 值，母材质作者默认值站岗，不发明 |
+
+**操作步骤**
+
+1. 在插件 `Content/Materials/` 下新建两张材质，命名与路径必须
+   与代码加载路径逐字一致：`M_Parti_ArchPBR`、
+   `M_Parti_ArchGlass`（即 `/Parti/Materials/M_Parti_ArchPBR`、
+   `/Parti/Materials/M_Parti_ArchGlass`）。资产落盘后把
+   `Parti.uplugin` 的 `CanContainContent` 改为 `true`（资产不
+   存在时不要先改）。
+2. `M_Parti_ArchPBR`：暴露上表 6 个 `all` 参数并真实接进材质
+   图——`Color`→Base Color、`Roughness`/`Metallic` 直连、
+   `TriplanarTileM` 驱动世界对齐 triplanar 平铺（程序化微纹理
+   或贴图均可，零外部贴图版权风险优先）、`NormalStrength`
+   缩放法线细节、`WeatheringSusceptibility` 缩放顶点色做旧
+   （weathering 契约）。参数建了但没接图 = 未通过，逐个记。
+3. `M_Parti_ArchGlass`：暴露全部 8 个参数，Blend Mode 半透明、
+   `IOR` 接折射、`Opacity` 接不透明度（默认值由作者定并记录，
+   kit 不给值）、菲涅尔反射。玻璃槽不能静默回退不透明母材质。
+4. 机检清单：把两张材质实际暴露的参数名/类型抄成清单，跑
+   `validate_master_material_pair(opaque, transparent)`
+   （`parti.tectonic_kit`），结果须 `ready` 且
+   `incomplete_variants` 为空；不 ready 时把缺失/类型不符原文
+   记下，不许改清单凑 ready。
+5. 重启编辑器、重新生成一栋建筑（建议新中式与现代极简各一
+   栋），看编译回执 `WP-9 parent materials:` 一行应报两张
+   `/Parti/Materials/...` 而非 engine fallback；逐槽警告里
+   missing 参数应为 `none`，非 none 逐槽抄原文。
+6. Lumen 默认天光下零手动调参截图：砖石/木材/混凝土质感、
+   透明反光玻璃、室内外光影。观感判定写明是主观判定并附图，
+   不与机检 ready 混为一谈。
+
+**通过判据**
+
+- 两张 `.uasset` 路径与代码加载路径逐字一致，
+  `CanContainContent` 已改 `true` 且插件重开无 content 报错；
+- `validate_master_material_pair` 机检 ready（参数齐套且类型
+  对），且每个参数在材质图里真实接通（逐个核对，非仅暴露）；
+- 生成回执报两张插件母材质、逐槽 missing 为 `none`；任一槽
+  回退引擎材质或 missing 非空，记部分通过并抄原文；
+- Lumen 截图判定单独记通过/部分通过/未通过并附图；机检
+  ready 但观感塑料感仍在 = 本项部分通过，不许改判通过。
+
+**证据留存**：`06-master-materials.md`（两张材质参数清单原文、
+机检结果、回执 `WP-9 parent materials:` 行与逐槽警告原文、
+Opacity 作者默认值）+ Lumen 截图（两栋）+ 材质图截图。
+
+**失败时记录**：哪张材质、缺哪个参数或哪个参数没接图、机检
+原文、回执原文、截图。不要只写「材质不好看」。
+
+
 ---
 
 ## 结论汇总模板（verdict.md）
@@ -310,6 +387,7 @@ vs UE 实测值 vs 差值）、每例降级呈现截图或日志摘录；无入�
 | 3 Nanite 烘焙与卸载 |  | 03-nanite-bake.png, 03-uninstall-reopen.png | 注明仅预览壳或整栋 |
 | 4 CompiledGeometry 消费 |  | 04-compiled-geometry.md | 无入口即未通过：缺口 |
 | 5 WP-6 live 拖拽 |  | 05-live-drag.md | ghost 跟手不替代 live 换场景；lost 非零具名即部分通过 |
+| 6 WP-9 母材质 |  | 06-master-materials.md | 机检 ready 不替代 Lumen 观感判定；回退引擎材质即部分通过 |
 
 ## 失败/缺口清单（逐条，含原文报错）
 - < >

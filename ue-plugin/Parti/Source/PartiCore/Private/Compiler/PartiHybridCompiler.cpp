@@ -556,10 +556,30 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 	}
 	const TArray<FPartiTectonicBinding>* ActiveKit =
 		Scene.TectonicKits.Find(ActiveStyleId);
-	UMaterialInterface* BaseShapeMat = LoadObject<UMaterialInterface>(
-		nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	UMaterialInterface* TranslucentBaseMat = LoadObject<UMaterialInterface>(
-		nullptr, TEXT("/Engine/EngineDebugMaterials/M_SimpleTranslucent.M_SimpleTranslucent"));
+	// Increment 153 (WP-9): prefer the plugin master materials
+	// authored on a real UE machine (checklist section 6 in
+	// docs/ue-acceptance-checklist.md) over the engine defaults.
+	// Until those .uasset files exist the load returns null and
+	// the engine material stands -- named in the receipt below,
+	// never a silent substitution either way. Parameter exposure
+	// is still asked per slot (increment 140), so a master
+	// material missing a contract parameter is named per slot.
+	UMaterialInterface* PartiMasterOpaque = LoadObject<UMaterialInterface>(
+		nullptr, TEXT("/Parti/Materials/M_Parti_ArchPBR.M_Parti_ArchPBR"));
+	UMaterialInterface* PartiMasterGlass = LoadObject<UMaterialInterface>(
+		nullptr, TEXT("/Parti/Materials/M_Parti_ArchGlass.M_Parti_ArchGlass"));
+	UMaterialInterface* BaseShapeMat = PartiMasterOpaque ? PartiMasterOpaque
+		: LoadObject<UMaterialInterface>(
+			nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	UMaterialInterface* TranslucentBaseMat = PartiMasterGlass ? PartiMasterGlass
+		: LoadObject<UMaterialInterface>(
+			nullptr, TEXT("/Engine/EngineDebugMaterials/M_SimpleTranslucent.M_SimpleTranslucent"));
+	Receipt.Warnings.Add(FString::Printf(
+		TEXT("WP-9 parent materials: opaque=%s, transparent=%s.%s%s"),
+		PartiMasterOpaque ? TEXT("/Parti/Materials/M_Parti_ArchPBR") : TEXT("BasicShapeMaterial (engine fallback)"),
+		PartiMasterGlass ? TEXT("/Parti/Materials/M_Parti_ArchGlass") : TEXT("M_SimpleTranslucent (engine fallback)"),
+		PartiMasterOpaque ? TEXT("") : TEXT(" M_Parti_ArchPBR .uasset not found; author it per checklist section 6."),
+		PartiMasterGlass ? TEXT("") : TEXT(" M_Parti_ArchGlass .uasset not found; author it per checklist section 6.")));
 
 	const FString SlotSemanticNames[5] = {
 		ActivePal.Floor, ActivePal.Wall, TEXT("glass"), ActivePal.Roof, ActivePal.Accent
@@ -611,7 +631,7 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 				ChosenMat = CreateArchitecturalMaterial(
 					OwnerActor, BaseShapeMat, TranslucentBaseMat, Spec, MissingParams);
 				Receipt.Warnings.Add(FString::Printf(
-					TEXT("WP-9 slot %d (%s, source %s): kit Color/Roughness/Metallic requested on BasicShapeMaterial MID; parameters the parent material does not expose (named, not silently dropped): %s; pending params: %s%s."),
+					TEXT("WP-9 slot %d (%s, source %s): kit Color/Roughness/Metallic requested on parent-material MID; parameters the parent material does not expose (named, not silently dropped): %s; pending params: %s%s."),
 					SlotIdx, *Binding->Semantic, *Binding->Source,
 					MissingParams.Num() > 0 ? *FString::Join(MissingParams, TEXT(", ")) : TEXT("none"),
 					*FString::Join(Binding->PendingParams, TEXT(", ")),
@@ -635,7 +655,7 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 		else
 		{
 			Receipt.Warnings.Add(FString::Printf(
-				TEXT("WP-9 slot %d (%s): BasicShapeMaterial failed to load; slot left without material."),
+				TEXT("WP-9 slot %d (%s): no parent material loaded (neither M_Parti_ArchPBR nor BasicShapeMaterial); slot left without material."),
 				SlotIdx, *SlotSemanticNames[SlotIdx]));
 		}
 		ResolvedSlotMats[SlotIdx] = ChosenMat;

@@ -21,13 +21,14 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
             "## 3. Nanite 烘焙与卸载验证",
             "## 4. CompiledGeometry 消费",
             "## 5. WP-6 live 拖拽",
+            "## 6. WP-9 母材质",
         ):
             self.assertIn(heading, DOC)
         # Each item carries steps / pass criteria / evidence / failure record.
-        self.assertEqual(DOC.count("**操作步骤**"), 5)  # +1: section 5 live drag (increment 152)
-        self.assertEqual(DOC.count("**通过判据**"), 5)
-        self.assertEqual(DOC.count("**证据留存**"), 5)
-        self.assertEqual(DOC.count("**失败时记录**"), 5)
+        self.assertEqual(DOC.count("**操作步骤**"), 6)  # +1: section 6 master materials (increment 153)
+        self.assertEqual(DOC.count("**通过判据**"), 6)
+        self.assertEqual(DOC.count("**证据留存**"), 6)
+        self.assertEqual(DOC.count("**失败时记录**"), 6)
 
     def test_golden_numbers_match_manifest(self):
         manifest = json.loads(
@@ -107,6 +108,35 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
         # Honesty: ghost must not substitute for live scene swap.
         self.assertIn("不要用 ghost 跟手替代 live", DOC)
         self.assertIn("05-live-drag.md", DOC)
+
+
+    def test_master_material_section_pins_contract_and_cpp(self):
+        # Increment 153: section 6's parameter table must match
+        # MASTER_MATERIAL_PARAM_CONTRACT row for row, and the asset
+        # paths it tells Navi to author must be the paths the
+        # compiler actually loads (with named engine fallback).
+        from parti.tectonic_kit import MASTER_MATERIAL_PARAM_CONTRACT
+        for e in MASTER_MATERIAL_PARAM_CONTRACT:
+            row = f"| `{e['ue_name']}` | {e['type']} | {e['required_for']} |"
+            self.assertIn(row, DOC, e["ue_name"])
+        compiler = (
+            ROOT
+            / "ue-plugin/Parti/Source/PartiCore/Private/Compiler/PartiHybridCompiler.cpp"
+        ).read_text(encoding="utf-8")
+        for path in (
+            "/Parti/Materials/M_Parti_ArchPBR",
+            "/Parti/Materials/M_Parti_ArchGlass",
+        ):
+            self.assertIn(path, compiler, path)
+            self.assertIn(path, DOC, path)
+        # Fallback is named in the receipt, never silent.
+        self.assertIn("WP-9 parent materials:", compiler)
+        self.assertIn("engine fallback", compiler)
+        self.assertIn("WP-9 parent materials:", DOC)
+        # Honesty: manifest-ready must not substitute for Lumen look.
+        self.assertIn("不要用机检 ready 替代观感判定", DOC)
+        self.assertIn("06-master-materials.md", DOC)
+        self.assertIn("validate_master_material_pair", DOC)
 
 
 if __name__ == "__main__":

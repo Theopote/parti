@@ -122,3 +122,22 @@ triplanar 平铺尺寸（米）、法线强度、做旧易感度
 - 边界不变：ready 只证参数暴露齐套且类型对，不证材质图
   真的使用它们、不证 Lumen 观感；`.uasset` 制作与判定仍
   待 Navi UE 5.8.4 真机，WP-9 验收标准未达成、不冒充。
+
+## 增量 153：编译器优先加载插件母材质 + 真机清单第 6 项（2026-12-29）
+
+- `PartiHybridCompiler.cpp` 先加载
+  `/Parti/Materials/M_Parti_ArchPBR`（不透明）与
+  `/Parti/Materials/M_Parti_ArchGlass`（透明），缺失才回退引擎
+  `BasicShapeMaterial` / `M_SimpleTranslucent`；回执新增
+  `WP-9 parent materials:` 一行具名实际父材质与回退原因，
+  双向都不静默。逐槽参数暴露询问（增量 140）不变，母材质缺
+  契约参数仍逐槽具名。
+- `docs/ue-acceptance-checklist.md` 补第 6 项 WP-9 母材质制作
+  与验收：资产路径与代码加载路径逐字一致、参数表与
+  `MASTER_MATERIAL_PARAM_CONTRACT` 逐行一致（测试钉死）、
+  `validate_master_material_pair` 机检、回执核对、Lumen 观感
+  单独判定——机检 ready 不替代观感判定。资产落盘后才改
+  `CanContainContent` 为 `true`。
+- 边界不变：两个 `.uasset` 尚不存在，C++ 未进 UE 编译；
+  `.uasset` 制作、材质图接通与 Lumen 观感仍待 Navi UE 5.8.4
+  真机，WP-9 验收标准未达成、不冒充。真跑待 key。
