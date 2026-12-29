@@ -209,3 +209,32 @@ BYOK key。
 边界：C++ 未在此编译、未进 UE 真机，14px 手感与锚点落面待
 Navi UE 5.8.4；正交半径仍为世界量（具名）；LLM 真跑待
 BYOK key。
+
+## 增量 141：WP-6 拖拽实时重编译节流契约（第六步）
+
+拖拽此前松手才重编译一次、拖拽中只有 ghost 盒（增量 132）；
+每次鼠标移动都重编译会淹没后端往返。本增量落可验证的判定
+一半，UE 异步发送接线具名待排、不冒充已接：
+
+- `LiveRecompileThrottle(min_interval_ms, min_delta_change=0)`
+  （schema `parti-live-recompile-throttle-v1`）：调用方以自有
+  单调时间戳 `offer(now_ms, delta, would_collapse)`，节流器
+  不发明时钟、时间倒退具名拒绝。借 UI 事件 leading+trailing
+  节流（批判评估：首动立即 due、间隔内抑制具名并给
+  `next_due_at_ms`、小移动对上次 due delta 累积、
+  would_collapse 永不 due；debounce 拒绝——手停才显示等于
+  松手重编译多绕一步）。
+- `finish()` 尾沿保证：最终位置无论间隔/最小变化都 due
+  （`due_final`），节流永不吞最后 delta；已 due 则具名
+  `not_needed_already_due`。
+- 节流器自身不发送不重编译：due 只表示调用方可发一次
+  `delta_since_last_due` 增量，重发绝对 delta 会双重应用，
+  回执明说；`SculptDrag.commit` 的 op 仍为拖拽总量并具名
+  已 due 部分；`cancel()` 给出已发实时增量者欠的逆增量。
+- `SculptDrag(live_throttle=...)` 可选接入：preview/commit
+  回执带节流回执，缺 `now_ms` 具名拒绝；不传节流器保持
+  松手重编译原措辞。
+
+边界：UE 侧异步发送、场景替换、撤销合并未做（待真机与
+撤销语义定夺），C++ 未改未编译；间隔数值由调用方声明，
+本契约不发明默认帧率；LLM 真跑待 BYOK key。

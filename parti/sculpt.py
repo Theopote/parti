@@ -873,6 +873,201 @@ def sculpt_ghost_preview(node: FormNode, handle: str,
     }
 
 
+# Increment 141 (WP-6): live-recompile throttle contract. Dragging
+# currently recompiles once on release (ghost box only during the
+# drag, increment 132). Recompiling on every mouse move would flood
+# the backend round trip; never recompiling until release leaves the
+# architect dragging a box, not a building. This throttle is the
+# verifiable decision half: the caller offers each preview delta with
+# its own monotonic timestamp (no clock is invented here) and gets a
+# named due/suppressed receipt. Borrowed, critically assessed:
+# leading+trailing throttle from UI event handling (adopted: first
+# move due immediately, moves inside the interval suppressed by name,
+# finish() always dues the final position so the last delta is never
+# lost to throttling); debounce (rejected: it would show nothing
+# until the hand stops, which is release-only with extra steps).
+# The throttle sends nothing itself: a due receipt only says the
+# caller may send one recompile for delta_since_last_due (the
+# increment since the last due delta -- sending the absolute delta
+# again would double-apply). A caller that sent live increments and
+# then cancels must apply the named inverse; commit still returns
+# the total op, with the already-due part named so it is not resent.
+# UE wiring (async send + scene swap + undo coalescing) is not done
+# here and is named as pending, not implied.
+
+
+def _check_finite_number(name, value):
+    if (isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)):
+        raise ValueError(f"{name} must be a finite number, "
+                         f"got {value!r}")
+    return float(value)
+
+
+class LiveRecompileThrottle:
+    """Decide, by name, when a drag preview may recompile live."""
+
+    def __init__(self, min_interval_ms, min_delta_change=0.0):
+        self.min_interval_ms = _check_finite_number(
+            "min_interval_ms", min_interval_ms)
+        if self.min_interval_ms <= 0:
+            raise ValueError("min_interval_ms must be > 0, got "
+                             f"{min_interval_ms!r}; a zero interval "
+                             "is unthrottled recompilation, say so "
+                             "by not using a throttle")
+        self.min_delta_change = _check_finite_number(
+            "min_delta_change", min_delta_change)
+        if self.min_delta_change < 0:
+            raise ValueError("min_delta_change must be >= 0, got "
+                             f"{min_delta_change!r}")
+        self._last_now_ms = None
+        self._last_due_at_ms = None
+        self._last_due_delta = 0.0  # drag baseline: nothing sent
+        self._finished = False
+        self.offered = 0
+        self.due_count = 0
+        self.suppressed_count = 0
+
+    def _check_now(self, now_ms):
+        now = _check_finite_number("now_ms", now_ms)
+        if self._last_now_ms is not None and now < self._last_now_ms:
+            raise ValueError(
+                f"now_ms went backwards ({now} < "
+                f"{self._last_now_ms}); timestamps must be "
+                "monotonic, a wall clock that jumps cannot drive "
+                "the throttle")
+        self._last_now_ms = now
+        return now
+
+    def _receipt(self, status, due, now, delta, notes,
+                 next_due_at_ms=None):
+        return {
+            "schema": "parti-live-recompile-throttle-v1",
+            "status": status,
+            "due": due,
+            "now_ms": now,
+            "delta": round(delta, 6),
+            "delta_since_last_due": round(
+                delta - self._last_due_delta, 6),
+            "last_due_delta": round(self._last_due_delta, 6),
+            "min_interval_ms": self.min_interval_ms,
+            "min_delta_change": self.min_delta_change,
+            "next_due_at_ms": next_due_at_ms,
+            "offered": self.offered,
+            "due_count": self.due_count,
+            "suppressed_count": self.suppressed_count,
+            "notes": notes + [
+                "throttle decision only: nothing was sent or "
+                "recompiled by this receipt; a due caller sends "
+                "delta_since_last_due, never the absolute delta "
+                "again (that would double-apply)"],
+        }
+
+    def offer(self, now_ms, delta, would_collapse=False) -> dict:
+        if self._finished:
+            raise ValueError("cannot offer to a finished "
+                             "LiveRecompileThrottle; one throttle "
+                             "per drag")
+        now = self._check_now(now_ms)
+        delta = _check_finite_number("delta", delta)
+        self.offered += 1
+        if would_collapse:
+            self.suppressed_count += 1
+            return self._receipt(
+                "suppressed_would_collapse", False, now, delta,
+                ["delta would collapse the node; no live "
+                 "recompile is due for a position release will "
+                 "reject by name, not clamp"])
+        if abs(delta - self._last_due_delta) <= \
+                self.min_delta_change:
+            self.suppressed_count += 1
+            return self._receipt(
+                "suppressed_unchanged_delta", False, now, delta,
+                [f"delta {round(delta, 6)} is within "
+                 f"min_delta_change {self.min_delta_change} of "
+                 f"the last due delta "
+                 f"{round(self._last_due_delta, 6)}; small moves "
+                 "accumulate against the last due delta and "
+                 "finish() still dues the final position"])
+        if (self._last_due_at_ms is not None
+                and now - self._last_due_at_ms
+                < self.min_interval_ms):
+            self.suppressed_count += 1
+            return self._receipt(
+                "suppressed_interval", False, now, delta,
+                [f"last live recompile was due at "
+                 f"{self._last_due_at_ms} ms; next due at "
+                 f"{self._last_due_at_ms + self.min_interval_ms} "
+                 "ms, the ghost box carries the drag meanwhile"],
+                next_due_at_ms=(self._last_due_at_ms
+                                + self.min_interval_ms))
+        self._last_due_at_ms = now
+        receipt = self._receipt(
+            "due", True, now, delta,
+            ["live recompile due for delta_since_last_due"])
+        self._last_due_delta = delta
+        self.due_count += 1
+        receipt["due_count"] = self.due_count
+        receipt["last_due_delta"] = round(delta, 6)
+        return receipt
+
+    def finish(self, now_ms, delta, would_collapse=False) -> dict:
+        """Trailing edge: the final position is never throttled away."""
+        if self._finished:
+            raise ValueError("LiveRecompileThrottle already "
+                             "finished; one throttle per drag")
+        now = self._check_now(now_ms)
+        delta = _check_finite_number("delta", delta)
+        self._finished = True
+        if would_collapse:
+            self.suppressed_count += 1
+            return self._receipt(
+                "suppressed_would_collapse", False, now, delta,
+                ["final delta would collapse the node; release "
+                 "rejects by name, no final recompile due"])
+        if delta == self._last_due_delta:
+            return self._receipt(
+                "not_needed_already_due", False, now, delta,
+                ["final delta already went due live; nothing "
+                 "left to send"])
+        receipt = self._receipt(
+            "due_final", True, now, delta,
+            ["trailing edge: final position dues regardless of "
+             "interval and min_delta_change, so throttling never "
+             "loses the last delta"])
+        self._last_due_delta = delta
+        self._last_due_at_ms = now
+        self.due_count += 1
+        receipt["due_count"] = self.due_count
+        receipt["last_due_delta"] = round(delta, 6)
+        return receipt
+
+    def cancel(self) -> dict:
+        """Name the inverse a live-sending caller owes on cancel."""
+        if self._finished:
+            raise ValueError("LiveRecompileThrottle already "
+                             "finished; one throttle per drag")
+        self._finished = True
+        inverse = round(-self._last_due_delta, 6)
+        return {
+            "schema": "parti-live-recompile-throttle-v1",
+            "status": "cancelled",
+            "due": False,
+            "live_delta_already_due": round(self._last_due_delta, 6),
+            "inverse_delta_needed": inverse,
+            "offered": self.offered,
+            "due_count": self.due_count,
+            "suppressed_count": self.suppressed_count,
+            "notes": [
+                "the throttle sent nothing itself; a caller that "
+                "actually sent the due live increments must apply "
+                f"inverse_delta_needed {inverse} to restore the "
+                "pre-drag recipe, a caller that sent nothing "
+                "owes nothing"],
+        }
+
+
 class SculptDrag:
     """One viewport drag: grab -> preview(s) -> commit or cancel.
 
@@ -886,7 +1081,7 @@ class SculptDrag:
 
     def __init__(self, recipe: FormRecipe, node_id: str,
                  handle: str, grab_m, locked_node_ids=(),
-                 snap_m: float = 0.0):
+                 snap_m: float = 0.0, live_throttle=None):
         errs = recipe.validate()
         if errs:
             raise ValueError("invalid FormRecipe: " + "; ".join(errs))
@@ -908,6 +1103,9 @@ class SculptDrag:
         self.status = "refused_locked" if self.locked else "dragging"
         self._raw_delta = 0.0
         self._finished = self.locked
+        # Increment 141: optional LiveRecompileThrottle; None keeps
+        # the release-only behaviour and its receipt wording.
+        self.live_throttle = live_throttle
 
     def _require_active(self, verb: str) -> None:
         if self._finished:
@@ -921,14 +1119,23 @@ class SculptDrag:
             return round(round(raw / self.snap_m) * self.snap_m, 6)
         return round(raw, 6)
 
-    def preview(self, ray_origin_m, ray_direction) -> dict:
+    def preview(self, ray_origin_m, ray_direction,
+                now_ms=None) -> dict:
         """Preview dict for the current mouse ray; recipe untouched."""
         self._require_active("preview")
         self._raw_delta = ray_drag_delta(
             self.node, self.handle, self.grab_m,
             ray_origin_m, ray_direction)
         delta = self._snapped(self._raw_delta)
-        notes = ["preview only: no recompile until release"]
+        if self.live_throttle is not None and now_ms is None:
+            raise ValueError(
+                "preview with a live_throttle needs now_ms (the "
+                "caller's monotonic timestamp); the throttle "
+                "invents no clock")
+        notes = (["preview with live-recompile throttle: see "
+                  "live_recompile receipt"]
+                 if self.live_throttle is not None
+                 else ["preview only: no recompile until release"])
         if delta != round(self._raw_delta, 6):
             notes.append(f"delta {round(self._raw_delta, 6)} "
                          f"snapped to {delta} (snap {self.snap_m})")
@@ -951,31 +1158,59 @@ class SculptDrag:
                 # locally during the drag (node box only, named).
                 "ghost": sculpt_ghost_preview(
                     self.node, self.handle, delta),
+                "live_recompile": (
+                    self.live_throttle.offer(
+                        now_ms, delta, would_collapse)
+                    if self.live_throttle is not None else None),
                 "notes": notes}
 
-    def commit(self) -> dict:
+    def commit(self, now_ms=None) -> dict:
         """Finish the drag: one SculptOp, or a named noop."""
         self._require_active("commit")
+        if self.live_throttle is not None and now_ms is None:
+            raise ValueError(
+                "commit with a live_throttle needs now_ms for "
+                "the trailing-edge receipt")
         self._finished = True
         delta = self._snapped(self._raw_delta)
+        live_final = (self.live_throttle.finish(
+            now_ms, delta,
+            would_collapse=(
+                self.handle in _FACE_DIM_FIELD
+                and getattr(self.node,
+                            _FACE_DIM_FIELD[self.handle]) + delta
+                < MIN_DIM_M))
+            if self.live_throttle is not None else None)
         if delta == 0:
             self.status = "noop"
             return {"status": "noop", "op": None,
+                    "live_recompile_final": live_final,
                     "notes": [f"{self.node.id}.{self.handle}: "
                               "drag ended at zero delta; nothing "
                               "sent to the backend"]}
         self.status = "committed"
+        notes = ["one op for apply_sculpt_ops / "
+                 "sculpt_and_compile; inverse comes back "
+                 "in the sculpt receipt"]
+        if live_final is not None:
+            notes.append(
+                "op delta is the drag total; a caller that sent "
+                "live increments must send only "
+                "live_recompile_final.delta_since_last_due, "
+                "resending the total would double-apply")
         return {"status": "committed",
                 "op": SculptOp(self.node.id, self.handle, delta),
-                "notes": ["one op for apply_sculpt_ops / "
-                          "sculpt_and_compile; inverse comes back "
-                          "in the sculpt receipt"]}
+                "live_recompile_final": live_final,
+                "notes": notes}
 
     def cancel(self) -> dict:
         self._require_active("cancel")
         self._finished = True
         self.status = "cancelled"
         return {"status": "cancelled", "op": None,
+                "live_recompile_cancel": (
+                    self.live_throttle.cancel()
+                    if self.live_throttle is not None else None),
                 "notes": [f"drag on {self.node.id}.{self.handle} "
                           "cancelled; recipe untouched"]}
 
