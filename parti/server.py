@@ -35,7 +35,7 @@ from .hybrid_compiler import (HYBRID_SCHEMA_VERSION,
                               compile_typology_hybrid)
 from .external_import import import_geojson, import_obj
 from .interior_fitout import fit_out_form_recipe
-from .ir import Program, Site
+from .ir import Degradation, Program, Site
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, TerrainGrid,
                          masterplan_from_subdivision, solve_masterplan)
 from .plan_svg import render_typology_svg
@@ -69,12 +69,254 @@ _EXAMPLES = {
 _MAX_BODY_BYTES = 16 * 1024 * 1024
 
 
+# Endpoint field registry (increment 167, Mlin 2026-12-29
+# review): increments 158-161 each found one more entry point
+# silently dropping external_asset_mapping because the field
+# list lived separately in every handler and nobody could
+# enumerate the entry points. This registry is now the single
+# source for every route's top-level fields -- handlers reject
+# unknown fields through _reject_unknown_for, and the test
+# suite parses the dispatch below and goes red when a route
+# is dispatched but not registered here, or when a registered
+# field list and the handler drift apart. Every entry also
+# records its external_asset_mapping disposition: "accepted"
+# (the field is in the list and travels into the compiled
+# scene) or "not_applicable_named" with the reason, so a new
+# scene-compiling endpoint cannot quietly omit the mapping
+# decision. Nested objects (neighbors[], recipe nodes,
+# captures[], critique args, the backend command payload)
+# keep their own _reject_unknown lists at the parse site.
+def _endpoint(fields, *, compiles_scene, mapping, reason):
+    return {
+        "fields": frozenset(fields),
+        "compiles_scene": compiles_scene,
+        "external_asset_mapping": mapping,
+        "external_asset_mapping_reason": reason,
+    }
+
+
+_ACCEPTED = "accepted"
+_NOT_APPLICABLE = "not_applicable_named"
+
+ENDPOINT_FIELD_REGISTRY = {
+    ("GET", "/"): _endpoint(
+        (), compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="service banner; compiles nothing"),
+    ("GET", "/health"): _endpoint(
+        (), compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="status report; compiles nothing"),
+    ("GET", "/v1/settings/llm"): _endpoint(
+        (), compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="reads LLM settings status; compiles nothing"),
+    ("GET", "/v1/presets"): _endpoint(
+        (), compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="lists style presets; compiles nothing"),
+    ("GET", "/v1/plan.svg"): _endpoint(
+        ("example", "typology", "style_id", "floor", "seed"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="renders a plan drawing; no kit material "
+               "binding is presented"),
+    ("POST", "/v1/compile"): _endpoint(
+        ("example", "site_width_m", "site_depth_m",
+         "max_floors", "floor_height_m", "typology",
+         "style_id", "seed", "scene_name",
+         "external_asset_mapping"),
+        compiles_scene=True, mapping=_ACCEPTED,
+        reason="declared mapping travels into the scene "
+               "kit bindings (increment 157)"),
+    ("POST", "/v1/candidates"): _endpoint(
+        ("example", "site_width_m", "site_depth_m",
+         "max_floors", "floor_height_m", "typologies",
+         "seed"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="typology metrics only; no scene or material "
+               "payload is returned"),
+    ("POST", "/v1/masterplan"): _endpoint(
+        ("layout", "style_family", "site_width_m",
+         "site_depth_m", "seed", "name", "buildings",
+         "terrain", "neighbors", "neighbor_radius_m",
+         "neighbor_min_gap_m", "north_offset_deg",
+         "plot_polygon", "skyline_gradient",
+         "interior_fitout", "external_asset_mapping"),
+        compiles_scene=True, mapping=_ACCEPTED,
+        reason="one declared mapping applies to every kit "
+               "in the masterplan scene (increment 157)"),
+    ("POST", "/v1/form/compile"): _endpoint(
+        ("preset", "recipe", "style_id", "roof_form",
+         "external_asset_mapping"),
+        compiles_scene=True, mapping=_ACCEPTED,
+        reason="declared mapping travels into the scene "
+               "kit bindings (increment 157)"),
+    ("POST", "/v1/form/sculpt"): _endpoint(
+        ("recipe", "ops", "locked_node_ids", "snap_m",
+         "external_asset_mapping"),
+        compiles_scene=True, mapping=_ACCEPTED,
+        reason="mapping rides the drag recompile so a "
+               "viewport drag cannot silently revert "
+               "external materials (increment 161)"),
+    ("POST", "/v1/form/interior-fitout"): _endpoint(
+        ("preset", "recipe", "enabled", "programs"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="interior fit-out receipt only; no scene "
+               "or kit binding is returned"),
+    ("POST", "/v1/cameras/plan"): _endpoint(
+        ("volumes", "neighbors", "street_edge",
+         "courtyard", "entrance_xy"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="camera positions only; compiles nothing"),
+    ("POST", "/v1/import/external"): _endpoint(
+        ("format", "geojson", "origin_lon_lat",
+         "floor_height_m", "obj_text", "unit",
+         "source_frame"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="imports context geometry; binds no kit "
+               "materials"),
+    ("POST", "/v1/export/obj"): _endpoint(
+        ("preset", "recipe", "style_id", "mtl_filename",
+         "external_asset_mapping"),
+        compiles_scene=True, mapping=_ACCEPTED,
+        reason="declared paths are named per slot in the "
+               "export instead of dropped at the file "
+               "boundary (increment 164)"),
+    ("POST", "/v1/export/drawings"): _endpoint(
+        ("preset", "recipe", "style_id", "masterplan"),
+        compiles_scene=True, mapping=_NOT_APPLICABLE,
+        reason="drawing pack renders kit base colours and "
+               "linework only; a UE asset path has no "
+               "drawing representation, so the top-level "
+               "field is refused by name and a mapping "
+               "declared inside the nested masterplan body "
+               "is named in the pack degradations instead "
+               "of silently doing nothing"),
+    ("POST", "/v1/command"): _endpoint(
+        ("msg_id", "type", "action", "timestamp",
+         "payload", "protocol_version"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="backend envelope protocol; returns style "
+               "patches/receipts, no scene payload (payload "
+               "fields are registered per action in "
+               "parti.backend)"),
+    ("POST", "/v1/eval/run"): _endpoint(
+        ("mode", "case_ids"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="runs eval cases and returns scores; no "
+               "scene payload is presented"),
+    ("POST", "/v1/genes/select"): _endpoint(
+        ("style_id", "intent", "max_genes", "max_chars",
+         "declared_conflicts"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="selects style genes; compiles nothing"),
+    ("POST", "/v1/site/strategy"): _endpoint(
+        ("site_context", "neighbors", "entrance_edge",
+         "view_compass", "neighbor_radius_m",
+         "neighbor_min_gap_m", "terrain_drop_m",
+         "terrain_high_edge"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="derives site strategies; compiles nothing"),
+    ("POST", "/v1/design"): _endpoint(
+        ("session_id", "prompt", "site_width_m",
+         "site_depth_m", "max_floors", "style_id",
+         "preferred_style", "typology",
+         "preferred_typology", "is_masterplan",
+         "masterplan_layout", "seed", "site_context",
+         "neighbors", "entrance_edge", "view_compass",
+         "terrain_drop_m", "terrain_high_edge",
+         "external_asset_mapping"),
+        compiles_scene=True, mapping=_ACCEPTED,
+        reason="declared mapping travels through the "
+               "design brief into the scene and snapshots "
+               "(increment 159)"),
+    ("POST", "/v1/design/candidates"): _endpoint(
+        ("session_id", "prompt", "site_width_m",
+         "site_depth_m", "max_floors", "style_id",
+         "preferred_style", "typology",
+         "preferred_typology", "is_masterplan",
+         "masterplan_layout", "seed", "count",
+         "selected_candidate_id", "selection_reason",
+         "site_context", "neighbors", "entrance_edge",
+         "view_compass", "terrain_drop_m",
+         "terrain_high_edge", "external_asset_mapping"),
+        compiles_scene=True, mapping=_ACCEPTED,
+        reason="declared mapping is receipted in the "
+               "comparison and applied on selection "
+               "(increments 159-160)"),
+    ("POST", "/v1/session/lock"): _endpoint(
+        ("session_id", "element_id", "kind",
+         "pinned_value", "reason"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="records a session lock; compiles nothing"),
+    ("POST", "/v1/session/rollback"): _endpoint(
+        ("session_id", "version"),
+        compiles_scene=True, mapping=_NOT_APPLICABLE,
+        reason="restores a snapshot scene; the mapping "
+               "declared at design time already travels "
+               "inside the snapshot (increment 159), and "
+               "rollback accepts no new declaration"),
+    ("POST", "/v1/settings/llm"): _endpoint(
+        ("provider", "base_url", "model", "api_key",
+         "clear"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="writes LLM settings; compiles nothing"),
+    ("POST", "/v1/settings/llm/test"): _endpoint(
+        ("timeout_s",),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="tests the LLM connection; compiles "
+               "nothing"),
+    ("POST", "/v1/site/polygon"): _endpoint(
+        ("vertices_m", "street_edge_indices",
+         "setbacks_m", "north_offset_deg"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="solves a plot envelope; compiles nothing"),
+    ("POST", "/v1/critique"): _endpoint(
+        ("session_id", "scene_name", "typology",
+         "style_id", "captures", "degradations"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="reviews captures; compiles nothing"),
+    ("POST", "/v1/critique/apply"): _endpoint(
+        ("confirmed", "session_id", "action", "args",
+         "prompt", "typology", "style_id", "seed",
+         "external_asset_mapping"),
+        compiles_scene=True, mapping=_ACCEPTED,
+        reason="confirmed redesign carries the declared "
+               "mapping instead of reverting to kit "
+               "starting parameters (increment 160)"),
+}
+
+
+def endpoint_field_registry() -> dict:
+    """Serializable copy of ENDPOINT_FIELD_REGISTRY.
+
+    Keys are "METHOD route"; field lists are sorted. The
+    copy is detached: mutating it cannot rewrite the
+    registry the handlers enforce.
+    """
+    return {
+        f"{method} {route}": {
+            "fields": sorted(entry["fields"]),
+            "compiles_scene": entry["compiles_scene"],
+            "external_asset_mapping":
+                entry["external_asset_mapping"],
+            "external_asset_mapping_reason":
+                entry["external_asset_mapping_reason"],
+        }
+        for (method, route), entry
+        in sorted(ENDPOINT_FIELD_REGISTRY.items())
+    }
+
+
 def _reject_unknown(body: dict, allowed: set, route: str) -> None:
     unknown = sorted(set(body) - allowed)
     if unknown:
         raise ValueError(
             f"{route}: unknown field(s) {unknown}; "
             f"allowed fields: {sorted(allowed)}")
+
+
+def _reject_unknown_for(body: dict, route: str) -> None:
+    """Reject top-level fields the registry does not list
+    for this POST route (increment 167)."""
+    entry = ENDPOINT_FIELD_REGISTRY[("POST", route)]
+    _reject_unknown(body, set(entry["fields"]), route)
 
 
 def _int_field(value: Any, name: str) -> int:
@@ -183,10 +425,7 @@ def _program_from_request(body: dict) -> Program:
 
 def handle_compile_request(body: dict) -> dict:
     """Pure function backing POST /v1/compile (easy to unit-test)."""
-    _reject_unknown(body, {"example", "site_width_m", "site_depth_m",
-                           "max_floors", "floor_height_m", "typology",
-                           "style_id", "seed", "scene_name",
-                           "external_asset_mapping"}, "/v1/compile")
+    _reject_unknown_for(body, "/v1/compile")
     prog = _program_from_request(body)
     typology = _str_field(body.get("typology", "l_wing"), "typology")
     style_id = _str_field(body.get("style_id", "neo_chinese"), "style_id")
@@ -216,9 +455,7 @@ def handle_compile_request(body: dict) -> dict:
 
 def handle_candidates_request(body: dict) -> dict:
     """Pure function backing POST /v1/candidates."""
-    _reject_unknown(body, {"example", "site_width_m", "site_depth_m",
-                           "max_floors", "floor_height_m", "typologies",
-                           "seed"}, "/v1/candidates")
+    _reject_unknown_for(body, "/v1/candidates")
     prog = _program_from_request(body)
     raw_typs = body.get("typologies")
     if raw_typs is None:
@@ -367,11 +604,7 @@ def handle_site_strategy_request(body: dict) -> dict:
     """Pure function backing POST /v1/site/strategy (increment
     86): stated site receipts -> strategy entries with basis."""
     route = "/v1/site/strategy"
-    _reject_unknown(body, {"site_context", "neighbors",
-                           "neighbor_radius_m",
-                           "neighbor_min_gap_m", "entrance_edge",
-                           "view_compass", "terrain_drop_m",
-                           "terrain_high_edge"}, route)
+    _reject_unknown_for(body, "/v1/site/strategy")
     if body.get("site_context") is None:
         raise ValueError(f"{route}: missing required field "
                          "'site_context' (strategies argue from "
@@ -404,7 +637,7 @@ def handle_eval_request(body: dict) -> dict:
     merged. mode='llm' without a BYOK key returns blocked, it does
     not score the rule planner under an LLM label."""
     route = "/v1/eval/run"
-    _reject_unknown(body, {"mode", "case_ids"}, route)
+    _reject_unknown_for(body, "/v1/eval/run")
     mode = _str_field(body.get("mode", "rule"), "mode")
     case_ids = body.get("case_ids")
     cases = None
@@ -430,9 +663,7 @@ def handle_gene_select_request(body: dict) -> dict:
     unresolved. A style with no gene set returns selected=null
     with the reason named, never another style's genes."""
     route = "/v1/genes/select"
-    _reject_unknown(body, {"style_id", "intent", "max_genes",
-                           "max_chars", "declared_conflicts"},
-                    route)
+    _reject_unknown_for(body, "/v1/genes/select")
     if body.get("style_id") is None:
         raise ValueError(f"{route}: missing required field "
                          f"'style_id'")
@@ -475,14 +706,7 @@ def _solve_masterplan_request(body: dict):
     the drawing pack; returns (mp, scene_dict, degradations,
     neighbor_context) so callers that need the MasterplanResult
     itself (site-plan sheet) do not re-solve a second copy."""
-    _reject_unknown(body, {"layout", "style_family", "site_width_m",
-                           "site_depth_m", "seed", "buildings", "terrain",
-                           "name", "neighbors", "neighbor_radius_m",
-                           "neighbor_min_gap_m", "north_offset_deg",
-                           "plot_polygon", "skyline_gradient",
-                           "interior_fitout",
-                           "external_asset_mapping"},
-                    "/v1/masterplan")
+    _reject_unknown_for(body, "/v1/masterplan")
     layout = _str_field(body.get("layout", "courtyard_complex"), "layout")
     style_family = _str_field(body.get("style_family", "neo_chinese"),
                               "style_family")
@@ -775,9 +999,7 @@ def handle_form_compile_request(body: dict) -> dict:
     ``recipe`` (a full FormRecipe object) must be given; neither
     silently defaults to the other.
     """
-    _reject_unknown(body, {"preset", "recipe", "style_id", "roof_form",
-                           "external_asset_mapping"},
-                    "/v1/form/compile")
+    _reject_unknown_for(body, "/v1/form/compile")
     has_preset = "preset" in body
     has_recipe = "recipe" in body
     if has_preset == has_recipe:
@@ -849,8 +1071,7 @@ def handle_interior_fitout_request(body: dict) -> dict:
     mapping node id -> {"example": name}; no program is invented.
     """
     route = "/v1/form/interior-fitout"
-    _reject_unknown(body, {"preset", "recipe", "enabled", "programs"},
-                    route)
+    _reject_unknown_for(body, "/v1/form/interior-fitout")
     has_preset = "preset" in body
     has_recipe = "recipe" in body
     if has_preset == has_recipe:
@@ -898,9 +1119,7 @@ def handle_form_sculpt_request(body: dict) -> dict:
     Locked/collapsing drags come back as a named rejected receipt with
     the recipe untouched, not an HTTP error and not a silent clamp.
     """
-    _reject_unknown(body, {"recipe", "ops", "locked_node_ids",
-                           "snap_m", "external_asset_mapping"},
-                    "/v1/form/sculpt")
+    _reject_unknown_for(body, "/v1/form/sculpt")
     recipe = _form_recipe_from_request(_required(body, "recipe",
                                                  "/v1/form/sculpt"))
     raw_ops = _required(body, "ops", "/v1/form/sculpt")
@@ -947,8 +1166,7 @@ def handle_camera_plan_request(body: dict) -> dict:
     says so, distinct from an explicit empty scan.
     """
     route = "/v1/cameras/plan"
-    _reject_unknown(body, {"volumes", "neighbors", "street_edge",
-                           "courtyard", "entrance_xy"}, route)
+    _reject_unknown_for(body, "/v1/cameras/plan")
     raw_volumes = _required(body, "volumes", route)
     if not isinstance(raw_volumes, list) or not raw_volumes:
         raise ValueError(f"volumes must be a non-empty list, "
@@ -1068,9 +1286,7 @@ def handle_external_import_request(body: dict) -> dict:
     named unsupported by the importer.
     """
     route = "/v1/import/external"
-    _reject_unknown(body, {"format", "geojson", "origin_lon_lat",
-                           "floor_height_m", "obj_text", "unit",
-                           "source_frame"}, route)
+    _reject_unknown_for(body, "/v1/import/external")
     fmt = _str_field(_required(body, "format", route), "format")
     if fmt == "geojson":
         if "obj_text" in body or "unit" in body \
@@ -1120,9 +1336,7 @@ def handle_scene_export_request(body: dict) -> dict:
     geometry (sweep profiles, kit instances); nothing is faked.
     """
     route = "/v1/export/obj"
-    _reject_unknown(body, {"preset", "recipe", "style_id",
-                           "mtl_filename",
-                           "external_asset_mapping"}, route)
+    _reject_unknown_for(body, "/v1/export/obj")
     compile_body = {k: body[k] for k in
                     ("preset", "recipe", "style_id") if k in body}
     # Increment 164: a declared WP-9 mapping travels into the
@@ -1152,8 +1366,7 @@ def handle_drawing_pack_request(body: dict) -> dict:
     selections is rejected by name, never silently prioritised.
     """
     route = "/v1/export/drawings"
-    _reject_unknown(body, {"preset", "recipe", "style_id",
-                           "masterplan"}, route)
+    _reject_unknown_for(body, "/v1/export/drawings")
     if "masterplan" in body:
         if any(k in body for k in ("preset", "recipe",
                                    "style_id")):
@@ -1168,6 +1381,27 @@ def handle_drawing_pack_request(body: dict) -> dict:
         mp, scene_dict, _degs, _neighbors = \
             _solve_masterplan_request(mp_body)
         pack = export_drawing_pack(scene_dict, masterplan=mp)
+        if "external_asset_mapping" in mp_body:
+            # Increment 167 (found by the endpoint registry
+            # audit): the nested masterplan body may declare
+            # a WP-9 mapping and it travels into the compiled
+            # scene, but the drawing pack renders kit base
+            # colours only -- name that instead of letting
+            # the declaration silently do nothing here.
+            declared = _external_asset_mapping(mp_body) or {}
+            pack.degradations.append(Degradation(
+                kind="capability_gap",
+                element_id="drawing_pack:external_asset_mapping",
+                detail=(
+                    "external_asset_mapping declared in the "
+                    "nested masterplan body "
+                    f"({sorted(declared)} semantic(s)) does "
+                    "not affect the drawing pack: sheets "
+                    "render kit base colours and linework "
+                    "only, and a UE asset path has no "
+                    "drawing representation; the declaration "
+                    "still applies to the compiled scene "
+                    "itself via /v1/masterplan")))
     else:
         compile_body = {k: body[k] for k in
                         ("preset", "recipe", "style_id")
@@ -1243,8 +1477,9 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                 return
             if route == "/v1/plan.svg":
                 qs = parse_qs(urlparse(self.path).query)
-                unknown = sorted(set(qs) - {"example", "typology",
-                                             "style_id", "floor", "seed"})
+                unknown = sorted(
+                    set(qs) - ENDPOINT_FIELD_REGISTRY[
+                        ("GET", "/v1/plan.svg")]["fields"])
                 if unknown:
                     raise ValueError(
                         f"/v1/plan.svg: unknown query parameter(s) {unknown}")
@@ -1334,20 +1569,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     self._send_json(
                         200, handle_site_strategy_request(body))
                 elif route == "/v1/design":
-                    _reject_unknown(body, {"session_id", "prompt",
-                                           "site_width_m", "site_depth_m",
-                                           "max_floors", "style_id",
-                                           "preferred_style", "typology",
-                                           "preferred_typology",
-                                           "is_masterplan",
-                                           "masterplan_layout", "seed",
-                                           "site_context", "neighbors",
-                                           "entrance_edge",
-                                           "view_compass",
-                                           "terrain_drop_m",
-                                           "terrain_high_edge",
-                                           "external_asset_mapping"},
-                                    route)
+                    _reject_unknown_for(body, "/v1/design")
                     sess = _get_session(_session_id(body))
                     brief = DesignBrief(
                         prompt=_str_field(body.get("prompt") or "", "prompt"),
@@ -1370,23 +1592,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     # only, nothing built, no auto-selection. With
                     # one -> that candidate is designed and the
                     # comparison lands in its decision record.
-                    _reject_unknown(body, {"session_id", "prompt",
-                                           "site_width_m", "site_depth_m",
-                                           "max_floors", "style_id",
-                                           "preferred_style", "typology",
-                                           "preferred_typology",
-                                           "is_masterplan",
-                                           "masterplan_layout", "seed",
-                                           "count",
-                                           "selected_candidate_id",
-                                           "selection_reason",
-                                           "site_context", "neighbors",
-                                           "entrance_edge",
-                                           "view_compass",
-                                           "terrain_drop_m",
-                                           "terrain_high_edge",
-                                           "external_asset_mapping"},
-                                    route)
+                    _reject_unknown_for(body, "/v1/design/candidates")
                     sess = _get_session(_session_id(body))
                     brief = DesignBrief(
                         prompt=_str_field(body.get("prompt") or "", "prompt"),
@@ -1418,8 +1624,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         payload.update(out["result"].to_dict())
                     self._send_json(200, payload)
                 elif route == "/v1/session/lock":
-                    _reject_unknown(body, {"session_id", "element_id", "kind",
-                                           "pinned_value", "reason"}, route)
+                    _reject_unknown_for(body, "/v1/session/lock")
                     sess = _get_session(_session_id(body))
                     item = sess.lock(
                         _str_field(_required(body, "element_id", route),
@@ -1431,7 +1636,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     )
                     self._send_json(200, {"status": "ok", "lock": asdict(item)})
                 elif route == "/v1/session/rollback":
-                    _reject_unknown(body, {"session_id", "version"}, route)
+                    _reject_unknown_for(body, "/v1/session/rollback")
                     sess = _get_session(_session_id(body))
                     version = _int_field(_required(body, "version", route),
                                          "version")
@@ -1446,8 +1651,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     else:
                         self._send_json(200, {"status": "ok", **res.to_dict()})
                 elif route == "/v1/settings/llm":
-                    _reject_unknown(body, {"provider", "base_url", "model",
-                                           "api_key", "clear"}, route)
+                    _reject_unknown_for(body, "/v1/settings/llm")
                     clear = body.get("clear", False)
                     if not isinstance(clear, bool):
                         raise ValueError(
@@ -1466,7 +1670,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     )
                     self._send_json(200, {"status": "ok", "llm": stat})
                 elif route == "/v1/settings/llm/test":
-                    _reject_unknown(body, {"timeout_s"}, route)
+                    _reject_unknown_for(body, "/v1/settings/llm/test")
                     timeout_s = _num_field(
                         body.get("timeout_s", 15.0), "timeout_s", positive=True
                     )
@@ -1476,9 +1680,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         {"status": "ok" if res["ok"] else "failed", "test": res},
                     )
                 elif route == "/v1/site/polygon":
-                    _reject_unknown(body, {"vertices_m", "street_edge_indices",
-                                           "setbacks_m", "north_offset_deg"},
-                                    route)
+                    _reject_unknown_for(body, "/v1/site/polygon")
                     raw_vertices = _required(body, "vertices_m", route)
                     if not isinstance(raw_vertices, list) or not all(
                             isinstance(p, (list, tuple)) and len(p) == 2
@@ -1513,9 +1715,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     env = solve_plot_polygon(plot)
                     self._send_json(200, {"status": "ok", "envelope": env.to_dict()})
                 elif route == "/v1/critique":
-                    _reject_unknown(body, {"session_id", "scene_name",
-                                           "typology", "style_id", "captures",
-                                           "degradations"}, route)
+                    _reject_unknown_for(body, "/v1/critique")
                     raw_caps = body.get("captures")
                     if raw_caps is not None and not isinstance(raw_caps, list):
                         raise ValueError(
@@ -1560,11 +1760,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     )
                     self._send_json(200, {"status": "ok", "critique": rep.to_dict()})
                 elif route == "/v1/critique/apply":
-                    _reject_unknown(body, {"confirmed", "session_id", "action",
-                                           "args", "prompt", "typology",
-                                           "style_id", "seed",
-                                           "external_asset_mapping"},
-                                    route)
+                    _reject_unknown_for(body, "/v1/critique/apply")
                     # The confirmation gate is exact: a truthy string like
                     # "false" must not count as the architect confirming.
                     if body.get("confirmed") is not True:
