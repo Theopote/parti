@@ -3,7 +3,7 @@
 > *Parti*：建筑学中指“形式之前的空间组织母题（Organizing Idea）”。
 > Parti 不是市面上常见的“参数排列组合 PCG 插件”，而是一款面向 **Unreal Engine 5（Lumen + Nanite）** 的 AI 建筑设计插件：让 AI 像建筑师一样理解场地、规划体块原型与功能平面、运用全球建构风格语法，目标是输出可走入、可编辑、可烘焙为原生 Nanite 资产的单体建筑与建筑群（烘焙已扩至 ISM 构件纳入原生资产、灯光不进；2026-12-27 UE 5.8.4 真机二次复验 Nanite 烘焙成功，拔插件重开截图待补，见路线图证据表）。
 
-> **当前状态（2026-12-29，增量 155）**：纲领 WP-1 → WP-12 已走完（总图细分/天际线/邻建感知/形体配方/屋顶/推拉契约/立面语法/13 套风格/材质绑定/四机位/室内深化/外部互通），Python 侧 1318 测试分片全过。UE 5.8.4 真机二次复验（2026-12-27）多项通过：三目标构建、邻建采光、四机位、六栋细分总图、sculpt、15 步撤销、Nanite 烘焙成功；CompiledGeometry 维持冻结走 Hybrid（诉求关闭）。AI 建筑师推理层：候选多方案推敲链同屏呈现、风格基因检索与冲突处置回执、自报绑场景差分均已落地；BYOK 真实 LLM 首跑已完成一次（DeepSeek，8 例意图 16/18、单体 7/7 无静默回退、总图 1 例当时按设计未咨询 LLM（具名 capability_gap，非回退；增量 135–137 起总图分支咨询 LLM 出 composition、逐栋走单体翻译出定制室内程序（逐栋失败具名回退模板）、求解器校验执行，真跑待 key）——首跑只证管道与纪律，不构成「像建筑师」的结论，扩例集 intent-set-v2-extended 已备（16 例覆盖全部 12 基因风格/6 typology/2 总图、最坏 160 次、显式 opt-in、尚未真跑），第二 provider 对照留档口径已备（增量 143：同集/同例/同封顶机检、维度并排不合成不宣布胜者、blocked 臂不记零分；真跑待第二家 key））。确定性美学检查（立面 run/深度平面/材料占比/首层比/压顶基座/入口线索/UV 模数/材料计数）只出具名警告、不作硬门槛、不合成总分；视觉评审花钱前先过确定性门控。诚实边界：WP-6 视口拖拽与 ghost 预览、推敲链面板、WP-9 材质绑定等 C++ 尚未编译进真机（增量 148–150 起实时拖拽节流、场景门与组合管线的 C++ 镜像已在宿主机编译并与 Python 契约差分测试一致，增量 151 已把管线接进 EdMode：MouseMove offer、due send_now、swap_scene 才换场景、松手 finish、Esc cancel 发 inverse 恢复、撤销按 drag 合并；但整段 C++ 未进 UE 编译、真机手感待验收，验收步骤已补入 docs/ue-acceptance-checklist.md 第 5 项；增量 153 起编译器优先加载插件母材质 M_Parti_ArchPBR/M_Parti_ArchGlass、缺失具名回退引擎材质，制作与验收步骤补入清单第 6 项；增量 154 起示范 kit 外部资产映射计划与用户自备 Megascans/Fab 路径机检已备、路径不编造、未映射逐名，映射真机验收步骤补入清单第 7 项）；拔插件重开截图与 WP-9 `.uasset` PBR 待真机验收；M1 仍未完成。逐项声称与证据等级见 [路线图与里程碑控制](docs/roadmap-and-milestones.md)，未验收项不算完成。
+> **当前状态（2026-12-29，增量 156）**：纲领 WP-1 → WP-12 已走完（总图细分/天际线/邻建感知/形体配方/屋顶/推拉契约/立面语法/13 套风格/材质绑定/四机位/室内深化/外部互通），Python 侧 1323 测试分片全过。UE 5.8.4 真机二次复验（2026-12-27）多项通过：三目标构建、邻建采光、四机位、六栋细分总图、sculpt、15 步撤销、Nanite 烘焙成功；CompiledGeometry 维持冻结走 Hybrid（诉求关闭）。AI 建筑师推理层：候选多方案推敲链同屏呈现、风格基因检索与冲突处置回执、自报绑场景差分均已落地；BYOK 真实 LLM 首跑已完成一次（DeepSeek，8 例意图 16/18、单体 7/7 无静默回退、总图 1 例当时按设计未咨询 LLM（具名 capability_gap，非回退；增量 135–137 起总图分支咨询 LLM 出 composition、逐栋走单体翻译出定制室内程序（逐栋失败具名回退模板）、求解器校验执行，真跑待 key）——首跑只证管道与纪律，不构成「像建筑师」的结论，扩例集 intent-set-v2-extended 已备（16 例覆盖全部 12 基因风格/6 typology/2 总图、最坏 160 次、显式 opt-in、尚未真跑），第二 provider 对照留档口径已备（增量 143：同集/同例/同封顶机检、维度并排不合成不宣布胜者、blocked 臂不记零分；真跑待第二家 key））。确定性美学检查（立面 run/深度平面/材料占比/首层比/压顶基座/入口线索/UV 模数/材料计数）只出具名警告、不作硬门槛、不合成总分；视觉评审花钱前先过确定性门控。诚实边界：WP-6 视口拖拽与 ghost 预览、推敲链面板、WP-9 材质绑定等 C++ 尚未编译进真机（增量 148–150 起实时拖拽节流、场景门与组合管线的 C++ 镜像已在宿主机编译并与 Python 契约差分测试一致，增量 151 已把管线接进 EdMode：MouseMove offer、due send_now、swap_scene 才换场景、松手 finish、Esc cancel 发 inverse 恢复、撤销按 drag 合并；但整段 C++ 未进 UE 编译、真机手感待验收，验收步骤已补入 docs/ue-acceptance-checklist.md 第 5 项；增量 153 起编译器优先加载插件母材质 M_Parti_ArchPBR/M_Parti_ArchGlass、缺失具名回退引擎材质，制作与验收步骤补入清单第 6 项；增量 154 起示范 kit 外部资产映射计划与用户自备 Megascans/Fab 路径机检已备、路径不编造、未映射逐名，映射真机验收步骤补入清单第 7 项；增量 156 起声明映射被消费进场景载荷、UE 编译器逐槽加载声明材质且失败具名回退 kit 起始参数，未映射逐槽具名）；拔插件重开截图与 WP-9 `.uasset` PBR 待真机验收；M1 仍未完成。逐项声称与证据等级见 [路线图与里程碑控制](docs/roadmap-and-milestones.md)，未验收项不算完成。
 
 ---
 
@@ -61,7 +61,7 @@ python -m parti house --typology u_courtyard --style neo_chinese --hybrid
 # 终端快速体验多栋建筑群（总图）
 python -m parti --masterplan courtyard_complex --style mediterranean_villa
 
-# 运行自动化测试套件（全量，1318 测试；分片跑亦可）
+# 运行自动化测试套件（全量，1323 测试；分片跑亦可）
 python -m unittest discover -s tests
 ```
 

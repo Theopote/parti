@@ -613,7 +613,30 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 					if (B.Slot == SlotIdx) { Binding = &B; break; }
 				}
 			}
-			if (Binding)
+			if (Binding && !Binding->ExternalAssetPath.IsEmpty())
+			{
+				// Increment 156: user-declared external asset
+				// (Megascans/Fab) material for this slot. The
+				// declared path is unverified until loaded
+				// here; a load failure names the fallback to
+				// the kit starting parameters below, never a
+				// silent substitution either way.
+				ChosenMat = LoadObject<UMaterialInterface>(
+					nullptr, *Binding->ExternalAssetPath);
+				if (ChosenMat)
+				{
+					Receipt.Warnings.Add(FString::Printf(
+						TEXT("WP-9 slot %d (%s): declared external asset material loaded from '%s'; kit starting parameters not requested for this slot."),
+						SlotIdx, *Binding->Semantic, *Binding->ExternalAssetPath));
+				}
+				else
+				{
+					Receipt.Warnings.Add(FString::Printf(
+						TEXT("WP-9 slot %d (%s): declared external asset '%s' failed to load as a material; falling back to kit starting parameters, named not silent."),
+						SlotIdx, *Binding->Semantic, *Binding->ExternalAssetPath));
+				}
+			}
+			if (Binding && !ChosenMat)
 			{
 				FSemanticMatSpec Spec;
 				Spec.Color = Binding->Color;
@@ -637,7 +660,7 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 					*FString::Join(Binding->PendingParams, TEXT(", ")),
 					Binding->bHasMasterMaterialValues ? TEXT("") : TEXT(" (no master-material values in payload; older backend)")));
 			}
-			else
+			else if (!Binding)
 			{
 				TArray<FString> MissingParams;
 				ChosenMat = CreateArchitecturalMaterial(

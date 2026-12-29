@@ -213,6 +213,16 @@ struct PARTICORE_API FPartiTectonicBinding
 
 	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
 	float IOR = 0.0f;
+
+	// Increment 156: user-declared external asset (Megascans/
+	// Fab) material path for this slot, consumed from the
+	// declared mapping by parti/tectonic_kit.py. Empty means
+	// no mapping was declared/applied for this slot and the
+	// kit starting parameters stand, named as fallback. A
+	// non-empty path is declared-unverified until the compiler
+	// loads it; a load failure must name its fallback.
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	FString ExternalAssetPath;
 };
 
 /** Complete 3-channel HybridCompiledScene v2 document. */

@@ -254,6 +254,12 @@ bool FPartiHybridParser::ParseSceneJson(const FString& JsonString, FPartiHybridS
 				B.Slot = static_cast<int32>(SlotNum);
 				SObj->TryGetStringField(TEXT("semantic"), B.Semantic);
 				SObj->TryGetStringField(TEXT("source"), B.Source);
+				// Increment 156: declared external asset path.
+				// Absent/null on older backends or unmapped
+				// slots; TryGetStringField then fails and the
+				// path stays empty (kit fallback, named by
+				// the compiler), never invented here.
+				SObj->TryGetStringField(TEXT("external_asset_path"), B.ExternalAssetPath);
 				SObj->TryGetBoolField(TEXT("transparent"), B.bTransparent);
 				const TSharedPtr<FJsonObject>* ReqObj = nullptr;
 				if (SObj->TryGetObjectField(TEXT("requested"), ReqObj) && ReqObj && ReqObj->IsValid())

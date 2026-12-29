@@ -469,7 +469,8 @@ def ue_mid_application_receipt(kit: TectonicKit) -> dict:
     }
 
 
-def tectonic_kits_for_dnas(dnas) -> tuple:
+def tectonic_kits_for_dnas(dnas, external_asset_mapping=None
+                           ) -> tuple:
     """Scene payload kits per actual StyleDNA + degradations.
 
     Built from the DNA objects the compiler really used — a
@@ -477,6 +478,15 @@ def tectonic_kits_for_dnas(dnas) -> tuple:
     the preset that happens to share the id. Two different DNAs
     claiming one style id in a scene: first wins and the
     conflict is named, never silently merged.
+
+    Increment 156: ``external_asset_mapping`` (semantic -> UE
+    asset path, user-declared) is consumed here, not just
+    validated (increment 154): valid declared paths travel in
+    each binding and ue_mid_application slot so UE can load
+    them; unmapped/malformed/conflicting semantics keep the
+    kit starting parameters with the fallback named per slot.
+    ``None`` (default) leaves the payload exactly as before —
+    no mapping was declared, none is implied.
     """
     kits, degradations, seen = {}, [], {}
     for dna in dnas:
@@ -493,12 +503,31 @@ def tectonic_kits_for_dnas(dnas) -> tuple:
         kit = build_tectonic_kit(dna)
         entry = kit.to_dict()
         entry["ue_mid_application"] = ue_mid_application_receipt(kit)
+        if external_asset_mapping is not None:
+            receipt, ext_degs = \
+                external_asset_application_receipt(
+                    kit, external_asset_mapping)
+            applied = receipt["applied_paths"]
+            for binding in entry["bindings"]:
+                binding["external_asset_path"] = applied.get(
+                    binding["semantic"])
+            for slot in entry["ue_mid_application"]["slots"]:
+                slot["external_asset_path"] = applied.get(
+                    slot["semantic"])
+                slot["material_source"] = (
+                    "external_asset_declared_unverified"
+                    if slot["semantic"] in applied else
+                    "kit_starting_parameters_named_fallback")
+            entry["external_asset_application"] = receipt
+            degradations.extend(ext_degs)
         kits[dna.id] = entry
         degradations.extend(kit.degradations)
     return kits, degradations
 
 
-def tectonic_kits_for_style_ids(style_ids) -> tuple:
+def tectonic_kits_for_style_ids(style_ids,
+                                external_asset_mapping=None
+                                ) -> tuple:
     """Preset-id convenience wrapper over tectonic_kits_for_dnas.
 
     An unknown style id gets no kit entry and a named
@@ -519,7 +548,8 @@ def tectonic_kits_for_style_ids(style_ids) -> tuple:
                 "material choice for it is heuristic fallback "
                 "and must be named as such"))
             continue
-        sub_kits, sub_degs = tectonic_kits_for_dnas([dna])
+        sub_kits, sub_degs = tectonic_kits_for_dnas(
+            [dna], external_asset_mapping)
         kits.update(sub_kits)
         degradations.extend(sub_degs)
     return kits, degradations
@@ -913,3 +943,140 @@ def validate_external_asset_mapping(declared,
             "use, or looks right under Lumen — that needs "
             "the real UE machine"),
     }
+
+
+# ------------------------------------------------------------------
+# Increment 156: consume the declared mapping into the payload.
+#
+# Increment 154 validated a user-declared semantic -> asset path
+# mapping but nothing consumed it: binding external_asset_path
+# stayed None, so UE had no path to load even after a ready
+# verdict. This receipt is the consumption half for one kit:
+# only well-formed, known, non-conflicting declared paths are
+# applied; everything else keeps the kit starting parameters
+# and is named per slot, never silently substituted. Applied
+# still means declared-unverified: existence, licence and Lumen
+# look are UE-machine facts (checklist section 7), and a UE
+# load failure must name its fallback there too.
+
+def external_asset_application_receipt(kit, declared) -> tuple:
+    """(receipt, degradations) applying ``declared`` to ``kit``.
+
+    Required semantics are the kit's own bindings (a custom DNA
+    may bind semantics no preset plan lists). Unknown semantics,
+    malformed paths and transparent/opaque variant conflicts on
+    one shared path are named and NOT applied; extra known
+    semantics beyond this kit are listed, not applied to slots
+    this kit does not have. Unmapped kit semantics degrade by
+    name to the kit starting parameters.
+    """
+    if not isinstance(declared, dict):
+        raise ValueError(
+            "external asset mapping must be a dict of "
+            f"semantic -> UE asset path, got {declared!r}")
+    kit_semantics = [b.semantic for b in kit.bindings]
+    unknown, malformed, valid = [], [], {}
+    for semantic, path in declared.items():
+        if semantic not in SEMANTIC_MATERIALS:
+            unknown.append({"semantic": semantic,
+                            "declared_path": path})
+            continue
+        problem = _asset_path_problem(path)
+        if problem:
+            malformed.append({"semantic": semantic,
+                              "declared_path": path,
+                              "problem": problem})
+            continue
+        valid[semantic] = path
+    by_path = {}
+    for semantic, path in valid.items():
+        by_path.setdefault(path, []).append(semantic)
+    reuse, variant_conflicts, conflicted = [], [], set()
+    for path, semantics in sorted(by_path.items()):
+        if len(semantics) < 2:
+            continue
+        variants = {("transparent"
+                     if SEMANTIC_MATERIALS[s].transparent
+                     else "opaque") for s in semantics}
+        entry = {"external_asset_path": path,
+                 "semantics": sorted(semantics)}
+        if len(variants) > 1:
+            variant_conflicts.append(entry)
+            conflicted.update(semantics)
+        else:
+            reuse.append(entry)
+    applied = {s: valid[s] for s in sorted(valid)
+               if s in kit_semantics and s not in conflicted}
+    extra = sorted(s for s in valid
+                   if s not in kit_semantics
+                   and s not in conflicted)
+    slots, degradations = [], []
+    for b in kit.bindings:
+        path = applied.get(b.semantic)
+        slots.append({
+            "slot": b.slot, "slot_name": b.slot_name,
+            "semantic": b.semantic,
+            "external_asset_path": path,
+            "material_source": (
+                "external_asset_declared_unverified" if path
+                else "kit_starting_parameters_named_fallback"),
+        })
+        if not path:
+            degradations.append(Degradation(
+                "capability_gap",
+                f"tectonic_kit:{kit.style_id}:{b.semantic}",
+                f"slot {b.slot} ({b.slot_name}, semantic "
+                f"{b.semantic!r}) has no applied external "
+                "asset path; kit starting parameters travel "
+                "named as fallback, not as a mapped external "
+                "material"))
+    for item in unknown:
+        degradations.append(Degradation(
+            "capability_gap",
+            f"tectonic_kit:{kit.style_id}:{item['semantic']}",
+            f"declared external asset semantic "
+            f"{item['semantic']!r} is unknown and was not "
+            "applied"))
+    for item in malformed:
+        degradations.append(Degradation(
+            "capability_gap",
+            f"tectonic_kit:{kit.style_id}:{item['semantic']}",
+            f"declared external asset path for "
+            f"{item['semantic']!r} is malformed "
+            f"({item['problem']}) and was not applied"))
+    for item in variant_conflicts:
+        degradations.append(Degradation(
+            "capability_gap",
+            f"tectonic_kit:{kit.style_id}:variant_conflict",
+            f"external asset path "
+            f"{item['external_asset_path']!r} is declared for "
+            f"both transparent and opaque semantics "
+            f"{item['semantics']}; none of them applied"))
+    applied_slots = sum(1 for s in slots
+                        if s["external_asset_path"])
+    if applied_slots == len(slots) and not (
+            unknown or malformed or variant_conflicts):
+        status = "all_slots_external_declared_unverified"
+    elif applied_slots:
+        status = "partial_external_declared_named_fallback"
+    else:
+        status = "no_external_applied_named_fallback"
+    receipt = {
+        "schema": "parti-external-asset-application-v1",
+        "kit_id": kit.kit_id, "style_id": kit.style_id,
+        "status": status,
+        "applied_paths": applied,
+        "slots": slots,
+        "unknown_semantics": unknown,
+        "malformed_paths": malformed,
+        "variant_conflicts": variant_conflicts,
+        "shared_path_reuse": reuse,
+        "extra_declared_semantics_not_in_kit": extra,
+        "not_claimed": (
+            "an applied path is user-declared and unverified: "
+            "it does not prove the asset exists in the UE "
+            "project, is licensed, loads as a material, or "
+            "looks right under Lumen; UE must name any load "
+            "failure and its fallback in the compile receipt"),
+    }
+    return receipt, degradations

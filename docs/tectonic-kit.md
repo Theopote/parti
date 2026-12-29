@@ -165,3 +165,25 @@ triplanar 平铺尺寸（米）、法线强度、做旧易感度
   使用或 Lumen 下观感正确；真实映射与判定仍待 Navi UE
   5.8.4 真机与自有资产库，WP-9 验收标准未达成、不冒充。
   真跑待 key。
+
+## 增量 156：外部资产映射消费进载荷（2026-12-29）
+
+增量 154 只机检声明映射，路径从未进 binding——机检 ready 后
+UE 仍无路径可加载。本轮补消费一半：
+
+- `external_asset_application_receipt(kit, declared)`：按 kit
+  自身绑定语义应用声明路径；未知语义、畸形路径、透明/不透明
+  variant 冲突逐名且**不应用**，未映射槽保留 kit 起始参数并
+  逐槽 `kit_starting_parameters_named_fallback` + capability_gap
+  出声；已应用槽标 `external_asset_declared_unverified`。
+- `tectonic_kits_for_dnas/style_ids(..., external_asset_mapping=)`
+  把已应用路径写进 binding 与 `ue_mid_application` 槽随场景
+  载荷旅行；不传映射时载荷与此前逐字一致，不暗示已映射。
+- UE 接线：`FPartiTectonicBinding.ExternalAssetPath`、解析器读
+  `external_asset_path`、编译器逐槽 `LoadObject` 加载声明
+  材质，加载成功回执具名、失败具名回退 kit 起始参数（不静默
+  替换）；加载成功不落入语义启发式分支。
+- 边界不变：已应用只证用户声明了形状合法路径，不证资产存在、
+  已授权、能加载为材质或 Lumen 观感；C++ 未进 UE 编译，
+  真实映射与观感仍待 Navi UE 5.8.4 真机与自有库（清单第 7
+  项）。真跑待 key。
