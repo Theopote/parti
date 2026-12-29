@@ -27,8 +27,13 @@ class TestRoadmapEvidence(unittest.TestCase):
         # bake unexecuted, CompiledGeometry gap), so the pre-acceptance
         # wording is replaced by the partial-pass wording — still not
         # complete.
+        # Increment 133 flip: the 2026-12-27 second verdict passed the
+        # Nanite bake (roadmap section below already recorded it; the
+        # M1 summary line and README still said unexecuted). Pins now
+        # match the newer verdict; M1 still not complete.
         self.assertIn("UE 真机验收部分通过（2026-12-26", ROADMAP)
-        self.assertIn("Nanite 烘焙未执行", ROADMAP)
+        self.assertIn("2026-12-27 二次复验 Nanite 烘焙成功", ROADMAP)
+        self.assertNotIn("Nanite 烘焙未执行", ROADMAP)
         self.assertIn("构建/加载已于 2026-12-26 真机通过", ARCH)
         self.assertNotIn("M1（已完成", ARCH)
         self.assertIn("未验收项不算完成", README)
@@ -70,11 +75,14 @@ class TestRoadmapEvidence(unittest.TestCase):
         self.assertIn("FPartiLlmSettingsClient", README)
 
     def test_bake_scope_not_overclaimed_in_readme(self):
-        # Increment 55 flip: ISM joined the bake at 57bc3db, so the
-        # preview-shell-only wording is stale; the unexecuted GUI
-        # bake/uninstall check must stay named instead.
+        # Increment 55 flip: ISM joined the bake at 57bc3db.
+        # Increment 133 flip: 2026-12-27 verdict passed the Nanite
+        # bake, so "GUI bake unexecuted" is stale; the pending
+        # remove-plugin screenshot must stay named instead.
         self.assertIn("ISM 已纳入原生烘焙", README)
-        self.assertIn("GUI 烘焙与卸载重开实操未执行", README)
+        self.assertIn("Nanite 烘焙成功", README)
+        self.assertIn("拔插件重开截图待补", README)
+        self.assertNotIn("GUI 烘焙与卸载重开实操未执行", README)
         self.assertNotIn("一键烘焙为纯 UE 原生", README)
 
 

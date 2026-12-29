@@ -1,9 +1,9 @@
 # Parti — AI Architecture Plugin for Unreal Engine 5
 
 > *Parti*：建筑学中指“形式之前的空间组织母题（Organizing Idea）”。
-> Parti 不是市面上常见的“参数排列组合 PCG 插件”，而是一款面向 **Unreal Engine 5（Lumen + Nanite）** 的 AI 建筑设计插件：让 AI 像建筑师一样理解场地、规划体块原型与功能平面、运用全球建构风格语法，目标是输出可走入、可编辑、可烘焙为原生 Nanite 资产的单体建筑与建筑群（烘焙已扩至 ISM 构件纳入原生资产、灯光不进，但 GUI 烘焙/卸载实操未验收，见路线图证据表）。
+> Parti 不是市面上常见的“参数排列组合 PCG 插件”，而是一款面向 **Unreal Engine 5（Lumen + Nanite）** 的 AI 建筑设计插件：让 AI 像建筑师一样理解场地、规划体块原型与功能平面、运用全球建构风格语法，目标是输出可走入、可编辑、可烘焙为原生 Nanite 资产的单体建筑与建筑群（烘焙已扩至 ISM 构件纳入原生资产、灯光不进；2026-12-27 UE 5.8.4 真机二次复验 Nanite 烘焙成功，拔插件重开截图待补，见路线图证据表）。
 
-> **当前状态（2026-12-26）**：Python 侧已落地并有全量测试覆盖；UE 5.8 真机验收部分通过——构建与插件加载通过（证据 `acceptance-evidence/2026-12-26/`），Nanite 烘焙/卸载未执行、CompiledGeometry 消费缺口确认。M1 逐项声称与证据等级见 [路线图与里程碑控制](docs/roadmap-and-milestones.md)，未验收项不算完成。
+> **当前状态（2026-12-29，增量 133）**：纲领 WP-1 → WP-12 已走完（总图细分/天际线/邻建感知/形体配方/屋顶/推拉契约/立面语法/13 套风格/材质绑定/四机位/室内深化/外部互通），Python 侧 1181 测试分片全过。UE 5.8.4 真机二次复验（2026-12-27）多项通过：三目标构建、邻建采光、四机位、六栋细分总图、sculpt、15 步撤销、Nanite 烘焙成功；CompiledGeometry 维持冻结走 Hybrid（诉求关闭）。AI 建筑师推理层：候选多方案推敲链同屏呈现、风格基因检索与冲突处置回执、自报绑场景差分均已落地；BYOK 真实 LLM 首跑已完成一次（DeepSeek，8 例意图 16/18、7/8 无静默回退、1 例回退被具名检出——首跑只证管道与纪律，不构成「像建筑师」的结论，扩例与第二 provider 待排）。确定性美学检查（立面 run/深度平面/材料占比/首层比/压顶基座/入口线索/UV 模数/材料计数）只出具名警告、不作硬门槛、不合成总分；视觉评审花钱前先过确定性门控。诚实边界：WP-6 视口拖拽与 ghost 预览、推敲链面板、WP-9 材质绑定等 C++ 尚未编译进真机；拔插件重开截图与 WP-9 `.uasset` PBR 待真机验收；M1 仍未完成。逐项声称与证据等级见 [路线图与里程碑控制](docs/roadmap-and-milestones.md)，未验收项不算完成。
 
 ---
 
@@ -14,7 +14,7 @@ flowchart LR
     U[建筑师: 自然语言 Brief / 视口操作] --> L0[L0: AI 建筑师大脑<br/>BYOK LLM / 确定性规划<br/>元素锁定 · 快照回滚]
     L0 --> L1[L1: 总图与建筑群<br/>2.5D UE地形采样 · 轴线 · 广场]
     L1 --> L2[L2: 6 大建筑原型与平面求解<br/>bar/l_wing/u_courtyard/o_courtyard<br/>podium_tower/stepped_terrace]
-    L2 --> L3[L3: 全球建构风格 DNA<br/>8套风格 · 举折/拱券/百叶/柱网]
+    L2 --> L3[L3: 全球建构风格 DNA<br/>13套预设 · 举折/拱券/百叶/柱网]
     L3 --> L4[L4: 三通道混合编译 v2<br/>Shells + Sweeps + ISM Kits + 2D SVG]
     L4 --> UE[UE 5.8 双模块插件<br/>PartiCore 薄编译器 + PartiEditor Studio<br/>一键烘焙原生 Nanite StaticMesh]
 ```
@@ -23,7 +23,7 @@ flowchart LR
 * **单向薄编译器**：Python 是唯一建筑逻辑事实源，UE C++（`PartiCore`）只负责高效执行网格/扫掠/ISM/材质，绝不双写规则。
 * **降级必须出声（No Silent Degradation）**：面积不足、邻接未满足、坡地落差过大、风格特征未支持，全部作为具名 `Degradation` 写入回执。
 * **非破坏性协同设计（Element Locking）**：用户锁定的风格、体块或房间在后续 AI 迭代中强制保留，绝不悄悄覆盖。
-* **原生资产交付（目标，未全达成）**：烘焙为纯 UE 原生 `Nanite StaticMesh + ISM`、卸载插件后关卡完好——ISM 已纳入原生烘焙（`57bc3db`）、灯光仍不进烘焙；GUI 烘焙与卸载重开实操未执行（2026-12-26 verdict 第 3 项），不声称已验证。
+* **原生资产交付（目标，未全达成）**：烘焙为纯 UE 原生 `Nanite StaticMesh + ISM`、卸载插件后关卡完好——ISM 已纳入原生烘焙（`57bc3db`）、灯光仍不进烘焙；2026-12-27 真机二次复验 Nanite 烘焙成功，拔插件重开截图待补，不声称卸载已验证。
 * **密钥隔离（已真机编译验证）**：UE 编辑器面板内 BYOK 配置 OpenAI 兼容 / Gemini / Anthropic API Key（掩码输入、不写入项目）；转发由 `PartiEditor` 的 `FPartiLlmSettingsClient` 直达本机后端，`PartiCore`（Runtime）源码零密钥引用（`tests/test_byok_boundary.py` 钉住）；2026-12-26 UE 5.8 真机构建通过（见路线图证据表）。
 
 ---
@@ -38,7 +38,12 @@ flowchart LR
 * **[核心扩展契约](docs/extension-contracts.md)**：6 大可插拔扩展点（Typology / StyleDNA / HybridScene / TectonicKit / BYOK LLM / Scene Sensing）的正式接口规范。
 * **[架构决策记录](docs/decisions.md)**：从早期原型到 v2 架构的每一条架构取舍记录（UE 编译声称的证据状态见路线图）。
 * **[风格文化基因](docs/style-genes/chinese.md)**：中式（第一站）、[京都町家](docs/style-genes/kyoto-machiya.md)（第二站）、[古典](docs/style-genes/classical.md)（第三站）、[清水混凝土](docs/style-genes/ando-concrete.md)（第四站）、[地中海/托斯卡纳](docs/style-genes/mediterranean-villa.md)（第五站）、[北欧木屋](docs/style-genes/nordic-timber.md)（第六站）、[高技派](docs/style-genes/high-tech.md)（第七站，预设序最后一站）各 12 条基因（原理/做法/禁忌/变体/AI 调用/引擎边界），gene_brief 已接入 LLM 规划提示词并在 decision 中留痕；无基因集的风格明说不借用。
-* **[UE 真机验收清单](docs/ue-acceptance-checklist.md)**：构建日志、插件加载、Nanite 烘焙与卸载、CompiledGeometry 四例对账的真机验收步骤、通过判据与证据留存（2026-12-26 验收用）。
+* **[UE 真机验收清单](docs/ue-acceptance-checklist.md)**：构建日志、插件加载、Nanite 烘焙与卸载、CompiledGeometry 四例对账的真机验收步骤、通过判据与证据留存（2026-12-26 验收用，12-27 二次复验 verdict 已回填路线图）。
+* **[BYOK LLM 真跑手册](docs/byok-llm-runbook.md)**：就绪检查、调用/费用封顶、失败分类与留档格式；key 只经环境变量、绝不入仓，无 key 整单 blocked 不拿假 provider 冒充。
+* **[推敲过程可见](docs/deliberation-trace.md)** 与 **[60 秒演示脚本](docs/demo-script.md)**：parti 草图→候选与落选→场地体量→立面基因→降级假设五阶段同屏，评估分列不合成总分。
+* **[确定性美学检查](docs/aesthetic-checks.md)** 与 **[视觉评审](docs/visual-review.md)**：阈值 opt-in 具名警告不作硬门槛、L1–L4 只作标签、确定性先行 VLM 门控、分维度评级锚点不出合并分。
+* **[形体编译与推拉](docs/form-compiler.md)**：FormRecipe 组合形体、WP-6 sculpt 手柄/拖拽/ghost 预览契约（C++ 未编译未进真机）。
+* **[评测 harness](docs/eval-harness.md)**：固定意图集五维度分列（意图/约束/基因/迭代/候选/场地），rule 与 llm 永不混标。
 
 ---
 
@@ -55,8 +60,8 @@ python -m parti house --typology u_courtyard --style neo_chinese --hybrid
 # 终端快速体验多栋建筑群（总图）
 python -m parti --masterplan courtyard_complex --style mediterranean_villa
 
-# 运行自动化测试套件
-python -m unittest tests/test_hybrid_v2.py tests/test_schemas.py -v
+# 运行自动化测试套件（全量，1181 测试；分片跑亦可）
+python -m unittest discover -s tests
 ```
 
 ### 2. 编译并安装到 Unreal Engine 5.8 项目
@@ -67,4 +72,4 @@ python scripts/sync_ue_plugin.py `
 ```
 打开 UE 5.8 编辑器后，点击 **`窗口 (Window) -> Parti Architect Studio`** 即可开始设计：
 * 在 **Settings (LLM BYOK)** 区域填写你的 API Key、Base URL 与模型（或直接使用内置离线确定性规划器）；
-* 输入自然语言 Brief（如 `24x20米南向新中式两层合院别墅`），实时生成建筑、切换 13 套全球风格预设（12 套有风格传统 + plain 基准）、查看 2D 建筑平面图 SVG、生成建筑群，并把生成结果烘焙为原生 Nanite 资产（构建/加载已真机通过，烘焙实操待验收，见 verdict）。
+* 输入自然语言 Brief（如 `24x20米南向新中式两层合院别墅`），实时生成建筑、切换 13 套全球风格预设（12 套有风格传统 + plain 基准）、查看 2D 建筑平面图 SVG、生成建筑群，并把生成结果烘焙为原生 Nanite 资产（构建/加载与 Nanite 烘焙已真机通过，拔插件重开截图待补，见 verdict）。
