@@ -2529,7 +2529,38 @@ class ArchitectSession:
                 terrain_drop_m=brief.terrain_drop_m,
                 terrain_high_edge=brief.terrain_high_edge,
             ).to_dict()
+        # Increment 160: a declared mapping is not a candidate
+        # differentiator (candidates are plan-level), and before
+        # selection nothing is built -- name that instead of
+        # letting the declaration vanish from the comparison.
+        _mapping = brief.external_asset_mapping
+        if _mapping is None:
+            mapping_receipt = {
+                "status": "not_declared",
+                "declared_semantics": [],
+                "note": ("no external_asset_mapping declared; "
+                         "kit starting parameters apply"),
+            }
+        elif not _mapping:
+            mapping_receipt = {
+                "status": "declared_empty_not_applied_named",
+                "declared_semantics": [],
+                "note": ("empty mapping declared; on selection "
+                         "every slot is named fallback in the "
+                         "application receipt"),
+            }
+        else:
+            mapping_receipt = {
+                "status": "declared_not_applied_awaiting_selection",
+                "declared_semantics": sorted(_mapping),
+                "note": ("mapping declared but not applied: "
+                         "candidates are plan-level and nothing "
+                         "is built until selection; it applies "
+                         "only to the selected build, assets "
+                         "declared unverified"),
+            }
         comparison = {
+            "external_asset_mapping": mapping_receipt,
             "site_strategies": site_strategy_receipt,
             "prompt": brief.prompt,
             "is_masterplan": base.is_masterplan,
@@ -2589,6 +2620,22 @@ class ArchitectSession:
             variant, _candidate_comparison=comparison,
             _solver_strategy=chosen["axes"]["solver_strategy"]
             or "balanced")
+        if _mapping is not None:
+            mapping_receipt["status"] = (
+                "declared_applied_on_selection" if _mapping
+                else "declared_empty_applied_on_selection")
+            mapping_receipt["note"] = (
+                "mapping applied to the selected build only; "
+                "per-slot outcome in the scene "
+                "external_asset_application receipt, assets "
+                "declared unverified")
+            # design() deep-copied the comparison into the
+            # decision record before this status was known;
+            # keep the record in step, named, not stale.
+            if result.decision.candidate_comparison is not None:
+                result.decision.candidate_comparison[
+                    "external_asset_mapping"] = copy.deepcopy(
+                        mapping_receipt)
         return {"status": "selected", "comparison": comparison,
                 "result": result}
 

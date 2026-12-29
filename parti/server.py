@@ -1548,7 +1548,9 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                 elif route == "/v1/critique/apply":
                     _reject_unknown(body, {"confirmed", "session_id", "action",
                                            "args", "prompt", "typology",
-                                           "style_id", "seed"}, route)
+                                           "style_id", "seed",
+                                           "external_asset_mapping"},
+                                    route)
                     # The confirmation gate is exact: a truthy string like
                     # "false" must not count as the architect confirming.
                     if body.get("confirmed") is not True:
@@ -1576,6 +1578,11 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         preferred_typology=args.get("typology") if action == "change_typology" else body.get("typology"),
                         preferred_style=args.get("style_id") if action == "switch_style" else body.get("style_id"),
                         seed=_seed(body) + (_int_field(args.get("seed_delta", 0), "args.seed_delta") if action == "adjust_seed" else 0),
+                        # Increment 160: critique-apply redesigns
+                        # through design(); a declared mapping
+                        # must travel, not silently revert to
+                        # kit starting parameters.
+                        external_asset_mapping=_external_asset_mapping(body),
                     )
                     res = sess.design(brief)
                     self._send_json(200, {"status": "ok", **res.to_dict()})

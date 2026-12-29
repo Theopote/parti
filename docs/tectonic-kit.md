@@ -251,3 +251,21 @@ UE 仍无路径可加载。本轮补消费一半：
   测试改为逐函数钉字段位置（总图/design 含、相机计划不含）。
 - 边界不变：C++ 未进 UE 编译、真实映射/授权/Lumen 待 Navi
   真机与自有库（清单第 7 项），真跑待 key。
+
+## 增量 160：critique/apply 接映射 + comparison 具名（2026-12-29）
+
+159 的两项具名残留收口：
+
+- `/v1/critique/apply` 接受 `external_asset_mapping` 并经
+  `DesignBrief` 透传——审查提案重设计不再静默回到 kit
+  起始参数；畸形同口径具名 422、缺席不变。UE 面板尚无
+  critique/apply 客户端（只有 /v1/critique 审查），面板
+  附带待该入口存在时同法接，不假装已接。
+- 候选 comparison 新增 `external_asset_mapping` 回执：
+  未选定时 `declared_not_applied_awaiting_selection`
+  （候选是 plan 级评估、映射非区分项、未建任何东西，
+  明说未应用）、选定后 `declared_applied_on_selection`
+  且决策记录里的 comparison 同步更新不留旧状态；缺席
+  `not_declared` 与空映射 `declared_empty_*` 分列。
+- 边界不变：回执只证声明的去向，资产存在/授权/Lumen
+  待 Navi 真机与自有库（清单第 7 项），真跑待 key。
