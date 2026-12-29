@@ -188,6 +188,31 @@ struct PARTICORE_API FPartiTectonicBinding
 
 	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
 	TArray<FString> PendingParams;
+
+	// Increment 140: values for the pending parameters, keyed
+	// by the master-material contract (parti/tectonic_kit.py
+	// MASTER_MATERIAL_PARAM_CONTRACT). bHasMasterMaterialValues
+	// is false for older backends that sent no values — the
+	// compiler then requests none of them and names that,
+	// instead of filling defaults the kit never declared.
+	// Opacity has no kit value by design and is absent here.
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	bool bHasMasterMaterialValues = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	float TriplanarTileM = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	float NormalStrength = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	float WeatheringSusceptibility = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	bool bHasIOR = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Parti|Material")
+	float IOR = 0.0f;
 };
 
 /** Complete 3-channel HybridCompiledScene v2 document. */

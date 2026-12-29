@@ -448,6 +448,12 @@ def ue_mid_application_receipt(kit: TectonicKit) -> dict:
                 "Metallic": p.metallic,
             },
             "pending_master_material_params": pending,
+            # Increment 140: the values those pending parameters
+            # will receive once a master material exposes them,
+            # keyed by UE parameter name. Opacity stays None:
+            # the kit contract carries no opacity value and
+            # none is invented to fill the table.
+            "master_material_values": master_material_values(p),
         })
     return {
         "kit_id": kit.kit_id, "style_id": kit.style_id,
@@ -517,3 +523,144 @@ def tectonic_kits_for_style_ids(style_ids) -> tuple:
         kits.update(sub_kits)
         degradations.extend(sub_degs)
     return kits, degradations
+
+
+# ------------------------------------------------------------------
+# Increment 140: the WP-9 master-material parameter contract.
+#
+# The .uasset itself can only be authored and judged on a real UE
+# machine (blind-writing binary assets was rejected in increment
+# 78). What CAN land here is the exact contract that asset must
+# satisfy, so authoring it is a checklist instead of guesswork,
+# and a manifest checker that names every gap when UE reports
+# what a candidate parent material actually exposes. UE parameter
+# names are PascalCase (the names CreateArchitecturalMaterial
+# already requests); kit_field names the Python source of the
+# value, or None where the kit contract carries no value.
+MASTER_MATERIAL_PARAM_CONTRACT = (
+    {"ue_name": "Color", "type": "vector",
+     "kit_field": "base_color_srgb",
+     "required_for": "all",
+     "note": "linear RGB, converted once in Python from the "
+             "sRGB starting albedo"},
+    {"ue_name": "Roughness", "type": "scalar",
+     "kit_field": "roughness", "required_for": "all",
+     "note": "0..1, StyleDNA material_roughness may override"},
+    {"ue_name": "Metallic", "type": "scalar",
+     "kit_field": "metallic", "required_for": "all",
+     "note": "0..1"},
+    {"ue_name": "TriplanarTileM", "type": "scalar",
+     "kit_field": "triplanar_tile_m", "required_for": "all",
+     "note": "world-space triplanar repeat in metres; the "
+             "master material owns the world-aligned mapping, "
+             "the kit only declares the scale"},
+    {"ue_name": "NormalStrength", "type": "scalar",
+     "kit_field": "normal_strength", "required_for": "all",
+     "note": "0..1 starting strength for the normal detail "
+             "the master material supplies"},
+    {"ue_name": "WeatheringSusceptibility", "type": "scalar",
+     "kit_field": "weathering_susceptibility",
+     "required_for": "all",
+     "note": "0..1 how strongly vertex-colour weathering "
+             "(weathering.py contract) may bite"},
+    {"ue_name": "IOR", "type": "scalar", "kit_field": "ior",
+     "required_for": "transparent",
+     "note": "refraction index, transparent bindings only; "
+             "an opaque master material need not expose it"},
+    {"ue_name": "Opacity", "type": "scalar", "kit_field": None,
+     "required_for": "transparent",
+     "note": "the kit contract carries NO opacity value; the "
+             "transparent master material must expose the "
+             "parameter and its authored default stands until "
+             "a value source is decided — none is invented"},
+)
+
+
+def master_material_values(p: MaterialParams) -> dict:
+    """UE-name -> value for the pending master-material params.
+
+    Opacity is present with value None for transparent params so
+    the absence is explicit in the payload, not a missing key a
+    consumer might fill with a guess.
+    """
+    values = {
+        "TriplanarTileM": p.triplanar_tile_m,
+        "NormalStrength": p.normal_strength,
+        "WeatheringSusceptibility": p.weathering_susceptibility,
+    }
+    if p.transparent:
+        values["IOR"] = p.ior
+        values["Opacity"] = None
+    return values
+
+
+def master_material_contract() -> dict:
+    """The authoring checklist for the WP-9 .uasset, as data."""
+    return {
+        "schema": "parti-master-material-contract-v1",
+        "parameters": [dict(e) for e in
+                       MASTER_MATERIAL_PARAM_CONTRACT],
+        "authoring_boundary": (
+            "this contract names the parameters the opaque and "
+            "transparent master materials must expose; it does "
+            "not create the .uasset, and exposing a parameter "
+            "does not prove the material graph honours it "
+            "visually — that judgement needs a real UE machine "
+            "under Lumen"),
+    }
+
+
+def validate_master_material_manifest(declared) -> dict:
+    """Check what a candidate parent material exposes.
+
+    ``declared`` is an iterable of {"name", "type"} entries as
+    UE would report them (scalar/vector). Missing required
+    parameters, type mismatches and malformed entries are named;
+    extra parameters are listed, not an error — a master
+    material may expose more than the kit drives. Status is
+    ready only when every contract parameter is present with
+    the right type; anything else is incomplete_named, never a
+    silent pass.
+    """
+    seen, malformed = {}, []
+    for entry in declared or []:
+        if (not isinstance(entry, dict)
+                or not isinstance(entry.get("name"), str)
+                or entry.get("type") not in ("scalar", "vector")):
+            malformed.append(repr(entry))
+            continue
+        if entry["name"] in seen:
+            malformed.append(
+                f"duplicate parameter {entry['name']!r}")
+            continue
+        seen[entry["name"]] = entry["type"]
+    missing, mismatched = [], []
+    for spec in MASTER_MATERIAL_PARAM_CONTRACT:
+        name = spec["ue_name"]
+        if name not in seen:
+            missing.append({
+                "ue_name": name, "type": spec["type"],
+                "required_for": spec["required_for"]})
+        elif seen[name] != spec["type"]:
+            mismatched.append({
+                "ue_name": name,
+                "contract_type": spec["type"],
+                "declared_type": seen[name]})
+    contract_names = {e["ue_name"]
+                      for e in MASTER_MATERIAL_PARAM_CONTRACT}
+    extra = sorted(n for n in seen if n not in contract_names)
+    ready = not missing and not mismatched and not malformed
+    return {
+        "schema": "parti-master-material-manifest-v1",
+        "status": ("ready_for_kit_values" if ready
+                   else "incomplete_named"),
+        "missing": missing,
+        "type_mismatches": mismatched,
+        "malformed_entries": malformed,
+        "extra_parameters_not_driven_by_kit": extra,
+        "not_claimed": (
+            "a ready manifest proves the parent material "
+            "exposes the named parameters with the right "
+            "types; it does not prove the graph uses them, "
+            "nor any Lumen visual quality"),
+    }

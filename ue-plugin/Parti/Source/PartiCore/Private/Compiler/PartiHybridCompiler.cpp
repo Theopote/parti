@@ -11,6 +11,7 @@
 #include "Generators/SweepGenerator.h"
 #include "GeometryScript/MeshUVFunctions.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "UDynamicMesh.h"
 
 using namespace UE::Geometry;
@@ -170,6 +171,16 @@ namespace
 		// value, so kit-bound glass requests none and names
 		// opacity pending; only the heuristic spec sets alpha.
 		bool bHasOpacity = true;
+		// Increment 140: master-material contract values from
+		// the kit binding. bHasMasterMaterialValues=false
+		// (heuristic spec, or older backend) requests none of
+		// them; the receipt names that instead of guessing.
+		bool bHasMasterMaterialValues = false;
+		float TriplanarTileM = 0.0f;
+		float NormalStrength = 0.0f;
+		float WeatheringSusceptibility = 0.0f;
+		bool bHasIOR = false;
+		float IOR = 0.0f;
 	};
 
 	/** Map semantic StyleDNA material names to PBR starting parameters aligned with tectonic_kit.py. */
@@ -206,28 +217,61 @@ namespace
 		}
 	}
 
+	// Increment 140: Set*ParameterValue on a parameter the
+	// parent material does not expose no-ops silently in UE.
+	// Ask the parent first (Get*ParameterValue reports whether
+	// the parameter exists), set only what is exposed, and
+	// return the missing names so the compile receipt can name
+	// them per slot instead of a blanket "unverified". Exposed
+	// still does not prove the graph honours the value
+	// visually; that judgement needs the real machine.
 	UMaterialInstanceDynamic* CreateArchitecturalMaterial(
 		UObject* Outer,
 		UMaterialInterface* OpaqueBaseMat,
 		UMaterialInterface* TranslucentBaseMat,
-		const FSemanticMatSpec& Spec)
+		const FSemanticMatSpec& Spec,
+		TArray<FString>& OutMissingParams)
 	{
 		UMaterialInterface* BaseMat = (Spec.bTranslucent && TranslucentBaseMat) ? TranslucentBaseMat : OpaqueBaseMat;
 		if (!BaseMat) return nullptr;
 		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(BaseMat, Outer);
-		if (MID)
+		if (!MID) return nullptr;
+		auto SetScalarIfExposed = [&](const TCHAR* Name, float Value)
 		{
-			// Requested, not proven applied: a parameter the
-			// parent material does not expose no-ops silently
-			// in UE. The receipt wording keeps that honest
-			// until the WP-9 master material exists.
-			MID->SetVectorParameterValue(TEXT("Color"), Spec.Color);
-			MID->SetScalarParameterValue(TEXT("Roughness"), Spec.Roughness);
-			MID->SetScalarParameterValue(TEXT("Metallic"), Spec.Metallic);
-			if (Spec.bTranslucent && Spec.bHasOpacity)
+			float Existing = 0.0f;
+			if (BaseMat->GetScalarParameterValue(FMaterialParameterInfo(FName(Name)), Existing))
 			{
-				MID->SetScalarParameterValue(TEXT("Opacity"), Spec.Color.A);
+				MID->SetScalarParameterValue(FName(Name), Value);
 			}
+			else
+			{
+				OutMissingParams.Add(Name);
+			}
+		};
+		FLinearColor ExistingColor;
+		if (BaseMat->GetVectorParameterValue(FMaterialParameterInfo(FName(TEXT("Color"))), ExistingColor))
+		{
+			MID->SetVectorParameterValue(TEXT("Color"), Spec.Color);
+		}
+		else
+		{
+			OutMissingParams.Add(TEXT("Color"));
+		}
+		SetScalarIfExposed(TEXT("Roughness"), Spec.Roughness);
+		SetScalarIfExposed(TEXT("Metallic"), Spec.Metallic);
+		if (Spec.bHasMasterMaterialValues)
+		{
+			SetScalarIfExposed(TEXT("TriplanarTileM"), Spec.TriplanarTileM);
+			SetScalarIfExposed(TEXT("NormalStrength"), Spec.NormalStrength);
+			SetScalarIfExposed(TEXT("WeatheringSusceptibility"), Spec.WeatheringSusceptibility);
+			if (Spec.bHasIOR)
+			{
+				SetScalarIfExposed(TEXT("IOR"), Spec.IOR);
+			}
+		}
+		if (Spec.bTranslucent && Spec.bHasOpacity)
+		{
+			SetScalarIfExposed(TEXT("Opacity"), Spec.Color.A);
 		}
 		return MID;
 	}
@@ -557,23 +601,35 @@ FPartiCompileReceipt FPartiHybridCompiler::CompileSceneToActor(
 				Spec.Metallic = Binding->Metallic;
 				Spec.bTranslucent = Binding->bTransparent;
 				Spec.bHasOpacity = false;
+				Spec.bHasMasterMaterialValues = Binding->bHasMasterMaterialValues;
+				Spec.TriplanarTileM = Binding->TriplanarTileM;
+				Spec.NormalStrength = Binding->NormalStrength;
+				Spec.WeatheringSusceptibility = Binding->WeatheringSusceptibility;
+				Spec.bHasIOR = Binding->bHasIOR;
+				Spec.IOR = Binding->IOR;
+				TArray<FString> MissingParams;
 				ChosenMat = CreateArchitecturalMaterial(
-					OwnerActor, BaseShapeMat, TranslucentBaseMat, Spec);
+					OwnerActor, BaseShapeMat, TranslucentBaseMat, Spec, MissingParams);
 				Receipt.Warnings.Add(FString::Printf(
-					TEXT("WP-9 slot %d (%s, source %s): kit Color/Roughness/Metallic requested on BasicShapeMaterial MID (unverified until master-material .uasset); pending params not applied: %s."),
+					TEXT("WP-9 slot %d (%s, source %s): kit Color/Roughness/Metallic requested on BasicShapeMaterial MID; parameters the parent material does not expose (named, not silently dropped): %s; pending params: %s%s."),
 					SlotIdx, *Binding->Semantic, *Binding->Source,
-					*FString::Join(Binding->PendingParams, TEXT(", "))));
+					MissingParams.Num() > 0 ? *FString::Join(MissingParams, TEXT(", ")) : TEXT("none"),
+					*FString::Join(Binding->PendingParams, TEXT(", ")),
+					Binding->bHasMasterMaterialValues ? TEXT("") : TEXT(" (no master-material values in payload; older backend)")));
 			}
 			else
 			{
+				TArray<FString> MissingParams;
 				ChosenMat = CreateArchitecturalMaterial(
 					OwnerActor,
 					BaseShapeMat,
 					TranslucentBaseMat,
-					SemanticMaterialProps(SlotSemanticNames[SlotIdx], SlotIdx));
+					SemanticMaterialProps(SlotSemanticNames[SlotIdx], SlotIdx),
+					MissingParams);
 				Receipt.Warnings.Add(FString::Printf(
-					TEXT("WP-9 slot %d (%s): no TectonicKit binding in scene payload; semantic-name heuristic fallback used, not declared parameters."),
-					SlotIdx, *SlotSemanticNames[SlotIdx]));
+					TEXT("WP-9 slot %d (%s): no TectonicKit binding in scene payload; semantic-name heuristic fallback used, not declared parameters; parameters the parent material does not expose: %s."),
+					SlotIdx, *SlotSemanticNames[SlotIdx],
+					MissingParams.Num() > 0 ? *FString::Join(MissingParams, TEXT(", ")) : TEXT("none")));
 			}
 		}
 		else

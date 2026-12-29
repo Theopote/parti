@@ -270,6 +270,24 @@ bool FPartiHybridParser::ParseSceneJson(const FString& JsonString, FPartiHybridS
 					if ((*ReqObj)->TryGetNumberField(TEXT("Roughness"), Num)) B.Roughness = static_cast<float>(Num);
 					if ((*ReqObj)->TryGetNumberField(TEXT("Metallic"), Num)) B.Metallic = static_cast<float>(Num);
 				}
+				// Increment 140: master-material values for the
+				// pending parameters. Absent on older backends;
+				// left unset (bHasMasterMaterialValues=false),
+				// never defaulted into plausible numbers.
+				const TSharedPtr<FJsonObject>* MMObj = nullptr;
+				if (SObj->TryGetObjectField(TEXT("master_material_values"), MMObj) && MMObj && MMObj->IsValid())
+				{
+					double MMNum = 0.0;
+					bool bAny = false;
+					if ((*MMObj)->TryGetNumberField(TEXT("TriplanarTileM"), MMNum)) { B.TriplanarTileM = static_cast<float>(MMNum); bAny = true; }
+					if ((*MMObj)->TryGetNumberField(TEXT("NormalStrength"), MMNum)) { B.NormalStrength = static_cast<float>(MMNum); bAny = true; }
+					if ((*MMObj)->TryGetNumberField(TEXT("WeatheringSusceptibility"), MMNum)) { B.WeatheringSusceptibility = static_cast<float>(MMNum); bAny = true; }
+					if ((*MMObj)->TryGetNumberField(TEXT("IOR"), MMNum)) { B.IOR = static_cast<float>(MMNum); B.bHasIOR = true; bAny = true; }
+					// Opacity is null in the payload by design
+					// (no kit value); TryGetNumberField on it
+					// fails and nothing is invented.
+					B.bHasMasterMaterialValues = bAny;
+				}
 				const TArray<TSharedPtr<FJsonValue>>* PendArr = nullptr;
 				if (SObj->TryGetArrayField(TEXT("pending_master_material_params"), PendArr) && PendArr)
 				{

@@ -67,3 +67,35 @@ triplanar 平铺尺寸（米）、法线强度、做旧易感度
 - 边界：C++ 未在此编译、未进真机；`.uasset` 母材质、
   `CanContainContent`、Lumen 观感仍待 Navi UE 5.8.4 机器
   验收，WP-9 验收标准未达成、不冒充。
+
+## 增量 140：母材质参数契约与暴露检查（2026-12-29）
+
+`.uasset` 本体只能在真机上制作与判定（盲写二进制资产在增量 78
+已拒绝）。本轮把可独立落地的契约面补齐，使真机制作成为照单
+施工、验收成为机检：
+
+- `MASTER_MATERIAL_PARAM_CONTRACT`：不透明/透明母材质必须暴露
+  的 8 个参数（Color 向量；Roughness/Metallic/TriplanarTileM/
+  NormalStrength/WeatheringSusceptibility 标量；IOR/Opacity
+  仅透明），逐项注明类型、kit 值来源与适用范围。Opacity 是
+  唯一无 kit 值的参数，契约明说其值由母材质作者默认值承担、
+  不发明。
+- `ue_mid_application` 每槽新增 `master_material_values`：
+  此前 pending 的参数现在带值随场景载荷旅行（玻璃槽
+  Opacity 显式 `null`，缺席不冒充有值）。
+- `validate_master_material_manifest(declared)`：对候选父
+  材质实际暴露的参数清单机检，缺失/类型不符/畸形条目逐名
+  列出，多余参数单列不算错；`ready_for_kit_values` 只证
+  参数存在且类型对，不证材质图真的使用它们、更不证 Lumen
+  观感。
+- UE 侧：解析器读 `master_material_values`（旧后端缺席具名，
+  不填默认值）；编译器设置参数前先用
+  `GetScalarParameterValue`/`GetVectorParameterValue` 问父
+  材质是否暴露该参数，只设暴露的，缺失参数逐槽进编译回执
+  具名——`Set*ParameterValue` 对未暴露参数的静默 no-op
+  至此在回执里出声。kit 玻璃仍不请求发明的 opacity。
+- 边界：C++ 未在此编译、未进真机；母材质 `.uasset` 制作、
+  `CanContainContent`、Lumen 观感仍待 Navi UE 5.8.4 机器，
+  WP-9 验收标准未达成、不冒充。真机轮次照契约建母材质后，
+  把其参数清单喂 `validate_master_material_manifest` 即可
+  机检是否齐套。
