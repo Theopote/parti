@@ -44,6 +44,13 @@ What is *not* exported as geometry, named rather than faked:
   whole building is the silent failure this project prevents.
 - the scene's own compile degradations are counted in the header
   and carried in the receipt, not dropped at the file boundary.
+- increment 164: a slot whose scene payload declares an external
+  asset (WP-9 ``external_asset_path`` in ``tectonic_kits``) is
+  named in the MTL comment and the material record, with a
+  capability_gap saying the declared asset itself is not exported
+  and the MTL parameters are kit starting values only -- before
+  this the exporter rebuilt the kit from the style id and the
+  declaration vanished silently at the file boundary.
 
 Borrowing, critically: OBJ ``g``/``usemtl`` grouping and the MTL
 PBR extension (``Pr``/``Pm``, as written by Blender) are adopted
@@ -246,7 +253,8 @@ def export_hybrid_scene_obj(scene,
             continue
         record = {"material": mat_name, "style_id": style,
                   "slot": slot, "slot_name": MATERIAL_SLOTS[slot],
-                  "semantic": None, "source": None}
+                  "semantic": None, "source": None,
+                  "external_asset_path": None}
         lines = [f"newmtl {mat_name}"]
         try:
             kit = kit_for_style_id(style)
@@ -266,6 +274,40 @@ def export_hybrid_scene_obj(scene,
             p = binding.params
             record["semantic"] = binding.semantic
             record["source"] = binding.source
+            # Increment 164: the scene payload, not the rebuilt
+            # kit, carries any declared external asset for this
+            # slot; name it instead of dropping it silently.
+            declared_path = None
+            kits = doc.get("tectonic_kits")
+            if isinstance(kits, dict):
+                kit_doc = kits.get(style)
+                if isinstance(kit_doc, dict):
+                    for entry in kit_doc.get("bindings") or []:
+                        if (isinstance(entry, dict)
+                                and entry.get("slot") == slot):
+                            raw_path = entry.get(
+                                "external_asset_path")
+                            if isinstance(raw_path, str) and raw_path:
+                                declared_path = raw_path
+                            break
+            if declared_path is not None:
+                record["external_asset_path"] = declared_path
+                lines.append(
+                    f"# declared external asset "
+                    f"{declared_path!r} (unverified, not "
+                    f"exported); parameters below are kit "
+                    f"starting values, not the external "
+                    f"asset's")
+                degradations.append(Degradation(
+                    "capability_gap",
+                    f"scene_export:external_asset:{mat_name}",
+                    f"material {mat_name!r} (semantic "
+                    f"{binding.semantic!r}) declares external "
+                    f"asset {declared_path!r} in the scene "
+                    f"payload; OBJ/MTL cannot carry a UE asset, "
+                    f"so the path is named here and in the MTL "
+                    f"comment and the exported parameters are "
+                    f"kit starting values only"))
             r = int(p.base_color_srgb[1:3], 16) / 255.0
             g = int(p.base_color_srgb[3:5], 16) / 255.0
             b = int(p.base_color_srgb[5:7], 16) / 255.0

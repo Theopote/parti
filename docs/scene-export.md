@@ -43,6 +43,18 @@ Blender 可打开的 Wavefront OBJ + 配套 MTL；`POST /v1/export/obj`
 ## 边界
 
 无 UV（shell 面尚无 UV 契约）、无切线、sweep 未挤出、instance
-无几何、UE 导出 UI 未做。SVG 图纸包已于增量 83 落地
+无几何、UE 导出 UI 未做。
+
+## 增量 164：导出具名声明的外部资产（2026-12-29）
+
+此前导出按 style id 重建 tectonic kit，场景载荷里声明的
+WP-9 `external_asset_path` 在文件边界静默消失，MTL 只剩 kit
+起始参数；`/v1/export/obj` 还直接拒绝映射字段。现导出读场景
+`tectonic_kits` 逐槽路径：材料记录带 `external_asset_path`、
+MTL 注释具名声明路径并明说参数为 kit 起始值、逐材料一条
+`capability_gap` 说明 UE 资产本身不随 OBJ 导出；端点接受
+`external_asset_mapping` 并透传编译，畸形具名拒绝，缺席时
+导出不变。边界：声明未验证（资产存在/授权/Lumen 待真机），
+MTL 参数不是外部资产的参数。SVG 图纸包已于增量 83 落地
 （`docs/drawing-pack.md`）。导出
 文件可被 WP-12 导入器以声明 unit/frame 读回（测试钉住）。

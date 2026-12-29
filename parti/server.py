@@ -1121,9 +1121,16 @@ def handle_scene_export_request(body: dict) -> dict:
     """
     route = "/v1/export/obj"
     _reject_unknown(body, {"preset", "recipe", "style_id",
-                           "mtl_filename"}, route)
+                           "mtl_filename",
+                           "external_asset_mapping"}, route)
     compile_body = {k: body[k] for k in
                     ("preset", "recipe", "style_id") if k in body}
+    # Increment 164: a declared WP-9 mapping travels into the
+    # compiled scene so the export can name it per slot instead
+    # of the endpoint refusing the field outright.
+    if "external_asset_mapping" in body:
+        compile_body["external_asset_mapping"] = \
+            _external_asset_mapping(body)
     compiled = handle_form_compile_request(compile_body)
     export = export_hybrid_scene_obj(
         compiled["scene"],
