@@ -2,6 +2,7 @@
 #include "Actors/PartiBuildingActor.h"
 #include "Actors/PartiSiteBoundaryActor.h"
 #include "Capture/PartiViewportCapturer.h"
+#include "Data/PartiExternalAssetMappingText.h"
 #include "Data/PartiTerrainSampler.h"
 #include "Network/PartiBackendClient.h"
 #include "Network/PartiLlmSettingsClient.h"
@@ -23,6 +24,7 @@
 #include "UDynamicMesh.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Input/SMultiLineEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SExpandableArea.h"
@@ -325,6 +327,26 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 							]
 						]
 
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 2)
+					[
+						SNew(STextBlock).Text_Lambda([this]() { return L(
+							TEXT("External asset mapping (WP-9, optional; one 'semantic = /Game/...' per line; empty = kit starting parameters; applies to single/masterplan/form compile, not design-from-brief yet):"),
+							TEXT("外部资产映射（WP-9，可选；每行 'semantic = /Game/...'；留空用 kit 起始参数；适用于单体/总图/形体编译，AI 按描述设计暂未接入）：")); })
+						.AutoWrapText(true)
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+					[
+						SNew(SBox).HeightOverride(72.0f)
+						[
+							SNew(SMultiLineEditableTextBox)
+							.Text(FText::FromString(ExternalAssetMappingText))
+							.HintText(FText::FromString(TEXT("# brick_red = /Game/Materials/M_Brick")))
+							.OnTextChanged_Lambda([this](const FText& NewText)
+							{
+								ExternalAssetMappingText = NewText.ToString();
+							})
+						]
+					]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 2)
 						[
 							SNew(SHorizontalBox)
@@ -768,6 +790,33 @@ FReply SPartiArchitectPanel::OnPlaceAnchorAtViewportClicked()
 	return FReply::Handled();
 }
 
+
+bool SPartiArchitectPanel::ValidateExternalAssetMappingText()
+{
+	// Increment 158: same parser the backend client uses;
+	// invalid text is named here and nothing is dispatched,
+	// never a silent partial mapping.
+	const PartiExternalAssetMappingText::FMappingTextReceipt
+		Receipt = PartiExternalAssetMappingText::Parse(
+			std::string(TCHAR_TO_UTF8(*ExternalAssetMappingText)));
+	if (Receipt.Status != "invalid_named")
+	{
+		return true;
+	}
+	TArray<FString> Lines;
+	for (const auto& Error : Receipt.Errors)
+	{
+		Lines.Add(FString::Printf(TEXT("line %d: %s"), Error.Line,
+			*FString(UTF8_TO_TCHAR(Error.Problem.c_str()))));
+	}
+	StatusText = (bUseChinese
+		? FString(TEXT("错误：外部资产映射文本无效，未发送任何请求："))
+		: FString(TEXT("Error: external asset mapping text "
+			"invalid, nothing sent: ")))
+		+ FString::Join(Lines, TEXT("; "));
+	return false;
+}
+
 FReply SPartiArchitectPanel::OnGenerateClicked(bool bMasterplan)
 {
 	const FScopedTransaction Transaction(LOCTEXT("PartiGenerateTx", "Parti Generate Architecture"));
@@ -787,6 +836,11 @@ FReply SPartiArchitectPanel::OnGenerateClicked(bool bMasterplan)
 	Actor->StyleId = SelectedStyle.IsValid() ? *SelectedStyle : TEXT("neo_chinese");
 	Actor->MasterplanLayout = SelectedLayout.IsValid() ? *SelectedLayout : TEXT("courtyard_complex");
 	Actor->Seed = CurrentSeed;
+	if (!ValidateExternalAssetMappingText())
+	{
+		return FReply::Handled();
+	}
+	Actor->ExternalAssetMappingText = ExternalAssetMappingText;
 	Actor->GenerateFromBackend();
 
 	StatusText = bUseChinese
@@ -818,6 +872,11 @@ FReply SPartiArchitectPanel::OnCompileFormRecipeClicked()
 	Actor->FormPreset = SelectedFormPreset.IsValid() ? *SelectedFormPreset : TEXT("neo_chinese_courtyard_hall");
 	LastGenerationMode = 2;
 	Actor->RoofFormOverride = SelectedRoofForm.IsValid() ? *SelectedRoofForm : TEXT("preset_default");
+	if (!ValidateExternalAssetMappingText())
+	{
+		return FReply::Handled();
+	}
+	Actor->ExternalAssetMappingText = ExternalAssetMappingText;
 	Actor->GenerateFormRecipeFromBackend();
 
 	StatusText = bUseChinese

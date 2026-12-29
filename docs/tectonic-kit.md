@@ -207,3 +207,26 @@ UE 仍无路径可加载。本轮补消费一半：
 - 边界不变：入口接通不证资产存在/授权/Lumen 观感，UE 面板
   填写映射的 UI 未做，真实映射仍待 Navi UE 5.8.4 真机与
   自有库（清单第 7 项）。真跑待 key。
+
+## 增量 158：UE 面板外部资产映射填写（2026-12-29）
+
+增量 157 接通端点后，编辑器里仍无处填写映射。本轮补面板入口：
+
+- 文本格式契约 `parse_external_asset_mapping_text`：每行一条
+  `semantic = /Game/...`，空行与 `#` 注释跳过并计数；空文本
+  为未声明（不发字段、载荷不变，与 157 显式空对象区分）；
+  任一畸形行、重复语义或畸形路径使整份文本 `invalid_named`
+  并逐行列明全部问题——面板具名拒绝发送，不静默丢坏行拿
+  部分映射编译。未知语义不在文本层拒绝，透传由应用回执
+  逐槽具名（156 口径）。`external_asset_mapping_text_template`
+  给出注释版工作表（路径留空不编造，本身解析为未声明）。
+- C++ 镜像 `PartiExternalAssetMappingText.h` 无 UE 依赖，
+  宿主机编译并与 Python 契约差分测试逐步一致（状态/映射/
+  逐行错误/跳过计数）；面板多行文本框发送前预校验、Actor
+  `ExternalAssetMappingText` 属性、后端客户端把解析结果附到
+  `/v1/compile`、`/v1/masterplan`、`/v1/form/compile` 三请求。
+- 边界不变：解析只证文本形状合法，不证资产存在/授权/Lumen
+  观感；Slate/HTTP 接线 C++ 未进 UE 编译，面板手感与真实
+  映射待 Navi UE 5.8.4 真机与自有库（清单第 7 项）；
+  design-from-brief 端点暂不接受映射，面板文案明示未接入。
+  真跑待 key。

@@ -60,11 +60,11 @@ void APartiBuildingActor::GenerateFromBackend()
 				GetWorld(), this, GetActorLocation(), SiteW, SiteD, 30.0f);
 		}
 		FPartiBackendClient::RequestMasterplan(
-			BackendUrl, MasterplanLayout, StyleId, SiteW, SiteD, Seed, MoveTemp(Handler), TerrainJson, NeighborsJson);
+			BackendUrl, MasterplanLayout, StyleId, SiteW, SiteD, Seed, MoveTemp(Handler), TerrainJson, NeighborsJson, ExternalAssetMappingText);
 	}
 	else
 	{
-		FPartiBackendClient::RequestSingleBuilding(BackendUrl, ExampleProgram, Typology, StyleId, Seed, MoveTemp(Handler));
+		FPartiBackendClient::RequestSingleBuilding(BackendUrl, ExampleProgram, Typology, StyleId, Seed, MoveTemp(Handler), ExternalAssetMappingText);
 	}
 }
 
@@ -111,7 +111,7 @@ void APartiBuildingActor::GenerateFormRecipeFromBackend()
 						"\n(sculpt: backend returned no recipe; "
 						"WP-6 drag unavailable until backend updates)");
 				}
-			}));
+			}), ExternalAssetMappingText);
 }
 
 void APartiBuildingActor::SculptFormNode()

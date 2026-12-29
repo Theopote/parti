@@ -1,4 +1,5 @@
 #include "Network/PartiBackendClient.h"
+#include "Data/PartiExternalAssetMappingText.h"
 #include "Data/PartiHybridParser.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
@@ -42,17 +43,82 @@ TSharedRef<IHttpRequest, ESPMode::ThreadSafe> FPartiBackendClient::CreateLocalAw
 	return Req;
 }
 
+
+namespace
+{
+	/** Increment 158: parse panel mapping text for a request.
+	 *  Returns false with a named error when the text is
+	 *  invalid_named (caller must send nothing); on success
+	 *  OutMapping is null for absent text (omit the field,
+	 *  payload unchanged) or the declared mapping object. */
+	bool ParseMappingTextForRequest(const FString& MappingText,
+		TSharedPtr<FJsonObject>& OutMapping, FString& OutError)
+	{
+		OutMapping.Reset();
+		const PartiExternalAssetMappingText::FMappingTextReceipt
+			Receipt = PartiExternalAssetMappingText::Parse(
+				std::string(TCHAR_TO_UTF8(*MappingText)));
+		if (Receipt.Status == "invalid_named")
+		{
+			TArray<FString> Lines;
+			for (const auto& Error : Receipt.Errors)
+			{
+				Lines.Add(FString::Printf(TEXT("line %d: %s"),
+					Error.Line,
+					*FString(UTF8_TO_TCHAR(
+						Error.Problem.c_str()))));
+			}
+			OutError = FString::Printf(
+				TEXT("External asset mapping text invalid, "
+					"nothing sent: %s"),
+				*FString::Join(Lines, TEXT("; ")));
+			return false;
+		}
+		if (Receipt.bHasMapping)
+		{
+			OutMapping = MakeShared<FJsonObject>();
+			for (const auto& Pair : Receipt.Mapping)
+			{
+				OutMapping->SetStringField(
+					FString(UTF8_TO_TCHAR(Pair.first.c_str())),
+					FString(UTF8_TO_TCHAR(Pair.second.c_str())));
+			}
+		}
+		return true;
+	}
+}
+
 void FPartiBackendClient::RequestSingleBuilding(
 	const FString& BackendUrl,
 	const FString& ExampleName,
 	const FString& Typology,
 	const FString& StyleId,
 	int32 Seed,
-	FOnPartiSceneReceived OnComplete)
+	FOnPartiSceneReceived OnComplete,
+	const FString& ExternalAssetMappingText)
 {
-	const FString Payload = FString::Printf(
-		TEXT("{\"example\":\"%s\",\"typology\":\"%s\",\"style_id\":\"%s\",\"seed\":%d}"),
-		*ExampleName, *Typology, *StyleId, Seed);
+	TSharedPtr<FJsonObject> Mapping;
+	FString MappingError;
+	if (!ParseMappingTextForRequest(ExternalAssetMappingText,
+			Mapping, MappingError))
+	{
+		FPartiHybridScene Scene;
+		OnComplete.ExecuteIfBound(false, Scene, MappingError);
+		return;
+	}
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("example"), ExampleName);
+	Body->SetStringField(TEXT("typology"), Typology);
+	Body->SetStringField(TEXT("style_id"), StyleId);
+	Body->SetNumberField(TEXT("seed"), Seed);
+	if (Mapping.IsValid())
+	{
+		Body->SetObjectField(TEXT("external_asset_mapping"),
+			Mapping.ToSharedRef());
+	}
+	FString Payload;
+	FJsonSerializer::Serialize(Body,
+		TJsonWriterFactory<>::Create(&Payload));
 	PostJsonAndParseScene(BackendUrl + TEXT("/v1/compile"), Payload, MoveTemp(OnComplete));
 }
 
@@ -80,8 +146,19 @@ void FPartiBackendClient::RequestFormRecipeCompile(
 	const FString& PresetName,
 	const FString& StyleId,
 	const FString& RoofFormOverride,
-	FOnPartiFormCompileReceived OnComplete)
+	FOnPartiFormCompileReceived OnComplete,
+	const FString& ExternalAssetMappingText)
 {
+	TSharedPtr<FJsonObject> Mapping;
+	FString MappingError;
+	if (!ParseMappingTextForRequest(ExternalAssetMappingText,
+			Mapping, MappingError))
+	{
+		FPartiHybridScene Scene;
+		OnComplete.ExecuteIfBound(false, Scene, FString(),
+			FString(), MappingError);
+		return;
+	}
 	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
 	Body->SetStringField(TEXT("preset"), PresetName);
 	if (!StyleId.IsEmpty())
@@ -91,6 +168,11 @@ void FPartiBackendClient::RequestFormRecipeCompile(
 	if (!RoofFormOverride.IsEmpty() && RoofFormOverride != TEXT("preset_default"))
 	{
 		Body->SetStringField(TEXT("roof_form"), RoofFormOverride);
+	}
+	if (Mapping.IsValid())
+	{
+		Body->SetObjectField(TEXT("external_asset_mapping"),
+			Mapping.ToSharedRef());
 	}
 	FString Payload;
 	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
@@ -278,6 +360,14 @@ void FPartiBackendClient::RequestCameraPlan(
 	{
 		Payload += FString::Printf(TEXT(",\"neighbors\":%s"), *OptionalNeighborsJson);
 	}
+	if (Mapping.IsValid())
+	{
+		FString MappingJson;
+		FJsonSerializer::Serialize(Mapping.ToSharedRef(),
+			TJsonWriterFactory<>::Create(&MappingJson));
+		Payload += FString::Printf(
+			TEXT(",\"external_asset_mapping\":%s"), *MappingJson);
+	}
 	Payload += TEXT("}");
 
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/v1/cameras/plan"));
@@ -365,8 +455,18 @@ void FPartiBackendClient::RequestMasterplan(
 	int32 Seed,
 	FOnPartiSceneReceived OnComplete,
 	const FString& OptionalTerrainJson,
-	const FString& OptionalNeighborsJson)
+	const FString& OptionalNeighborsJson,
+	const FString& ExternalAssetMappingText)
 {
+	TSharedPtr<FJsonObject> Mapping;
+	FString MappingError;
+	if (!ParseMappingTextForRequest(ExternalAssetMappingText,
+			Mapping, MappingError))
+	{
+		FPartiHybridScene Scene;
+		OnComplete.ExecuteIfBound(false, Scene, MappingError);
+		return;
+	}
 	// Optional context fields are appended only when present:
 	// absent terrain/neighbors means "not sampled/scanned" to the
 	// backend, which must never read as flat ground / no neighbours.

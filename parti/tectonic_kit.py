@@ -1080,3 +1080,118 @@ def external_asset_application_receipt(kit, declared) -> tuple:
             "failure and its fallback in the compile receipt"),
     }
     return receipt, degradations
+
+
+# ------------------------------------------------------------------
+# Increment 158: UE panel mapping text contract.
+#
+# Increment 157 wired external_asset_mapping into the compile
+# paths and endpoints, but the UE panel had nowhere to type a
+# mapping, so a user in the editor still could not declare one.
+# The panel gets one multiline text box; this is its format
+# contract, mirrored dependency-free in C++
+# (PartiExternalAssetMappingText.h) and differential-tested.
+# One declaration per line, ``semantic = /Game/...``; blank
+# lines and ``#`` comments are skipped and counted. Empty text
+# is absent (mapping None, payload unchanged -- distinct from
+# the explicit empty object of increment 157). Any malformed
+# line, duplicate semantic or malformed path makes the whole
+# text invalid_named with every problem listed by line: the
+# panel must refuse to send rather than silently drop the bad
+# lines and compile with a partial mapping the user did not
+# declare. Unknown semantics are NOT rejected here; they pass
+# through so the application receipt names them per slot
+# (increment 156), exactly as the endpoint boundary does.
+
+def parse_external_asset_mapping_text(text) -> dict:
+    """Parse panel mapping text into a named receipt.
+
+    Returns status absent_empty_text (mapping None),
+    parsed_named (mapping dict) or invalid_named (mapping
+    None, errors listing every bad line). Never coerces,
+    never last-wins a duplicate, never drops a bad line.
+    """
+    if not isinstance(text, str):
+        raise ValueError(
+            "external asset mapping text must be a string, "
+            f"got {text!r}")
+    mapping, errors, first_line = {}, [], {}
+    skipped = 0
+    for lineno, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            skipped += 1
+            continue
+        if "=" not in line:
+            errors.append({
+                "line": lineno, "text": raw,
+                "problem": ("expected 'semantic = /Game/...' "
+                            "with an '=' separator")})
+            continue
+        semantic, _, path = line.partition("=")
+        semantic, path = semantic.strip(), path.strip()
+        if not semantic or any(c.isspace() for c in semantic):
+            errors.append({
+                "line": lineno, "text": raw,
+                "problem": ("semantic name must be one "
+                            "non-empty token without "
+                            f"whitespace, got {semantic!r}")})
+            continue
+        problem = _asset_path_problem(path)
+        if problem:
+            errors.append({"line": lineno, "text": raw,
+                           "problem": problem})
+            continue
+        if semantic in mapping:
+            errors.append({
+                "line": lineno, "text": raw,
+                "problem": (
+                    f"duplicate semantic {semantic!r} "
+                    f"(first declared on line "
+                    f"{first_line[semantic]}); refusing to "
+                    "silently keep either declaration")})
+            continue
+        mapping[semantic] = path
+        first_line[semantic] = lineno
+    if errors:
+        status, declared = "invalid_named", None
+    elif mapping:
+        status, declared = "parsed_named", dict(mapping)
+    else:
+        status, declared = "absent_empty_text", None
+    return {
+        "schema": "parti-external-asset-mapping-text-v1",
+        "status": status,
+        "mapping": declared,
+        "declared_semantics": sorted(mapping),
+        "errors": errors,
+        "skipped_blank_or_comment_lines": skipped,
+        "not_claimed": (
+            "parsing proves only the text is well-formed "
+            "declarations; unknown semantics, asset existence, "
+            "licence and Lumen look are named downstream by "
+            "the application receipt and the real UE machine, "
+            "and invalid text must not be sent at all"),
+    }
+
+
+def external_asset_mapping_text_template(
+        style_ids=DEMO_KIT_STYLE_IDS) -> str:
+    """Commented worksheet text for the panel text box.
+
+    One commented line per required semantic of the given
+    kits, path side left empty for the user's own library;
+    no asset path is invented. As-is it parses to
+    absent_empty_text, so pasting the template alone declares
+    nothing.
+    """
+    plan = external_asset_mapping_plan(style_ids)
+    lines = [
+        "# Parti external asset mapping (WP-9): one line per",
+        "# semantic, uncomment and fill with a path from your",
+        "# own UE project, e.g. brick_red = /Game/Materials/M_Brick",
+        "# Empty text declares no mapping; a malformed line",
+        "# refuses the whole send, named by line.",
+    ]
+    lines += [f"# {s} = " for s in plan["required_semantics"]]
+    return "\n".join(lines) + "\n"

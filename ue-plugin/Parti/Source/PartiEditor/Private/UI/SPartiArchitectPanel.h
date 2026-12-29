@@ -86,6 +86,13 @@ private:
 	FString LlmBaseUrl;
 	FString LlmModel = TEXT("gemini-2.5-flash");
 	FString LlmApiKey;
+	// Increment 158 (WP-9): external-asset mapping text,
+	// "semantic = /Game/..." per line; empty = no mapping.
+	FString ExternalAssetMappingText;
+	// Pre-validate before dispatch; on invalid text sets
+	// StatusText naming every bad line and returns false so
+	// nothing is sent with a partial mapping.
+	bool ValidateExternalAssetMappingText();
 	FString StatusText = TEXT("就绪。请点击“检查连接”确认本地后端（127.0.0.1:18765）在线。");
 	// Increment 119: actor whose design status Tick mirrors.
 	TWeakObjectPtr<APartiBuildingActor> DesignStatusActor;

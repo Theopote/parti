@@ -28,20 +28,27 @@ class PARTICORE_API FPartiBackendClient
 public:
 	/** Create an HTTP request that bypasses system proxy (e.g. Clash/VPN) for 127.0.0.1/localhost. */
 	static TSharedRef<IHttpRequest, ESPMode::ThreadSafe> CreateLocalAwareRequest(const FString& Url);
+	// Increment 158: ExternalAssetMappingText is the panel's
+	// WP-9 mapping text ("semantic = /Game/..." per line).
+	// Empty sends no mapping field (payload unchanged);
+	// malformed text fails the callback by name and sends
+	// nothing; parsed text rides as external_asset_mapping.
 	static void RequestSingleBuilding(
 		const FString& BackendUrl,
 		const FString& ExampleName,
 		const FString& Typology,
 		const FString& StyleId,
 		int32 Seed,
-		FOnPartiSceneReceived OnComplete);
+		FOnPartiSceneReceived OnComplete,
+		const FString& ExternalAssetMappingText = FString());
 
 	static void RequestFormRecipeCompile(
 		const FString& BackendUrl,
 		const FString& PresetName,
 		const FString& StyleId,
 		const FString& RoofFormOverride,
-		FOnPartiFormCompileReceived OnComplete);
+		FOnPartiFormCompileReceived OnComplete,
+		const FString& ExternalAssetMappingText = FString());
 
 	/** WP-6: one face/move/rotate drag on a recipe node via
 	 *  POST /v1/form/sculpt. RecipeJson is the recipe object returned
@@ -67,7 +74,8 @@ public:
 		int32 Seed,
 		FOnPartiSceneReceived OnComplete,
 		const FString& OptionalTerrainJson = FString(),
-		const FString& OptionalNeighborsJson = FString());
+		const FString& OptionalNeighborsJson = FString(),
+		const FString& ExternalAssetMappingText = FString());
 
 	static void RequestCameraPlan(
 		const FString& BackendUrl,

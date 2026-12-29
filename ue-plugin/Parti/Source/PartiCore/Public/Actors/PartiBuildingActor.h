@@ -81,6 +81,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Design")
 	int32 Seed = 0;
 
+	/** Increment 158 (WP-9): external-asset mapping text, one
+	 *  "semantic = /Game/..." declaration per line, filled from
+	 *  the panel. Empty declares no mapping (payload unchanged);
+	 *  malformed text refuses the send by line, never partial.
+	 *  Applies to single/masterplan/form compile; the
+	 *  design-from-brief endpoint does not accept a mapping yet. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Kit",
+		meta = (MultiLine = true))
+	FString ExternalAssetMappingText;
+
 	/** Optional Tectonic Kit DataAsset mapping KitTags & MaterialSlots to Megascans/Fab assets. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Kit")
 	TObjectPtr<UPartiTectonicKitDataAsset> TectonicKit;
