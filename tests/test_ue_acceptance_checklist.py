@@ -176,6 +176,25 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
         ):
             self.assertIn(token, DOC, token)
 
+    def test_external_asset_sculpt_retention_step_pins_increment_161(self):
+        # Increment 162: section 7 step 6 is the real-machine check
+        # for increment 161 (sculpt recompile carries the mapping);
+        # the Actor entry points it names must exist in the header.
+        header = (
+            ROOT / "ue-plugin" / "Parti" / "Source" / "PartiCore"
+            / "Public" / "Actors" / "PartiBuildingActor.h"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "sculpt 拖拽后映射保持",
+            "SculptFormNode",
+            "SculptFormNodeLive",
+            "`external_asset_mapping`",
+            "不得静默回退到 kit",
+            "不许以拖拽前截图抵",
+        ):
+            self.assertIn(token, DOC, token)
+        self.assertIn("void SculptFormNode();", header)
+        self.assertIn("void SculptFormNodeLive(", header)
 
 
 if __name__ == "__main__":
