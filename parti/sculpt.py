@@ -601,6 +601,146 @@ def pick_sculpt_handle(recipe: FormRecipe, point_m,
                        "SCULPT_HANDLES order"] if tied else [])}
 
 
+# Increment 138 (WP-6 EdMode, fifth step): screen-space pick radius.
+# Increment 123 named its own gap: the viewport picked within a fixed
+# 60 cm world radius, so zoomed out a press grabbed handles from far
+# away on screen and zoomed in it missed anchors under the cursor.
+# Gizmo convention (UE transform gizmo, Blender, SketchUp inference)
+# is a constant pixel tolerance; adopted critically: the tolerance is
+# the caller's explicit pixel radius, converted per anchor at that
+# anchor's depth -- 2*depth*tan(vertical_fov/2) is the frustum height
+# there, divided by the viewport height in pixels. Perspective only:
+# an orthographic viewport has no depth-scaled frustum, so callers
+# there must use pick_sculpt_handle's explicit world radius instead
+# of this conversion silently pretending. Anchors behind the camera
+# are excluded and counted by name, never picked through the camera.
+
+def _check_positive(name, value):
+    if (isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value) or value <= 0):
+        raise ValueError(f"{name} must be a finite number > 0, "
+                         f"got {value!r}")
+    return float(value)
+
+
+def screen_pick_radius_m(pixel_radius, viewport_height_px,
+                         vertical_fov_deg, depth_m) -> dict:
+    """World radius (m) a pixel pick tolerance means at a depth.
+
+    Receipt echoes every input and the formula; nothing is defaulted
+    (no invented FOV or viewport size when the caller lacks them --
+    a bad input is refused by name, not replaced with 60 cm).
+    """
+    px = _check_positive("pixel_radius", pixel_radius)
+    if (isinstance(viewport_height_px, bool)
+            or not isinstance(viewport_height_px, int)
+            or viewport_height_px <= 0):
+        raise ValueError("viewport_height_px must be an int > 0, "
+                         f"got {viewport_height_px!r}")
+    fov = _check_positive("vertical_fov_deg", vertical_fov_deg)
+    if fov >= 180.0:
+        raise ValueError("vertical_fov_deg must be < 180 for a "
+                         f"perspective frustum, got {fov!r}")
+    depth = _check_positive("depth_m", depth_m)
+    metres_per_pixel = (2.0 * depth * math.tan(math.radians(fov) / 2.0)
+                        / viewport_height_px)
+    return {"schema": "parti-sculpt-pick-radius-v1",
+            "radius_m": round(px * metres_per_pixel, 6),
+            "metres_per_pixel": round(metres_per_pixel, 6),
+            "pixel_radius": px,
+            "viewport_height_px": viewport_height_px,
+            "vertical_fov_deg": fov,
+            "depth_m": depth,
+            "formula": "pixel_radius * 2*depth_m*tan(fov/2) "
+                       "/ viewport_height_px",
+            "notes": ["perspective frustum at the anchor depth; "
+                      "orthographic viewports must use the explicit "
+                      "world radius of pick_sculpt_handle instead"]}
+
+
+def pick_sculpt_handle_by_ray(recipe: FormRecipe, ray_origin_m,
+                              ray_direction, pixel_radius,
+                              viewport_height_px, vertical_fov_deg,
+                              locked_node_ids=()) -> dict:
+    """Nearest anchor to a mouse ray within a pixel tolerance.
+
+    This is the pick the viewport actually performs (point-to-ray,
+    increment 123 C++), with the radius now screen-space: each
+    anchor's perpendicular distance is converted to pixels at its
+    own depth, so a far anchor and a near anchor compete in screen
+    distance, not world distance. Beyond the tolerance nothing is
+    picked and the nearest anchor is named with its pixel distance;
+    anchors behind the camera are excluded and counted. Ties break
+    deterministically (node order, then SCULPT_HANDLES) and are
+    named; locked nodes stay pickable and flagged.
+    """
+    errs = recipe.validate()
+    if errs:
+        raise ValueError("invalid FormRecipe: " + "; ".join(errs))
+    origin = _check_point("ray_origin_m", ray_origin_m)
+    ray = _check_point("ray_direction", ray_direction)
+    ray_len = math.sqrt(_dot(ray, ray))
+    if ray_len < 1e-12:
+        raise ValueError("ray_direction must be non-zero")
+    ray = tuple(v / ray_len for v in ray)
+    # Validate the screen inputs once, before any anchor arithmetic.
+    screen_pick_radius_m(pixel_radius, viewport_height_px,
+                         vertical_fov_deg, 1.0)
+    locked = set(locked_node_ids)
+    unknown_locked = sorted(locked - {n.id for n in recipe.nodes})
+    if unknown_locked:
+        raise ValueError(f"locked_node_ids not in recipe: "
+                         f"{unknown_locked}")
+    ranked = []
+    behind = 0
+    for node in recipe.nodes:
+        for handle in SCULPT_HANDLES:
+            anchor = handle_anchor_m(node, handle)
+            rel = _sub(anchor, origin)
+            depth = _dot(rel, ray)
+            if depth <= 0:
+                behind += 1
+                continue
+            perp = _sub(rel, tuple(ray[i] * depth for i in range(3)))
+            dist_m = math.sqrt(_dot(perp, perp))
+            mpp = screen_pick_radius_m(
+                1.0, viewport_height_px, vertical_fov_deg,
+                depth)["metres_per_pixel"]
+            ranked.append((dist_m / mpp, node.id, handle, anchor,
+                           dist_m, depth))
+    if not ranked:
+        return {"status": "no_handle_in_front_of_camera",
+                "anchors_behind_camera": behind,
+                "pixel_radius": float(pixel_radius),
+                "notes": ["every anchor is behind the camera; "
+                          "nothing picked through it"]}
+    ranked.sort(key=lambda r: r[0])  # stable: node/handle order
+    dist_px, node_id, handle, anchor, dist_m, depth = ranked[0]
+    tied = [f"{r[1]}.{r[2]}" for r in ranked[1:]
+            if abs(r[0] - dist_px) < 1e-9]
+    base = {"nearest": f"{node_id}.{handle}",
+            "nearest_distance_px": round(dist_px, 6),
+            "nearest_distance_m": round(dist_m, 6),
+            "nearest_depth_m": round(depth, 6),
+            "pixel_radius": float(pixel_radius),
+            "anchors_behind_camera": behind}
+    if dist_px > float(pixel_radius):
+        return {"status": "no_handle_within_threshold", **base,
+                "notes": ["nothing picked; nearest anchor named "
+                          "with its screen distance, no far handle "
+                          "grabbed silently"]}
+    return {"status": "picked", "node_id": node_id, "handle": handle,
+            "anchor_m": anchor, **base,
+            "distance_px": round(dist_px, 6),
+            "distance_m": round(dist_m, 6),
+            "depth_m": round(depth, 6),
+            "locked": node_id in locked,
+            "tied_with": tied,
+            "notes": (["tie broken by recipe node order then "
+                       "SCULPT_HANDLES order"] if tied else [])}
+
+
 def ray_drag_delta(node: FormNode, handle: str, grab_m,
                    ray_origin_m, ray_direction) -> float:
     """Delta a mouse ray means for this drag, via the drag plane.

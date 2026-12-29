@@ -186,7 +186,7 @@ class TestEdModeSourcePins(unittest.TestCase):
         self.assertIn("EKeys::LeftMouseButton", EDMODE_CPP)
         self.assertIn("EKeys::Escape", EDMODE_CPP)
         self.assertIn("SculptFormNode()", EDMODE_CPP)
-        self.assertIn("PickRadiusCm", EDMODE_CPP)
+        self.assertIn("PickRadiusPx", EDMODE_CPP)  # inc. 138
 
     def test_locked_press_and_parallel_ray_named(self):
         self.assertIn("is locked", EDMODE_CPP)

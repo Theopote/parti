@@ -39,7 +39,7 @@ class APartiBuildingActor;
  * conversion; rotate deltas negate the UE-plane signed angle
  * because the backend y-mirror flips winding. This C++ is not
  * compiled or run on a real machine yet -- the Python contract
- * (pick_sculpt_handle / ray_drag_delta / SculptDrag) is the
+ * (pick_sculpt_handle_by_ray / ray_drag_delta / SculptDrag) is the
  * verified half, and anchor landing plus drag feel wait for
  * Navi's UE 5.8.4 machine.
  */
@@ -57,10 +57,15 @@ public:
 	virtual bool UsesToolkits() const override { return false; }
 
 private:
-	/** Pick radius around an anchor, world centimetres. Explicit,
-	 * not screen-space yet: a press beyond it picks nothing and
-	 * says so, never grabs a far handle silently. */
-	static constexpr double PickRadiusCm = 60.0;
+	/** Pick tolerance around an anchor, screen pixels (increment
+	 * 138): converted per anchor at its depth via the perspective
+	 * frustum height, exactly as parti.sculpt.screen_pick_radius_m
+	 * pins. Orthographic viewports have no depth-scaled frustum and
+	 * keep the explicit world radius below, named as such. A press
+	 * beyond the tolerance picks nothing and says so, never grabs
+	 * a far handle silently. */
+	static constexpr double PickRadiusPx = 14.0;
+	static constexpr double OrthoPickRadiusCm = 60.0;
 
 	bool bDragging = false;
 	FString DragNodeId;

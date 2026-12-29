@@ -229,11 +229,30 @@ bool FPartiSculptEdMode::BeginDrag(
 	{
 		return false; // not ours to consume; status already names it
 	}
-	// Nearest anchor to the mouse ray within the explicit radius
-	// (Python pick_sculpt_handle is the verified contract; here the
-	// distance is point-to-ray in world centimetres).
+	// Nearest anchor to the mouse ray within the pixel tolerance
+	// (Python pick_sculpt_handle_by_ray is the verified contract:
+	// each anchor's point-to-ray distance becomes pixels at its own
+	// depth, 2*depth*tan(fov/2)/viewport_height centimetres per
+	// pixel). Orthographic viewports keep the explicit world
+	// radius, named in the no-pick status; a perspective viewport
+	// without a usable FOV/height refuses by name instead of
+	// silently falling back to a world radius.
+	const bool bOrtho = ViewportClient->IsOrtho();
+	const double FovDeg = ViewportClient->ViewFOV;
+	const int32 HeightPx = Viewport->GetSizeXY().Y;
+	if (!bOrtho && (HeightPx <= 0 || FovDeg <= 0.0 || FovDeg >= 180.0))
+	{
+		Actor->LastStatusMessage = FString::Printf(
+			TEXT("Sculpt: cannot pick -- viewport FOV %.1f deg / "
+				"height %d px unusable for the screen-space pick "
+				"radius; nothing picked."),
+			FovDeg, HeightPx);
+		return false;
+	}
+	const double TanHalfFov = FMath::Tan(
+		FMath::DegreesToRadians(FovDeg) * 0.5);
 	const FTransform ActorTransform = Actor->GetActorTransform();
-	double BestDist = PickRadiusCm;
+	double BestMetric = bOrtho ? OrthoPickRadiusCm : PickRadiusPx;
 	bool bFound = false;
 	bool bFoundLocked = false;
 	FString BestNodeId;
@@ -298,9 +317,12 @@ bool FPartiSculptEdMode::BeginDrag(
 			}
 			const double Dist = FVector::Distance(WorldAnchor,
 				RayOrigin + RayDirection * Along);
-			if (Dist < BestDist)
+			const double Metric = bOrtho
+				? Dist
+				: Dist * HeightPx / (2.0 * Along * TanHalfFov);
+			if (Metric < BestMetric)
 			{
-				BestDist = Dist;
+				BestMetric = Metric;
 				bFound = true;
 				bFoundLocked = bLocked;
 				bBestVoid = bVoid;
@@ -338,9 +360,14 @@ bool FPartiSculptEdMode::BeginDrag(
 	}
 	if (!bFound)
 	{
-		Actor->LastStatusMessage = FString::Printf(
-			TEXT("Sculpt: no handle within %.0f cm of the cursor; "
-				"nothing picked."), PickRadiusCm);
+		Actor->LastStatusMessage = bOrtho
+			? FString::Printf(
+				TEXT("Sculpt: no handle within %.0f cm of the "
+					"cursor (orthographic world radius); "
+					"nothing picked."), OrthoPickRadiusCm)
+			: FString::Printf(
+				TEXT("Sculpt: no handle within %.0f px of the "
+					"cursor; nothing picked."), PickRadiusPx);
 		return false;
 	}
 	if (bFoundLocked)

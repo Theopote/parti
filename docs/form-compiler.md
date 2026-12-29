@@ -184,3 +184,28 @@ BYOK key。
 边界：C++ 未在此编译、未进 UE 真机，ghost 落面与拖拽手感
 待 Navi UE 5.8.4 真机；ghost 非场景预览（见上）；LLM 真跑
 待 BYOK key。
+
+## 增量 138：WP-6 拾取半径屏幕空间化（第五步）
+
+增量 123 具名的缺口：固定 60cm 世界半径缩放远了隔空抓、缩放
+近了够不着。本增量改像素容差，语义收回 Python 契约：
+
+- `screen_pick_radius_m(pixel_radius, viewport_height_px,
+  vertical_fov_deg, depth_m)`（schema
+  `parti-sculpt-pick-radius-v1`）：半径 = 像素 ×
+  2·depth·tan(fov/2)/视口高，回执回显全部输入与公式；坏输入
+  具名拒绝，不默认回退 60cm。正交视口无深度缩放视锥，明说
+  改用 `pick_sculpt_handle` 的显式世界半径。
+- `pick_sculpt_handle_by_ray(recipe, ray_origin, ray_dir,
+  pixel_radius, viewport_height_px, vertical_fov_deg, locked)`：
+  视口实际执行的点到射线拾取进契约；逐锚点按自身深度把垂距
+  换算成像素再竞争（远近锚点比屏幕距离不比世界距离）；超容差
+  不拾取并具名最近锚点与像素距离；相机后锚点排除并计数；
+  并列按节点序+手柄序确定性破并具名；锁定可拾取带标。
+- UE：`PickRadiusPx = 14` 逐锚点换算（ViewFOV + 视口高）；
+  正交视口保留显式 60cm 世界半径并在未拾取状态具名；透视
+  视口 FOV/高度不可用时具名拒绝拾取，不静默回退世界半径。
+
+边界：C++ 未在此编译、未进 UE 真机，14px 手感与锚点落面待
+Navi UE 5.8.4；正交半径仍为世界量（具名）；LLM 真跑待
+BYOK key。

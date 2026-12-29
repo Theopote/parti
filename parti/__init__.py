@@ -118,6 +118,7 @@ from .sculpt import (SCULPT_HANDLES, SculptDrag, SculptOp,
                      SculptReceipt, SculptSession, apply_sculpt_ops,
                      drag_delta_from_points, handle_anchor_m,
                      handle_drag_direction, pick_sculpt_handle,
+                     pick_sculpt_handle_by_ray, screen_pick_radius_m,
                      ray_drag_delta, sculpt_and_compile,
                      sculpt_ghost_preview, sculpt_handle_manifest)
 from .aesthetic_checks import (AESTHETIC_CHECKS_SCHEMA,
