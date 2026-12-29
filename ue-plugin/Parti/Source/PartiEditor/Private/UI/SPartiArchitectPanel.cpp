@@ -330,8 +330,8 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 2)
 					[
 						SNew(STextBlock).Text_Lambda([this]() { return L(
-							TEXT("External asset mapping (WP-9, optional; one 'semantic = /Game/...' per line; empty = kit starting parameters; applies to single/masterplan/form compile, not design-from-brief yet):"),
-							TEXT("外部资产映射（WP-9，可选；每行 'semantic = /Game/...'；留空用 kit 起始参数；适用于单体/总图/形体编译，AI 按描述设计暂未接入）：")); })
+							TEXT("External asset mapping (WP-9, optional; one 'semantic = /Game/...' per line; empty = kit starting parameters; applies to single/masterplan/form compile and design-from-brief):"),
+							TEXT("外部资产映射（WP-9，可选；每行 'semantic = /Game/...'；留空用 kit 起始参数；适用于单体/总图/形体编译与 AI 按描述设计）：")); })
 						.AutoWrapText(true)
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
@@ -1010,6 +1010,11 @@ FReply SPartiArchitectPanel::OnDesignFromPromptClicked()
 	}
 	Actor->Modify();
 	Actor->BackendUrl = BackendUrl;
+	if (!ValidateExternalAssetMappingText())
+	{
+		return FReply::Handled();
+	}
+	Actor->ExternalAssetMappingText = ExternalAssetMappingText;
 	// Increment 119: Tick mirrors the actor status (receipt +
 	// deliberation chain) into the panel when it lands.
 	DesignStatusActor = Actor;

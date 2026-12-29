@@ -360,14 +360,6 @@ void FPartiBackendClient::RequestCameraPlan(
 	{
 		Payload += FString::Printf(TEXT(",\"neighbors\":%s"), *OptionalNeighborsJson);
 	}
-	if (Mapping.IsValid())
-	{
-		FString MappingJson;
-		FJsonSerializer::Serialize(Mapping.ToSharedRef(),
-			TJsonWriterFactory<>::Create(&MappingJson));
-		Payload += FString::Printf(
-			TEXT(",\"external_asset_mapping\":%s"), *MappingJson);
-	}
 	Payload += TEXT("}");
 
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/v1/cameras/plan"));
@@ -481,6 +473,18 @@ void FPartiBackendClient::RequestMasterplan(
 	{
 		Payload += FString::Printf(TEXT(",\"neighbors\":%s"), *OptionalNeighborsJson);
 	}
+	// Increment 159 fix: increment 158 parsed this mapping but
+	// the append landed in RequestCameraPlan (where Mapping is
+	// undefined), so masterplan silently dropped it. The field
+	// rides here, in the function that parsed it.
+	if (Mapping.IsValid())
+	{
+		FString MappingJson;
+		FJsonSerializer::Serialize(Mapping.ToSharedRef(),
+			TJsonWriterFactory<>::Create(&MappingJson));
+		Payload += FString::Printf(
+			TEXT(",\"external_asset_mapping\":%s"), *MappingJson);
+	}
 	Payload += TEXT("}");
 	PostJsonAndParseScene(BackendUrl + TEXT("/v1/masterplan"), Payload, MoveTemp(OnComplete));
 }
@@ -531,12 +535,30 @@ void FPartiBackendClient::RequestDesignFromPrompt(
 	const FString& Prompt,
 	const FString& SessionId,
 	int32 Seed,
-	FOnPartiSceneReceived OnComplete)
+	FOnPartiSceneReceived OnComplete,
+	const FString& ExternalAssetMappingText)
 {
+	// Increment 159: design-from-brief carries the same WP-9
+	// mapping as the compile requests; malformed text fails by
+	// name and sends nothing, empty text omits the field.
+	TSharedPtr<FJsonObject> Mapping;
+	FString MappingError;
+	if (!ParseMappingTextForRequest(ExternalAssetMappingText,
+			Mapping, MappingError))
+	{
+		FPartiHybridScene Scene;
+		OnComplete.ExecuteIfBound(false, Scene, MappingError);
+		return;
+	}
 	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
 	Body->SetStringField(TEXT("prompt"), Prompt);
 	Body->SetStringField(TEXT("session_id"), SessionId);
 	Body->SetNumberField(TEXT("seed"), Seed);
+	if (Mapping.IsValid())
+	{
+		Body->SetObjectField(TEXT("external_asset_mapping"),
+			Mapping.ToSharedRef());
+	}
 
 	FString Payload;
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Payload);

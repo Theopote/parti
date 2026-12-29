@@ -230,3 +230,24 @@ UE 仍无路径可加载。本轮补消费一半：
   映射待 Navi UE 5.8.4 真机与自有库（清单第 7 项）；
   design-from-brief 端点暂不接受映射，面板文案明示未接入。
   真跑待 key。
+
+## 增量 159：design-from-brief 接映射 + 修 158 错位（2026-12-29）
+
+增量 158 面板明示 design-from-brief 未接入——AI 建筑师主路径
+即使用户声明了映射也静默用 kit 起始参数。本轮补齐并修 bug：
+
+- `DesignBrief.external_asset_mapping` 透传到单体/总图两条
+  编译路径；快照携带映射（深拷贝），rollback 重导同一材质
+  载荷不静默丢映射；候选选定经 `replace(brief)` 同样携带。
+  `/v1/design`、`/v1/design/candidates` 接受同名字段，边界
+  校验与 157 三端点同口径（畸形具名 422、缺席不变）。
+- UE：面板 design 按钮发送前同法预校验并赋值 Actor，
+  `RequestDesignFromPrompt` 附带映射、畸形具名不发送，
+  面板文案更新为含 design-from-brief。
+- 修 158 真 bug：总图请求的映射附带代码错位进
+  `RequestCameraPlan`（该函数无 `Mapping` 变量，进 UE 编译
+  会报错），而 `RequestMasterplan` 解析后从未附带、静默丢
+  映射。158 的源码计数测试只数次数未钉位置故未抓到；本轮
+  测试改为逐函数钉字段位置（总图/design 含、相机计划不含）。
+- 边界不变：C++ 未进 UE 编译、真实映射/授权/Lumen 待 Navi
+  真机与自有库（清单第 7 项），真跑待 key。

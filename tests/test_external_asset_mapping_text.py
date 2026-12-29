@@ -230,22 +230,43 @@ class MappingTextWiringTests(unittest.TestCase):
         self.assertIn(
             "Actor->ExternalAssetMappingText = "
             "ExternalAssetMappingText;", PANEL)
-        # The design-from-brief gap is named in the UI text,
-        # not silently implied covered.
-        self.assertIn("not design-from-brief yet", PANEL)
+        # Increment 159 wired design-from-brief too; the label
+        # says so instead of naming a gap that no longer exists.
+        self.assertIn("and design-from-brief", PANEL)
+        self.assertNotIn("not design-from-brief yet", PANEL)
 
-    def test_client_attaches_mapping_to_three_endpoints(self):
-        # Two SetObjectField sites plus the masterplan
-        # Printf-appended field.
+    def test_client_attaches_mapping_to_four_endpoints(self):
+        # Three SetObjectField sites (compile, form compile,
+        # design) plus the masterplan Printf-appended field.
         self.assertEqual(
             CLIENT.count('TEXT("external_asset_mapping")')
-            + CLIENT.count(r'\"external_asset_mapping\"'), 3)
+            + CLIENT.count(r'\"external_asset_mapping\"'), 4)
         self.assertIn("ParseMappingTextForRequest", CLIENT)
         self.assertIn("nothing sent", CLIENT)
+        # Increment 159 regression pin: increment 158's count
+        # passed while the masterplan append sat in
+        # RequestCameraPlan (Mapping undefined there, masterplan
+        # silently dropping the mapping). Pin the field to the
+        # function that parsed it, and out of the camera plan.
+        masterplan = CLIENT.split(
+            "FPartiBackendClient::RequestMasterplan", 1)[1].split(
+            "FPartiBackendClient::RequestHealthCheck", 1)[0]
+        self.assertIn("external_asset_mapping", masterplan)
+        camera = CLIENT.split(
+            "FPartiBackendClient::RequestCameraPlan", 1)[1].split(
+            "FPartiBackendClient::RequestMasterplan", 1)[0]
+        self.assertNotIn("external_asset_mapping", camera)
+        design = CLIENT.split(
+            "FPartiBackendClient::RequestDesignFromPrompt",
+            1)[1].split(
+            "FPartiBackendClient::RequestCandidatesSummary", 1)[0]
+        self.assertIn("external_asset_mapping", design)
+        self.assertIn("ParseMappingTextForRequest", design)
 
     def test_actor_passes_mapping_text_to_all_compiles(self):
+        # Masterplan, single, form compile, design-from-brief.
         self.assertEqual(
-            ACTOR.count("ExternalAssetMappingText"), 3)
+            ACTOR.count("ExternalAssetMappingText"), 4)
 
 
 if __name__ == "__main__":

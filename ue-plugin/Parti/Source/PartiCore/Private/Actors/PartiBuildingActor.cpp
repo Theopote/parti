@@ -313,7 +313,7 @@ void APartiBuildingActor::DesignFromPrompt(const FString& Prompt, const FString&
 					return;
 				}
 				Self->ApplyHybridScene(Scene);
-			}));
+			}), ExternalAssetMappingText);
 }
 
 FPartiCompileReceipt APartiBuildingActor::ApplyHybridScene(const FPartiHybridScene& Scene)

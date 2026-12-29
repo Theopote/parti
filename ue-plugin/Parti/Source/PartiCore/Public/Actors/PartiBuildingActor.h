@@ -85,8 +85,8 @@ public:
 	 *  "semantic = /Game/..." declaration per line, filled from
 	 *  the panel. Empty declares no mapping (payload unchanged);
 	 *  malformed text refuses the send by line, never partial.
-	 *  Applies to single/masterplan/form compile; the
-	 *  design-from-brief endpoint does not accept a mapping yet. */
+	 *  Applies to single/masterplan/form compile and, since
+	 *  increment 159, design-from-brief as well. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Parti|Kit",
 		meta = (MultiLine = true))
 	FString ExternalAssetMappingText;

@@ -1331,7 +1331,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                                            "entrance_edge",
                                            "view_compass",
                                            "terrain_drop_m",
-                                           "terrain_high_edge"},
+                                           "terrain_high_edge",
+                                           "external_asset_mapping"},
                                     route)
                     sess = _get_session(_session_id(body))
                     brief = DesignBrief(
@@ -1344,6 +1345,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         is_masterplan=body.get("is_masterplan"),
                         masterplan_layout=body.get("masterplan_layout"),
                         seed=_seed(body),
+                        external_asset_mapping=_external_asset_mapping(body),
                         **_site_strategy_kwargs(body),
                     )
                     res = sess.design(brief)
@@ -1368,7 +1370,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                                            "entrance_edge",
                                            "view_compass",
                                            "terrain_drop_m",
-                                           "terrain_high_edge"},
+                                           "terrain_high_edge",
+                                           "external_asset_mapping"},
                                     route)
                     sess = _get_session(_session_id(body))
                     brief = DesignBrief(
@@ -1382,6 +1385,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         masterplan_layout=body.get("masterplan_layout"),
                         seed=_seed(body),
                         use_llm=False,
+                        external_asset_mapping=_external_asset_mapping(body),
                         **_site_strategy_kwargs(body),
                     )
                     selected = body.get("selected_candidate_id")

@@ -89,7 +89,8 @@ public:
 		const FString& Prompt,
 		const FString& SessionId,
 		int32 Seed,
-		FOnPartiSceneReceived OnComplete);
+		FOnPartiSceneReceived OnComplete,
+		const FString& ExternalAssetMappingText = FString());
 
 	static void RequestHealthCheck(
 		const FString& BackendUrl,

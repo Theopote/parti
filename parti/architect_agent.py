@@ -185,6 +185,13 @@ class DesignBrief:
     view_compass: Optional[str] = None
     terrain_drop_m: Optional[float] = None
     terrain_high_edge: Optional[str] = None
+    # Increment 159: user-declared WP-9 external-asset mapping
+    # (semantic -> UE asset path), carried to whichever compile
+    # path this brief takes (single typology or masterplan).
+    # None = no mapping declared, payload unchanged; an explicit
+    # empty dict is a declared empty mapping (per-slot named
+    # fallback), never a silent default.
+    external_asset_mapping: Optional[dict] = None
 
 
 @dataclass
@@ -377,6 +384,10 @@ class DesignSnapshot:
     view_compass: Optional[str] = None
     terrain_drop_m: Optional[float] = None
     terrain_high_edge: Optional[str] = None
+    # Increment 159: declared external-asset mapping, carried so
+    # rollback re-derives the same material payload instead of
+    # silently dropping the user's mapping.
+    external_asset_mapping: Optional[dict] = None
 
 
 @dataclass
@@ -1340,7 +1351,9 @@ class ArchitectSession:
                 "building program -- bespoke or template -- keeps "
                 "its own floor cap)")
             mp = solve_masterplan(spec, seed=brief.seed)
-            scene = compile_masterplan_hybrid(mp)
+            scene = compile_masterplan_hybrid(
+                mp,
+                external_asset_mapping=brief.external_asset_mapping)
             degs.extend(scene.degradations)
             metrics_summary = asdict(mp.metrics)
         else:
@@ -1597,6 +1610,7 @@ class ArchitectSession:
             scene = compile_typology_hybrid(
                 tp, dna=PRESETS[decision.style_id],
                 scene_name=f"parti_{decision.typology}_{decision.style_id}",
+                external_asset_mapping=brief.external_asset_mapping,
             )
             degs.extend(scene.degradations)
             metrics_summary = asdict(tp.metrics)
@@ -2322,6 +2336,8 @@ class ArchitectSession:
             view_compass=brief.view_compass,
             terrain_drop_m=brief.terrain_drop_m,
             terrain_high_edge=brief.terrain_high_edge,
+            external_asset_mapping=copy.deepcopy(
+                brief.external_asset_mapping),
         )
         self.snapshots.append(snap)
 
@@ -2605,6 +2621,8 @@ class ArchitectSession:
                     view_compass=snap.view_compass,
                     terrain_drop_m=snap.terrain_drop_m,
                     terrain_high_edge=snap.terrain_high_edge,
+                    external_asset_mapping=copy.deepcopy(
+                        snap.external_asset_mapping),
                     # Never re-run the LLM on rollback: it is not
                     # deterministic and would silently rebuild a
                     # different building under the old version's name.
