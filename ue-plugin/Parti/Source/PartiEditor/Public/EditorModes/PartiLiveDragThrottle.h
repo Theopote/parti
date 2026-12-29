@@ -15,10 +15,10 @@
 // suite builds this header with the host C++ compiler and
 // differential-tests it against the Python contract on the same
 // scripted inputs. That is the first Parti C++ that is compiled
-// anywhere; it is still not compiled inside UE, and the EdMode
-// does not call it yet -- wiring (offer on MouseMove, send_now on
-// due, swap on applied) is the named next step, with drag feel
-// judged on Navi's UE 5.8.4 machine.
+// anywhere; it is still not compiled inside UE. Since increment
+// 151 the EdMode calls it through the composed pipeline (offer
+// on MouseMove, send_now on due, swap on applied), with drag
+// feel judged on Navi's UE 5.8.4 machine.
 //
 // One named divergence from the Python contract: Python raises
 // ValueError on bad input, UE builds disable exceptions, so here

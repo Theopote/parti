@@ -105,9 +105,9 @@ class TestGhostUeWiring(unittest.TestCase):
         self.assertIn("DrawGhostBox", EDMODE_CPP)
         self.assertIn("sculpt_ghost_preview", EDMODE_CPP)
         self.assertIn("bounds_m", EDMODE_CPP)
-        self.assertIn("ghost box preview only", EDMODE_CPP)
+        self.assertIn("ghost box + live recompile", EDMODE_CPP)  # 151
         self.assertIn("not previewed", EDMODE_H)
-        self.assertIn("no backend call is made until", EDMODE_H)
+        self.assertIn("swap_scene", EDMODE_H)  # 151 live
 
 
 if __name__ == "__main__":

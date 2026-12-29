@@ -2,6 +2,7 @@
 
 #include "Actors/PartiBuildingActor.h"
 #include "Editor.h"
+#include "HAL/PlatformTime.h"
 #include "EditorViewportClient.h"
 #include "Engine/Selection.h"
 #include "InputCoreTypes.h"
@@ -141,7 +142,7 @@ void FPartiSculptEdMode::DrawGhostBox(APartiBuildingActor* Actor,
 	// (increment 132): face drags move one face (west/south
 	// outward), move_* translate, rotate turns about the footprint
 	// centre. Node box only -- roofs/facade/openings/kit are not
-	// previewed and no backend call is made during the drag.
+	// in the ghost; the live pipeline swaps the full scene.
 	double X = DragBounds[0], Y = DragBounds[1], Z = DragBounds[2];
 	double W = DragBounds[3], D = DragBounds[4], H = DragBounds[5];
 	double Rot = DragBounds[6];
@@ -219,6 +220,25 @@ bool FPartiSculptEdMode::BeginDrag(
 	FEditorViewportClient* ViewportClient, FViewport* Viewport)
 {
 	APartiBuildingActor* Actor = SelectedActor();
+	if (LiveState && LiveState->bResolved)
+	{
+		LiveState.Reset();
+	}
+	if (LiveState)
+	{
+		// Previous drag has not drained: its recipe basis is
+		// still moving, so a new drag would offer deltas against
+		// stale bounds. Refuse by name, never queue silently.
+		if (Actor)
+		{
+			Actor->LastStatusMessage = FString::Printf(
+				TEXT("Sculpt refused: previous live drag %s still "
+					"awaiting backend responses; wait for it to "
+					"drain, nothing picked."),
+				*LiveState->DragId);
+		}
+		return true;
+	}
 	TSharedPtr<FJsonObject> Root;
 	const TArray<TSharedPtr<FJsonValue>>* Nodes = nullptr;
 	FVector RayOrigin;
@@ -380,6 +400,13 @@ bool FPartiSculptEdMode::BeginDrag(
 		return true;
 	}
 	bDragging = true;
+	LiveState = MakeShared<FLiveDragState>(
+		FString::Printf(TEXT("ue-drag-%d-%s-%s"), ++DragCounter,
+			*BestNodeId, *BestHandle),
+		LiveIntervalMs);
+	LiveState->NodeId = BestNodeId;
+	LiveState->Handle = BestHandle;
+	LiveState->Actor = Actor;
 	DragNodeId = BestNodeId;
 	DragHandle = BestHandle;
 	bDragAngular = BestKind == TEXT("angular");
@@ -393,9 +420,10 @@ bool FPartiSculptEdMode::BeginDrag(
 		DragBounds[i] = BestBounds[i];
 	}
 	Actor->LastStatusMessage = FString::Printf(
-		TEXT("Sculpt dragging %s.%s (ghost box preview only; "
-			"release sends one backend drag, Esc cancels)."),
-		*DragNodeId, *DragHandle);
+		TEXT("Sculpt dragging %s.%s (ghost box + live recompile "
+			"every %.0f ms; release finishes, Esc cancels and "
+			"restores)."),
+		*DragNodeId, *DragHandle, LiveIntervalMs);
 	return true;
 }
 
@@ -472,10 +500,228 @@ void FPartiSculptEdMode::UpdateDrag(
 			DragAxisWorld) / 100.0; // cm -> metres
 	}
 	Actor->LastStatusMessage = FString::Printf(
-		TEXT("Sculpt dragging %s.%s: %+.3f %s (preview only; "
-			"release sends one backend drag, Esc cancels)."),
+		TEXT("Sculpt dragging %s.%s: %+.3f %s (live pipeline "
+			"offered; release finishes, Esc cancels)."),
 		*DragNodeId, *DragHandle, PreviewDelta,
 		bDragAngular ? TEXT("deg") : TEXT("m"));
+	OfferLive(false);
+}
+
+bool FPartiSculptEdMode::DragWouldCollapse() const
+{
+	// Same box semantics as the ghost: a face drag shrinking a
+	// dimension below the backend minimum (0.3 m) would collapse.
+	double W = DragBounds[3], D = DragBounds[4], H = DragBounds[5];
+	if (DragHandle == TEXT("top")) { H += PreviewDelta; }
+	else if (DragHandle == TEXT("east")
+		|| DragHandle == TEXT("west")) { W += PreviewDelta; }
+	else if (DragHandle == TEXT("north")
+		|| DragHandle == TEXT("south")) { D += PreviewDelta; }
+	return FMath::Min3(W, D, H) < 0.3;
+}
+
+void FPartiSculptEdMode::OfferLive(bool bFinish)
+{
+	APartiBuildingActor* Actor = SelectedActor();
+	if (!LiveState || !Actor)
+	{
+		return;
+	}
+	const double NowMs = FPlatformTime::Seconds() * 1000.0;
+	const PartiLiveDrag::FPipelineReceipt Receipt = bFinish
+		? LiveState->Pipeline.Finish(NowMs, PreviewDelta,
+			DragWouldCollapse())
+		: LiveState->Pipeline.Offer(NowMs, PreviewDelta,
+			DragWouldCollapse());
+	if (bFinish)
+	{
+		LiveState->bFinishRequested = true;
+	}
+	if (Receipt.Status
+		== PartiLiveDrag::EPipelineStatus::InvalidInput)
+	{
+		Actor->LastStatusMessage = FString::Printf(
+			TEXT("Sculpt live %s refused by name: %s; nothing "
+				"sent for this offer."),
+			*LiveState->DragId,
+			UTF8_TO_TCHAR(Receipt.Error));
+		return;
+	}
+	if (Receipt.bHasSendNow)
+	{
+		SendLiveIncrement(LiveState, Receipt.SendSeq,
+			Receipt.SendDelta);
+	}
+	if (bFinish)
+	{
+		if (Receipt.bDrained)
+		{
+			LiveState->bResolved = true;
+			Actor->LastStatusMessage = FString::Printf(
+				TEXT("Sculpt %s finished drained: applied %+.3f, "
+					"lost %+.3f%s."),
+				*LiveState->DragId, Receipt.AppliedDeltaTotal,
+				Receipt.LostDelta,
+				Receipt.LostDelta == 0.0
+					? TEXT(" (final position reached)")
+					: TEXT(" (final position NOT reached, named)"));
+		}
+		else
+		{
+			Actor->LastStatusMessage = FString::Printf(
+				TEXT("Sculpt %s finished, awaiting backend "
+					"responses (in flight %+.3f, pending %+.3f%s); "
+					"scene swaps only on applied seq."),
+				*LiveState->DragId, Receipt.InFlightDelta,
+				Receipt.PendingDelta,
+				Receipt.bDivergenceCorrectionSubmitted
+					? TEXT(", divergence correction submitted")
+					: TEXT(""));
+		}
+	}
+}
+
+void FPartiSculptEdMode::SendLiveIncrement(
+	const TSharedPtr<FLiveDragState>& State, int32 Seq,
+	double Delta)
+{
+	APartiBuildingActor* Actor = State->Actor.Get();
+	if (!Actor)
+	{
+		// Actor gone: complete as failed so the pipeline ledger
+		// names the loss instead of hanging in flight.
+		State->Pipeline.Complete(Seq, "failed");
+		State->bResolved = true;
+		return;
+	}
+	Actor->SculptFormNodeLive(State->NodeId, State->Handle, Delta,
+		State->DragId,
+		FOnPartiLiveSculptOutcome::CreateLambda(
+			[State, Seq](const FString& Outcome,
+				const FString& RecipeJson,
+				const FString& HandlesJson,
+				const FPartiHybridScene& Scene,
+				const FString& Message)
+			{
+				const PartiLiveDrag::FPipelineReceipt Receipt =
+					State->Pipeline.Complete(Seq,
+						TCHAR_TO_UTF8(*Outcome));
+				APartiBuildingActor* A = State->Actor.Get();
+				if (Receipt.bHasSwapScene && Receipt.bSwapScene
+					&& A)
+				{
+					// The only scene swap in the live path:
+					// pipeline verdict for this seq.
+					A->ApplyLiveSculptScene(Scene, RecipeJson,
+						HandlesJson, State->DragId);
+				}
+				if (Receipt.Status == PartiLiveDrag::
+						EPipelineStatus::DiscardedCancelledResponse)
+				{
+					State->bAwaitingCancelledResponse = false;
+					if (A)
+					{
+						// Stateless recipe transport: a
+						// discarded response never advanced
+						// the stored recipe, so it owes no
+						// extra inverse beyond the swapped
+						// total already being restored.
+						A->LastStatusMessage = FString::Printf(
+							TEXT("Sculpt %s: cancelled seq %d "
+								"response discarded by name; "
+								"scene not swapped, no extra "
+								"inverse owed (recipe never "
+								"advanced)."),
+							*State->DragId, Seq);
+					}
+					if (!State->bInversePending)
+					{
+						State->bResolved = true;
+					}
+					return;
+				}
+				if (Receipt.bHasSendNow)
+				{
+					SendLiveIncrement(State, Receipt.SendSeq,
+						Receipt.SendDelta);
+				}
+				if (State->bFinishRequested && Receipt.bDrained)
+				{
+					State->bResolved = true;
+					if (A)
+					{
+						A->LastStatusMessage = FString::Printf(
+							TEXT("Sculpt %s drained: applied "
+								"%+.3f, lost %+.3f%s. %s"),
+							*State->DragId,
+							Receipt.AppliedDeltaTotal,
+							Receipt.LostDelta,
+							Receipt.bFinalPositionReached
+								? TEXT(" (final position "
+									"reached)")
+								: TEXT(" (final position NOT "
+									"reached, named)"),
+							*Message);
+					}
+				}
+				else if (Outcome != TEXT("applied") && A)
+				{
+					A->LastStatusMessage = FString::Printf(
+						TEXT("Sculpt %s seq %d %s; scene kept, "
+							"lost %+.3f re-covered at finish. "
+							"%s"),
+						*State->DragId, Seq, *Outcome,
+						Receipt.LostDelta, *Message);
+				}
+			}));
+}
+
+void FPartiSculptEdMode::SendLiveInverse(
+	const TSharedPtr<FLiveDragState>& State, double Delta)
+{
+	APartiBuildingActor* Actor = State->Actor.Get();
+	if (!Actor)
+	{
+		State->bInversePending = false;
+		State->bResolved = !State->bAwaitingCancelledResponse;
+		return;
+	}
+	State->bInversePending = true;
+	Actor->SculptFormNodeLive(State->NodeId, State->Handle, Delta,
+		State->DragId,
+		FOnPartiLiveSculptOutcome::CreateLambda(
+			[State, Delta](const FString& Outcome,
+				const FString& RecipeJson,
+				const FString& HandlesJson,
+				const FPartiHybridScene& Scene,
+				const FString& Message)
+			{
+				State->bInversePending = false;
+				APartiBuildingActor* A = State->Actor.Get();
+				if (Outcome == TEXT("applied") && A)
+				{
+					A->ApplyLiveSculptScene(Scene, RecipeJson,
+						HandlesJson, State->DragId);
+					A->LastStatusMessage = FString::Printf(
+						TEXT("Sculpt %s cancelled; inverse "
+							"%+.3f applied, pre-drag recipe "
+							"restored."),
+						*State->DragId, Delta);
+				}
+				else if (A)
+				{
+					A->LastStatusMessage = FString::Printf(
+						TEXT("Sculpt %s cancelled but inverse "
+							"%+.3f %s; scene NOT restored, "
+							"named. %s"),
+						*State->DragId, Delta, *Outcome,
+						*Message);
+				}
+				if (!State->bAwaitingCancelledResponse)
+				{
+					State->bResolved = true;
+				}
+			}));
 }
 
 void FPartiSculptEdMode::EndDrag(bool bCommit)
@@ -483,36 +729,67 @@ void FPartiSculptEdMode::EndDrag(bool bCommit)
 	APartiBuildingActor* Actor = SelectedActor();
 	const FString NodeId = DragNodeId;
 	const FString Handle = DragHandle;
-	const double Delta = PreviewDelta;
+	if (!bCommit)
+	{
+		// Esc: cancel the pipeline and restore what actually
+		// swapped. The single inverse_owed is applied-based;
+		// the throttle's due-based upper bound is never added.
+		bDragging = false;
+		DragNodeId.Reset();
+		DragHandle.Reset();
+		PreviewDelta = 0.0;
+		if (!Actor || !LiveState)
+		{
+			if (LiveState)
+			{
+				LiveState->bResolved = true;
+			}
+			return;
+		}
+		const PartiLiveDrag::FPipelineReceipt Receipt =
+			LiveState->Pipeline.Cancel();
+		LiveState->bCancelled = true;
+		LiveState->bAwaitingCancelledResponse =
+			Receipt.bCancelledInFlightUnknown;
+		if (Receipt.bHasInverseOwed
+			&& Receipt.InverseOwed != 0.0)
+		{
+			Actor->LastStatusMessage = FString::Printf(
+				TEXT("Sculpt %s cancelled; restoring swapped "
+					"total via inverse %+.3f%s."),
+				*LiveState->DragId, Receipt.InverseOwed,
+				Receipt.bCancelledInFlightUnknown
+					? TEXT(" (one seq still in flight, its "
+						"response will be discarded by name)")
+					: TEXT(""));
+			SendLiveInverse(LiveState, Receipt.InverseOwed);
+		}
+		else
+		{
+			Actor->LastStatusMessage = FString::Printf(
+				TEXT("Sculpt drag on %s.%s cancelled; nothing "
+					"swapped, nothing owed%s."),
+				*NodeId, *Handle,
+				Receipt.bCancelledInFlightUnknown
+					? TEXT(" (in-flight response will be "
+						"discarded by name)")
+					: TEXT(""));
+			if (!Receipt.bCancelledInFlightUnknown)
+			{
+				LiveState->bResolved = true;
+			}
+		}
+		return;
+	}
+	// Release: finish the pipeline while PreviewDelta still
+	// holds the absolute final delta -- trailing edge plus a
+	// named divergence correction, never a second one-shot
+	// drag on top of the live increments.
+	OfferLive(true);
 	bDragging = false;
 	DragNodeId.Reset();
 	DragHandle.Reset();
 	PreviewDelta = 0.0;
-	if (!Actor)
-	{
-		return;
-	}
-	if (!bCommit)
-	{
-		Actor->LastStatusMessage = FString::Printf(
-			TEXT("Sculpt drag on %s.%s cancelled; recipe untouched."),
-			*NodeId, *Handle);
-		return;
-	}
-	if (FMath::IsNearlyZero(Delta))
-	{
-		Actor->LastStatusMessage = FString::Printf(
-			TEXT("Sculpt %s.%s ended at zero delta; nothing sent "
-				"to the backend."), *NodeId, *Handle);
-		return;
-	}
-	// One backend round trip on release, through the same entry the
-	// details panel uses; rejected/noop receipts name themselves
-	// there and leave the scene untouched.
-	Actor->SculptNodeId = NodeId;
-	Actor->SculptHandle = Handle;
-	Actor->SculptDelta = static_cast<float>(Delta);
-	Actor->SculptFormNode();
 }
 
 bool FPartiSculptEdMode::InputKey(

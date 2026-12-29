@@ -244,7 +244,7 @@ class TestCppSceneSwapGateMirror(unittest.TestCase):
                                     "#include <cstring>",
                                     "#include <string>"])
         self.assertIn("not compiled inside UE", HEADER_TEXT)
-        self.assertIn("does not call it yet", HEADER_TEXT)
+        self.assertIn("Since increment", HEADER_TEXT)  # 151 wiring
         self.assertIn("never replace", HEADER_TEXT)
 
     def test_status_names_match_python_vocabulary(self):
@@ -255,8 +255,8 @@ class TestCppSceneSwapGateMirror(unittest.TestCase):
                      "discarded_cancelled_response", "cancelled"):
             self.assertIn(f'"{name}"', HEADER_TEXT)
 
-    def test_edmode_not_wired_yet_named(self):
-        self.assertIn("no live recompile during the drag",
+    def test_edmode_wired_since_151_named(self):
+        self.assertIn("live recompile during the drag is",
                       EDMODE_H)
         self.assertNotIn("PartiLiveSceneSwapGate.h", EDMODE_H)
 

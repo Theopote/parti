@@ -185,17 +185,17 @@ class TestEdModeSourcePins(unittest.TestCase):
         self.assertIn("MouseMove", EDMODE_H)
         self.assertIn("EKeys::LeftMouseButton", EDMODE_CPP)
         self.assertIn("EKeys::Escape", EDMODE_CPP)
-        self.assertIn("SculptFormNode()", EDMODE_CPP)
+        self.assertIn("SculptFormNodeLive", EDMODE_CPP)  # 151 live
         self.assertIn("PickRadiusPx", EDMODE_CPP)  # inc. 138
 
     def test_locked_press_and_parallel_ray_named(self):
         self.assertIn("is locked", EDMODE_CPP)
         self.assertIn("looking down the drag axis", EDMODE_CPP)
-        self.assertIn("preview only", EDMODE_CPP)
+        self.assertIn("live pipeline", EDMODE_CPP)  # 151
 
     def test_boundary_stated_not_compiled(self):
         self.assertIn("not\n * compiled", EDMODE_H)
-        self.assertIn("no live recompile", EDMODE_H)
+        self.assertIn("live recompile during the drag is", EDMODE_H)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,19 @@ class UDynamicMeshComponent;
 class UInstancedStaticMeshComponent;
 class UPointLightComponent;
 
+/** WP-6 live sculpt outcome (increment 151): Outcome is exactly
+ *  applied / rejected / failed -- the PartiLiveDrag pipeline's
+ *  vocabulary. A backend noop is reported as rejected with the
+ *  noop named in Message (a due increment that changed nothing
+ *  must not swap the scene or count as applied). The actor sends
+ *  but does NOT apply: the EdMode pipeline decides swap_scene,
+ *  then calls ApplyLiveSculptScene. */
+DECLARE_DELEGATE_FiveParams(FOnPartiLiveSculptOutcome,
+	const FString& /*Outcome*/, const FString& /*RecipeJson*/,
+	const FString& /*HandlesJson*/,
+	const FPartiHybridScene& /*Scene*/,
+	const FString& /*Message*/);
+
 /**
  * Native UE5 Actor that hosts a Parti single building or multi-building
  * Masterplan compiled through the 3-channel Hybrid Thin Compiler.
@@ -125,6 +138,33 @@ public:
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "Parti|Actions")
 	void SculptFormNode();
 
+	/** WP-6 live drag increment (increment 151): send one due
+	 *  increment through POST /v1/form/sculpt and report the
+	 *  outcome WITHOUT applying the scene -- swap is the
+	 *  PartiLiveDrag pipeline's verdict, executed via
+	 *  ApplyLiveSculptScene. Snap is sent as 0 for live
+	 *  increments (per-increment snapping would fight the hand;
+	 *  named here, the final position is unsnapped). The recipe
+	 *  basis is LastFormRecipeJson at send time, which only
+	 *  advances on a pipeline-approved swap, so a rejected or
+	 *  discarded increment never becomes the next basis. */
+	void SculptFormNodeLive(const FString& NodeId,
+		const FString& Handle, double Delta,
+		const FString& CoalesceKey,
+		FOnPartiLiveSculptOutcome OnOutcome);
+
+	/** WP-6: execute a pipeline-approved swap_scene. Consecutive
+	 *  swaps with the same CoalesceKey (one drag) replace the
+	 *  active scene without pushing undo history -- one undo
+	 *  returns to the pre-drag scene, mirroring
+	 *  SculptSession.apply(coalesce_key=...) -- while the first
+	 *  swap of a drag pushes history as usual. Recipe/handles
+	 *  advance only here; empty ones from an older backend are
+	 *  named in the status, not invented. */
+	FPartiCompileReceipt ApplyLiveSculptScene(
+		const FPartiHybridScene& Scene, const FString& RecipeJson,
+		const FString& HandlesJson, const FString& CoalesceKey);
+
 	/** Request AI Architect design from a natural-language brief (ZH or EN). */
 	UFUNCTION(BlueprintCallable, Category = "Parti|Actions")
 	void DesignFromPrompt(const FString& Prompt, const FString& SessionId = TEXT("ue_editor"));
@@ -142,7 +182,17 @@ public:
 	void ClearGenerated();
 
 private:
+	FPartiCompileReceipt ApplyHybridSceneInternal(
+		const FPartiHybridScene& Scene, bool bPushHistory);
 	bool bHasActiveScene = false;
+	// Live-drag undo coalescing (increment 151): key of the drag
+	// whose swaps currently replace the active scene; cleared by
+	// any non-live apply and by undo.
+	FString LastLiveCoalesceKey;
+	// Live increments sent and not yet answered; the details
+	// panel one-shot refuses by name while this is non-zero so
+	// two recipe bases never race.
+	int32 LiveSculptInFlightCount = 0;
 	FPartiHybridScene ActiveScene;
 	TArray<FPartiHybridScene> SceneHistory;
 };

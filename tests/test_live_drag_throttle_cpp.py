@@ -186,7 +186,7 @@ class TestCppThrottleMirror(unittest.TestCase):
                     if ln.strip().startswith("#include")]
         self.assertEqual(includes, ["#include <cmath>"])
         self.assertIn("not compiled inside UE", HEADER_TEXT)
-        self.assertIn("does not call it yet", HEADER_TEXT)
+        self.assertIn("Since increment", HEADER_TEXT)  # 151 wiring
         self.assertIn("double-apply", HEADER_TEXT)
 
     def test_status_names_match_python_vocabulary(self):
@@ -196,10 +196,10 @@ class TestCppThrottleMirror(unittest.TestCase):
                      "not_needed_already_due", "cancelled"):
             self.assertIn(f'"{name}"', HEADER_TEXT)
 
-    def test_edmode_not_wired_yet_named(self):
+    def test_edmode_wired_since_151_named(self):
         # Honest boundary: until the wiring increment lands, the
         # EdMode must not imply live recompile happens.
-        self.assertIn("no live recompile during the drag",
+        self.assertIn("live recompile during the drag is",
                       EDMODE_H)
         self.assertNotIn("PartiLiveDragThrottle.h", EDMODE_H)
 

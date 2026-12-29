@@ -353,7 +353,7 @@ class TestCppLiveDragPipelineMirror(unittest.TestCase):
              '#include "PartiLiveSceneSwapGate.h"',
              "#include <map>"])
         self.assertIn("not compiled inside UE", HEADER_TEXT)
-        self.assertIn("does not call it yet", HEADER_TEXT)
+        self.assertIn("Since increment", HEADER_TEXT)  # 151 wiring
         self.assertIn("must NOT be added", HEADER_TEXT)
 
     def test_status_names_match_python_vocabulary(self):
@@ -366,10 +366,10 @@ class TestCppLiveDragPipelineMirror(unittest.TestCase):
                      "finished_drained", "cancelled"):
             self.assertIn(f'"{name}"', HEADER_TEXT)
 
-    def test_edmode_not_wired_yet_named(self):
-        self.assertIn("no live recompile during the drag",
+    def test_edmode_wired_since_151_named(self):
+        self.assertIn("live recompile during the drag is",
                       EDMODE_H)
-        self.assertNotIn("PartiLiveDragPipeline.h", EDMODE_H)
+        self.assertIn("PartiLiveDragPipeline.h", EDMODE_H)  # 151
 
 
 if __name__ == "__main__":

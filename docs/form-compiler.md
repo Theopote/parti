@@ -319,6 +319,15 @@ BYOK key。
   节流 inverse 具名为上界、明令不得相加；取消后在途响应
   后到 applied 仍具名增长 inverse。
 
-边界：管线自身不发送不替换，UE EdMode 接线（鼠标移动→offer、
-响应→complete、send_now/swap_scene 执行）与真机手感待 Navi
-UE 5.8.4；LLM 真跑待 BYOK key。
+增量 151 已接线 EdMode：MouseMove 把绝对预览 delta offer 进
+`FLiveDragPipeline`（100 ms 节流），due 增量经
+`APartiBuildingActor::SculptFormNodeLive` 只发送不换场景，响应
+回 `Complete(seq, outcome)` 后仅当回执 `swap_scene` 才
+`ApplyLiveSculptScene`（同 drag 撤销合并、一次撤销回拖拽前）；
+松手 `Finish`（尾沿+具名 correction），Esc `Cancel` 后发单笔
+applied 口径 `inverse_owed` 恢复拖拽前配方（无状态 recipe 传输
+下被丢弃的取消响应不另欠 inverse，具名）；上一拖拽未排空时新
+按下具名拒绝，面板 one-shot 在 live 在途时具名拒绝，live 增量
+snap=0 具名。边界：整段 C++ 未进 UE 编译，真机手感（100 ms
+间隔、ghost 与实换场景并存观感）待 Navi UE 5.8.4；LLM 真跑待
+BYOK key。

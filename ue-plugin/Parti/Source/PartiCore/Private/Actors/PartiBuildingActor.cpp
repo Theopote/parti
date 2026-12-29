@@ -116,6 +116,16 @@ void APartiBuildingActor::GenerateFormRecipeFromBackend()
 
 void APartiBuildingActor::SculptFormNode()
 {
+	if (LiveSculptInFlightCount > 0)
+	{
+		// One recipe basis at a time: a panel one-shot racing a
+		// live drag increment would send against a stale recipe.
+		LastStatusMessage = FString::Printf(
+			TEXT("Sculpt refused: %d live drag increment(s) still "
+				"in flight; wait for the drag to drain, nothing "
+				"sent."), LiveSculptInFlightCount);
+		return;
+	}
 	if (LastFormRecipeJson.IsEmpty())
 	{
 		LastStatusMessage = TEXT(
@@ -177,6 +187,113 @@ void APartiBuildingActor::SculptFormNode()
 			}));
 }
 
+void APartiBuildingActor::SculptFormNodeLive(const FString& NodeId,
+	const FString& Handle, double Delta,
+	const FString& CoalesceKey,
+	FOnPartiLiveSculptOutcome OnOutcome)
+{
+	// Send only, never apply (increment 151): the EdMode
+	// PartiLiveDrag pipeline owns the swap_scene verdict, so a
+	// stale/cancelled response can be discarded by seq. Every
+	// path reports exactly one outcome in the pipeline's
+	// vocabulary; a local refusal is "failed", never silence.
+	auto Report = [&OnOutcome](const TCHAR* Outcome,
+		const FString& Message)
+	{
+		FPartiHybridScene Empty;
+		OnOutcome.ExecuteIfBound(FString(Outcome), FString(),
+			FString(), Empty, Message);
+	};
+	if (LastFormRecipeJson.IsEmpty())
+	{
+		Report(TEXT("failed"), TEXT(
+			"live sculpt unavailable: no FormRecipe compiled yet"));
+		return;
+	}
+	if (NodeId.IsEmpty() || Handle.IsEmpty()
+		|| CoalesceKey.IsEmpty())
+	{
+		Report(TEXT("failed"), TEXT(
+			"live sculpt unavailable: node/handle/coalesce_key "
+			"must all be named"));
+		return;
+	}
+	++LiveSculptInFlightCount;
+	TWeakObjectPtr<APartiBuildingActor> WeakSelf(this);
+	// Snap 0 for live increments, named in the header: snapping
+	// each due increment would fight the hand.
+	FPartiBackendClient::RequestFormSculpt(
+		BackendUrl, LastFormRecipeJson, NodeId, Handle, Delta,
+		TArray<FString>(), 0.0,
+		FOnPartiSculptReceived::CreateLambda(
+			[WeakSelf, OnOutcome = MoveTemp(OnOutcome)](
+				bool bSuccess, const FString& Status,
+				const FString& RecipeJson,
+				const FString& HandlesJson,
+				const FPartiHybridScene& Scene,
+				const FString& Message) mutable
+			{
+				if (APartiBuildingActor* Self = WeakSelf.Get())
+				{
+					Self->LiveSculptInFlightCount = FMath::Max(
+						0, Self->LiveSculptInFlightCount - 1);
+				}
+				if (!bSuccess)
+				{
+					OnOutcome.ExecuteIfBound(TEXT("failed"),
+						FString(), FString(), Scene, Message);
+					return;
+				}
+				if (Status == TEXT("applied"))
+				{
+					OnOutcome.ExecuteIfBound(TEXT("applied"),
+						RecipeJson, HandlesJson, Scene, Message);
+					return;
+				}
+				// rejected, and noop mapped to rejected with
+				// the noop named: neither swaps the scene.
+				OnOutcome.ExecuteIfBound(TEXT("rejected"),
+					FString(), FString(), Scene,
+					FString::Printf(TEXT("backend status %s: %s"),
+						*Status, *Message));
+			}));
+}
+
+FPartiCompileReceipt APartiBuildingActor::ApplyLiveSculptScene(
+	const FPartiHybridScene& Scene, const FString& RecipeJson,
+	const FString& HandlesJson, const FString& CoalesceKey)
+{
+	// First swap of a drag pushes undo history; later swaps of
+	// the same drag replace the active scene in place, so one
+	// undo returns to the pre-drag scene (increment 145/151).
+	const bool bCoalesce = !CoalesceKey.IsEmpty()
+		&& CoalesceKey == LastLiveCoalesceKey && bHasActiveScene;
+	LastLiveCoalesceKey = CoalesceKey;
+	FPartiCompileReceipt Receipt =
+		ApplyHybridSceneInternal(Scene, !bCoalesce);
+	if (!RecipeJson.IsEmpty())
+	{
+		LastFormRecipeJson = RecipeJson;
+	}
+	else
+	{
+		LastStatusMessage += TEXT(
+			"\n(live sculpt: backend returned no recipe; stored "
+			"recipe NOT advanced, next increment basis is stale "
+			"by name until backend updates)");
+	}
+	if (!HandlesJson.IsEmpty())
+	{
+		LastSculptHandlesJson = HandlesJson;
+	}
+	LastStatusMessage += FString::Printf(
+		TEXT("\n(live sculpt swap, coalesce_key %s%s)"),
+		*CoalesceKey,
+		bCoalesce ? TEXT(", undo step coalesced")
+			: TEXT(", new undo step"));
+	return Receipt;
+}
+
 void APartiBuildingActor::DesignFromPrompt(const FString& Prompt, const FString& SessionId)
 {
 	LastStatusMessage = TEXT("Planning architectural parti from brief...");
@@ -201,7 +318,14 @@ void APartiBuildingActor::DesignFromPrompt(const FString& Prompt, const FString&
 
 FPartiCompileReceipt APartiBuildingActor::ApplyHybridScene(const FPartiHybridScene& Scene)
 {
-	if (bHasActiveScene)
+	LastLiveCoalesceKey.Reset();
+	return ApplyHybridSceneInternal(Scene, true);
+}
+
+FPartiCompileReceipt APartiBuildingActor::ApplyHybridSceneInternal(
+	const FPartiHybridScene& Scene, bool bPushHistory)
+{
+	if (bPushHistory && bHasActiveScene)
 	{
 		if (SceneHistory.Num() >= 15)
 		{
@@ -243,6 +367,7 @@ bool APartiBuildingActor::UndoLastGeneration()
 		LastStatusMessage = TEXT("Nothing left to undo in Parti history.");
 		return false;
 	}
+	LastLiveCoalesceKey.Reset();
 	const FPartiHybridScene Prev = SceneHistory.Pop();
 	ActiveScene = Prev;
 	bHasActiveScene = true;

@@ -19,11 +19,10 @@
 // suite builds this header with the host C++ compiler and
 // differential-tests it against the Python contract on the same
 // scripted inputs, as increment 148 did for the throttle. It is
-// still not compiled inside UE, and the EdMode
-// does not call it yet -- wiring (send_now on due, swap_scene
-// on applied) is the named next step, with drag feel judged
-// on Navi's UE 5.8.4
-// machine. The gate sends nothing and swaps nothing itself; a
+// still not compiled inside UE. Since increment 151 the EdMode
+// calls it through the composed pipeline (send_now on due,
+// swap_scene on applied), with drag feel judged on Navi's
+// UE 5.8.4 machine. The gate sends nothing and swaps nothing itself; a
 // receipt says send_now / swap_scene, the UE caller does both.
 //
 // Named divergences from the Python contract, same as 148: Python
