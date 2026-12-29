@@ -237,10 +237,11 @@ class MappingTextWiringTests(unittest.TestCase):
 
     def test_client_attaches_mapping_to_four_endpoints(self):
         # Three SetObjectField sites (compile, form compile,
-        # design) plus the masterplan Printf-appended field.
+        # design) plus the masterplan Printf-appended field;
+        # increment 161 added the sculpt recompile site (4 -> 5).
         self.assertEqual(
             CLIENT.count('TEXT("external_asset_mapping")')
-            + CLIENT.count(r'\"external_asset_mapping\"'), 4)
+            + CLIENT.count(r'\"external_asset_mapping\"'), 5)
         self.assertIn("ParseMappingTextForRequest", CLIENT)
         self.assertIn("nothing sent", CLIENT)
         # Increment 159 regression pin: increment 158's count
@@ -264,9 +265,10 @@ class MappingTextWiringTests(unittest.TestCase):
         self.assertIn("ParseMappingTextForRequest", design)
 
     def test_actor_passes_mapping_text_to_all_compiles(self):
-        # Masterplan, single, form compile, design-from-brief.
+        # Masterplan, single, form compile, design-from-brief;
+        # increment 161 added sculpt one-shot + live (4 -> 6).
         self.assertEqual(
-            ACTOR.count("ExternalAssetMappingText"), 4)
+            ACTOR.count("ExternalAssetMappingText"), 6)
 
 
 if __name__ == "__main__":

@@ -228,8 +228,21 @@ void FPartiBackendClient::RequestFormSculpt(
 	double Delta,
 	const TArray<FString>& LockedNodeIds,
 	double SnapM,
-	FOnPartiSculptReceived OnComplete)
+	FOnPartiSculptReceived OnComplete,
+	const FString& ExternalAssetMappingText)
 {
+	// Increment 161: mapping text pre-validated like the compile
+	// requests; malformed sends nothing, named in the callback.
+	TSharedPtr<FJsonObject> Mapping;
+	FString MappingError;
+	if (!ParseMappingTextForRequest(ExternalAssetMappingText,
+			Mapping, MappingError))
+	{
+		FPartiHybridScene Empty;
+		OnComplete.ExecuteIfBound(false, FString(), FString(),
+			FString(), Empty, MappingError);
+		return;
+	}
 	// Parse the stored recipe back into an object; a malformed stored
 	// recipe is a named local failure, never a silent empty drag.
 	TSharedPtr<FJsonObject> RecipeObj;
@@ -259,6 +272,11 @@ void FPartiBackendClient::RequestFormSculpt(
 	Body->SetArrayField(TEXT("ops"), Ops);
 	Body->SetArrayField(TEXT("locked_node_ids"), Locked);
 	Body->SetNumberField(TEXT("snap_m"), SnapM);
+	if (Mapping.IsValid())
+	{
+		Body->SetObjectField(TEXT("external_asset_mapping"),
+			Mapping.ToSharedRef());
+	}
 	FString Payload;
 	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
 

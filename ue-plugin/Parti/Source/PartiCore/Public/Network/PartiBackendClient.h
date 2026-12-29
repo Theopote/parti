@@ -54,7 +54,11 @@ public:
 	 *  POST /v1/form/sculpt. RecipeJson is the recipe object returned
 	 *  by the last form compile / sculpt response, sent back verbatim;
 	 *  the backend owns all drag semantics (locks, collapse rejection,
-	 *  snap) -- this client never clamps or pre-validates the delta. */
+	 *  snap) -- this client never clamps or pre-validates the delta.
+	 *  Increment 161: ExternalAssetMappingText rides along like
+	 *  the compile requests (empty = no field, malformed = named
+	 *  refusal, nothing sent); without it the sculpt recompile
+	 *  silently dropped declared external materials on drag. */
 	static void RequestFormSculpt(
 		const FString& BackendUrl,
 		const FString& RecipeJson,
@@ -63,7 +67,8 @@ public:
 		double Delta,
 		const TArray<FString>& LockedNodeIds,
 		double SnapM,
-		FOnPartiSculptReceived OnComplete);
+		FOnPartiSculptReceived OnComplete,
+		const FString& ExternalAssetMappingText = FString());
 
 	static void RequestMasterplan(
 		const FString& BackendUrl,

@@ -269,3 +269,23 @@ UE 仍无路径可加载。本轮补消费一半：
   `not_declared` 与空映射 `declared_empty_*` 分列。
 - 边界不变：回执只证声明的去向，资产存在/授权/Lumen
   待 Navi 真机与自有库（清单第 7 项），真跑待 key。
+
+## 增量 161：sculpt 重编译接映射（2026-12-29）
+
+审计发现真缺口：带映射编译的场景在视口第一次拖拽后，
+`/v1/form/sculpt` 重编译不带映射、外部资产路径静默消失
+回到 kit 起始参数，且端点拒绝 `external_asset_mapping`
+字段、UE 无从发送——156–160 接通的入口在 WP-6 拖拽
+换场景这一步断链。
+
+- `sculpt_and_compile(..., external_asset_mapping=None)`
+  透传 form 编译器；`/v1/form/sculpt` 接受同名字段，
+  畸形在请求边界具名拒绝（批次被拒也先验映射）、缺席
+  载荷不变。
+- UE：`RequestFormSculpt` 新增映射文本参数（同 158
+  口径预校验、畸形具名不发送、空文本不发字段），Actor
+  单次 `SculptFormNode` 与 live `SculptFormNodeLive`
+  两条路径都传 `ExternalAssetMappingText`；测试逐函数
+  钉位置（159 教训）。
+- 边界不变：C++ 未进 UE 编译、真实映射/授权/Lumen 待
+  Navi 真机与自有库（清单第 7 项），真跑待 key。

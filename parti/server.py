@@ -899,7 +899,8 @@ def handle_form_sculpt_request(body: dict) -> dict:
     the recipe untouched, not an HTTP error and not a silent clamp.
     """
     _reject_unknown(body, {"recipe", "ops", "locked_node_ids",
-                           "snap_m"}, "/v1/form/sculpt")
+                           "snap_m", "external_asset_mapping"},
+                    "/v1/form/sculpt")
     recipe = _form_recipe_from_request(_required(body, "recipe",
                                                  "/v1/form/sculpt"))
     raw_ops = _required(body, "ops", "/v1/form/sculpt")
@@ -927,7 +928,13 @@ def handle_form_sculpt_request(body: dict) -> dict:
     snap_m = _num_field(body.get("snap_m", 0.0), "snap_m")
     # Receipt status (applied/rejected/noop) is the status; an outer
     # "ok" would dress a refused drag up as success.
-    return sculpt_and_compile(recipe, ops, locked_raw, snap_m)
+    # Increment 161: the recompile must carry the declared WP-9
+    # mapping, or the first drag silently reverts external
+    # materials to kit starting parameters. Malformed mappings
+    # are named at this boundary even for a rejected batch.
+    return sculpt_and_compile(
+        recipe, ops, locked_raw, snap_m,
+        external_asset_mapping=_external_asset_mapping(body))
 
 
 def handle_camera_plan_request(body: dict) -> dict:

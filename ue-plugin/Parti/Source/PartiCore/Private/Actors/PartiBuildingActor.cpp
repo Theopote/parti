@@ -184,7 +184,7 @@ void APartiBuildingActor::SculptFormNode()
 				Self->LastStatusMessage = FString::Printf(
 					TEXT("Sculpt applied.\n%s\n%s"),
 					*Self->LastStatusMessage, *Message);
-			}));
+			}), ExternalAssetMappingText);
 }
 
 void APartiBuildingActor::SculptFormNodeLive(const FString& NodeId,
@@ -256,7 +256,7 @@ void APartiBuildingActor::SculptFormNodeLive(const FString& NodeId,
 					FString(), FString(), Scene,
 					FString::Printf(TEXT("backend status %s: %s"),
 						*Status, *Message));
-			}));
+			}), ExternalAssetMappingText);
 }
 
 FPartiCompileReceipt APartiBuildingActor::ApplyLiveSculptScene(

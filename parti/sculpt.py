@@ -483,12 +483,17 @@ def apply_sculpt_ops(recipe: FormRecipe, ops: list,
 
 def sculpt_and_compile(recipe: FormRecipe, ops: list,
                        locked_node_ids=(), snap_m: float = 0.0,
-                       dna=None) -> dict:
+                       dna=None, external_asset_mapping=None) -> dict:
     """Drag batch + recompilation receipt (the WP-6 viewport round trip).
 
     A rejected/noop batch does not recompile and says so; an applied
     batch recompiles through the real form compiler and reports the
     measured time against the roadmap's 1s budget by name if exceeded.
+    Increment 161: ``external_asset_mapping`` rides into the
+    recompile -- before this, a scene compiled with a declared
+    WP-9 mapping silently lost every external asset path on the
+    first viewport drag, because the sculpt recompile never
+    received the mapping. ``None`` (default) is unchanged.
     """
     receipt = apply_sculpt_ops(recipe, ops, locked_node_ids, snap_m)
     out = receipt.to_dict()
@@ -504,7 +509,9 @@ def sculpt_and_compile(recipe: FormRecipe, ops: list,
             f"batch {receipt.status}: scene not recompiled"]
         return out
     start = time.perf_counter()
-    scene = compile_form_recipe_hybrid(receipt.recipe, dna=dna)
+    scene = compile_form_recipe_hybrid(
+        receipt.recipe, dna=dna,
+        external_asset_mapping=external_asset_mapping)
     elapsed_ms = (time.perf_counter() - start) * 1000.0
     scene_dict = scene.to_dict()
     out["scene"] = scene_dict

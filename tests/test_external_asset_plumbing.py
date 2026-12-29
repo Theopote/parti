@@ -13,6 +13,7 @@ import unittest
 
 from parti.server import (handle_compile_request,
                           handle_form_compile_request,
+                          handle_form_sculpt_request,
                           handle_masterplan_request)
 from parti.tectonic_kit import external_asset_mapping_plan
 
@@ -93,6 +94,85 @@ class TestExternalAssetPlumbing(unittest.TestCase):
         self.assertTrue(any(
             "no_such_semantic" in str(d)
             for d in out["degradations"]))
+
+
+class TestSculptMappingPlumbing(unittest.TestCase):
+    """Increment 161: sculpt recompile carries the mapping.
+
+    Before this, /v1/form/sculpt rejected the field and the
+    recompile never received it, so the first viewport drag
+    silently reverted declared external materials to kit
+    starting parameters.
+    """
+
+    def _recipe_and_mapping(self):
+        mapping = full_mapping()
+        out = handle_form_compile_request(
+            {"preset": "neo_chinese_courtyard_hall",
+             "external_asset_mapping": mapping})
+        return out["recipe"], mapping
+
+    def _sculpt(self, recipe, **extra):
+        node = [n for n in recipe["nodes"] if not n["is_void"]][0]
+        body = {"recipe": recipe,
+                "ops": [{"node_id": node["id"], "handle": "east",
+                         "delta": 0.5}]}
+        body.update(extra)
+        return handle_form_sculpt_request(body)
+
+    def test_sculpt_endpoint_mapping_survives_drag(self):
+        recipe, mapping = self._recipe_and_mapping()
+        out = self._sculpt(recipe, external_asset_mapping=mapping)
+        self.assertEqual(out["status"], "applied")
+        entries = list(kits_of(out).values())
+        self.assertEqual(len(entries), 1)
+        for binding in entries[0]["bindings"]:
+            self.assertEqual(
+                binding["external_asset_path"],
+                f"/Game/PartiExternal/M_{binding['semantic']}")
+
+    def test_sculpt_endpoint_absent_mapping_unchanged(self):
+        recipe, _ = self._recipe_and_mapping()
+        out = self._sculpt(recipe)
+        self.assertEqual(out["status"], "applied")
+        entry = list(kits_of(out).values())[0]
+        self.assertNotIn("external_asset_application", entry)
+        self.assertTrue(all(
+            b["external_asset_path"] is None
+            for b in entry["bindings"]))
+
+    def test_sculpt_endpoint_malformed_mapping_named(self):
+        recipe, _ = self._recipe_and_mapping()
+        with self.assertRaises(ValueError) as ctx:
+            self._sculpt(recipe,
+                         external_asset_mapping={"wall": 3})
+        self.assertIn("external_asset_mapping",
+                      str(ctx.exception))
+
+    def test_ue_sculpt_client_and_actor_pass_mapping(self):
+        # Per-function pins (increment 159 lesson): the attach
+        # code must live inside RequestFormSculpt itself, and
+        # both Actor sculpt paths must pass the mapping text.
+        from pathlib import Path
+        root = Path(__file__).resolve().parent.parent
+        client = (root / "ue-plugin/Parti/Source/PartiCore/"
+                  "Private/Network/PartiBackendClient.cpp"
+                  ).read_text()
+        start = client.index(
+            "void FPartiBackendClient::RequestFormSculpt(")
+        nxt = client.index("\nvoid FPartiBackendClient::", start)
+        body = client[start:nxt]
+        self.assertIn("ParseMappingTextForRequest", body)
+        self.assertIn('TEXT("external_asset_mapping")', body)
+        actor = (root / "ue-plugin/Parti/Source/PartiCore/"
+                 "Private/Actors/PartiBuildingActor.cpp"
+                 ).read_text()
+        for fn in ("void APartiBuildingActor::SculptFormNode()",
+                   "void APartiBuildingActor::SculptFormNodeLive("):
+            s = actor.index(fn)
+            e = actor.index("\n}\n", s)
+            self.assertIn("ExternalAssetMappingText",
+                          actor[s:e], fn)
 
 
 if __name__ == "__main__":
