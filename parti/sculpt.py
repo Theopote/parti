@@ -1561,3 +1561,256 @@ class LiveSceneSwapGate:
             notes.append("nothing sent, nothing owed")
         return self._receipt("cancelled", notes, swap_scene=False,
                              send_now=None)
+
+
+# Increment 147: compose throttle (141) + scene-swap gate (146) into
+# one live-drag pipeline, because separately they keep two ledgers
+# that diverge exactly when it matters:
+# - The throttle advances last_due_delta when an increment goes due;
+#   if the backend then rejects/fails it, the gate keeps the scene
+#   and names the divergence, but nothing re-covers the lost amount:
+#   the next due increment is delta_since_last_due, so the hand's
+#   final position is silently never reached. The pipeline derives
+#   the lost amount from one invariant and, at finish, submits it as
+#   a named divergence_correction so the absolute final position --
+#   not just the surviving increments -- is what gets applied. If
+#   the correction itself is rejected (e.g. it really would
+#   collapse), the loss reappears by name; it is never absorbed.
+# - On cancel both halves name an inverse: the throttle's is
+#   due-based (an upper bound: due is not applied), the gate's is
+#   applied-based (what actually swapped). Adding them would
+#   double-count the same drag. The pipeline reports the gate's as
+#   the single inverse_owed and the throttle's only as a named
+#   upper bound not to add.
+# - finish() is not "drag complete" while a response is still in
+#   flight or pending: the receipt says awaiting_responses until
+#   the gate drains, so a caller cannot tear down the drag (or
+#   start the next one on a stale recipe) on a trailing-edge due.
+# Borrowed, critically assessed: end-to-end reconciliation against
+# an absolute target from accounting/ledger practice (adopted as
+# the invariant below); retry-with-backoff for the failed case
+# (rejected here: a rejected sculpt increment is a semantic refusal
+# that retrying verbatim cannot fix, and a failed one is re-covered
+# once, by name, at finish -- unbounded retry during a drag would
+# fight the hand). The pipeline still sends and swaps nothing
+# itself; UE wiring and real-machine feel stay named pending.
+
+
+class LiveDragPipeline:
+    """Throttle + gate with one reconciled ledger per drag.
+
+    Invariant at every receipt:
+        hand_delta == applied_delta_total + in_flight_delta
+                      + pending_delta + uncommitted_delta
+    where uncommitted splits into throttle remainder (hand minus
+    last due, not yet offered to the gate) and lost_delta (due but
+    rejected/failed, not yet re-covered). All three are reported,
+    never merged into one unexplained gap.
+    """
+
+    def __init__(self, drag_id: str, min_interval_ms,
+                 min_delta_change=0.0):
+        self.throttle = LiveRecompileThrottle(
+            min_interval_ms, min_delta_change)
+        self.gate = LiveSceneSwapGate(drag_id)
+        self.drag_id = self.gate.drag_id
+        self._hand_delta = 0.0
+        self._last_due_delta = 0.0
+        self._sent = {}  # seq -> delta, for in-flight accounting
+        self._finished = False
+        self._cancelled = False
+        self.corrections_submitted = 0
+
+    def _ledger(self):
+        in_flight = sum(self._sent.values())
+        pending = self.gate._pending_delta
+        applied = self.gate.applied_delta_total
+        uncommitted = round(
+            self._hand_delta - applied - in_flight - pending, 6)
+        remainder = round(self._hand_delta
+                          - self._last_due_delta, 6)
+        lost = round(uncommitted - remainder, 6)
+        return {
+            "hand_delta": round(self._hand_delta, 6),
+            "applied_delta_total": round(applied, 6),
+            "in_flight_delta": round(in_flight, 6),
+            "pending_delta": round(pending, 6),
+            "uncommitted_delta": uncommitted,
+            "throttle_remainder": remainder,
+            "lost_delta": lost,
+        }
+
+    def _receipt(self, status, notes, throttle=None, gate=None,
+                 send_now=None, **extra):
+        out = {
+            "schema": "parti-live-drag-pipeline-v1",
+            "status": status,
+            "drag_id": self.drag_id,
+            "ledger": self._ledger(),
+            "corrections_submitted": self.corrections_submitted,
+            "send_now": send_now,
+            "throttle": throttle,
+            "gate": gate,
+            "notes": notes + [
+                "pipeline decision only: nothing was sent or "
+                "swapped by this receipt; send_now/swap_scene "
+                "are the UE caller's to perform, wiring not yet "
+                "in the viewport"],
+        }
+        out.update(extra)
+        return out
+
+    def _submit(self, delta):
+        """Gate-submit one due increment; track its seq delta."""
+        receipt = self.gate.submit(delta)
+        send_now = receipt["send_now"]
+        if send_now is not None:
+            self._sent[send_now["seq"]] = send_now["delta"]
+        return receipt, send_now
+
+    def offer(self, now_ms, delta, would_collapse=False) -> dict:
+        if self._cancelled:
+            raise ValueError(
+                f"cannot offer to cancelled pipeline for drag "
+                f"{self.drag_id!r}; one pipeline per drag")
+        if self._finished:
+            raise ValueError(
+                f"cannot offer after finish for drag "
+                f"{self.drag_id!r}; one pipeline per drag")
+        t = self.throttle.offer(now_ms, delta, would_collapse)
+        self._hand_delta = t["delta"]
+        self._last_due_delta = t["last_due_delta"]
+        if not t["due"]:
+            return self._receipt(
+                "suppressed_named",
+                [f"throttle suppressed this offer "
+                 f"({t['status']}); ghost box carries the drag, "
+                 "nothing queued to the gate"],
+                throttle=t)
+        g, send_now = self._submit(t["delta_since_last_due"])
+        return self._receipt(
+            "due_submitted" if send_now else "due_queued_pending",
+            [f"due increment {t['delta_since_last_due']} "
+             f"submitted to the gate ({g['status']}) with "
+             f"coalesce_key {self.drag_id!r}"],
+            throttle=t, gate=g, send_now=send_now)
+
+    def complete(self, seq, outcome: str) -> dict:
+        g = self.gate.complete(seq, outcome)
+        # The gate status is the authority: only a consumed
+        # in-flight seq leaves the sent ledger. A discarded
+        # duplicate/late response must not double-count a loss.
+        if g["status"] in ("swap_scene", "scene_kept_rejected",
+                           "scene_kept_failed"):
+            self._sent.pop(seq, None)
+        send_now = g["send_now"]
+        if send_now is not None:
+            self._sent[send_now["seq"]] = send_now["delta"]
+        notes = [f"gate: {g['status']}"]
+        ledger = self._ledger()
+        if g["status"] in ("scene_kept_rejected",
+                           "scene_kept_failed"):
+            notes.append(
+                f"lost_delta is now {ledger['lost_delta']}: due "
+                "but not applied; finish() re-covers it as a "
+                "named divergence_correction, it is not absorbed "
+                "into the next due increment")
+        drained = (not self._sent
+                   and self.gate._pending_count == 0)
+        if self._finished and drained:
+            notes.append(
+                "gate drained after finish; applied total "
+                f"{ledger['applied_delta_total']} vs hand "
+                f"{ledger['hand_delta']}"
+                + (" -- final position reached"
+                   if ledger["lost_delta"] == 0
+                   else f" -- lost_delta {ledger['lost_delta']} "
+                        "remains named, final position NOT "
+                        "reached"))
+        return self._receipt(
+            g["status"], notes, gate=g, send_now=send_now,
+            swap_scene=g["swap_scene"], drained=drained,
+            inverse_owed=g["inverse_owed"])
+
+    def finish(self, now_ms, delta, would_collapse=False) -> dict:
+        if self._cancelled:
+            raise ValueError(
+                f"cannot finish cancelled pipeline for drag "
+                f"{self.drag_id!r}")
+        t = self.throttle.finish(now_ms, delta, would_collapse)
+        self._finished = True
+        self._hand_delta = t["delta"]
+        self._last_due_delta = t["last_due_delta"]
+        notes = []
+        gate_receipts = []
+        send_now = None
+        if t["due"]:
+            g, send_now = self._submit(
+                t["delta_since_last_due"])
+            gate_receipts.append(g)
+            notes.append(
+                f"trailing-edge increment "
+                f"{t['delta_since_last_due']} submitted "
+                f"({g['status']})")
+        elif t["status"] == "suppressed_would_collapse":
+            notes.append(
+                "final position would collapse; release rejects "
+                "by name and no divergence correction is "
+                "submitted for a position that cannot exist")
+        # Re-cover whatever due increments were rejected/failed:
+        # the absolute final position is the contract, not the
+        # sum of increments that happened to survive.
+        lost = self._ledger()["lost_delta"]
+        if lost != 0 and not would_collapse:
+            g, correction_send = self._submit(lost)
+            gate_receipts.append(g)
+            self.corrections_submitted += 1
+            if send_now is None:
+                send_now = correction_send
+            notes.append(
+                f"divergence_correction {lost} submitted "
+                f"({g['status']}): re-covers due increments the "
+                "backend rejected/failed so the applied total "
+                "can reach the hand's final position; if this "
+                "correction is itself rejected the loss "
+                "reappears by name")
+        drained = (not self._sent
+                   and self.gate._pending_count == 0)
+        if not drained:
+            notes.append(
+                "awaiting_responses: finish is not drag "
+                "complete while a response is in flight or "
+                "pending; complete() receipts say when the "
+                "gate drains")
+        return self._receipt(
+            "finished_awaiting_responses" if not drained
+            else "finished_drained",
+            notes, throttle=t, gate=gate_receipts or None,
+            send_now=send_now, drained=drained)
+
+    def cancel(self) -> dict:
+        if self._finished:
+            raise ValueError(
+                f"cannot cancel finished pipeline for drag "
+                f"{self.drag_id!r}; finish already committed "
+                "the final position")
+        t = self.throttle.cancel()
+        g = self.gate.cancel()
+        self._cancelled = True
+        self._sent.clear()
+        notes = [
+            f"single inverse_owed {g['inverse_owed']} from the "
+            "gate (applied-based: what actually swapped); the "
+            f"throttle's due-based inverse "
+            f"{t['inverse_delta_needed']} is an upper bound "
+            "over the same drag and must NOT be added to it -- "
+            "adding both double-counts",
+        ]
+        if any("still in flight" in n for n in g["notes"]):
+            notes.append(
+                "a cancelled in-flight response may still "
+                "arrive; complete() will grow inverse_owed by "
+                "name if the backend had applied it")
+        return self._receipt(
+            "cancelled", notes, throttle=t, gate=g,
+            inverse_owed=g["inverse_owed"])

@@ -288,3 +288,37 @@ BYOK key。
 边界：门自身不发送不替换，`send_now`/`swap_scene` 由 UE
 调用方执行，接线与真机手感待 Navi UE 5.8.4；LLM 真跑待
 BYOK key。
+
+## 增量 147：WP-6 实时拖拽组合管线契约（第九步）
+
+节流（141）与场景门（146）分开时各记一本账，且在关键处分叉：
+节流在增量 due 时推进 `last_due_delta`，后端随后 rejected/failed
+时门保留场景并具名分叉，但无人补回丢失量——下一 due 增量只是
+`delta_since_last_due`，手的最终位置被静默永远达不到。cancel 时
+两边各报一个 inverse（节流 due 口径是上界、门 applied 口径是
+实换量），相加即双计同一拖拽。本增量组合两者，UE 接线仍具名
+待真机：
+
+- `LiveDragPipeline(drag_id, min_interval_ms, min_delta_change)`
+  （schema `parti-live-drag-pipeline-v1`）：`offer` 过节流、due
+  增量进门（coalesce_key=drag_id），抑制具名且不进门；
+  `complete` 以门状态为权威记账，重复/迟到响应不双计丢失。
+- 每回执带一本账且恒满足不变量：`hand = applied + in_flight +
+  pending + uncommitted`，`uncommitted` 分列节流余量与
+  `lost_delta`（due 但被拒/失败、尚未补回），不合并成一笔
+  不明缺口。
+- `finish` 尾沿增量照发，并把 `lost_delta` 作为具名
+  `divergence_correction` 补发——合同是手的绝对最终位置，不是
+  幸存增量之和；correction 本身再被拒则丢失具名重现、明说
+  最终位置未达。would-collapse 的最终位置不补发（不存在的
+  位置不修正）。借会计对账的绝对目标核对并采纳；无界重试
+  拒绝（语义拒绝重试无用，failed 在 finish 具名补一次）。
+- `finish` 在途/pending 未排空时状态为
+  `finished_awaiting_responses`，不冒充拖拽完成；排空由
+  `complete` 回执具名。`cancel` 只报门的一笔 `inverse_owed`，
+  节流 inverse 具名为上界、明令不得相加；取消后在途响应
+  后到 applied 仍具名增长 inverse。
+
+边界：管线自身不发送不替换，UE EdMode 接线（鼠标移动→offer、
+响应→complete、send_now/swap_scene 执行）与真机手感待 Navi
+UE 5.8.4；LLM 真跑待 BYOK key。
