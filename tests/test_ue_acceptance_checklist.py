@@ -22,13 +22,14 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
             "## 4. CompiledGeometry 消费",
             "## 5. WP-6 live 拖拽",
             "## 6. WP-9 母材质",
+            "## 7. WP-9 外部资产映射",
         ):
             self.assertIn(heading, DOC)
         # Each item carries steps / pass criteria / evidence / failure record.
-        self.assertEqual(DOC.count("**操作步骤**"), 6)  # +1: section 6 master materials (increment 153)
-        self.assertEqual(DOC.count("**通过判据**"), 6)
-        self.assertEqual(DOC.count("**证据留存**"), 6)
-        self.assertEqual(DOC.count("**失败时记录**"), 6)
+        self.assertEqual(DOC.count("**操作步骤**"), 7)  # +1: section 7 external asset mapping (increment 155)
+        self.assertEqual(DOC.count("**通过判据**"), 7)
+        self.assertEqual(DOC.count("**证据留存**"), 7)
+        self.assertEqual(DOC.count("**失败时记录**"), 7)
 
     def test_golden_numbers_match_manifest(self):
         manifest = json.loads(
@@ -137,6 +138,44 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
         self.assertIn("不要用机检 ready 替代观感判定", DOC)
         self.assertIn("06-master-materials.md", DOC)
         self.assertIn("validate_master_material_pair", DOC)
+
+    def test_external_asset_mapping_section_pins_contract(self):
+        # Increment 155: section 7 quotes the increment-154 mapping
+        # plan/validator; row count, required semantics, status names
+        # and problem columns must not drift from tectonic_kit.
+        from parti.tectonic_kit import (
+            external_asset_mapping_plan,
+            validate_external_asset_mapping,
+        )
+        plan = external_asset_mapping_plan()
+        self.assertIn(f"{len(plan['rows'])} 行", DOC)
+        self.assertIn(f"{len(plan['required_semantics'])} 个", DOC)
+        for style_id in plan["style_ids"]:
+            self.assertIn(f"`{style_id}`", DOC, style_id)
+        for semantic in plan["required_semantics"]:
+            self.assertIn(f"`{semantic}`", DOC, semantic)
+        empty = validate_external_asset_mapping({})
+        self.assertEqual(empty["status"], "incomplete_named")
+        for key in (
+            "unmapped_required_semantics",
+            "unknown_semantics",
+            "malformed_paths",
+            "variant_conflicts",
+            "shared_path_reuse",
+            "extra_mapped_semantics_not_required",
+        ):
+            self.assertIn(key, empty, key)
+            self.assertIn(f"`{key}`", DOC, key)
+        for token in (
+            "external_asset_mapping_plan()",
+            "validate_external_asset_mapping(declared)",
+            "unmapped_named",
+            "mapping_ready_named",
+            "07-external-asset-mapping.md",
+            "不证资产存在、授权可用或 Lumen 下好看",
+        ):
+            self.assertIn(token, DOC, token)
+
 
 
 if __name__ == "__main__":

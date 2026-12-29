@@ -370,6 +370,65 @@ Opacity 作者默认值）+ Lumen 截图（两栋）+ 材质图截图。
 原文、回执原文、截图。不要只写「材质不好看」。
 
 
+## 7. WP-9 外部资产映射（增量 154 契约，2026-12-29 补入本清单）
+
+> 背景：增量 154 备了示范 kit 外部资产映射计划与机检
+> （`parti.tectonic_kit` 的 `external_asset_mapping_plan()` /
+> `validate_external_asset_mapping(declared)`）：三套示范 kit
+> （`neo_chinese` / `mediterranean_villa` / `plain`）逐槽 15 行
+> 工作表，每行给 semantic、Megascans/Fab 检索 hint 与所需母材质
+> variant（`opaque` / `transparent`），`external_asset_path`
+> 恒为 `None`、状态 `unmapped_named`——路径在你的资产库里，
+> Python 不编造。机检 `ready`（状态 `mapping_ready_named`）只证
+> 每个必需 semantic 都声明了形状合法的 UE 对象路径且无 variant
+> 冲突，**不证资产存在、授权可用或 Lumen 下好看**，三层分别记。
+
+必需 semantic 共 13 个（15 行逐槽、去重后）：`aged_timber`、
+`blackened_steel`、`charred_cedar_wood`、`dark_timber`、
+`glass`、`matte_grey_clay_tile`、`oak`、`render_white`、
+`standing_seam_grey`、`terracotta_tile`、`travertine`、
+`warm_stucco`、`white_lime_plaster`。其中 `glass` 为透明槽，
+其余为不透明槽。
+
+**操作步骤**
+
+1. 跑 `external_asset_mapping_plan()` 打印 15 行工作表，逐行按
+   `external_asset_hint` 在自有 Megascans/Fab 库里检索选资产；
+   hint 只是检索关键词，选哪件、授权范围由你判定并记录。
+2. 把选定资产导入/挂载进 UE 工程，抄下每件的 UE 对象路径
+   （形如 `/Game/...`），组 semantic → 路径的 `declared` 字典。
+   路径从编辑器资产上抄，不凭记忆拼写。
+3. 跑 `validate_external_asset_mapping(declared)`：须
+   `mapping_ready_named`，且 `unmapped_required_semantics`、
+   `unknown_semantics`、`malformed_paths`、`variant_conflicts`
+   四栏全空。不 ready 时把四栏原文记下逐项修，不许删 semantic
+   凑 ready；`shared_path_reuse`（同 variant 共用一件）与
+   `extra_mapped_semantics_not_required` 单列确认是有意为之，
+   尤其透明 `glass` 不得与不透明槽共用同一路径（variant 冲突
+   即阻塞，不是警告）。
+4. 在编辑器里逐个打开映射路径确认资产真实存在、能加载（机检
+   只查路径形状，这一步才是存在性证据）；缺失/重定向失效的
+   逐个抄原文。
+5. 用映射资产实际生成/替换一栋建筑（建议新中式一栋），Lumen
+   默认天光下零手动调参截图；未映射槽仍走 kit 起始参数，
+   截图说明里逐槽注明哪些是外部资产、哪些是起始参数，不混标。
+
+**通过判据**
+
+- 机检 `mapping_ready_named` 且四栏问题全空，reuse/extra
+  已逐项确认有意；
+- 13 个必需 semantic 的路径在编辑器里逐个打开存在且可加载；
+  任一路径不存在 = 部分通过并抄原文，不许以机检 ready 抵；
+- 截图判定单独记通过/部分通过/未通过并附图，逐槽标注外部
+  资产与起始参数；机检 ready 但观感不达标 = 部分通过。
+
+**证据留存**：`07-external-asset-mapping.md`（15 行工作表、
+`declared` 字典原文、机检结果全文、逐路径存在性核对记录、
+每件资产来源与授权范围）+ Lumen 截图。
+
+**失败时记录**：哪个 semantic、机检四栏原文、哪条路径在
+编辑器里不存在或加载报错原文、截图。不要只写「资产不好看」。
+
 ---
 
 ## 结论汇总模板（verdict.md）
@@ -388,6 +447,7 @@ Opacity 作者默认值）+ Lumen 截图（两栋）+ 材质图截图。
 | 4 CompiledGeometry 消费 |  | 04-compiled-geometry.md | 无入口即未通过：缺口 |
 | 5 WP-6 live 拖拽 |  | 05-live-drag.md | ghost 跟手不替代 live 换场景；lost 非零具名即部分通过 |
 | 6 WP-9 母材质 |  | 06-master-materials.md | 机检 ready 不替代 Lumen 观感判定；回退引擎材质即部分通过 |
+| 7 WP-9 外部资产映射 |  | 07-external-asset-mapping.md | 机检 ready 不证资产存在/授权/观感；路径不存在即部分通过 |
 
 ## 失败/缺口清单（逐条，含原文报错）
 - < >
