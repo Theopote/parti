@@ -185,6 +185,20 @@ def classify_llm_failure(error) -> dict:
                 "subcategory": "invalid_self_report",
                 "basis": "gene deepening self-report claimed credit "
                          "outside the supplied partial set"}
+    if ("incompleteread" in low or "incomplete read" in low
+            or "connection dropped" in low
+            or "remotedisconnected" in low
+            or "remote end closed" in low
+            or "badstatusline" in low):
+        # Increment 166: legacy archives carry the bare
+        # "IncompleteRead: IncompleteRead(N bytes read)" text from
+        # the 2026-12-29 extended run (15/16 cases); classify the
+        # truncated-response connection failure by name instead of
+        # unknown, for both old text and the new wrapped message.
+        return {"category": "connection",
+                "subcategory": "incomplete_read",
+                "basis": "connection dropped mid-response; the "
+                         "body was truncated (IncompleteRead)"}
     if ("could not reach" in low or "timed out" in low
             or "timeout" in low
             or ("connection" in low and "refused" in low)):

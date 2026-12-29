@@ -66,7 +66,7 @@ python -m parti --byok-eval-run \
 
 | 类 | 含义 | 例 |
 |---|---|---|
-| connection 连接 | 到不了端点 | 不可达、超时、HTTP 429 限流、5xx |
+| connection 连接 | 到不了端点或响应被截断 | 不可达、超时、HTTP 429 限流、5xx；`incomplete_read`：读响应中途连接中断（`http.client.IncompleteRead`，增量 166 起具名包装、旧留档裸文本同法归类；llm 路径不自动重试——重试是另一次计费调用、会突破声明封顶，重跑由人定夺；providers 路径进其既有有界具名重试） |
 | auth 鉴权 | key 被拒 | HTTP 401 / 403 |
 | parse 解析 | 输出破契约 | 非 JSON、响应形状不对、ProgramParseError |
 | discipline 纪律 | 跑通了但破纪律 | llm 模式静默回退 rule、自报越界记功 |

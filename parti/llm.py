@@ -28,6 +28,7 @@ failure to be seen; ``capability_gaps`` is where extra intent belongs.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import os
@@ -871,6 +872,20 @@ def _urllib_transport(config: LlmConfig, payload: dict) -> dict:
         raise LlmTransportError(
             f"LLM endpoint {url} returned HTTP "
             f"{exc.code}: {_redact(excerpt, config)}") from None
+    except http.client.HTTPException as exc:
+        # Increment 166: the extended BYOK run lost 15/16 cases to a
+        # bare http.client.IncompleteRead escaping this transport
+        # (it is not an OSError/URLError), so the eval archive could
+        # only file them as unknown. A truncated/dropped response is
+        # a named connection failure; no silent retry here -- a
+        # retry is another billed call and would break the declared
+        # BYOK call cap, so re-running stays a human decision.
+        raise LlmTransportError(
+            f"connection dropped while reading LLM endpoint "
+            f"{url} response ({type(exc).__name__}: "
+            f"{_redact(str(exc), config)}); the response was "
+            f"truncated, no partial body was used and no automatic "
+            f"retry was made") from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise LlmTransportError(
             f"could not reach LLM endpoint "
@@ -1007,6 +1022,20 @@ def test_llm_connection(config: Optional[LlmConfig] = None,
             "error_code": err_code,
             "detail_en": en,
             "detail_zh": zh,
+        }
+    except http.client.HTTPException as exc:
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        reason = _redact(f"{type(exc).__name__}: {exc}", probe_cfg)
+        return {
+            "ok": False,
+            "provider": prov,
+            "model": probe_cfg.model,
+            "http_status": 0,
+            "latency_ms": latency_ms,
+            "error_code": "connection_dropped",
+            "detail_en": f"Connection dropped while reading {url} "
+                         f"response: {reason}",
+            "detail_zh": f"读取 {url} 响应时连接中断（响应被截断）：{reason}",
         }
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)

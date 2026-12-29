@@ -55,6 +55,7 @@ shapes as of writing and must be verified at first real call.
 from __future__ import annotations
 
 import copy
+import http.client
 import json
 import math
 import os
@@ -424,6 +425,16 @@ def _urllib_post(url, headers, payload, timeout):
             f"{excerpt}",
             retryable=exc.code == 429 or exc.code >= 500,
             status=exc.code, retry_after_s=retry_after) from None
+    except http.client.HTTPException as exc:
+        # Increment 166: IncompleteRead & friends are not OSError;
+        # unwrapped they escaped HttpProvider's bounded, named
+        # retry loop entirely. Truncated response = retryable
+        # connection failure, still capped by max_retries.
+        raise ProviderTransportError(
+            f"connection dropped while reading provider endpoint "
+            f"response ({type(exc).__name__}: {exc}); the response "
+            f"was truncated and no partial body was used",
+            retryable=True) from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise ProviderTransportError(
             f"could not reach provider endpoint: {exc}",
