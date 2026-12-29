@@ -26,6 +26,7 @@ from .style import PRESETS, translate_style
 from .typology import TYPOLOGIES, solve_typology
 from .masterplan import MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan
 from .hybrid_compiler import compile_masterplan_hybrid, compile_typology_hybrid
+from .tectonic_kit import parse_external_asset_mapping_text
 from .server import PartiLocalServer
 
 
@@ -56,6 +57,74 @@ def _show(program, plan, roof="flat") -> None:
             print(f"  [{d.kind}] {d.element_id}: {d.detail}")
     else:
         print("degradations: none")
+
+
+def _load_external_asset_mapping(path):
+    """Increment 163: CLI mapping file, panel text format.
+
+    The UE panel (increment 158) and every scene endpoint
+    (157/159/160/161) accept a declared external asset mapping,
+    but the CLI hybrid/masterplan compiles had nowhere to
+    declare one, so a mapping typed in the editor could not be
+    reproduced from the terminal. The file uses the exact panel
+    format (``semantic = /Game/...`` per line) and the same
+    parser: invalid text is refused whole, by line, never
+    partially applied; empty/comment-only text is
+    absent_empty_text and declares nothing, named as such.
+    Returns (mapping_or_None, receipt). Raises ValueError with
+    a named message for an unreadable or invalid file.
+    """
+    try:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError as exc:
+        raise ValueError(
+            f"external asset mapping file {path!r} could not "
+            f"be read: {exc}; nothing was compiled") from None
+    receipt = parse_external_asset_mapping_text(text)
+    if receipt["status"] == "invalid_named":
+        problems = "; ".join(
+            f"line {e['line']}: {e['problem']}"
+            for e in receipt["errors"])
+        raise ValueError(
+            f"external asset mapping file {path!r} is "
+            f"invalid_named ({problems}); refusing the whole "
+            "file, no partial mapping was applied and nothing "
+            "was compiled")
+    return receipt["mapping"], receipt
+
+
+def _print_external_asset_mapping_receipt(scene, receipt):
+    """Name where a CLI-declared mapping landed, per kit.
+
+    Applied paths are user-declared and unverified (asset
+    existence/licence/Lumen stay real-machine questions);
+    unknown semantics and unmapped slots are named, never
+    silently dropped or read as mapped.
+    """
+    if receipt["status"] == "absent_empty_text":
+        print("external asset mapping: absent_empty_text "
+              "(file declares nothing; compiled without a "
+              "mapping, kit starting parameters as before)")
+        return
+    for style_id in sorted(scene.tectonic_kits):
+        app = scene.tectonic_kits[style_id].get(
+            "external_asset_application")
+        if app is None:
+            print(f"external asset mapping [{style_id}]: no "
+                  "application receipt in scene payload; "
+                  "mapping not claimed applied")
+            continue
+        unmapped = [slot["semantic"] for slot in app["slots"]
+                    if slot["external_asset_path"] is None]
+        unknown = [u["semantic"]
+                   for u in app["unknown_semantics"]]
+        print(f"external asset mapping [{style_id}]: "
+              f"{app['status']}; applied "
+              f"{app['applied_paths']} (declared, unverified); "
+              f"unknown semantics not applied {unknown}; "
+              f"unmapped slots on named kit fallback "
+              f"{unmapped}")
 
 
 def main(argv=None) -> None:
@@ -103,6 +172,18 @@ def main(argv=None) -> None:
     parser.add_argument("--masterplan", default=None,
                         choices=list(MASTERPLAN_LAYOUTS),
                         help="solve and compile a multi-building masterplan")
+    parser.add_argument("--external-asset-mapping", default=None,
+                        metavar="PATH",
+                        help="WP-9 external asset mapping file in "
+                             "the UE panel text format (one "
+                             "'semantic = /Game/...' line per "
+                             "declaration, increment 163); "
+                             "applies only to --masterplan or "
+                             "--typology with --hybrid/--style "
+                             "scene compiles, refused by name "
+                             "otherwise rather than silently "
+                             "ignored; invalid lines refuse the "
+                             "whole file")
     parser.add_argument("--serve", type=int, nargs="?", const=18765,
                         default=None, metavar="PORT",
                         help="start localhost HTTP backend server for UE5 (default 18765)")
@@ -197,6 +278,37 @@ def main(argv=None) -> None:
                              "version/cases/cap or a blocked arm "
                              "is named not_comparable")
     args = parser.parse_args(argv)
+
+    external_asset_mapping = None
+    external_asset_mapping_receipt = None
+    if args.external_asset_mapping is not None:
+        compiles_scene = (
+            args.masterplan is not None
+            or (args.typology is not None
+                and (args.hybrid or args.style)))
+        earlier_branch = (
+            args.byok_compare_archives
+            or args.aesthetic_distribution
+            or args.demo_script is not None
+            or args.byok_eval_plan or args.byok_eval_run
+            or args.serve is not None)
+        if not compiles_scene or earlier_branch:
+            print(
+                "error: --external-asset-mapping only applies "
+                "to a scene compile (--masterplan, or "
+                "--typology with --hybrid/--style) and no "
+                "earlier-return mode; refusing to silently "
+                "ignore a declared mapping, nothing was run",
+                file=sys.stderr)
+            raise SystemExit(2)
+        try:
+            (external_asset_mapping,
+             external_asset_mapping_receipt) = \
+                _load_external_asset_mapping(
+                    args.external_asset_mapping)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            raise SystemExit(2) from None
 
     if args.byok_compare_archives:
         from .byok_eval import build_provider_comparison
@@ -356,7 +468,8 @@ def main(argv=None) -> None:
             ],
         )
         mp = solve_masterplan(spec, seed=args.seed)
-        scene = compile_masterplan_hybrid(mp)
+        scene = compile_masterplan_hybrid(
+            mp, external_asset_mapping=external_asset_mapping)
         mm, sm = mp.metrics, scene.metrics
         print(f"masterplan ({mm.layout}): {mm.building_count} buildings, "
               f"coverage {mm.coverage_ratio:.1%}, FAR {mm.far:.2f}, "
@@ -366,6 +479,9 @@ def main(argv=None) -> None:
               f"{sm.shell_count} shells ({sm.vertex_count} verts, {sm.face_count} faces), "
               f"{sm.sweep_count} sweeps, {sm.instance_count} ISM instances "
               f"({sm.instance_counts_by_role})")
+        if external_asset_mapping_receipt is not None:
+            _print_external_asset_mapping_receipt(
+                scene, external_asset_mapping_receipt)
         return
 
     if args.typology is not None:
@@ -379,12 +495,17 @@ def main(argv=None) -> None:
               f"adjacency {tm.adjacency_satisfied}/{tm.adjacency_total}")
         if args.hybrid or args.style:
             dna = PRESETS[args.style or "neo_chinese"]
-            scene = compile_typology_hybrid(tp, dna=dna)
+            scene = compile_typology_hybrid(
+                tp, dna=dna,
+                external_asset_mapping=external_asset_mapping)
             sm = scene.metrics
             print(f"hybrid scene v{scene.schema_version} [{dna.id}]: "
                   f"{sm.shell_count} shells ({sm.vertex_count} verts, {sm.face_count} faces), "
                   f"{sm.sweep_count} sweeps, {sm.instance_count} ISM instances "
                   f"({sm.instance_counts_by_role})")
+            if external_asset_mapping_receipt is not None:
+                _print_external_asset_mapping_receipt(
+                    scene, external_asset_mapping_receipt)
         return
 
     if args.describe is not None:
