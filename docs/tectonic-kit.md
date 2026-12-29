@@ -99,3 +99,26 @@ triplanar 平铺尺寸（米）、法线强度、做旧易感度
   WP-9 验收标准未达成、不冒充。真机轮次照契约建母材质后，
   把其参数清单喂 `validate_master_material_manifest` 即可
   机检是否齐套。
+
+## 增量 144：母材质清单按 variant 机检与成对校验（2026-12-29）
+
+增量 140 的契约明说不透明母材质无需暴露 IOR/Opacity，但其
+校验器要求全部 8 个参数——照契约做对的不透明母材质永远判
+不了 ready。本轮把校验口径与契约对齐：
+
+- `validate_master_material_manifest(declared, variant=...)`：
+  `opaque` 只要求 `required_for="all"` 的 6 个参数；
+  `transparent` 要求全部 8 个；默认 `both` 保持增量 140
+  行为（一张材质对全契约）。未知 variant 具名抛错不猜。
+- 不透明材质上多暴露的 IOR/Opacity 进
+  `present_but_not_required_for_variant`（带声明类型与契约
+  类型对照），不静默丢弃、也不阻塞 ready——kit 不驱动它们，
+  类型对错不冒充 kit 的问题。
+- `validate_master_material_pair(opaque, transparent)`：
+  WP-9 真机制作产出的是不透明+透明一对母材质，成对机检、
+  缺哪张具名哪张（`incomplete_variants`），不平均、不互
+  相掩盖；某侧清单未提供具名 `missing_manifest`，不按空
+  清单蒙混。玻璃槽不能静默回退到不透明母材质。
+- 边界不变：ready 只证参数暴露齐套且类型对，不证材质图
+  真的使用它们、不证 Lumen 观感；`.uasset` 制作与判定仍
+  待 Navi UE 5.8.4 真机，WP-9 验收标准未达成、不冒充。

@@ -610,18 +610,43 @@ def master_material_contract() -> dict:
     }
 
 
-def validate_master_material_manifest(declared) -> dict:
+MASTER_MATERIAL_VARIANTS = ("opaque", "transparent", "both")
+
+
+def _required_for_variant(spec, variant) -> bool:
+    if variant == "both":
+        return True
+    if variant == "transparent":
+        return True
+    return spec["required_for"] == "all"
+
+
+def validate_master_material_manifest(declared,
+                                      variant="both") -> dict:
     """Check what a candidate parent material exposes.
 
     ``declared`` is an iterable of {"name", "type"} entries as
-    UE would report them (scalar/vector). Missing required
-    parameters, type mismatches and malformed entries are named;
-    extra parameters are listed, not an error — a master
-    material may expose more than the kit drives. Status is
-    ready only when every contract parameter is present with
-    the right type; anything else is incomplete_named, never a
-    silent pass.
+    UE would report them (scalar/vector). ``variant`` says which
+    master material this is (increment 144): "opaque" requires
+    only the required_for="all" parameters — the contract says
+    an opaque master need not expose IOR/Opacity, so before
+    this it could never be ready; "transparent" requires every
+    parameter; "both" (the default, preserving the increment-140
+    behaviour) checks one material against the whole contract.
+    Missing required parameters, type mismatches on required
+    parameters and malformed entries are named; contract
+    parameters present but not required for the variant are
+    listed with their declared type, not silently dropped and
+    not blocking; extra parameters are listed, not an error.
+    Status is ready only when every parameter required for the
+    variant is present with the right type; anything else is
+    incomplete_named, never a silent pass. An unknown variant
+    raises ValueError instead of guessing.
     """
+    if variant not in MASTER_MATERIAL_VARIANTS:
+        raise ValueError(
+            f"unknown master material variant {variant!r}; "
+            f"expected one of {MASTER_MATERIAL_VARIANTS}")
     seen, malformed = {}, []
     for entry in declared or []:
         if (not isinstance(entry, dict)
@@ -634,9 +659,17 @@ def validate_master_material_manifest(declared) -> dict:
                 f"duplicate parameter {entry['name']!r}")
             continue
         seen[entry["name"]] = entry["type"]
-    missing, mismatched = [], []
+    missing, mismatched, not_required = [], [], []
     for spec in MASTER_MATERIAL_PARAM_CONTRACT:
         name = spec["ue_name"]
+        if not _required_for_variant(spec, variant):
+            if name in seen:
+                not_required.append({
+                    "ue_name": name,
+                    "declared_type": seen[name],
+                    "contract_type": spec["type"],
+                    "required_for": spec["required_for"]})
+            continue
         if name not in seen:
             missing.append({
                 "ue_name": name, "type": spec["type"],
@@ -652,15 +685,67 @@ def validate_master_material_manifest(declared) -> dict:
     ready = not missing and not mismatched and not malformed
     return {
         "schema": "parti-master-material-manifest-v1",
+        "variant": variant,
         "status": ("ready_for_kit_values" if ready
                    else "incomplete_named"),
         "missing": missing,
         "type_mismatches": mismatched,
         "malformed_entries": malformed,
+        "present_but_not_required_for_variant": not_required,
         "extra_parameters_not_driven_by_kit": extra,
         "not_claimed": (
             "a ready manifest proves the parent material "
             "exposes the named parameters with the right "
             "types; it does not prove the graph uses them, "
             "nor any Lumen visual quality"),
+    }
+
+
+def validate_master_material_pair(opaque_declared,
+                                  transparent_declared) -> dict:
+    """Check the opaque + transparent master-material pair.
+
+    The WP-9 authoring step produces two parent materials; a
+    kit scene needs both (glass slots cannot fall back to the
+    opaque master silently). Each side is checked against its
+    own variant; the pair is ready only when both are, and the
+    incomplete side is named, never averaged away. A side
+    passed as None is named missing_manifest, not treated as
+    an empty-but-fine manifest.
+    """
+    sides = {}
+    for variant, declared in (("opaque", opaque_declared),
+                              ("transparent",
+                               transparent_declared)):
+        if declared is None:
+            sides[variant] = {
+                "schema": "parti-master-material-manifest-v1",
+                "variant": variant,
+                "status": "missing_manifest",
+                "missing": [], "type_mismatches": [],
+                "malformed_entries": [],
+                "present_but_not_required_for_variant": [],
+                "extra_parameters_not_driven_by_kit": [],
+                "not_claimed": (
+                    "no manifest was supplied for this "
+                    "variant; nothing about the asset is "
+                    "claimed")}
+        else:
+            sides[variant] = validate_master_material_manifest(
+                declared, variant=variant)
+    incomplete = [v for v in ("opaque", "transparent")
+                  if sides[v]["status"]
+                  != "ready_for_kit_values"]
+    return {
+        "schema": "parti-master-material-pair-v1",
+        "status": ("pair_ready_for_kit_values"
+                   if not incomplete else "incomplete_named"),
+        "incomplete_variants": incomplete,
+        "opaque": sides["opaque"],
+        "transparent": sides["transparent"],
+        "not_claimed": (
+            "a ready pair proves both parent materials expose "
+            "the parameters their variant requires; it does "
+            "not prove either graph uses them, nor any Lumen "
+            "visual quality — that needs the real UE machine"),
     }
