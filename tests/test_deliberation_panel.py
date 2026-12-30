@@ -69,7 +69,9 @@ class DeliberationPanelTests(unittest.TestCase):
         self.assertIn("virtual void Tick(", panel_h)
         panel = (EDITOR / "Private/UI/SPartiArchitectPanel.cpp").read_text(
             encoding="utf-8")
-        self.assertIn("bAwaitingDesignStatus = true;", panel)
+        # Increment 190: the design-only wait generalized to
+        # structured async state; arming is AwaitAsyncStatus.
+        self.assertIn("AwaitAsyncStatus(Actor);", panel)
         self.assertIn("StatusText = Msg;", panel)
 
 

@@ -9,6 +9,23 @@ class UDynamicMeshComponent;
 class UInstancedStaticMeshComponent;
 class UPointLightComponent;
 
+/** Increment 190 (architecture queue P1-3): structured state of
+ *  the actor's last async generation request (single/masterplan
+ *  compile, FormRecipe compile, design-from-brief). The panel
+ *  reads this enum instead of guessing completion from the
+ *  LastStatusMessage prefix ("Compiled"/"Error:"), so rewording
+ *  a status line can no longer strand the panel on "designing..."
+ *  or mirror a stale message. LastStatusMessage stays the human
+ *  receipt; this enum is the machine verdict beside it. */
+UENUM(BlueprintType)
+enum class EPartiAsyncDesignState : uint8
+{
+	Idle,
+	InFlight,
+	Succeeded,
+	Failed
+};
+
 /** WP-6 live sculpt outcome (increment 151): Outcome is exactly
  *  applied / rejected / failed -- the PartiLiveDrag pipeline's
  *  vocabulary. A backend noop is reported as rejected with the
@@ -101,6 +118,21 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Receipt")
 	FString LastStatusMessage;
 
+	/** Increment 190: machine verdict for the last async
+	 *  generation request; see EPartiAsyncDesignState. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Receipt")
+	EPartiAsyncDesignState LastAsyncDesignState = EPartiAsyncDesignState::Idle;
+
+	/** Increment 190: generation counter bumped by every new
+	 *  async generation request and by any synchronous scene
+	 *  change that supersedes one (direct apply, live-sculpt
+	 *  swap, undo, clear). A waiter records the generation it
+	 *  dispatched; a terminal state only counts for that same
+	 *  generation, and a changed generation means the request
+	 *  was superseded -- named, never silently mirrored. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parti|Receipt")
+	int64 AsyncDesignGeneration = 0;
+
 	/** WP-6: exact FormRecipe JSON from the last form compile / sculpt
 	 *  response, sent back verbatim on the next drag. Empty until a
 	 *  FormRecipe compile succeeds (named in the status, not invented). */
@@ -192,6 +224,19 @@ public:
 	void ClearGenerated();
 
 private:
+	/** Increment 190: start an async generation request --
+	 *  bump the generation, mark InFlight, return the new
+	 *  generation for the response handler to check against. */
+	int64 BeginAsyncDesign();
+	/** Increment 190: record a terminal verdict only if the
+	 *  responding request is still the current generation; a
+	 *  stale response must not flip a newer request's state. */
+	void FinishAsyncDesign(int64 Generation, bool bSucceeded);
+	/** Increment 190: a synchronous scene change supersedes
+	 *  any in-flight request for waiters: bump the generation
+	 *  and settle the state, so a panel waiting on the old
+	 *  generation names the supersession instead of hanging. */
+	void SupersedeAsyncDesign(EPartiAsyncDesignState SettledState);
 	FPartiCompileReceipt ApplyHybridSceneInternal(
 		const FPartiHybridScene& Scene, bool bPushHistory);
 	bool bHasActiveScene = false;

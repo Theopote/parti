@@ -181,26 +181,57 @@ void SPartiArchitectPanel::Tick(const FGeometry& AllottedGeometry,
 			OnCheckBackendClicked();
 		}
 	}
-	// Increment 119: design-from-brief is async on the actor;
+	// Increment 119/190: async generation is on the actor;
 	// mirror its final status (compile receipt + deliberation
 	// chain, or the named error) into the panel status box
 	// once, instead of leaving "designing..." up forever.
-	if (!bAwaitingDesignStatus)
+	// Completion is the structured EPartiAsyncDesignState for
+	// the generation this panel dispatched -- the old
+	// LastStatusMessage prefix guess ("Compiled"/"Error:")
+	// is gone, so rewording a status line cannot strand or
+	// falsely complete the wait.
+	if (!bAwaitingAsyncStatus)
 	{
 		return;
 	}
-	APartiBuildingActor* Actor = DesignStatusActor.Get();
+	APartiBuildingActor* Actor = AsyncStatusActor.Get();
 	if (!Actor)
 	{
-		bAwaitingDesignStatus = false;
+		bAwaitingAsyncStatus = false;
+		StatusText = bUseChinese
+			? TEXT("等待中的生成请求已放弃：目标 Actor 已不存在，结果未呈现。")
+			: TEXT("Awaited generation abandoned: the target actor no longer exists; no result presented.");
 		return;
 	}
-	const FString& Msg = Actor->LastStatusMessage;
-	if (Msg.StartsWith(TEXT("Compiled")) || Msg.StartsWith(TEXT("Error:")))
+	if (Actor->AsyncDesignGeneration != AwaitingAsyncGeneration)
 	{
-		StatusText = Msg;
-		bAwaitingDesignStatus = false;
+		// A later operation superseded the dispatched request;
+		// name it and show the current status rather than
+		// mirroring another operation's result as this one.
+		bAwaitingAsyncStatus = false;
+		StatusText = (bUseChinese
+			? FString::Printf(TEXT("等待中的生成请求已被后续操作取代（代次 %lld -> %lld），不再等待旧请求。当前状态：\n"),
+				static_cast<long long>(AwaitingAsyncGeneration),
+				static_cast<long long>(Actor->AsyncDesignGeneration))
+			: FString::Printf(TEXT("Awaited generation superseded by a later operation (generation %lld -> %lld); no longer waiting on the old request. Current status:\n"),
+				static_cast<long long>(AwaitingAsyncGeneration),
+				static_cast<long long>(Actor->AsyncDesignGeneration)))
+			+ Actor->LastStatusMessage;
+		return;
 	}
+	if (Actor->LastAsyncDesignState == EPartiAsyncDesignState::Succeeded
+		|| Actor->LastAsyncDesignState == EPartiAsyncDesignState::Failed)
+	{
+		StatusText = Actor->LastStatusMessage;
+		bAwaitingAsyncStatus = false;
+	}
+}
+
+void SPartiArchitectPanel::AwaitAsyncStatus(APartiBuildingActor* Actor)
+{
+	AsyncStatusActor = Actor;
+	AwaitingAsyncGeneration = Actor ? Actor->AsyncDesignGeneration : 0;
+	bAwaitingAsyncStatus = Actor != nullptr;
 }
 
 FReply SPartiArchitectPanel::OnSelectTabClicked(int32 TabIndex)
@@ -1929,6 +1960,7 @@ FReply SPartiArchitectPanel::OnGenerateClicked(bool bMasterplan)
 	}
 	Actor->ExternalAssetMappingText = ExternalAssetMappingText;
 	Actor->GenerateFromBackend();
+	AwaitAsyncStatus(Actor);
 	++SessionVersion;
 
 	StatusText = bUseChinese
@@ -1966,6 +1998,7 @@ FReply SPartiArchitectPanel::OnCompileFormRecipeClicked()
 	}
 	Actor->ExternalAssetMappingText = ExternalAssetMappingText;
 	Actor->GenerateFormRecipeFromBackend();
+	AwaitAsyncStatus(Actor);
 	++SessionVersion;
 
 	StatusText = bUseChinese
@@ -2104,11 +2137,11 @@ FReply SPartiArchitectPanel::OnDesignFromPromptClicked()
 		return FReply::Handled();
 	}
 	Actor->ExternalAssetMappingText = ExternalAssetMappingText;
-	// Increment 119: Tick mirrors the actor status (receipt +
-	// deliberation chain) into the panel when it lands.
-	DesignStatusActor = Actor;
-	bAwaitingDesignStatus = true;
+	// Increment 119/190: Tick mirrors the actor status
+	// (receipt + deliberation chain) into the panel when the
+	// structured state for this generation turns terminal.
 	Actor->DesignFromPrompt(DesignPrompt, TEXT("ue_editor"));
+	AwaitAsyncStatus(Actor);
 	++SessionVersion;
 	StatusText = bUseChinese
 		? FString::Printf(TEXT("正在按描述规划建筑：“%s”"), *DesignPrompt)

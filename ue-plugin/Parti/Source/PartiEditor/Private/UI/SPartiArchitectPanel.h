@@ -18,9 +18,11 @@ public:
 
 	void Construct(const FArguments& InArgs);
 
-	// Increment 119: while a design-from-brief request is in
-	// flight, mirror the actor status (compile receipt +
-	// deliberation chain) into the panel status box.
+	// Increment 119/190: while an async generation request
+	// (design-from-brief, single/masterplan compile, FormRecipe
+	// compile) is in flight, mirror the actor status (compile
+	// receipt + deliberation chain) into the panel status box
+	// when its structured state reaches a terminal verdict.
 	virtual void Tick(const FGeometry& AllottedGeometry,
 		const double InCurrentTime,
 		const float InDeltaTime) override;
@@ -176,7 +178,18 @@ private:
 	// applied state, not the pre-critique selection.
 	FString CritiqueBaseTypology;
 	FString CritiqueBaseStyle;
-	// Increment 119: actor whose design status Tick mirrors.
-	TWeakObjectPtr<APartiBuildingActor> DesignStatusActor;
-	bool bAwaitingDesignStatus = false;
+	// Increment 119/190: actor whose async generation status
+	// Tick mirrors, and the generation this panel dispatched.
+	// Completion is the actor's EPartiAsyncDesignState reaching
+	// Succeeded/Failed for this same generation -- never a
+	// LastStatusMessage prefix guess; a changed generation
+	// means a later operation superseded the request and Tick
+	// names that instead of mirroring the wrong result.
+	TWeakObjectPtr<APartiBuildingActor> AsyncStatusActor;
+	int64 AwaitingAsyncGeneration = 0;
+	bool bAwaitingAsyncStatus = false;
+	// Arm the Tick mirror for the request just dispatched on
+	// Actor (call after dispatch: BeginAsyncDesign has bumped
+	// the generation synchronously).
+	void AwaitAsyncStatus(APartiBuildingActor* Actor);
 };

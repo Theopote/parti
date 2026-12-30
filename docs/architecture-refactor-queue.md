@@ -66,6 +66,7 @@
 ### P1-3：面板状态同步去字符串化（消灭 `StartsWith("Compiled")`）
 - **现状核实**：`SPartiArchitectPanel::Tick()` 仍通过轮询 `Actor->LastStatusMessage.StartsWith(TEXT("Compiled")) || StartsWith(TEXT("Error:"))` 判断异步设计完成。
 - **目标**：在 `APartiBuildingActor` 上新增结构化状态枚举（`EPartiAsyncDesignState`：`Idle / InFlight / Succeeded / Failed`）或 `FOnPartiDesignFinished` 委托，面板直接订阅回调更新状态、版本号与降级列表，彻底移除 `Tick()` 字符串猜测。
+- **进展（增量 190）**：已落地——`EPartiAsyncDesignState` + 代次计数 `AsyncDesignGeneration` 在 Actor 上，三条异步生成路径（单体/总图 compile、FormRecipe compile、design-from-brief）各开启一代次、只有该代次响应能写终局判定（陈旧响应不翻新请求状态），同步换场景（直接 apply、live 拖拽 swap、撤销、清除）bump 代次具名取代；面板 `Tick()` 按枚举+代次等待，被取代或 Actor 消失具名停等，`StartsWith("Compiled"/"Error:")` 猜测删除，且单体/总图与 FormRecipe 派发此前从不回镜像完成状态、现与 design 统一回镜像。C++ 未进 UE 编译，待真机验收。
 
 ### P2-1：收口模块公开边界，清理跨模块 `_private` 导入
 - **现状核实**：跨模块直接导入下划线私有函数数量较多（`hybrid_compiler.py` 拆分后仍跨模块引用子包内部私有函数）。

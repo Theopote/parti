@@ -23,24 +23,67 @@ APartiBuildingActor::APartiBuildingActor()
 	ShellMeshComponent->SetRelativeLocation(FVector(0.0, 0.0, 2.0));
 }
 
+int64 APartiBuildingActor::BeginAsyncDesign()
+{
+	++AsyncDesignGeneration;
+	LastAsyncDesignState = EPartiAsyncDesignState::InFlight;
+	return AsyncDesignGeneration;
+}
+
+void APartiBuildingActor::FinishAsyncDesign(int64 Generation, bool bSucceeded)
+{
+	if (Generation != AsyncDesignGeneration)
+	{
+		// Stale response: a newer request (or a synchronous
+		// scene change) owns the state now; do not flip it.
+		return;
+	}
+	LastAsyncDesignState = bSucceeded
+		? EPartiAsyncDesignState::Succeeded
+		: EPartiAsyncDesignState::Failed;
+}
+
+void APartiBuildingActor::SupersedeAsyncDesign(EPartiAsyncDesignState SettledState)
+{
+	++AsyncDesignGeneration;
+	LastAsyncDesignState = SettledState;
+}
+
 void APartiBuildingActor::GenerateFromBackend()
 {
+	const int64 Generation = BeginAsyncDesign();
 	LastStatusMessage = TEXT("Requesting scene from local Parti backend...");
 	TWeakObjectPtr<APartiBuildingActor> WeakSelf(this);
 
 	auto Handler = FOnPartiSceneReceived::CreateLambda(
-		[WeakSelf](bool bSuccess, const FPartiHybridScene& Scene, const FString& ErrorMsg)
+		[WeakSelf, Generation](bool bSuccess, const FPartiHybridScene& Scene, const FString& ErrorMsg)
 		{
 			APartiBuildingActor* Self = WeakSelf.Get();
 			if (!Self) return;
+			if (Generation != Self->AsyncDesignGeneration)
+			{
+				// Stale response: a newer request or a
+				// synchronous scene change superseded this
+				// generation; discard by name instead of
+				// swapping the scene or overwriting the
+				// current status with an old result.
+				UE_LOG(LogPartiCore, Warning,
+					TEXT("Parti async response discarded: generation %lld superseded by %lld"),
+					static_cast<long long>(Generation),
+				static_cast<long long>(Self->AsyncDesignGeneration));
+				return;
+			}
 
 			if (!bSuccess)
 			{
 				Self->LastStatusMessage = FString::Printf(TEXT("Error: %s"), *ErrorMsg);
+				Self->FinishAsyncDesign(Generation, false);
 				UE_LOG(LogPartiCore, Error, TEXT("Parti backend request failed: %s"), *ErrorMsg);
 				return;
 			}
-			Self->ApplyHybridScene(Scene);
+			Self->LastLiveCoalesceKey.Reset();
+			Self->ApplyHybridSceneInternal(Scene, true);
+			Self->FinishAsyncDesign(Generation, true);
 		});
 
 	if (bMasterplanMode)
@@ -70,6 +113,7 @@ void APartiBuildingActor::GenerateFromBackend()
 
 void APartiBuildingActor::GenerateFormRecipeFromBackend()
 {
+	const int64 Generation = BeginAsyncDesign();
 	LastStatusMessage = FString::Printf(
 		TEXT("Compiling FormRecipe '%s' (style=%s, roof=%s)..."),
 		*FormPreset, *StyleId, *RoofFormOverride);
@@ -81,19 +125,34 @@ void APartiBuildingActor::GenerateFormRecipeFromBackend()
 		StyleId,
 		RoofFormOverride,
 		FOnPartiFormCompileReceived::CreateLambda(
-			[WeakSelf](bool bSuccess, const FPartiHybridScene& Scene,
+			[WeakSelf, Generation](bool bSuccess, const FPartiHybridScene& Scene,
 				const FString& RecipeJson, const FString& HandlesJson,
 				const FString& ErrorMsg)
 			{
 				APartiBuildingActor* Self = WeakSelf.Get();
 				if (!Self) return;
+				if (Generation != Self->AsyncDesignGeneration)
+				{
+					// Stale response: a newer request or a
+					// synchronous scene change superseded this
+					// generation; discard by name instead of
+					// swapping the scene or overwriting the
+					// current status with an old result.
+					UE_LOG(LogPartiCore, Warning,
+						TEXT("Parti async response discarded: generation %lld superseded by %lld"),
+						static_cast<long long>(Generation),
+				static_cast<long long>(Self->AsyncDesignGeneration));
+					return;
+				}
 				if (!bSuccess)
 				{
 					Self->LastStatusMessage = FString::Printf(TEXT("Error: %s"), *ErrorMsg);
+					Self->FinishAsyncDesign(Generation, false);
 					UE_LOG(LogPartiCore, Error, TEXT("Parti form compile failed: %s"), *ErrorMsg);
 					return;
 				}
-				Self->ApplyHybridScene(Scene);
+				Self->LastLiveCoalesceKey.Reset();
+				Self->ApplyHybridSceneInternal(Scene, true);
 				// WP-6: keep the exact compiled recipe for sculpting;
 				// an older backend without it is named, not papered over.
 				Self->LastFormRecipeJson = RecipeJson;
@@ -111,6 +170,9 @@ void APartiBuildingActor::GenerateFormRecipeFromBackend()
 						"\n(sculpt: backend returned no recipe; "
 						"WP-6 drag unavailable until backend updates)");
 				}
+				// Terminal verdict after the status appends, so a
+				// waiter mirroring on Succeeded sees the full text.
+				Self->FinishAsyncDesign(Generation, true);
 			}), ExternalAssetMappingText);
 }
 
@@ -266,6 +328,10 @@ FPartiCompileReceipt APartiBuildingActor::ApplyLiveSculptScene(
 	// First swap of a drag pushes undo history; later swaps of
 	// the same drag replace the active scene in place, so one
 	// undo returns to the pre-drag scene (increment 145/151).
+	// A live-sculpt swap changes the scene under any waiter;
+	// supersede so the panel names it instead of mirroring
+	// this swap as its design result.
+	SupersedeAsyncDesign(EPartiAsyncDesignState::Succeeded);
 	const bool bCoalesce = !CoalesceKey.IsEmpty()
 		&& CoalesceKey == LastLiveCoalesceKey && bHasActiveScene;
 	LastLiveCoalesceKey = CoalesceKey;
@@ -296,29 +362,51 @@ FPartiCompileReceipt APartiBuildingActor::ApplyLiveSculptScene(
 
 void APartiBuildingActor::DesignFromPrompt(const FString& Prompt, const FString& SessionId)
 {
+	const int64 Generation = BeginAsyncDesign();
 	LastStatusMessage = TEXT("Planning architectural parti from brief...");
 	TWeakObjectPtr<APartiBuildingActor> WeakSelf(this);
 
 	FPartiBackendClient::RequestDesignFromPrompt(
 		BackendUrl, Prompt, SessionId, Seed,
 		FOnPartiSceneReceived::CreateLambda(
-			[WeakSelf](bool bSuccess, const FPartiHybridScene& Scene, const FString& ErrorMsg)
+			[WeakSelf, Generation](bool bSuccess, const FPartiHybridScene& Scene, const FString& ErrorMsg)
 			{
 				APartiBuildingActor* Self = WeakSelf.Get();
 				if (!Self) return;
+				if (Generation != Self->AsyncDesignGeneration)
+				{
+					// Stale response: a newer request or a
+					// synchronous scene change superseded this
+					// generation; discard by name instead of
+					// swapping the scene or overwriting the
+					// current status with an old result.
+					UE_LOG(LogPartiCore, Warning,
+						TEXT("Parti async response discarded: generation %lld superseded by %lld"),
+						static_cast<long long>(Generation),
+				static_cast<long long>(Self->AsyncDesignGeneration));
+					return;
+				}
 				if (!bSuccess)
 				{
 					Self->LastStatusMessage = FString::Printf(TEXT("Error: %s"), *ErrorMsg);
+					Self->FinishAsyncDesign(Generation, false);
 					UE_LOG(LogPartiCore, Error, TEXT("Parti design brief failed: %s"), *ErrorMsg);
 					return;
 				}
-				Self->ApplyHybridScene(Scene);
+				Self->LastLiveCoalesceKey.Reset();
+				Self->ApplyHybridSceneInternal(Scene, true);
+				Self->FinishAsyncDesign(Generation, true);
 			}), ExternalAssetMappingText);
 }
 
 FPartiCompileReceipt APartiBuildingActor::ApplyHybridScene(const FPartiHybridScene& Scene)
 {
 	LastLiveCoalesceKey.Reset();
+	// A direct (synchronous) apply supersedes any in-flight
+	// async request for waiters; the async handlers above call
+	// ApplyHybridSceneInternal directly so they can finish
+	// their own generation instead of superseding themselves.
+	SupersedeAsyncDesign(EPartiAsyncDesignState::Succeeded);
 	return ApplyHybridSceneInternal(Scene, true);
 }
 
@@ -368,6 +456,7 @@ bool APartiBuildingActor::UndoLastGeneration()
 		return false;
 	}
 	LastLiveCoalesceKey.Reset();
+	SupersedeAsyncDesign(EPartiAsyncDesignState::Idle);
 	const FPartiHybridScene Prev = SceneHistory.Pop();
 	ActiveScene = Prev;
 	bHasActiveScene = true;
@@ -403,5 +492,6 @@ void APartiBuildingActor::ClearGenerated()
 		}
 	}
 	AccentLightComponents.Reset();
+	SupersedeAsyncDesign(EPartiAsyncDesignState::Idle);
 	LastStatusMessage = TEXT("Cleared.");
 }
