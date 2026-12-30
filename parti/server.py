@@ -68,6 +68,57 @@ _EXAMPLES = {
 # explicit empty collections do not fall back to defaults.
 _MAX_BODY_BYTES = 16 * 1024 * 1024
 
+# Local-server request guards (increment 181, external review
+# adopted by Navi 2026-12-30): binding 127.0.0.1 alone does not
+# stop a web page in the user's browser from POSTing to the
+# backend (CSRF / DNS rebinding) -- e.g. rewriting the LLM
+# settings so a stored key goes to an attacker endpoint. The UE
+# plugin and CLI send no Origin, a loopback Host and
+# application/json; anything else is named and rejected before
+# dispatch. A per-launch random token is the next queued step;
+# these guards do not authenticate a local process.
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _host_header_hostname(host: str) -> str:
+    host = (host or "").strip().lower()
+    if host.startswith("["):
+        end = host.find("]")
+        return host[1:end] if end > 0 else host
+    return host.rsplit(":", 1)[0] if ":" in host else host
+
+
+def request_guard_rejection(method: str, headers) -> tuple | None:
+    """Return (status, detail) if the request must be rejected.
+
+    ``headers`` is any mapping with .get (email.message.Message
+    in the handler, a plain dict in tests).
+    """
+    host = headers.get("Host")
+    if not host or _host_header_hostname(host) not in _LOOPBACK_HOSTS:
+        return (403, f"rejected: Host header {host!r} is not a "
+                     "loopback host; the Parti backend only "
+                     "serves local clients")
+    origin = headers.get("Origin")
+    if origin:
+        from urllib.parse import urlparse
+        parsed = urlparse(origin.strip())
+        if (parsed.scheme not in ("http", "https")
+                or (parsed.hostname or "").lower()
+                not in _LOOPBACK_HOSTS):
+            return (403, f"rejected: Origin {origin!r} is not a "
+                         "loopback origin; cross-site requests "
+                         "to the local backend are refused")
+    if method == "POST":
+        content_type = (headers.get("Content-Type") or "")
+        media_type = content_type.split(";", 1)[0].strip().lower()
+        if media_type != "application/json":
+            return (415, f"rejected: POST Content-Type "
+                         f"{content_type!r} is not "
+                         "application/json; simple-request "
+                         "content types are refused")
+    return None
+
 
 # Endpoint field registry (increment 167, Mlin 2026-12-29
 # review): increments 158-161 each found one more entry point
@@ -1599,6 +1650,11 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
             # Every GET failure is a structured JSON receipt — never a
             # dropped connection (previously a bad plan.svg parameter
             # raised out of the handler and the client saw a reset).
+            rejection = request_guard_rejection("GET", self.headers)
+            if rejection is not None:
+                self._send_json(rejection[0], {
+                    "status": "rejected", "detail": rejection[1]})
+                return
             try:
                 self._do_get()
             except ValueError as exc:
@@ -1674,6 +1730,11 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
             self._send_json(404, {"status": "error", "detail": f"unknown route {route!r}"})
 
         def do_POST(self) -> None:  # noqa: N802
+            rejection = request_guard_rejection("POST", self.headers)
+            if rejection is not None:
+                self._send_json(rejection[0], {
+                    "status": "rejected", "detail": rejection[1]})
+                return
             try:
                 length = int(self.headers.get("Content-Length", "0") or "0")
             except ValueError:

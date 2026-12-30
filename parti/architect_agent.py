@@ -138,7 +138,8 @@ def configure_llm_settings(
     if clear:
         for env_key in ("PARTI_LLM_API_KEY", "PARTI_LLM_BASE_URL", "PARTI_LLM_MODEL", "PARTI_LLM_PROVIDER"):
             os.environ.pop(env_key, None)
-        return get_llm_settings_status()
+        return {**get_llm_settings_status(),
+                "api_key_cleared_reason": None}
 
     if provider == "auto":
         provider = detect_provider_from_key(api_key or "")
@@ -155,6 +156,25 @@ def configure_llm_settings(
         )
     resolved_model = (model or "").strip() or default_model
 
+    # Increment 181 (external review, Navi 2026-12-30): a stored
+    # key belongs to the provider/endpoint it was entered for.
+    # Changing provider or base_url without supplying a new key
+    # used to keep the old key, so the next /test or design call
+    # would send it to the new endpoint. Clear it instead and
+    # name the clearing in the receipt; a model-only change on
+    # the same endpoint keeps the key.
+    cleared_reason = None
+    if api_key is None and os.environ.get("PARTI_LLM_API_KEY", "").strip():
+        old_provider = os.environ.get("PARTI_LLM_PROVIDER", "")
+        old_url = os.environ.get("PARTI_LLM_BASE_URL", "")
+        if provider != old_provider or resolved_url != old_url:
+            os.environ.pop("PARTI_LLM_API_KEY", None)
+            cleared_reason = (
+                "stored api_key cleared: provider/base_url changed "
+                f"({old_provider or 'unset'} {old_url or 'unset'} -> "
+                f"{provider} {resolved_url}) without a new key; "
+                "the old key is never sent to a new endpoint")
+
     os.environ["PARTI_LLM_PROVIDER"] = provider
     os.environ["PARTI_LLM_BASE_URL"] = resolved_url
     os.environ["PARTI_LLM_MODEL"] = resolved_model
@@ -164,7 +184,8 @@ def configure_llm_settings(
             os.environ["PARTI_LLM_API_KEY"] = cleaned
         else:
             os.environ.pop("PARTI_LLM_API_KEY", None)
-    return get_llm_settings_status()
+    return {**get_llm_settings_status(),
+            "api_key_cleared_reason": cleared_reason}
 
 
 @dataclass
