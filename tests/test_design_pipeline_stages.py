@@ -1,7 +1,8 @@
 """design() pipeline stages (architecture queue P1-2).
 
 Increment 185 extracts the first stage verbatim; increment 186
-extracts the disposition-receipts stage the same way:
+extracts the disposition-receipts stage the same way; increment
+187 extracts the finalize stage (critique/audit/snapshot):
 ``ArchitectSession._carry_session_context`` -- candidate-selection
 carry (increment 95), proposal-context carry (increment 84) and
 the rollback re-derivation note. These tests pin the seam (the
@@ -150,6 +151,52 @@ class TestBuildDispositionReceiptsStage(unittest.TestCase):
         self.assertEqual(
             decision.conflict_disposition["basis"],
             "empty_prompt_no_selection_supplied")
+
+
+class TestFinalizeDesignStage(unittest.TestCase):
+    def test_design_calls_stage_and_wording_lives_there(self):
+        design_src = inspect.getsource(ArchitectSession.design)
+        stage_src = inspect.getsource(
+            ArchitectSession._finalize_design)
+        self.assertIn("return self._finalize_design(", design_src)
+        # The instance-lock decorator stays on design(); the
+        # stage runs under it and must not steal it.
+        self.assertTrue(design_src.startswith(
+            "    @_serialized_by_instance_lock"))
+        self.assertFalse(stage_src.startswith(
+            "    @_serialized_by_instance_lock"))
+        self.assertNotIn("gene audit scope:", design_src)
+        self.assertIn("gene audit scope:", stage_src)
+        self.assertIn("snapshot version", stage_src)
+        self.assertIn("deliberation_trace", stage_src)
+
+    def test_stage_bumps_version_and_stores_snapshot(self):
+        donor = ArchitectSession("stage-test")
+        result = donor.design(
+            DesignBrief(prompt="住宅", use_llm=False))
+        session = ArchitectSession("stage-test-2")
+        brief = DesignBrief(prompt="住宅", use_llm=False)
+        decision = plan_from_brief(brief)
+        out = session._finalize_design(
+            brief, decision, [], result.scene, {},
+            False, False, None, [], None, None, None,
+            None, None, None, None, None, None, None)
+        self.assertEqual(out.version, 1)
+        self.assertEqual(session.version, 1)
+        self.assertEqual(len(session.snapshots), 1)
+        self.assertEqual(session.snapshots[0].version, 1)
+        self.assertEqual(len(session.design_log), 1)
+        self.assertIsNotNone(decision.gene_audit)
+        self.assertIsNotNone(decision.deliberation_trace)
+        self.assertIsNotNone(session._last_proposal_context)
+
+    def test_design_still_returns_result_end_to_end(self):
+        session = ArchitectSession("stage-test-3")
+        result = session.design(
+            DesignBrief(prompt="住宅", use_llm=False))
+        self.assertEqual(result.version, 1)
+        self.assertEqual(len(session.snapshots), 1)
+        self.assertTrue(result.scene.scene_name)
 
 
 if __name__ == "__main__":

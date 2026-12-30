@@ -1580,6 +1580,567 @@ class ArchitectSession:
                 f"static gene-set classification), so no "
                 f"deepening is credited without evidence")
 
+    def _finalize_design(
+            self, brief, decision, degs, scene, metrics_summary,
+            _llm_consulted, _llm_attempt_failed, _rollback_of,
+            _llm_gene_reports, _supplied_partial_ids,
+            _llm_composition_layout,
+            _llm_composition_building_names,
+            _llm_program_room_ids, _llm_program_adjacencies,
+            _llm_program_daylight, _llm_program_areas,
+            _llm_program_floors, _llm_program_entrance_edge,
+            _llm_program_site) -> DesignResult:
+        """Design pipeline stage: critique, audit, snapshot.
+
+        Increment 187 (architecture queue P1-2, third step):
+        extracted verbatim from design() -- the gene self-audit
+        critique (increment 84), partial-gene expression and
+        self-report receipts, deliberation trace, version bump,
+        snapshot eviction/store and design log, returning the
+        DesignResult. Mutates ``decision`` and ``degs`` and the
+        session stores; behaviour and wording are unchanged,
+        only the seam is new. The LLM-tracking locals design()
+        accumulated are passed in by name. Runs under design()'s
+        instance lock; no lock of its own.
+        """
+        # Gene self-audit closed loop (increment 84): every design
+        # is critiqued against its style's culture genes and the
+        # result lands in the decision record (snapshot + log) and
+        # becomes the next round's proposal context. Scope honesty:
+        # the audit covers the decision style and typology; for a
+        # masterplan that is the Main Hall typology, not each
+        # building separately -- named, not implied.
+        report = run_architectural_critique(
+            session_id=self.session_id,
+            scene_name=scene.scene_name,
+            typology=decision.typology,
+            style_id=decision.style_id,
+            degradations=[asdict(d) for d in degs],
+        )
+        decision.gene_audit = report.gene_audit
+        gap_ids = [g["id"] for g in
+                   (report.gene_audit or {}).get("gap", [])]
+        kept_proposals = []
+        for prop in report.proposals:
+            # Guard, not decoration: a proposal naming a gap gene
+            # would be a fake fix (no switch_style/adjust_seed can
+            # close an engine capability gap). Drop and name it.
+            named_gap = [gid for gid in gap_ids
+                         if gid in prop.summary
+                         or gid in str(prop.args)]
+            if named_gap:
+                degs.append(Degradation(
+                    "capability_gap", "gene_audit",
+                    f"critique proposal {prop.id!r} named gap "
+                    f"gene(s) {named_gap} and was withheld: gap "
+                    f"genes get no proposal"))
+                continue
+            kept_proposals.append(asdict(prop))
+        decision.critique_proposals = kept_proposals
+        # Increment 101: per-design partial-gene expression
+        # check against the compiled scene. The gene audit
+        # lists partial genes by static capability; this
+        # receipt measures which of them actually emitted
+        # their registered artefact in this design, which did
+        # not, and which have no scene signal at all. It does
+        # not credit the planner: emission is preset/typology
+        # driven, and the disposition receipt above keeps its
+        # unnamed_no_evidence state regardless.
+        decision.partial_gene_expression = (
+            partial_gene_expression_receipt(
+                decision.style_id, scene, degs))
+        _expr_counts = decision.partial_gene_expression[
+            "counts"]
+        if sum(_expr_counts.values()):
+            decision.assumptions.append(
+                f"partial gene expression in this design: "
+                f"{_expr_counts['emitted']} emitted / "
+                f"{_expr_counts['not_emitted']} not_emitted / "
+                f"{_expr_counts['no_scene_signal']} "
+                f"no_scene_signal (compiled-scene emission "
+                f"signals only, scope per gene in "
+                f"decision.partial_gene_expression; emission "
+                f"is preset/typology driven and does not "
+                f"credit the planner with deepening, "
+                f"no_scene_signal genes could only be "
+                f"evidenced by a planner self-report channel)")
+        # Increment 103: validate the planner's partial-gene
+        # self-reports against the genes actually supplied.
+        # Basis mirrors the other disposition receipts; invalid
+        # reports become named degradations so a fake claim
+        # (gap gene, withheld gene) is visible, not filed away.
+        if _llm_consulted and decision.is_masterplan:
+            # Increment 139: the composition carries the
+            # self-report channel; reports are checked against
+            # the partial genes supplied to the composition
+            # prompt and the composition actually output.
+            _sr_basis = ("masterplan_llm_gene_deepening_"
+                         "reports_checked_against_supplied_"
+                         "partial_genes")
+        elif _llm_consulted:
+            _sr_basis = ("llm_gene_deepening_reports_checked_"
+                         "against_supplied_partial_genes")
+        elif _llm_attempt_failed:
+            _sr_basis = ("llm_call_failed_rule_fallback_"
+                         "made_no_self_reports")
+        elif _rollback_of is not None:
+            _sr_basis = ("rollback_rederived_llm_not_rerun_"
+                         "original_self_reports_not_carried")
+        elif decision.is_masterplan:
+            _sr_basis = "masterplan_llm_not_consulted"
+        elif not brief.prompt.strip():
+            _sr_basis = "empty_prompt_no_genes_supplied_to_llm"
+        else:
+            _sr_basis = "rule_planner_llm_not_consulted"
+        decision.gene_deepening_self_report = (
+            gene_deepening_self_report_receipt(
+                decision.style_id, _llm_gene_reports,
+                consulted=_llm_consulted, basis=_sr_basis,
+                supplied_partial_ids=(
+                    _supplied_partial_ids
+                    if _llm_consulted else None),
+                program_room_ids=(
+                    _llm_program_room_ids
+                    if _llm_consulted else None),
+                program_adjacencies=(
+                    _llm_program_adjacencies
+                    if _llm_consulted else None),
+                program_daylight=(
+                    _llm_program_daylight
+                    if _llm_consulted else None),
+                program_areas=(
+                    _llm_program_areas
+                    if _llm_consulted else None),
+                program_floors=(
+                    _llm_program_floors
+                    if _llm_consulted else None),
+                program_entrance_edge=(
+                    _llm_program_entrance_edge
+                    if _llm_consulted else None),
+                program_site=(
+                    _llm_program_site
+                    if _llm_consulted else None),
+                composition_layout=(
+                    _llm_composition_layout
+                    if _llm_consulted else None),
+                composition_building_names=(
+                    _llm_composition_building_names
+                    if _llm_consulted else None)))
+        _sr = decision.gene_deepening_self_report
+        _sr_counts = _sr["counts"]
+        # Increment 117: bind the claims to a scene diff
+        # against the previous snapshot in this session (the
+        # current design is not snapshotted yet, so
+        # snapshots[-1] is genuinely the prior design). No
+        # previous snapshot or a different style there means
+        # unbound by name, never presence-as-credit.
+        _prev_snap = self.snapshots[-1] if self.snapshots \
+            else None
+        decision.gene_self_report_scene_diff = (
+            self_report_scene_diff_receipt(
+                _sr, decision.partial_gene_expression,
+                (_prev_snap.decision.partial_gene_expression
+                 if _prev_snap is not None else None),
+                baseline_basis=(
+                    f"previous_snapshot_version_"
+                    f"{_prev_snap.version}_style_"
+                    f"{_prev_snap.decision.style_id}"
+                    if _prev_snap is not None else
+                    "no_previous_snapshot_in_session")))
+        _diff = decision.gene_self_report_scene_diff
+        if _sr["reports"]:
+            decision.assumptions.append(
+                f"gene self-report scene diff: "
+                f"{_diff['counts']['scene_diff_credited']} "
+                f"of {_diff['counts']['self_reported_total']} "
+                f"self-reported claim(s) diff-bound "
+                f"(baseline {_diff['baseline_basis']}; "
+                f"per-claim states in "
+                f"decision.gene_self_report_scene_diff); "
+                f"presence without a diff, no-signal genes "
+                f"and unbound baselines credit nothing, and "
+                f"even a diff-bound increase does not prove "
+                f"the planner caused it")
+        for _row in _sr["reports"]:
+            if _row["status"] != "self_reported":
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} not credited "
+                    f"({_row['status']}): {_row['reason']}"))
+            # Increment 105: a credited claim whose evidence
+            # cites a room the output program does not have,
+            # or cites no room at all, is named -- the
+            # self-report status itself is not rewritten and
+            # a verified citation credits no deepening.
+            _check = _row.get("evidence_room_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _check.get("status") in (
+                        "unknown_room_cited",
+                        "no_room_citation")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence room check "
+                    f"{_check['status']}: cited "
+                    f"{_check.get('cited_room_ids')} against "
+                    f"output program rooms "
+                    f"{_sr.get('program_room_ids')} (unknown "
+                    f"{_check.get('unknown_room_ids')}); claim "
+                    f"recorded as self_reported, evidence not "
+                    f"verified beyond room citations"))
+            # Increment 106: a credited claim stating an
+            # adjacency the output program does not declare
+            # (or naming a room it does not have, or citing
+            # one while no program could be named) is named
+            # the same way. no_adjacency_citation is NOT
+            # degraded: evidence may rest on area/daylight
+            # instead of adjacency.
+            _adj = _row.get("evidence_adjacency_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _adj.get("status") in (
+                        "undeclared_adjacency_cited",
+                        "unknown_room_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence adjacency "
+                    f"check {_adj['status']}: cited pairs "
+                    f"{_adj.get('cited_pairs')} against output "
+                    f"program declared adjacencies "
+                    f"{_sr.get('program_adjacencies')} "
+                    f"(undeclared "
+                    f"{_adj.get('undeclared_pairs')}, unknown "
+                    f"rooms {_adj.get('unknown_room_ids')}); "
+                    f"claim recorded as self_reported, "
+                    f"adjacency evidence not verified"))
+            # Increment 107: a credited claim stating a
+            # daylight value the output program does not
+            # declare for that room (or naming a room it does
+            # not have, or citing one while no program could
+            # be named) is named the same way.
+            # no_daylight_citation is NOT degraded: evidence
+            # may rest on area/adjacency instead of daylight.
+            _day = _row.get("evidence_daylight_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _day.get("status") in (
+                        "mismatched_daylight_cited",
+                        "unknown_room_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence daylight "
+                    f"check {_day['status']}: cited statements "
+                    f"{_day.get('cited_statements')} against "
+                    f"output program declared needs_daylight "
+                    f"{_sr.get('program_daylight')} "
+                    f"(mismatched "
+                    f"{_day.get('mismatched_statements')}, "
+                    f"unknown rooms "
+                    f"{_day.get('unknown_room_ids')}); "
+                    f"claim recorded as self_reported, "
+                    f"daylight evidence not verified"))
+            # Increment 108: a credited claim stating an
+            # area the output program does not declare for
+            # that room (within the predeclared tolerance),
+            # or naming a room it does not have, or citing
+            # one while no program could be named, is named
+            # the same way. no_area_citation is NOT
+            # degraded: evidence may rest on adjacency/
+            # daylight instead of area.
+            _area = _row.get("evidence_area_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _area.get("status") in (
+                        "mismatched_area_cited",
+                        "unknown_room_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence area "
+                    f"check {_area['status']}: cited statements "
+                    f"{_area.get('cited_statements')} against "
+                    f"output program declared target_area_m2 "
+                    f"{_sr.get('program_areas')} "
+                    f"(mismatched "
+                    f"{_area.get('mismatched_statements')}, "
+                    f"unknown rooms "
+                    f"{_area.get('unknown_room_ids')}, "
+                    f"tolerance {_area.get('tolerance')}); "
+                    f"claim recorded as self_reported, "
+                    f"area evidence not verified"))
+            # Increment 109: a credited claim stating a
+            # floor the output program does not declare for
+            # that room (discrete, no tolerance), or naming
+            # a room it does not have, or citing one while
+            # no program could be named, is named the same
+            # way. no_floor_citation is NOT degraded:
+            # evidence may rest on adjacency/daylight/area
+            # instead of floor.
+            _floor = _row.get("evidence_floor_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _floor.get("status") in (
+                        "mismatched_floor_cited",
+                        "unknown_room_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence floor "
+                    f"check {_floor['status']}: cited statements "
+                    f"{_floor.get('cited_statements')} against "
+                    f"output program declared floor "
+                    f"{_sr.get('program_floors')} "
+                    f"(mismatched "
+                    f"{_floor.get('mismatched_statements')}, "
+                    f"unknown rooms "
+                    f"{_floor.get('unknown_room_ids')}); "
+                    f"claim recorded as self_reported, "
+                    f"floor evidence not verified"))
+            # Increment 110: a credited claim stating an
+            # entrance edge the output program does not
+            # declare (discrete, no tolerance), or citing
+            # one while no program could be named, is named
+            # the same way. no_entrance_edge_citation is NOT
+            # degraded: evidence may rest on adjacency,
+            # daylight, area or floor instead.
+            _edge = _row.get(
+                "evidence_entrance_edge_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _edge.get("status") in (
+                        "mismatched_entrance_edge_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence entrance "
+                    f"edge check {_edge['status']}: cited "
+                    f"statements "
+                    f"{_edge.get('cited_statements')} against "
+                    f"output program declared entrance edge "
+                    f"{_sr.get('program_entrance_edge')!r} "
+                    f"(mismatched "
+                    f"{_edge.get('mismatched_statements')}); "
+                    f"claim recorded as self_reported, "
+                    f"entrance edge evidence not verified"))
+            # Increment 111: a credited claim stating a
+            # site width/depth outside the predeclared
+            # tolerance or a floor count the output
+            # program does not declare, or citing one
+            # while no program could be named, is named
+            # the same way. no_site_citation is NOT
+            # degraded: evidence may rest on rooms,
+            # adjacency, daylight, area, floor or
+            # entrance edge instead.
+            _site = _row.get("evidence_site_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _site.get("status") in (
+                        "mismatched_site_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence site "
+                    f"check {_site['status']}: cited "
+                    f"statements "
+                    f"{_site.get('cited_statements')} against "
+                    f"output program declared site "
+                    f"{_sr.get('program_site')} "
+                    f"(mismatched "
+                    f"{_site.get('mismatched_statements')}); "
+                    f"claim recorded as self_reported, "
+                    f"site evidence not verified"))
+        for _row in _sr["reports"]:
+            _comp = _row.get("evidence_composition_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _comp.get("status") in (
+                        "unknown_building_cited",
+                        "mismatched_layout_cited",
+                        "no_composition_citation")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} composition evidence "
+                    f"check {_comp['status']}: cited layouts "
+                    f"{_comp.get('cited_layouts')} / buildings "
+                    f"{_comp.get('cited_buildings')} against "
+                    f"output composition layout "
+                    f"{_sr.get('composition_layout')!r} / "
+                    f"buildings "
+                    f"{_sr.get('composition_building_names')} "
+                    f"(unknown "
+                    f"{_comp.get('unknown_buildings')}, "
+                    f"mismatched layouts "
+                    f"{_comp.get('mismatched_layouts')}); claim "
+                    f"recorded as self_reported, composition "
+                    f"evidence not verified"))
+        if _sr_counts["partial_total"] or _sr_counts[
+                "invalid_reports"]:
+            decision.assumptions.append(
+                f"partial gene self-reports: "
+                f"{_sr_counts['self_reported']} self_reported "
+                f"({_sr_counts['self_reported_no_scene_signal']} "
+                f"no_scene_signal / "
+                f"{_sr_counts['self_reported_with_scene_signal']} "
+                f"with scene signal) / "
+                f"{_sr_counts['not_reported']} not_reported / "
+                f"{_sr_counts['not_consulted']} not_consulted / "
+                f"{_sr_counts['invalid_reports']} invalid "
+                f"({_sr_basis}); self-report is the planner's "
+                f"claim with cited program evidence in "
+                f"decision.gene_deepening_self_report, not a "
+                f"measurement (evidence room citations checked "
+                f"separately: "
+                f"{_sr['evidence_room_check_counts']}; "
+                f"evidence adjacency statements checked "
+                f"separately: "
+                f"{_sr['evidence_adjacency_check_counts']}, "
+                f"a verified pair proving only the "
+                f"adjacent_to declaration; evidence daylight "
+                f"statements checked separately: "
+                f"{_sr['evidence_daylight_check_counts']}, "
+                f"a verified statement proving only the "
+                f"needs_daylight declaration; evidence area "
+                f"statements checked separately: "
+                f"{_sr['evidence_area_check_counts']}, "
+                f"a verified statement proving only the "
+                f"target_area_m2 declaration within the "
+                f"predeclared tolerance; evidence floor "
+                f"statements checked separately: "
+                f"{_sr['evidence_floor_check_counts']}, "
+                f"a verified statement proving only the "
+                f"floor declaration exactly; evidence "
+                f"entrance edge statements checked "
+                f"separately: "
+                f"{_sr['evidence_entrance_edge_check_counts']}, "
+                f"a verified statement proving only the "
+                f"site.entrance_edge declaration exactly; "
+                f"evidence site value statements checked "
+                f"separately: "
+                f"{_sr['evidence_site_check_counts']}, "
+                f"a verified statement proving only the "
+                f"site width/depth declarations within the "
+                f"predeclared tolerance and max_floors "
+                f"exactly, crediting no "
+                f"deepening; evidence_coverage lists the "
+                f"seven faces side by side per report and "
+                f"merges none of them"
+                + (f"; composition evidence citations checked "
+                   f"separately: "
+                   f"{_sr['evidence_composition_check_counts']}, "
+                   f"a verified citation proving only that the "
+                   f"cited layout/buildings are in the output "
+                   f"composition"
+                   if "evidence_composition_check_counts" in _sr
+                   else "")
+                + f"), and no gene capability, disposition or "
+                f"emission state was upgraded")
+        if decision.is_masterplan:
+            decision.assumptions.append(
+                "gene audit scope: audited decision style "
+                f"{decision.style_id!r} with Main Hall typology "
+                f"{decision.typology!r}; other masterplan buildings "
+                "were not audited separately")
+        audit = report.gene_audit or {}
+        self._last_proposal_context = {
+            "source_version": self.version + 1,
+            "style_id": decision.style_id,
+            "gene_set": audit.get("gene_set"),
+            "expressed_ids": [g["id"] for g in audit.get("expressed", [])],
+            "partial_ids": [g["id"] for g in audit.get("partial", [])],
+            "gap_ids": gap_ids,
+            "gap_policy": ("gap genes are engine capability gaps; "
+                           "no proposal is offered for them"),
+            "proposal_ids": [p["id"] for p in kept_proposals],
+        }
+
+        self.version += 1
+        # Remember (or clear) the live candidate selection for
+        # the next round (increment 95). Clearing happens only
+        # on rollback to a pre-selection snapshot, whose
+        # decision carries no comparison.
+        if decision.candidate_comparison is not None:
+            self._last_candidate_comparison = copy.deepcopy(
+                decision.candidate_comparison)
+            self._last_candidate_source_version = (
+                decision.candidate_comparison_source[
+                    "source_version"])
+        else:
+            self._last_candidate_comparison = None
+            self._last_candidate_source_version = None
+        if len(self.snapshots) >= MAX_SNAPSHOTS:
+            # Evict before snapshotting so the eviction is named in
+            # this result (and its degradation count), not silent.
+            evicted = self.snapshots.pop(0)
+            self.evicted_versions.append(evicted.version)
+            degs.append(Degradation(
+                "capability_gap", "snapshot_store",
+                f"snapshot version {evicted.version} evicted "
+                f"(store cap {MAX_SNAPSHOTS}); it can no longer be "
+                "rolled back to"))
+        # Increment 115: assemble the deliberation trace last,
+        # from the completed record (its own field still None in
+        # the dict handed over, so the trace never contains
+        # itself).
+        decision.deliberation_trace = build_deliberation_trace(
+            asdict(decision), prompt=brief.prompt,
+            version=self.version)
+        snap = DesignSnapshot(
+            version=self.version,
+            prompt=brief.prompt,
+            decision=decision,
+            metrics_summary=metrics_summary,
+            degradation_count=len(degs),
+            seed=brief.seed,
+            site_context=brief.site_context,
+            site_neighbors=brief.site_neighbors,
+            entrance_edge=brief.entrance_edge,
+            view_compass=brief.view_compass,
+            terrain_drop_m=brief.terrain_drop_m,
+            terrain_high_edge=brief.terrain_high_edge,
+            external_asset_mapping=copy.deepcopy(
+                brief.external_asset_mapping),
+        )
+        self.snapshots.append(snap)
+
+        self.design_log.append({
+            "event": "design",
+            "version": self.version,
+            "prompt": brief.prompt,
+            "rationale": decision.rationale,
+            "lock_notices": decision.lock_notices,
+            "assumptions": decision.assumptions,
+            "gene_audit": decision.gene_audit,
+            "critique_proposal_ids": [p["id"] for p in
+                                      decision.critique_proposals],
+            "proposal_context": decision.proposal_context,
+            "candidate_comparison": decision.candidate_comparison,
+            "candidate_comparison_source":
+                decision.candidate_comparison_source,
+            "site_strategies": decision.site_strategies,
+            "site_strategy_prompt": decision.site_strategy_prompt,
+            "iteration_context_prompt":
+                decision.iteration_context_prompt,
+            "partial_focus_disposition":
+                decision.partial_focus_disposition,
+            "partial_gene_expression":
+                decision.partial_gene_expression,
+            "gene_deepening_self_report":
+                decision.gene_deepening_self_report,
+            "gene_self_report_scene_diff":
+                decision.gene_self_report_scene_diff,
+            "deliberation_trace": decision.deliberation_trace,
+        })
+        return DesignResult(
+            session_id=self.session_id,
+            version=self.version,
+            decision=decision,
+            scene=scene,
+            degradations=degs,
+        )
+
     @_serialized_by_instance_lock
     def design(self, brief: DesignBrief,
                _rollback_of: Optional[DesignSnapshot] = None,
@@ -2648,543 +3209,18 @@ class ArchitectSession:
             _llm_gap_texts, _site_prompt_entries,
             _gene_selection_obj, _rollback_of)
 
-        # Gene self-audit closed loop (increment 84): every design
-        # is critiqued against its style's culture genes and the
-        # result lands in the decision record (snapshot + log) and
-        # becomes the next round's proposal context. Scope honesty:
-        # the audit covers the decision style and typology; for a
-        # masterplan that is the Main Hall typology, not each
-        # building separately -- named, not implied.
-        report = run_architectural_critique(
-            session_id=self.session_id,
-            scene_name=scene.scene_name,
-            typology=decision.typology,
-            style_id=decision.style_id,
-            degradations=[asdict(d) for d in degs],
-        )
-        decision.gene_audit = report.gene_audit
-        gap_ids = [g["id"] for g in
-                   (report.gene_audit or {}).get("gap", [])]
-        kept_proposals = []
-        for prop in report.proposals:
-            # Guard, not decoration: a proposal naming a gap gene
-            # would be a fake fix (no switch_style/adjust_seed can
-            # close an engine capability gap). Drop and name it.
-            named_gap = [gid for gid in gap_ids
-                         if gid in prop.summary
-                         or gid in str(prop.args)]
-            if named_gap:
-                degs.append(Degradation(
-                    "capability_gap", "gene_audit",
-                    f"critique proposal {prop.id!r} named gap "
-                    f"gene(s) {named_gap} and was withheld: gap "
-                    f"genes get no proposal"))
-                continue
-            kept_proposals.append(asdict(prop))
-        decision.critique_proposals = kept_proposals
-        # Increment 101: per-design partial-gene expression
-        # check against the compiled scene. The gene audit
-        # lists partial genes by static capability; this
-        # receipt measures which of them actually emitted
-        # their registered artefact in this design, which did
-        # not, and which have no scene signal at all. It does
-        # not credit the planner: emission is preset/typology
-        # driven, and the disposition receipt above keeps its
-        # unnamed_no_evidence state regardless.
-        decision.partial_gene_expression = (
-            partial_gene_expression_receipt(
-                decision.style_id, scene, degs))
-        _expr_counts = decision.partial_gene_expression[
-            "counts"]
-        if sum(_expr_counts.values()):
-            decision.assumptions.append(
-                f"partial gene expression in this design: "
-                f"{_expr_counts['emitted']} emitted / "
-                f"{_expr_counts['not_emitted']} not_emitted / "
-                f"{_expr_counts['no_scene_signal']} "
-                f"no_scene_signal (compiled-scene emission "
-                f"signals only, scope per gene in "
-                f"decision.partial_gene_expression; emission "
-                f"is preset/typology driven and does not "
-                f"credit the planner with deepening, "
-                f"no_scene_signal genes could only be "
-                f"evidenced by a planner self-report channel)")
-        # Increment 103: validate the planner's partial-gene
-        # self-reports against the genes actually supplied.
-        # Basis mirrors the other disposition receipts; invalid
-        # reports become named degradations so a fake claim
-        # (gap gene, withheld gene) is visible, not filed away.
-        if _llm_consulted and decision.is_masterplan:
-            # Increment 139: the composition carries the
-            # self-report channel; reports are checked against
-            # the partial genes supplied to the composition
-            # prompt and the composition actually output.
-            _sr_basis = ("masterplan_llm_gene_deepening_"
-                         "reports_checked_against_supplied_"
-                         "partial_genes")
-        elif _llm_consulted:
-            _sr_basis = ("llm_gene_deepening_reports_checked_"
-                         "against_supplied_partial_genes")
-        elif _llm_attempt_failed:
-            _sr_basis = ("llm_call_failed_rule_fallback_"
-                         "made_no_self_reports")
-        elif _rollback_of is not None:
-            _sr_basis = ("rollback_rederived_llm_not_rerun_"
-                         "original_self_reports_not_carried")
-        elif decision.is_masterplan:
-            _sr_basis = "masterplan_llm_not_consulted"
-        elif not brief.prompt.strip():
-            _sr_basis = "empty_prompt_no_genes_supplied_to_llm"
-        else:
-            _sr_basis = "rule_planner_llm_not_consulted"
-        decision.gene_deepening_self_report = (
-            gene_deepening_self_report_receipt(
-                decision.style_id, _llm_gene_reports,
-                consulted=_llm_consulted, basis=_sr_basis,
-                supplied_partial_ids=(
-                    _supplied_partial_ids
-                    if _llm_consulted else None),
-                program_room_ids=(
-                    _llm_program_room_ids
-                    if _llm_consulted else None),
-                program_adjacencies=(
-                    _llm_program_adjacencies
-                    if _llm_consulted else None),
-                program_daylight=(
-                    _llm_program_daylight
-                    if _llm_consulted else None),
-                program_areas=(
-                    _llm_program_areas
-                    if _llm_consulted else None),
-                program_floors=(
-                    _llm_program_floors
-                    if _llm_consulted else None),
-                program_entrance_edge=(
-                    _llm_program_entrance_edge
-                    if _llm_consulted else None),
-                program_site=(
-                    _llm_program_site
-                    if _llm_consulted else None),
-                composition_layout=(
-                    _llm_composition_layout
-                    if _llm_consulted else None),
-                composition_building_names=(
-                    _llm_composition_building_names
-                    if _llm_consulted else None)))
-        _sr = decision.gene_deepening_self_report
-        _sr_counts = _sr["counts"]
-        # Increment 117: bind the claims to a scene diff
-        # against the previous snapshot in this session (the
-        # current design is not snapshotted yet, so
-        # snapshots[-1] is genuinely the prior design). No
-        # previous snapshot or a different style there means
-        # unbound by name, never presence-as-credit.
-        _prev_snap = self.snapshots[-1] if self.snapshots \
-            else None
-        decision.gene_self_report_scene_diff = (
-            self_report_scene_diff_receipt(
-                _sr, decision.partial_gene_expression,
-                (_prev_snap.decision.partial_gene_expression
-                 if _prev_snap is not None else None),
-                baseline_basis=(
-                    f"previous_snapshot_version_"
-                    f"{_prev_snap.version}_style_"
-                    f"{_prev_snap.decision.style_id}"
-                    if _prev_snap is not None else
-                    "no_previous_snapshot_in_session")))
-        _diff = decision.gene_self_report_scene_diff
-        if _sr["reports"]:
-            decision.assumptions.append(
-                f"gene self-report scene diff: "
-                f"{_diff['counts']['scene_diff_credited']} "
-                f"of {_diff['counts']['self_reported_total']} "
-                f"self-reported claim(s) diff-bound "
-                f"(baseline {_diff['baseline_basis']}; "
-                f"per-claim states in "
-                f"decision.gene_self_report_scene_diff); "
-                f"presence without a diff, no-signal genes "
-                f"and unbound baselines credit nothing, and "
-                f"even a diff-bound increase does not prove "
-                f"the planner caused it")
-        for _row in _sr["reports"]:
-            if _row["status"] != "self_reported":
-                degs.append(Degradation(
-                    "capability_gap", "gene_self_report",
-                    f"gene deepening self-report for "
-                    f"{_row['gene_id']!r} not credited "
-                    f"({_row['status']}): {_row['reason']}"))
-            # Increment 105: a credited claim whose evidence
-            # cites a room the output program does not have,
-            # or cites no room at all, is named -- the
-            # self-report status itself is not rewritten and
-            # a verified citation credits no deepening.
-            _check = _row.get("evidence_room_check") or {}
-            if (_row["status"] == "self_reported"
-                    and _check.get("status") in (
-                        "unknown_room_cited",
-                        "no_room_citation")):
-                degs.append(Degradation(
-                    "capability_gap", "gene_self_report_evidence",
-                    f"gene deepening self-report for "
-                    f"{_row['gene_id']!r} evidence room check "
-                    f"{_check['status']}: cited "
-                    f"{_check.get('cited_room_ids')} against "
-                    f"output program rooms "
-                    f"{_sr.get('program_room_ids')} (unknown "
-                    f"{_check.get('unknown_room_ids')}); claim "
-                    f"recorded as self_reported, evidence not "
-                    f"verified beyond room citations"))
-            # Increment 106: a credited claim stating an
-            # adjacency the output program does not declare
-            # (or naming a room it does not have, or citing
-            # one while no program could be named) is named
-            # the same way. no_adjacency_citation is NOT
-            # degraded: evidence may rest on area/daylight
-            # instead of adjacency.
-            _adj = _row.get("evidence_adjacency_check") or {}
-            if (_row["status"] == "self_reported"
-                    and _adj.get("status") in (
-                        "undeclared_adjacency_cited",
-                        "unknown_room_cited",
-                        "program_unavailable")):
-                degs.append(Degradation(
-                    "capability_gap", "gene_self_report_evidence",
-                    f"gene deepening self-report for "
-                    f"{_row['gene_id']!r} evidence adjacency "
-                    f"check {_adj['status']}: cited pairs "
-                    f"{_adj.get('cited_pairs')} against output "
-                    f"program declared adjacencies "
-                    f"{_sr.get('program_adjacencies')} "
-                    f"(undeclared "
-                    f"{_adj.get('undeclared_pairs')}, unknown "
-                    f"rooms {_adj.get('unknown_room_ids')}); "
-                    f"claim recorded as self_reported, "
-                    f"adjacency evidence not verified"))
-            # Increment 107: a credited claim stating a
-            # daylight value the output program does not
-            # declare for that room (or naming a room it does
-            # not have, or citing one while no program could
-            # be named) is named the same way.
-            # no_daylight_citation is NOT degraded: evidence
-            # may rest on area/adjacency instead of daylight.
-            _day = _row.get("evidence_daylight_check") or {}
-            if (_row["status"] == "self_reported"
-                    and _day.get("status") in (
-                        "mismatched_daylight_cited",
-                        "unknown_room_cited",
-                        "program_unavailable")):
-                degs.append(Degradation(
-                    "capability_gap", "gene_self_report_evidence",
-                    f"gene deepening self-report for "
-                    f"{_row['gene_id']!r} evidence daylight "
-                    f"check {_day['status']}: cited statements "
-                    f"{_day.get('cited_statements')} against "
-                    f"output program declared needs_daylight "
-                    f"{_sr.get('program_daylight')} "
-                    f"(mismatched "
-                    f"{_day.get('mismatched_statements')}, "
-                    f"unknown rooms "
-                    f"{_day.get('unknown_room_ids')}); "
-                    f"claim recorded as self_reported, "
-                    f"daylight evidence not verified"))
-            # Increment 108: a credited claim stating an
-            # area the output program does not declare for
-            # that room (within the predeclared tolerance),
-            # or naming a room it does not have, or citing
-            # one while no program could be named, is named
-            # the same way. no_area_citation is NOT
-            # degraded: evidence may rest on adjacency/
-            # daylight instead of area.
-            _area = _row.get("evidence_area_check") or {}
-            if (_row["status"] == "self_reported"
-                    and _area.get("status") in (
-                        "mismatched_area_cited",
-                        "unknown_room_cited",
-                        "program_unavailable")):
-                degs.append(Degradation(
-                    "capability_gap", "gene_self_report_evidence",
-                    f"gene deepening self-report for "
-                    f"{_row['gene_id']!r} evidence area "
-                    f"check {_area['status']}: cited statements "
-                    f"{_area.get('cited_statements')} against "
-                    f"output program declared target_area_m2 "
-                    f"{_sr.get('program_areas')} "
-                    f"(mismatched "
-                    f"{_area.get('mismatched_statements')}, "
-                    f"unknown rooms "
-                    f"{_area.get('unknown_room_ids')}, "
-                    f"tolerance {_area.get('tolerance')}); "
-                    f"claim recorded as self_reported, "
-                    f"area evidence not verified"))
-            # Increment 109: a credited claim stating a
-            # floor the output program does not declare for
-            # that room (discrete, no tolerance), or naming
-            # a room it does not have, or citing one while
-            # no program could be named, is named the same
-            # way. no_floor_citation is NOT degraded:
-            # evidence may rest on adjacency/daylight/area
-            # instead of floor.
-            _floor = _row.get("evidence_floor_check") or {}
-            if (_row["status"] == "self_reported"
-                    and _floor.get("status") in (
-                        "mismatched_floor_cited",
-                        "unknown_room_cited",
-                        "program_unavailable")):
-                degs.append(Degradation(
-                    "capability_gap", "gene_self_report_evidence",
-                    f"gene deepening self-report for "
-                    f"{_row['gene_id']!r} evidence floor "
-                    f"check {_floor['status']}: cited statements "
-                    f"{_floor.get('cited_statements')} against "
-                    f"output program declared floor "
-                    f"{_sr.get('program_floors')} "
-                    f"(mismatched "
-                    f"{_floor.get('mismatched_statements')}, "
-                    f"unknown rooms "
-                    f"{_floor.get('unknown_room_ids')}); "
-                    f"claim recorded as self_reported, "
-                    f"floor evidence not verified"))
-            # Increment 110: a credited claim stating an
-            # entrance edge the output program does not
-            # declare (discrete, no tolerance), or citing
-            # one while no program could be named, is named
-            # the same way. no_entrance_edge_citation is NOT
-            # degraded: evidence may rest on adjacency,
-            # daylight, area or floor instead.
-            _edge = _row.get(
-                "evidence_entrance_edge_check") or {}
-            if (_row["status"] == "self_reported"
-                    and _edge.get("status") in (
-                        "mismatched_entrance_edge_cited",
-                        "program_unavailable")):
-                degs.append(Degradation(
-                    "capability_gap", "gene_self_report_evidence",
-                    f"gene deepening self-report for "
-                    f"{_row['gene_id']!r} evidence entrance "
-                    f"edge check {_edge['status']}: cited "
-                    f"statements "
-                    f"{_edge.get('cited_statements')} against "
-                    f"output program declared entrance edge "
-                    f"{_sr.get('program_entrance_edge')!r} "
-                    f"(mismatched "
-                    f"{_edge.get('mismatched_statements')}); "
-                    f"claim recorded as self_reported, "
-                    f"entrance edge evidence not verified"))
-            # Increment 111: a credited claim stating a
-            # site width/depth outside the predeclared
-            # tolerance or a floor count the output
-            # program does not declare, or citing one
-            # while no program could be named, is named
-            # the same way. no_site_citation is NOT
-            # degraded: evidence may rest on rooms,
-            # adjacency, daylight, area, floor or
-            # entrance edge instead.
-            _site = _row.get("evidence_site_check") or {}
-            if (_row["status"] == "self_reported"
-                    and _site.get("status") in (
-                        "mismatched_site_cited",
-                        "program_unavailable")):
-                degs.append(Degradation(
-                    "capability_gap", "gene_self_report_evidence",
-                    f"gene deepening self-report for "
-                    f"{_row['gene_id']!r} evidence site "
-                    f"check {_site['status']}: cited "
-                    f"statements "
-                    f"{_site.get('cited_statements')} against "
-                    f"output program declared site "
-                    f"{_sr.get('program_site')} "
-                    f"(mismatched "
-                    f"{_site.get('mismatched_statements')}); "
-                    f"claim recorded as self_reported, "
-                    f"site evidence not verified"))
-        for _row in _sr["reports"]:
-            _comp = _row.get("evidence_composition_check") or {}
-            if (_row["status"] == "self_reported"
-                    and _comp.get("status") in (
-                        "unknown_building_cited",
-                        "mismatched_layout_cited",
-                        "no_composition_citation")):
-                degs.append(Degradation(
-                    "capability_gap", "gene_self_report_evidence",
-                    f"gene deepening self-report for "
-                    f"{_row['gene_id']!r} composition evidence "
-                    f"check {_comp['status']}: cited layouts "
-                    f"{_comp.get('cited_layouts')} / buildings "
-                    f"{_comp.get('cited_buildings')} against "
-                    f"output composition layout "
-                    f"{_sr.get('composition_layout')!r} / "
-                    f"buildings "
-                    f"{_sr.get('composition_building_names')} "
-                    f"(unknown "
-                    f"{_comp.get('unknown_buildings')}, "
-                    f"mismatched layouts "
-                    f"{_comp.get('mismatched_layouts')}); claim "
-                    f"recorded as self_reported, composition "
-                    f"evidence not verified"))
-        if _sr_counts["partial_total"] or _sr_counts[
-                "invalid_reports"]:
-            decision.assumptions.append(
-                f"partial gene self-reports: "
-                f"{_sr_counts['self_reported']} self_reported "
-                f"({_sr_counts['self_reported_no_scene_signal']} "
-                f"no_scene_signal / "
-                f"{_sr_counts['self_reported_with_scene_signal']} "
-                f"with scene signal) / "
-                f"{_sr_counts['not_reported']} not_reported / "
-                f"{_sr_counts['not_consulted']} not_consulted / "
-                f"{_sr_counts['invalid_reports']} invalid "
-                f"({_sr_basis}); self-report is the planner's "
-                f"claim with cited program evidence in "
-                f"decision.gene_deepening_self_report, not a "
-                f"measurement (evidence room citations checked "
-                f"separately: "
-                f"{_sr['evidence_room_check_counts']}; "
-                f"evidence adjacency statements checked "
-                f"separately: "
-                f"{_sr['evidence_adjacency_check_counts']}, "
-                f"a verified pair proving only the "
-                f"adjacent_to declaration; evidence daylight "
-                f"statements checked separately: "
-                f"{_sr['evidence_daylight_check_counts']}, "
-                f"a verified statement proving only the "
-                f"needs_daylight declaration; evidence area "
-                f"statements checked separately: "
-                f"{_sr['evidence_area_check_counts']}, "
-                f"a verified statement proving only the "
-                f"target_area_m2 declaration within the "
-                f"predeclared tolerance; evidence floor "
-                f"statements checked separately: "
-                f"{_sr['evidence_floor_check_counts']}, "
-                f"a verified statement proving only the "
-                f"floor declaration exactly; evidence "
-                f"entrance edge statements checked "
-                f"separately: "
-                f"{_sr['evidence_entrance_edge_check_counts']}, "
-                f"a verified statement proving only the "
-                f"site.entrance_edge declaration exactly; "
-                f"evidence site value statements checked "
-                f"separately: "
-                f"{_sr['evidence_site_check_counts']}, "
-                f"a verified statement proving only the "
-                f"site width/depth declarations within the "
-                f"predeclared tolerance and max_floors "
-                f"exactly, crediting no "
-                f"deepening; evidence_coverage lists the "
-                f"seven faces side by side per report and "
-                f"merges none of them"
-                + (f"; composition evidence citations checked "
-                   f"separately: "
-                   f"{_sr['evidence_composition_check_counts']}, "
-                   f"a verified citation proving only that the "
-                   f"cited layout/buildings are in the output "
-                   f"composition"
-                   if "evidence_composition_check_counts" in _sr
-                   else "")
-                + f"), and no gene capability, disposition or "
-                f"emission state was upgraded")
-        if decision.is_masterplan:
-            decision.assumptions.append(
-                "gene audit scope: audited decision style "
-                f"{decision.style_id!r} with Main Hall typology "
-                f"{decision.typology!r}; other masterplan buildings "
-                "were not audited separately")
-        audit = report.gene_audit or {}
-        self._last_proposal_context = {
-            "source_version": self.version + 1,
-            "style_id": decision.style_id,
-            "gene_set": audit.get("gene_set"),
-            "expressed_ids": [g["id"] for g in audit.get("expressed", [])],
-            "partial_ids": [g["id"] for g in audit.get("partial", [])],
-            "gap_ids": gap_ids,
-            "gap_policy": ("gap genes are engine capability gaps; "
-                           "no proposal is offered for them"),
-            "proposal_ids": [p["id"] for p in kept_proposals],
-        }
-
-        self.version += 1
-        # Remember (or clear) the live candidate selection for
-        # the next round (increment 95). Clearing happens only
-        # on rollback to a pre-selection snapshot, whose
-        # decision carries no comparison.
-        if decision.candidate_comparison is not None:
-            self._last_candidate_comparison = copy.deepcopy(
-                decision.candidate_comparison)
-            self._last_candidate_source_version = (
-                decision.candidate_comparison_source[
-                    "source_version"])
-        else:
-            self._last_candidate_comparison = None
-            self._last_candidate_source_version = None
-        if len(self.snapshots) >= MAX_SNAPSHOTS:
-            # Evict before snapshotting so the eviction is named in
-            # this result (and its degradation count), not silent.
-            evicted = self.snapshots.pop(0)
-            self.evicted_versions.append(evicted.version)
-            degs.append(Degradation(
-                "capability_gap", "snapshot_store",
-                f"snapshot version {evicted.version} evicted "
-                f"(store cap {MAX_SNAPSHOTS}); it can no longer be "
-                "rolled back to"))
-        # Increment 115: assemble the deliberation trace last,
-        # from the completed record (its own field still None in
-        # the dict handed over, so the trace never contains
-        # itself).
-        decision.deliberation_trace = build_deliberation_trace(
-            asdict(decision), prompt=brief.prompt,
-            version=self.version)
-        snap = DesignSnapshot(
-            version=self.version,
-            prompt=brief.prompt,
-            decision=decision,
-            metrics_summary=metrics_summary,
-            degradation_count=len(degs),
-            seed=brief.seed,
-            site_context=brief.site_context,
-            site_neighbors=brief.site_neighbors,
-            entrance_edge=brief.entrance_edge,
-            view_compass=brief.view_compass,
-            terrain_drop_m=brief.terrain_drop_m,
-            terrain_high_edge=brief.terrain_high_edge,
-            external_asset_mapping=copy.deepcopy(
-                brief.external_asset_mapping),
-        )
-        self.snapshots.append(snap)
-
-        self.design_log.append({
-            "event": "design",
-            "version": self.version,
-            "prompt": brief.prompt,
-            "rationale": decision.rationale,
-            "lock_notices": decision.lock_notices,
-            "assumptions": decision.assumptions,
-            "gene_audit": decision.gene_audit,
-            "critique_proposal_ids": [p["id"] for p in
-                                      decision.critique_proposals],
-            "proposal_context": decision.proposal_context,
-            "candidate_comparison": decision.candidate_comparison,
-            "candidate_comparison_source":
-                decision.candidate_comparison_source,
-            "site_strategies": decision.site_strategies,
-            "site_strategy_prompt": decision.site_strategy_prompt,
-            "iteration_context_prompt":
-                decision.iteration_context_prompt,
-            "partial_focus_disposition":
-                decision.partial_focus_disposition,
-            "partial_gene_expression":
-                decision.partial_gene_expression,
-            "gene_deepening_self_report":
-                decision.gene_deepening_self_report,
-            "gene_self_report_scene_diff":
-                decision.gene_self_report_scene_diff,
-            "deliberation_trace": decision.deliberation_trace,
-        })
-        return DesignResult(
-            session_id=self.session_id,
-            version=self.version,
-            decision=decision,
-            scene=scene,
-            degradations=degs,
-        )
+        # Pipeline stage (increment 187): critique, audit,
+        # snapshot -- returns the DesignResult.
+        return self._finalize_design(
+            brief, decision, degs, scene, metrics_summary,
+            _llm_consulted, _llm_attempt_failed, _rollback_of,
+            _llm_gene_reports, _supplied_partial_ids,
+            _llm_composition_layout,
+            _llm_composition_building_names,
+            _llm_program_room_ids, _llm_program_adjacencies,
+            _llm_program_daylight, _llm_program_areas,
+            _llm_program_floors, _llm_program_entrance_edge,
+            _llm_program_site)
 
     @_serialized_by_instance_lock
     def design_candidates(self, brief: DesignBrief, count: int = 3,
