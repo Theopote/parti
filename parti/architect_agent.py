@@ -352,6 +352,15 @@ class PartiDecision:
     # not new reasoning. None only before design() fills it;
     # every completed design carries it.
     deliberation_trace: Optional[dict] = None
+    # Increment 169: style/typology provenance. Prior = keyword
+    # table / default / explicit preference / lock resolved
+    # before any LLM call; llm_decision = the model's own
+    # parti_decision choice + rationale when consulted on the
+    # single-building path; final = what was built. A prior/LLM
+    # disagreement is named in conflicts, never silently
+    # overwritten either way; locks and explicit preferences
+    # block applying the LLM value for that field.
+    style_typology_decision: Optional[dict] = None
 
 
 @dataclass
@@ -563,26 +572,34 @@ def plan_from_brief(
     if is_mp is None:
         is_mp = any(k in low for k in _MASTERPLAN_KEYWORDS)
 
+    _prior_sources: dict = {}
+
     def _resolve(label: str, preferred: Optional[str], table, known,
                  default: str) -> str:
         if preferred:
             if preferred in known:
+                _prior_sources[label] = "explicit_preferred"
                 return preferred
             matched = _match_first_opt(text, table)
             if matched is not None:
                 assumptions.append(
                     f"{label}: unknown preference {preferred!r} ignored; "
                     f"used prompt keyword match {matched!r}")
+                _prior_sources[label] = (
+                    "unknown_preference_keyword_match")
                 return matched
             assumptions.append(
                 f"{label}: unknown preference {preferred!r} ignored; "
                 f"defaulted to {default!r}")
+            _prior_sources[label] = "unknown_preference_default"
             return default
         matched = _match_first_opt(text, table)
         if matched is not None:
+            _prior_sources[label] = "keyword_match"
             return matched
         assumptions.append(
             f"{label}: not stated in brief; defaulted to {default!r}")
+        _prior_sources[label] = "default"
         return default
 
     mp_layout = _resolve("masterplan_layout", brief.masterplan_layout,
@@ -664,6 +681,42 @@ def plan_from_brief(
         f"Parti: {'masterplan (' + mp_layout + ')' if is_mp else 'single building (' + typology + ')'} "
         f"using {style_id} tectonic grammar on a {site_w:.1f}x{site_d:.1f}m site ({max_floors}F)."
     )
+    _locked = {}
+    for _eid, _known in (("typology", TYPOLOGIES),
+                         ("style_id", PRESETS)):
+        _lock = locks.get(_eid)
+        if _lock is not None and _lock.pinned_value in _known:
+            _locked[_eid] = _lock.pinned_value
+    style_typology_decision = {
+        "schema": "parti-style-typology-decision-v1",
+        "prior": {
+            "style_id": style_id,
+            "style_source": ("lock" if "style_id" in _locked
+                             else _prior_sources.get("style")),
+            "typology": typology,
+            "typology_source": ("lock" if "typology" in _locked
+                                else _prior_sources.get("typology")),
+        },
+        "explicit_preferred": {
+            "style_id": (brief.preferred_style
+                         if brief.preferred_style in PRESETS
+                         else None),
+            "typology": (brief.preferred_typology
+                         if brief.preferred_typology in TYPOLOGIES
+                         else None),
+        },
+        "locked": _locked,
+        "llm_decision": None,
+        "final": {"style_id": style_id, "typology": typology},
+        "conflicts": [],
+        "disposition": ("masterplan_prior_only_per_building_"
+                        "composition_decides" if is_mp else
+                        "rule_prior_no_llm_consulted"),
+        "note": ("prior is the keyword-table/default/explicit/"
+                 "lock resolution before any LLM call; only an "
+                 "llm_decision recorded here evidences the model "
+                 "choosing style/typology"),
+    }
     return PartiDecision(
         source="rule_planner",
         rationale=rationale,
@@ -677,6 +730,7 @@ def plan_from_brief(
         max_floors=max_floors,
         lock_notices=lock_notices,
         assumptions=assumptions,
+        style_typology_decision=style_typology_decision,
     )
 
 
@@ -837,6 +891,109 @@ def _attach_site_strategies(brief: DesignBrief,
         decision.assumptions.append(note)
         degs.append(Degradation("capability_gap",
                                 "site_strategy", note))
+
+
+def _parti_decision_context(decision) -> str:
+    """Catalogue + prior for the LLM style/typology decision
+    (increment 169). Style lines carry the gene-set name so the
+    choice is informed by cultural knowledge on record, not a
+    bare id list; typologies are the solver's known set."""
+    rec = decision.style_typology_decision or {}
+    lines = ["Styles (style_id: gene set):"]
+    for sid in sorted(PRESETS):
+        lines.append(f"- {sid}: {STYLE_GENE_SETS.get(sid, 'no gene set yet')}")
+    lines.append("Typologies: " + ", ".join(sorted(TYPOLOGIES)))
+    lines.append(
+        "Keyword prior (check only, disagree by name in your "
+        f"rationale when your judgement differs): style_id="
+        f"{decision.style_id} ({rec.get('prior', {}).get('style_source')}), "
+        f"typology={decision.typology} "
+        f"({rec.get('prior', {}).get('typology_source')})")
+    locked = rec.get("locked") or {}
+    explicit = {k: v for k, v in
+                (rec.get("explicit_preferred") or {}).items() if v}
+    if locked:
+        lines.append(f"Locked (hard constraint, repeat exactly): {locked}")
+    if explicit:
+        lines.append(
+            f"Explicitly preferred by caller (hard constraint, "
+            f"repeat exactly): {explicit}")
+    return "\n".join(lines)
+
+
+def _apply_llm_parti_decision(decision, choice) -> list:
+    """Apply the LLM's style/typology choice field by field.
+
+    Returns named conflict/blocked notes. Locks and explicit
+    caller preferences are hard constraints: a differing LLM
+    value is recorded and named, not applied. An unknown id is
+    likewise named and the prior kept -- never substituted.
+    Prior/LLM disagreement on an applied field is a conflict
+    note, so neither side is silently overwritten."""
+    rec = decision.style_typology_decision
+    notes: list = []
+    if choice is None:
+        rec["disposition"] = "llm_decision_absent_prior_retained_named"
+        notes.append(
+            "style/typology: LLM returned no parti_decision; "
+            f"keyword prior style={decision.style_id!r} "
+            f"typology={decision.typology!r} retained and NOT "
+            "credited as an LLM choice")
+        return notes
+    chosen = {"style_id": choice.style_id,
+              "typology": choice.typology}
+    rec["llm_decision"] = {**chosen, "rationale": choice.rationale}
+    known = {"style_id": PRESETS, "typology": TYPOLOGIES}
+    applied, blocked, invalid = [], [], []
+    for field_name in ("style_id", "typology"):
+        value = chosen[field_name]
+        prior = rec["prior"][field_name]
+        hard = (rec["locked"].get(field_name)
+                or rec["explicit_preferred"].get(field_name))
+        if value not in known[field_name]:
+            invalid.append(field_name)
+            note = (f"style/typology: LLM chose unknown "
+                    f"{field_name} {value!r}; prior {prior!r} "
+                    "retained, no substitution invented")
+            rec["conflicts"].append(note); notes.append(note)
+        elif hard is not None and value != hard:
+            blocked.append(field_name)
+            note = (f"style/typology: LLM chose {field_name} "
+                    f"{value!r} but {'locked' if field_name in rec['locked'] else 'explicitly preferred'} "
+                    f"value {hard!r} is a hard constraint; kept "
+                    f"{hard!r}, LLM choice recorded not applied")
+            rec["conflicts"].append(note); notes.append(note)
+        else:
+            if value != prior:
+                note = (f"style/typology: LLM {field_name} "
+                        f"{value!r} disagrees with keyword prior "
+                        f"{prior!r} "
+                        f"({rec['prior']['style_source' if field_name == 'style_id' else 'typology_source']}); "
+                        "LLM decision applied, disagreement named")
+                rec["conflicts"].append(note); notes.append(note)
+            applied.append(field_name)
+            setattr(decision, field_name, value)
+    rec["final"] = {"style_id": decision.style_id,
+                    "typology": decision.typology}
+    if invalid:
+        rec["disposition"] = "llm_decision_invalid_prior_retained_named"
+    elif blocked and len(applied) < 2:
+        rec["disposition"] = (
+            "llm_decision_partially_blocked_by_lock_or_explicit_named"
+            if applied else
+            "llm_decision_blocked_by_lock_or_explicit_named")
+    elif rec["conflicts"]:
+        rec["disposition"] = (
+            "llm_decision_applied_conflicts_with_prior_named")
+    else:
+        rec["disposition"] = "llm_decision_applied_agrees_with_prior"
+    notes.append(
+        f"style/typology: LLM decided style={chosen['style_id']!r} "
+        f"typology={chosen['typology']!r} "
+        f"({choice.rationale}); final style={decision.style_id!r} "
+        f"typology={decision.typology!r} "
+        f"({rec['disposition']})")
+    return notes
 
 
 class ArchitectSession:
@@ -1306,7 +1463,20 @@ class ArchitectSession:
                         # (the composition channel, increment
                         # 139, is the credited one).
                         "gene_deepening_reports_uncredited":
-                            len(reports)})
+                            len(reports),
+                        # Increment 169: composition already
+                        # decided this building's style/typology;
+                        # a bespoke parti_decision is recorded
+                        # by name, never silently dropped or
+                        # applied over the composition.
+                        "parti_decision_not_applied": (
+                            getattr(translation,
+                                    "parti_decision", None)
+                            .to_dict()
+                            if getattr(translation,
+                                       "parti_decision",
+                                       None) is not None
+                            else None)})
                 decision.masterplan_building_programs = {
                     "schema":
                         "parti-masterplan-building-programs-v1",
@@ -1495,10 +1665,13 @@ class ArchitectSession:
                         "this session; LLM prompt carries no "
                         "iteration context (none invented)")
                 try:
+                    _prior_style_id = decision.style_id
                     _translation = translate_description(
                         brief.prompt, style_context=style_context,
                         site_strategy_context=site_strategy_context,
-                        iteration_context=iteration_context)
+                        iteration_context=iteration_context,
+                        parti_decision_context=(
+                            _parti_decision_context(decision)))
                     llm_prog, gaps = _translation
                     # Increment 103: a plain (program, gaps)
                     # tuple from a fake transport carries no
@@ -1508,6 +1681,35 @@ class ArchitectSession:
                         _translation, "gene_deepening_reports",
                         ()) or ())
                     prog = llm_prog
+                    # Increment 169: apply the model's own
+                    # style/typology decision (or name its
+                    # absence) before anything compiles.
+                    for _note in _apply_llm_parti_decision(
+                            decision,
+                            getattr(_translation,
+                                    "parti_decision", None)):
+                        decision.assumptions.append(_note)
+                    if decision.style_id != _prior_style_id:
+                        # Gene/iteration context supplied was for
+                        # the prior style; the chosen style's
+                        # genes were not in this call, so
+                        # self-reports cannot be credited and
+                        # the gap is named, not papered over.
+                        _supplied_partial_ids = []
+                        if decision.gene_selection is not None:
+                            decision.gene_selection[
+                                "consumed_for_final_style"] = False
+                        _gap = (
+                            "style genes: context supplied was "
+                            f"for prior style {_prior_style_id!r}; "
+                            "LLM chose style "
+                            f"{decision.style_id!r} whose genes "
+                            "were not supplied in this call -- "
+                            "gene self-reports not credited, "
+                            "next round supplies the chosen "
+                            "style's genes")
+                        decision.assumptions.append(_gap)
+                        decision.capability_gaps.append(_gap)
                     _llm_program_room_ids = [r.id for r in
                                              llm_prog.rooms]
                     _llm_program_adjacencies = {
@@ -1534,7 +1736,9 @@ class ArchitectSession:
                     _llm_gap_texts = [
                         text for g in gaps
                         for text in (g.detail, g.source_text)]
-                    decision.capability_gaps = [g.detail for g in gaps]
+                    decision.capability_gaps = (
+                        list(decision.capability_gaps)
+                        + [g.detail for g in gaps])
                     # The LLM program carries its own site; if it differs
                     # from the decision the brief determined, the scene
                     # follows the LLM, not the decision — name the gap.

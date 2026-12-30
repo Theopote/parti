@@ -94,6 +94,24 @@ class GeneDeepeningReport:
 
 
 @dataclass(frozen=True)
+class PartiDecisionChoice:
+    """LLM's style/typology choice for a single building
+    (increment 169). Shape-checked here; whether the ids are
+    known presets/typologies and whether locks or explicit
+    caller preferences block applying them is the architect
+    session's check, named in its receipt -- never silently
+    substituted here."""
+    style_id: str
+    typology: str
+    rationale: str
+
+    def to_dict(self) -> dict:
+        return {"style_id": self.style_id,
+                "typology": self.typology,
+                "rationale": self.rationale}
+
+
+@dataclass(frozen=True)
 class ProgramTranslation:
     """Result of parsing/translating one model output.
 
@@ -105,6 +123,7 @@ class ProgramTranslation:
     program: Program
     capability_gaps: list
     gene_deepening_reports: tuple = ()
+    parti_decision: object = None
 
     def __iter__(self):
         yield self.program
@@ -241,6 +260,16 @@ PROGRAM_JSON_SCHEMA = {
                 },
             },
         },
+        "parti_decision": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["style_id", "typology", "rationale"],
+            "properties": {
+                "style_id": {"type": "string"},
+                "typology": {"type": "string"},
+                "rationale": {"type": "string"},
+            },
+        },
         "gene_deepening_reports": {
             "type": "array",
             "items": {
@@ -307,6 +336,16 @@ Rules:
     invent a value silently.
 - If everything is expressible, capability_gaps is an empty list. An empty
   list while dropping a requirement is the one unforgivable failure.
+- parti_decision: include it ONLY when the system context below
+  supplies a style/typology catalogue and asks you to decide; then
+  it is REQUIRED and must name one catalogue style_id and one
+  catalogue typology with a one-or-two-sentence architectural
+  rationale in the user's language. Decide like an architect from
+  the brief (function, scale, site, stated character), not by
+  copying any prior/keyword guess the context shows for checking.
+  A locked or explicitly preferred value in that context is a hard
+  constraint: repeat it exactly. When no catalogue is supplied,
+  omit parti_decision entirely.
 - gene_deepening_reports is a self-report channel, not a score: include
   an entry ONLY for a partial style gene supplied in your context that
   you actually deepened through program choices in this output, citing
@@ -352,7 +391,8 @@ Rules:
 def build_messages(description: str,
                    style_context: Optional[str] = None,
                    site_strategy_context: Optional[str] = None,
-                   iteration_context: Optional[str] = None) -> list:
+                   iteration_context: Optional[str] = None,
+                   parti_decision_context: Optional[str] = None) -> list:
     """Messages for one translation. ``style_context`` is the style
     culture-gene brief (parti.style_genes.gene_brief) for the style
     the architect session resolved: design knowledge the model
@@ -371,6 +411,22 @@ def build_messages(description: str,
     instead of silently dropped.
     """
     system = SYSTEM_PROMPT
+    if parti_decision_context is not None:
+        if (not isinstance(parti_decision_context, str)
+                or not parti_decision_context.strip()):
+            raise ValueError(
+                "parti_decision_context must be a non-empty "
+                "string or None")
+        system += (
+            "\nStyle/typology decision catalogue follows. You, "
+            "the architect, decide style_id and typology for "
+            "this single building and return them in "
+            "parti_decision with your rationale; the keyword "
+            "prior shown is a check to disagree with by name "
+            "in the rationale when your judgement differs, "
+            "not an answer to copy. Locked/explicit values "
+            "are hard constraints.\n\n"
+            + parti_decision_context)
     if style_context is not None:
         if not isinstance(style_context, str) or not style_context.strip():
             raise ValueError(
@@ -434,7 +490,9 @@ def build_messages(description: str,
 # --------------------------------------------------------------------------
 
 _TOP_FIELDS = {"building_type", "site", "rooms", "corridor_width_m",
-               "capability_gaps", "gene_deepening_reports"}
+               "capability_gaps", "gene_deepening_reports",
+               "parti_decision"}
+_PARTI_DECISION_FIELDS = {"style_id", "typology", "rationale"}
 _REPORT_FIELDS = {"gene_id", "deepening", "program_evidence"}
 _SITE_FIELDS = {"width_m", "depth_m", "entrance_edge", "max_floors",
                 "floor_height_m"}
@@ -645,6 +703,24 @@ def _parse_gene_reports(raw, errors: list) -> list:
     return reports
 
 
+def _parse_parti_decision(raw, errors: list):
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        errors.append("parti_decision: must be an object")
+        return None
+    _unknown_fields(raw, _PARTI_DECISION_FIELDS,
+                    "parti_decision", errors)
+    style_id = _string(raw, "style_id", "parti_decision", errors)
+    typology = _string(raw, "typology", "parti_decision", errors)
+    rationale = _string(raw, "rationale", "parti_decision", errors)
+    if style_id and typology and rationale:
+        return PartiDecisionChoice(style_id=style_id,
+                                   typology=typology,
+                                   rationale=rationale)
+    return None
+
+
 def parse_program_json(text: str) -> ProgramTranslation:
     """Parse model output into a :class:`ProgramTranslation`
     (iterates as ``(Program, list[CapabilityGap])`` and carries
@@ -707,6 +783,8 @@ def parse_program_json(text: str) -> ProgramTranslation:
     gaps = _parse_gaps(data.get("capability_gaps"), errors)
     reports = _parse_gene_reports(
         data.get("gene_deepening_reports"), errors)
+    parti_decision = _parse_parti_decision(
+        data.get("parti_decision"), errors)
 
     if errors:
         raise ProgramParseError(errors)
@@ -720,7 +798,8 @@ def parse_program_json(text: str) -> ProgramTranslation:
         raise ProgramParseError(ir_errors)
     return ProgramTranslation(
         program=program, capability_gaps=gaps,
-        gene_deepening_reports=tuple(reports))
+        gene_deepening_reports=tuple(reports),
+        parti_decision=parti_decision)
 
 
 def to_building_plan(program: Program, capability_gaps: list) -> BuildingPlan:
@@ -1069,7 +1148,8 @@ def translate_description(description: str,
                           transport: Optional[Transport] = None,
                           style_context: Optional[str] = None,
                           site_strategy_context: Optional[str] = None,
-                          iteration_context: Optional[str] = None
+                          iteration_context: Optional[str] = None,
+                          parti_decision_context: Optional[str] = None
                           ) -> ProgramTranslation:
     """Translate a natural-language description into a
     :class:`ProgramTranslation` (iterates as
@@ -1088,7 +1168,8 @@ def translate_description(description: str,
                "messages": build_messages(
                    description, style_context,
                    site_strategy_context=site_strategy_context,
-                   iteration_context=iteration_context),
+                   iteration_context=iteration_context,
+                   parti_decision_context=parti_decision_context),
                "temperature": 0}
     send = transport if transport is not None else _urllib_transport
     response = send(cfg, payload)

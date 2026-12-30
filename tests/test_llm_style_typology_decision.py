@@ -1,0 +1,142 @@
+"""Increment 169: single-building style/typology by LLM decision.
+
+Fake provider only: proves the contract (catalogue supplied,
+choice applied, prior conflicts named, locks/explicit hard,
+absent/invalid named) -- not that a real model chooses well.
+The two intent misses (modern-office-5f, high-tech-office-tower)
+are the motivating cases; real-run verification waits for a key.
+"""
+import json
+import unittest
+from unittest import mock
+
+from parti import architect_agent as agent
+from parti.architect_agent import ArchitectSession, DesignBrief
+from parti.llm import (PartiDecisionChoice, ProgramParseError,
+                       build_messages, parse_program_json)
+
+PROGRAM = {
+    "building_type": "small_office",
+    "site": {"width_m": 40, "depth_m": 30, "max_floors": 5},
+    "rooms": [{"id": "office", "use": "office",
+               "target_area_m2": 200}],
+    "capability_gaps": [],
+}
+
+
+def fake(choice):
+    def _translate(prompt, **kw):
+        assert kw.get("parti_decision_context"), kw
+        assert "high_tech" in kw["parti_decision_context"]
+        assert "podium_tower" in kw["parti_decision_context"]
+        t = parse_program_json(json.dumps(PROGRAM))
+        t = type(t)(program=t.program,
+                    capability_gaps=t.capability_gaps,
+                    parti_decision=choice)
+        return t
+    return _translate
+
+
+class LlmStyleTypologyDecisionTests(unittest.TestCase):
+    def design(self, brief, choice, session=None):
+        session = session or ArchitectSession()
+        with mock.patch.object(agent, "translate_description",
+                               fake(choice)):
+            return session.design(brief)
+
+    def test_high_tech_choice_overrides_default_prior_named(self):
+        r = self.design(
+            DesignBrief(prompt="高技派办公塔楼", use_llm=True),
+            PartiDecisionChoice("high_tech", "podium_tower",
+                                "高技派塔楼以钢与玻璃幕墙表达"))
+        d = r.decision
+        self.assertEqual(d.style_id, "high_tech")
+        self.assertEqual(d.typology, "podium_tower")
+        rec = d.style_typology_decision
+        self.assertEqual(rec["prior"]["style_id"], "neo_chinese")
+        self.assertEqual(rec["prior"]["style_source"], "default")
+        self.assertEqual(rec["llm_decision"]["style_id"], "high_tech")
+        self.assertEqual(rec["disposition"],
+                         "llm_decision_applied_conflicts_with_prior_named")
+        self.assertTrue(any("disagrees with keyword prior" in c
+                            for c in rec["conflicts"]))
+        self.assertTrue(any("genes were not supplied" in a
+                            for a in d.assumptions))
+
+    def test_modern_office_typology_choice_applied(self):
+        r = self.design(
+            DesignBrief(prompt="现代办公楼，40x30米，5层",
+                        use_llm=True),
+            PartiDecisionChoice("neo_chinese", "podium_tower",
+                                "五层办公以裙房塔楼组织"))
+        self.assertEqual(r.decision.typology, "podium_tower")
+        rec = r.decision.style_typology_decision
+        self.assertEqual(rec["prior"]["typology"], "u_courtyard")
+        self.assertEqual(rec["prior"]["typology_source"], "default")
+
+    def test_lock_blocks_llm_value_named(self):
+        session = ArchitectSession()
+        session.lock("style_id", "style", "classical")
+        r = self.design(
+            DesignBrief(prompt="高技派办公塔楼", use_llm=True),
+            PartiDecisionChoice("high_tech", "podium_tower", "理由"),
+            session=session)
+        self.assertEqual(r.decision.style_id, "classical")
+        self.assertEqual(r.decision.typology, "podium_tower")
+        rec = r.decision.style_typology_decision
+        self.assertIn("blocked", rec["disposition"])
+        self.assertTrue(any("hard constraint" in c
+                            for c in rec["conflicts"]))
+
+    def test_explicit_preferred_blocks_llm_value_named(self):
+        r = self.design(
+            DesignBrief(prompt="办公楼", use_llm=True,
+                        preferred_typology="bar"),
+            PartiDecisionChoice("high_tech", "podium_tower", "理由"))
+        self.assertEqual(r.decision.typology, "bar")
+        self.assertEqual(r.decision.style_id, "high_tech")
+
+    def test_absent_decision_prior_retained_not_credited(self):
+        r = self.design(
+            DesignBrief(prompt="高技派办公塔楼", use_llm=True), None)
+        self.assertEqual(r.decision.style_id, "neo_chinese")
+        rec = r.decision.style_typology_decision
+        self.assertIsNone(rec["llm_decision"])
+        self.assertEqual(rec["disposition"],
+                         "llm_decision_absent_prior_retained_named")
+        self.assertTrue(any("NOT credited" in a
+                            for a in r.decision.assumptions))
+
+    def test_unknown_id_named_prior_retained(self):
+        r = self.design(
+            DesignBrief(prompt="办公楼", use_llm=True),
+            PartiDecisionChoice("invented_style", "podium_tower",
+                                "理由"))
+        self.assertNotEqual(r.decision.style_id, "invented_style")
+        rec = r.decision.style_typology_decision
+        self.assertEqual(rec["disposition"],
+                         "llm_decision_invalid_prior_retained_named")
+
+    def test_rule_path_receipt_prior_only(self):
+        r = ArchitectSession().design(
+            DesignBrief(prompt="高技派办公塔楼", use_llm=False))
+        rec = r.decision.style_typology_decision
+        self.assertEqual(rec["disposition"],
+                         "rule_prior_no_llm_consulted")
+        self.assertIsNone(rec["llm_decision"])
+
+    def test_parse_strict_and_prompt_contract(self):
+        bad = dict(PROGRAM, parti_decision={
+            "style_id": "high_tech", "typology": "bar",
+            "rationale": "x", "extra": 1})
+        with self.assertRaises(ProgramParseError):
+            parse_program_json(json.dumps(bad))
+        msgs = build_messages("办公楼",
+                              parti_decision_context="catalogue")
+        self.assertIn("parti_decision", msgs[0]["content"])
+        with self.assertRaises(ValueError):
+            build_messages("办公楼", parti_decision_context="  ")
+
+
+if __name__ == "__main__":
+    unittest.main()

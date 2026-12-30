@@ -134,7 +134,8 @@ class TestArchitectIterationReceipt(unittest.TestCase):
     def _fake(self, captured, side_effect=None):
         def fake(prompt, style_context=None,
                  site_strategy_context=None,
-                 iteration_context=None):
+                 iteration_context=None,
+                 parti_decision_context=None):  # inc.169
             captured["iteration_context"] = iteration_context
             if side_effect is not None:
                 raise side_effect
@@ -240,7 +241,8 @@ class TestCandidateSelectionCarry(unittest.TestCase):
 
         def fake(prompt, style_context=None,
                  site_strategy_context=None,
-                 iteration_context=None):
+                 iteration_context=None,
+                 parti_decision_context=None):  # inc.169
             captured["iteration_context"] = iteration_context
             return house(), []
 
@@ -356,7 +358,8 @@ class TestPartialFocusDisposition(unittest.TestCase):
         s, partial = self._session_with_partial()
         def fake(prompt, style_context=None,
                  site_strategy_context=None,
-                 iteration_context=None):
+                 iteration_context=None,
+                 parti_decision_context=None):  # inc.169
             self.assertIn("does not belong in capability_gaps",
                           iteration_context)
             return house(), []
@@ -386,7 +389,8 @@ class TestPartialFocusDisposition(unittest.TestCase):
             for gid in partial]
         def fake(prompt, style_context=None,
                  site_strategy_context=None,
-                 iteration_context=None):
+                 iteration_context=None,
+                 parti_decision_context=None):  # inc.169
             return house(), gaps
         with mock.patch.object(agent, "translate_description",
                                fake):
@@ -412,7 +416,8 @@ class TestPartialFocusDisposition(unittest.TestCase):
             d["basis"], "rule_planner_llm_not_consulted")
         def fake(prompt, style_context=None,
                  site_strategy_context=None,
-                 iteration_context=None):
+                 iteration_context=None,
+                 parti_decision_context=None):  # inc.169
             raise LlmConfigError("no key")
         with mock.patch.object(agent, "translate_description",
                                fake):

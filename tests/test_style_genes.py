@@ -246,7 +246,8 @@ class TestKyotoMachiyaGenes(unittest.TestCase):
 
         def fake_translate(prompt, style_context=None,
                            site_strategy_context=None,
-                           iteration_context=None):
+                           iteration_context=None,
+                 parti_decision_context=None):  # inc.169
             captured["style_context"] = style_context
             # Increment 91: no site_context in this brief, so no
             # site-strategy brief may be sent (None, not invented).

@@ -64,10 +64,12 @@ class TestArchitectPromptReceipt(unittest.TestCase):
 
         def fake(prompt, style_context=None,
                  site_strategy_context=None,
-                 iteration_context=None):
+                 iteration_context=None,
+                 parti_decision_context=None):  # inc.169
             captured["site_strategy_context"] = site_strategy_context
             captured["style_context"] = style_context
             captured["iteration_context"] = iteration_context
+            captured["parti_decision_context"] = parti_decision_context
             if side_effect is not None:
                 raise side_effect
             return house(), list(gaps or [])
