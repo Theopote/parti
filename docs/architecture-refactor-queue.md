@@ -37,6 +37,12 @@
   只调用它，接缝与阶段行为由 `tests/test_design_pipeline_stages.py`
   钉住；其余阶段（parse_brief/decide_parti/apply_locks/
   solve_layout/compile_scene/build_receipt）待逐个抽取。
+- **进展（增量 186）**：第二步已落地——disposition 回执段
+  （场地策略 attach + 增量 99/98/100 三回执，223 行）逐字
+  抽为 `ArchitectSession._build_disposition_receipts`，
+  LLM 跟踪本地量具名传入、无计算泄漏回 `design()`，实例锁
+  装饰器仍在 `design()` 上由接缝测试钉住；其余阶段待逐个
+  抽取，`design()` 本体仍约 1600 行。
 
 ### P1-3：面板状态同步去字符串化（消灭 `StartsWith("Compiled")`）
 - **现状核实**：`SPartiArchitectPanel::Tick()` 仍通过轮询 `Actor->LastStatusMessage.StartsWith(TEXT("Compiled")) || StartsWith(TEXT("Error:"))` 判断异步设计完成。

@@ -1,6 +1,7 @@
 """design() pipeline stages (architecture queue P1-2).
 
-Increment 185 extracts the first stage verbatim:
+Increment 185 extracts the first stage verbatim; increment 186
+extracts the disposition-receipts stage the same way:
 ``ArchitectSession._carry_session_context`` -- candidate-selection
 carry (increment 95), proposal-context carry (increment 84) and
 the rollback re-derivation note. These tests pin the seam (the
@@ -95,6 +96,60 @@ class TestCarrySessionContextSeam(unittest.TestCase):
                             for a in decision.assumptions))
         self.assertEqual(len(degs), 1)
         self.assertEqual(degs[0].kind, "capability_gap")
+
+
+class TestBuildDispositionReceiptsStage(unittest.TestCase):
+    def _run_stage(self, prompt="住宅", consulted=False,
+                   failed=False):
+        session = ArchitectSession("stage-test")
+        brief = DesignBrief(prompt=prompt)
+        decision = plan_from_brief(brief)
+        session._build_disposition_receipts(
+            brief, decision, [], None, "caller-stated",
+            consulted, failed, [], None, None, None)
+        return decision
+
+    def test_design_calls_stage_and_wording_lives_there(self):
+        design_src = inspect.getsource(ArchitectSession.design)
+        stage_src = inspect.getsource(
+            ArchitectSession._build_disposition_receipts)
+        self.assertIn("_build_disposition_receipts(", design_src)
+        # The instance-lock decorator stays on design(); the
+        # stage runs under it (increment 184) and must not
+        # steal it by insertion order.
+        self.assertTrue(design_src.startswith(
+            "    @_serialized_by_instance_lock"))
+        self.assertFalse(stage_src.startswith(
+            "    @_serialized_by_instance_lock"))
+        self.assertNotIn("gene conflict proposals:", design_src)
+        self.assertIn("gene conflict proposals:", stage_src)
+        self.assertIn("site strategy conflict/blocked entries:", stage_src)
+        self.assertIn("partial focus genes:", stage_src)
+
+    def test_rule_round_bases_named_not_consulted(self):
+        decision = self._run_stage()
+        self.assertEqual(
+            decision.site_strategy_disposition["basis"],
+            "no_site_context_no_strategies_supplied")
+        self.assertEqual(
+            decision.conflict_disposition["basis"],
+            "rule_planner_llm_not_consulted")
+        self.assertFalse(
+            decision.conflict_disposition["planner_consulted"])
+        self.assertEqual(
+            decision.partial_focus_disposition["basis"],
+            "no_previous_gene_audit_no_partial_focus")
+
+    def test_failed_llm_and_empty_prompt_bases_named(self):
+        decision = self._run_stage(failed=True)
+        self.assertEqual(
+            decision.conflict_disposition["basis"],
+            "llm_call_failed_rule_fallback_"
+            "did_not_consume_proposals")
+        decision = self._run_stage(prompt="")
+        self.assertEqual(
+            decision.conflict_disposition["basis"],
+            "empty_prompt_no_selection_supplied")
 
 
 if __name__ == "__main__":
