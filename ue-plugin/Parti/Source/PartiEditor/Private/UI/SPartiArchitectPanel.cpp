@@ -79,18 +79,21 @@ FReply SPartiArchitectPanel::OnToggleLanguageClicked()
 
 void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 {
-	for (const TCHAR* P : { TEXT("house"), TEXT("cafe"), TEXT("office"), TEXT("office2") })
-		ProgramOptions.Add(MakeShared<FString>(P));
-	for (const TCHAR* T : { TEXT("bar"), TEXT("l_wing"), TEXT("u_courtyard"), TEXT("o_courtyard"), TEXT("podium_tower"), TEXT("stepped_terrace") })
-		TypologyOptions.Add(MakeShared<FString>(T));
-	for (const TCHAR* S : { TEXT("neo_chinese"), TEXT("mediterranean_villa"), TEXT("kyoto_machiya"), TEXT("ando_concrete"), TEXT("classical"), TEXT("nordic_timber"), TEXT("high_tech"), TEXT("islamic_courtyard"), TEXT("gothic_stone"), TEXT("southeast_asian_tropical"), TEXT("art_deco_tower"), TEXT("brutalist_monolith"), TEXT("plain") })
-		StyleOptions.Add(MakeShared<FString>(S));
-	for (const TCHAR* LOpt : { TEXT("courtyard_complex"), TEXT("subdivision"), TEXT("street_block"), TEXT("hillside_cluster"), TEXT("single_plot") })
-		LayoutOptions.Add(MakeShared<FString>(LOpt));
-	for (const TCHAR* F : { TEXT("neo_chinese_courtyard_hall"), TEXT("cantilever_view_villa"), TEXT("twin_tower_skybridge") })
-		FormPresetOptions.Add(MakeShared<FString>(F));
-	for (const TCHAR* R : { TEXT("preset_default"), TEXT("flat"), TEXT("gable"), TEXT("hip"), TEXT("hip_gable"), TEXT("shed"), TEXT("pyramid"), TEXT("dome"), TEXT("barrel_vault"), TEXT("folded_plate") })
-		RoofFormOptions.Add(MakeShared<FString>(R));
+	// Increment 183: the six option lists come from the
+	// backend (/health panel_options, single source in the
+	// registries the handlers validate against); the C++
+	// copies are retired so they cannot drift. Until a
+	// health check lands, each list holds only its named
+	// offline default -- generation needs the backend
+	// anyway, and the status line says options are not
+	// loaded yet rather than presenting defaults as the
+	// full catalogue.
+	ProgramOptions.Add(MakeShared<FString>(TEXT("house")));
+	TypologyOptions.Add(MakeShared<FString>(TEXT("u_courtyard")));
+	StyleOptions.Add(MakeShared<FString>(TEXT("neo_chinese")));
+	LayoutOptions.Add(MakeShared<FString>(TEXT("courtyard_complex")));
+	FormPresetOptions.Add(MakeShared<FString>(TEXT("neo_chinese_courtyard_hall")));
+	RoofFormOptions.Add(MakeShared<FString>(TEXT("preset_default")));
 	for (const TCHAR* Prov : { TEXT("auto"), TEXT("deepseek"), TEXT("gemini"), TEXT("openai"), TEXT("anthropic"), TEXT("qwen"), TEXT("openrouter"), TEXT("ollama"), TEXT("openai_compatible") })
 		LlmProviderOptions.Add(MakeShared<FString>(Prov));
 	for (const TCHAR* UrlOpt : {
@@ -106,7 +109,7 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 		LlmBaseUrlOptions.Add(MakeShared<FString>(UrlOpt));
 
 	SelectedProgram = ProgramOptions[0];
-	SelectedTypology = TypologyOptions[2];      // u_courtyard
+	SelectedTypology = TypologyOptions[0];      // u_courtyard (offline default)
 	SelectedStyle = StyleOptions[0];            // neo_chinese
 	SelectedLayout = LayoutOptions[0];          // courtyard_complex
 	SelectedFormPreset = FormPresetOptions[0];  // neo_chinese_courtyard_hall
@@ -115,9 +118,10 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 	SelectedLlmBaseUrlOption = LlmBaseUrlOptions[0];
 	RefreshModelsForProvider(TEXT("auto"));
 
-	auto MakeCombo = [](const TArray<TSharedPtr<FString>>& Options, TSharedPtr<FString>& SelectedRef)
+	auto MakeCombo = [](const TArray<TSharedPtr<FString>>& Options, TSharedPtr<FString>& SelectedRef,
+		TSharedPtr<SComboBox<TSharedPtr<FString>>>& ComboRef)
 	{
-		return SNew(SComboBox<TSharedPtr<FString>>)
+		return SAssignNew(ComboRef, SComboBox<TSharedPtr<FString>>)
 			.OptionsSource(&Options)
 			.InitiallySelectedItem(SelectedRef)
 			.OnGenerateWidget_Lambda([](TSharedPtr<FString> Item)
@@ -290,10 +294,10 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
 							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Style:"), TEXT("风格:")); }) ]
-							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 8, 0)[ MakeCombo(StyleOptions, SelectedStyle) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 8, 0)[ MakeCombo(StyleOptions, SelectedStyle, StyleCombo) ]
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
 							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Program:"), TEXT("功能:")); }) ]
-							+ SHorizontalBox::Slot().FillWidth(0.75f)[ MakeCombo(ProgramOptions, SelectedProgram) ]
+							+ SHorizontalBox::Slot().FillWidth(0.75f)[ MakeCombo(ProgramOptions, SelectedProgram, ProgramCombo) ]
 						]
 
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
@@ -301,10 +305,10 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
 							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Typology:"), TEXT("体块类型:")); }) ]
-							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 8, 0)[ MakeCombo(TypologyOptions, SelectedTypology) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 8, 0)[ MakeCombo(TypologyOptions, SelectedTypology, TypologyCombo) ]
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
 							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Masterplan:"), TEXT("总图布局:")); }) ]
-							+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeCombo(LayoutOptions, SelectedLayout) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeCombo(LayoutOptions, SelectedLayout, LayoutCombo) ]
 						]
 
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 4)
@@ -355,10 +359,10 @@ void SPartiArchitectPanel::Construct(const FArguments& /*InArgs*/)
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
 							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Form Preset:"), TEXT("形体配方:")); }) ]
-							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)[ MakeCombo(FormPresetOptions, SelectedFormPreset) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)[ MakeCombo(FormPresetOptions, SelectedFormPreset, FormPresetCombo) ]
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
 							[ SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Roof:"), TEXT("屋顶:")); }) ]
-							+ SHorizontalBox::Slot().FillWidth(0.75f)[ MakeCombo(RoofFormOptions, SelectedRoofForm) ]
+							+ SHorizontalBox::Slot().FillWidth(0.75f)[ MakeCombo(RoofFormOptions, SelectedRoofForm, RoofFormCombo) ]
 						]
 
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
@@ -1311,17 +1315,81 @@ FReply SPartiArchitectPanel::OnSpawnOrSolveSitePolygonClicked()
 	return FReply::Handled();
 }
 
+void SPartiArchitectPanel::ApplyPanelOptions(const FPartiPanelOptions& Options)
+{
+	// Increment 183: backend lists replace the offline
+	// defaults. Selection is preserved by value; a value
+	// the backend no longer offers resets to the first
+	// option and is named, never silently swapped. An
+	// empty list (older backend) keeps the current list
+	// and is named by the health summary.
+	TArray<FString> ResetNotes;
+	auto ApplyList = [&ResetNotes](
+		const TCHAR* Name, const TArray<FString>& BackendList,
+		TArray<TSharedPtr<FString>>& PanelList,
+		TSharedPtr<FString>& Selected,
+		TSharedPtr<SComboBox<TSharedPtr<FString>>>& Combo)
+	{
+		if (BackendList.Num() == 0)
+		{
+			return;
+		}
+		const FString Previous = Selected.IsValid() ? *Selected : FString();
+		PanelList.Reset();
+		TSharedPtr<FString> Preserved;
+		for (const FString& Item : BackendList)
+		{
+			TSharedPtr<FString> Entry = MakeShared<FString>(Item);
+			if (Item == Previous)
+			{
+				Preserved = Entry;
+			}
+			PanelList.Add(Entry);
+		}
+		if (Preserved.IsValid())
+		{
+			Selected = Preserved;
+		}
+		else
+		{
+			Selected = PanelList[0];
+			ResetNotes.Add(FString::Printf(
+				TEXT("%s: '%s' not offered by backend, reset to '%s' (named)"),
+				Name, *Previous, **Selected));
+		}
+		if (Combo.IsValid())
+		{
+			Combo->RefreshOptions();
+		}
+	};
+	ApplyList(TEXT("programs"), Options.Programs, ProgramOptions, SelectedProgram, ProgramCombo);
+	ApplyList(TEXT("typologies"), Options.Typologies, TypologyOptions, SelectedTypology, TypologyCombo);
+	ApplyList(TEXT("styles"), Options.Styles, StyleOptions, SelectedStyle, StyleCombo);
+	ApplyList(TEXT("layouts"), Options.Layouts, LayoutOptions, SelectedLayout, LayoutCombo);
+	ApplyList(TEXT("form_presets"), Options.FormPresets, FormPresetOptions, SelectedFormPreset, FormPresetCombo);
+	ApplyList(TEXT("roof_forms"), Options.RoofForms, RoofFormOptions, SelectedRoofForm, RoofFormCombo);
+	if (ResetNotes.Num() > 0)
+	{
+		StatusText += TEXT(" | ") + FString::Join(ResetNotes, TEXT("; "));
+	}
+}
+
 FReply SPartiArchitectPanel::OnCheckBackendClicked()
 {
 	StatusText = bUseChinese ? TEXT("正在检查本地 Parti 后端连接...") : TEXT("Checking local Parti backend...");
 	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
 	FPartiBackendClient::RequestHealthCheck(
 		BackendUrl,
-		FOnPartiTextReceived::CreateLambda([WeakSelf](bool, const FString& Msg)
+		FOnPartiHealthReceived::CreateLambda(
+			[WeakSelf](bool bOk, const FString& Msg, const FPartiPanelOptions& Options)
 		{
 			if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
 			{
 				Self->StatusText = Msg;
+				if (bOk)
+				{
+					Self->ApplyPanelOptions(Options);
+				}
 			}
 		}));
 	return FReply::Handled();

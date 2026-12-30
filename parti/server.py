@@ -1181,6 +1181,29 @@ _FORM_PRESETS = {
     "neo_chinese_courtyard_hall": neo_chinese_courtyard_hall_recipe,
 }
 
+
+def panel_options() -> dict:
+    """Single source for the UE panel's dropdown options.
+
+    Increment 183 (external review, adopted 2026-12-30): the
+    panel used to hardcode these six lists in C++, a second
+    copy that drifts from the backend registries it selects
+    from. /health now serves them from the same registries
+    the handlers validate against, and the panel keeps only
+    named single-value offline defaults until a health check
+    replaces them. "preset_default" is the panel sentinel
+    for "no roof override" (the client omits roof_form);
+    it is named here so the sentinel has one definition.
+    """
+    return {
+        "programs": list(_EXAMPLES),
+        "typologies": list(TYPOLOGIES),
+        "styles": sorted(PRESETS),
+        "layouts": list(MASTERPLAN_LAYOUTS),
+        "form_presets": sorted(_FORM_PRESETS),
+        "roof_forms": ["preset_default", *ROOF_FORMS],
+    }
+
 # Derived from the registry (increment 172); kept as a name
 # for readers of the recipe parser.
 _FORM_NODE_FIELDS = set(
@@ -1729,6 +1752,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     "presets": sorted(PRESETS),
                     "typologies": list(TYPOLOGIES),
                     "layouts": list(MASTERPLAN_LAYOUTS),
+                    "panel_options": panel_options(),
+                    "panel_options_source": "backend_single_source",
                 })
                 return
             if route == "/v1/settings/llm":

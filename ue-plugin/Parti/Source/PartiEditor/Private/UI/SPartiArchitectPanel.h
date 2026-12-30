@@ -5,6 +5,7 @@
 #include "Widgets/Input/SComboBox.h"
 
 class APartiBuildingActor;
+struct FPartiPanelOptions;
 
 /** Dockable UE5 Slate panel for Parti Architect Studio (Bilingual ZH / EN). */
 class SPartiArchitectPanel : public SCompoundWidget
@@ -45,6 +46,12 @@ private:
 	FReply OnApplyLlmSettingsClicked(bool bClear);
 	FReply OnTestLlmConnectionClicked();
 	FReply OnBakeNaniteClicked();
+	// Increment 183: replace the six dropdown lists with
+	// the backend-served options, preserving each selection
+	// by value; a selection the backend no longer offers is
+	// reset to the first option and named in the status, an
+	// empty list keeps the offline default and is named.
+	void ApplyPanelOptions(const FPartiPanelOptions& Options);
 	void RefreshModelsForProvider(const FString& ProviderName);
 	void SelectProviderByName(const FString& ProviderName);
 	void SelectBaseUrlForProvider(const FString& ProviderName);
@@ -78,6 +85,12 @@ private:
 	TSharedPtr<FString> SelectedLlmProvider;
 	TSharedPtr<FString> SelectedLlmModel;
 	TSharedPtr<FString> SelectedLlmBaseUrlOption;
+	TSharedPtr<SComboBox<TSharedPtr<FString>>> ProgramCombo;
+	TSharedPtr<SComboBox<TSharedPtr<FString>>> TypologyCombo;
+	TSharedPtr<SComboBox<TSharedPtr<FString>>> StyleCombo;
+	TSharedPtr<SComboBox<TSharedPtr<FString>>> LayoutCombo;
+	TSharedPtr<SComboBox<TSharedPtr<FString>>> FormPresetCombo;
+	TSharedPtr<SComboBox<TSharedPtr<FString>>> RoofFormCombo;
 	TSharedPtr<SComboBox<TSharedPtr<FString>>> LlmProviderCombo;
 	TSharedPtr<SComboBox<TSharedPtr<FString>>> LlmModelCombo;
 	TSharedPtr<SComboBox<TSharedPtr<FString>>> LlmBaseUrlCombo;
@@ -94,7 +107,7 @@ private:
 	// StatusText naming every bad line and returns false so
 	// nothing is sent with a partial mapping.
 	bool ValidateExternalAssetMappingText();
-	FString StatusText = TEXT("就绪。请点击“检查连接”确认本地后端（127.0.0.1:18765）在线。");
+	FString StatusText = TEXT("就绪。下拉选项尚未从后端加载（当前仅离线默认单值）；请点击“检查连接”确认本地后端（127.0.0.1:18765）在线并加载选项。");
 	// Increment 165: proposals from the last critique,
 	// verbatim JSON array; applied one at a time, each
 	// only on an explicit confirm-button click. The

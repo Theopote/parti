@@ -85,7 +85,10 @@ class TestUEPluginContracts(unittest.TestCase):
             UE_PLUGIN / "Source" / "PartiCore" / "Private" / "Network"
             / "PartiBackendClient.cpp"
         ).read_text(encoding="utf-8")
-        self.assertIn('TEXT("subdivision")', panel_cpp)
+        # Increment 183: layout options (incl. subdivision)
+        # come from the backend panel_options, not a C++ list.
+        self.assertIn("ApplyPanelOptions", panel_cpp)
+        self.assertIn('TEXT("layouts")', client_cpp)
         self.assertIn("OnCompileFormRecipeClicked", panel_cpp)
         self.assertIn("OnCycleCameraViewClicked", panel_cpp)
         self.assertIn("OnToggleLanguageClicked", panel_cpp)

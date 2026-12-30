@@ -535,29 +535,82 @@ void FPartiBackendClient::RequestMasterplan(
 
 void FPartiBackendClient::RequestHealthCheck(
 	const FString& BackendUrl,
-	FOnPartiTextReceived OnComplete)
+	FOnPartiHealthReceived OnComplete)
 {
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/health"));
 	Req->SetVerb(TEXT("GET"));
 	Req->OnProcessRequestComplete().BindLambda(
 		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
 		{
+			const FPartiPanelOptions NoOptions;
 			if (!bOk || !Resp.IsValid() || Resp->GetResponseCode() >= 300)
 			{
-				Callback.ExecuteIfBound(false, TEXT("Offline — click 'Start Local Backend' or run: python -m parti --serve 18765"));
+				Callback.ExecuteIfBound(false, TEXT("Offline — click 'Start Local Backend' or run: python -m parti --serve 18765"), NoOptions);
 				return;
 			}
 			TSharedPtr<FJsonObject> Root;
 			if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Resp->GetContentAsString()), Root) && Root.IsValid())
 			{
 				const bool bLlm = Root->GetBoolField(TEXT("llm_configured"));
-				Callback.ExecuteIfBound(true, FString::Printf(
+				// Increment 183: panel options from the backend
+				// registries. A missing or malformed list stays
+				// empty and is named in the summary; the panel
+				// keeps its offline default for that list.
+				FPartiPanelOptions Options;
+				TArray<FString> MissingLists;
+				const TSharedPtr<FJsonObject>* OptionsObj = nullptr;
+				if (Root->TryGetObjectField(TEXT("panel_options"), OptionsObj)
+					&& OptionsObj && (*OptionsObj).IsValid())
+				{
+					auto ReadList = [&OptionsObj, &MissingLists](
+						const TCHAR* Field, TArray<FString>& Out)
+					{
+						const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+						if (!(*OptionsObj)->TryGetArrayField(Field, Arr) || !Arr)
+						{
+							MissingLists.Add(Field);
+							return;
+						}
+						for (const TSharedPtr<FJsonValue>& V : *Arr)
+						{
+							FString Item;
+							if (V.IsValid() && V->TryGetString(Item)
+								&& !Item.IsEmpty())
+							{
+								Out.Add(Item);
+							}
+						}
+						if (Out.Num() == 0)
+						{
+							MissingLists.Add(Field);
+						}
+					};
+					ReadList(TEXT("programs"), Options.Programs);
+					ReadList(TEXT("typologies"), Options.Typologies);
+					ReadList(TEXT("styles"), Options.Styles);
+					ReadList(TEXT("layouts"), Options.Layouts);
+					ReadList(TEXT("form_presets"), Options.FormPresets);
+					ReadList(TEXT("roof_forms"), Options.RoofForms);
+				}
+				else
+				{
+					MissingLists.Add(TEXT("panel_options"));
+				}
+				FString Summary = FString::Printf(
 					TEXT("Connected (Hybrid v%s | Planner: %s)"),
 					*Root->GetStringField(TEXT("hybrid_schema_version")),
-					bLlm ? TEXT("BYOK LLM Active") : TEXT("Deterministic Rule Planner")));
+					bLlm ? TEXT("BYOK LLM Active") : TEXT("Deterministic Rule Planner"));
+				Summary += MissingLists.Num() == 0
+					? TEXT(" | Panel options: backend")
+					: FString::Printf(
+						TEXT(" | Panel options not provided by backend: %s (offline defaults kept, named)"),
+						*FString::Join(MissingLists, TEXT(", ")));
+				Callback.ExecuteIfBound(true, Summary, Options);
 				return;
 			}
-			Callback.ExecuteIfBound(true, TEXT("Connected."));
+			Callback.ExecuteIfBound(true,
+				TEXT("Connected. | Panel options not provided by backend: panel_options (offline defaults kept, named)"),
+				NoOptions);
 		});
 	Req->ProcessRequest();
 }

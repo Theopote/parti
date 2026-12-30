@@ -7,6 +7,21 @@
 
 DECLARE_DELEGATE_ThreeParams(FOnPartiSceneReceived, bool /*bSuccess*/, const FPartiHybridScene& /*Scene*/, const FString& /*ErrorMessage*/);
 DECLARE_DELEGATE_TwoParams(FOnPartiTextReceived, bool /*bSuccess*/, const FString& /*SummaryText*/);
+/** Increment 183: panel dropdown options served by /health
+ *  from the backend registries (single source; the panel no
+ *  longer hardcodes these lists). An empty array means the
+ *  backend did not provide that list -- the panel keeps its
+ *  named offline default and says so, never invents options. */
+struct FPartiPanelOptions
+{
+	TArray<FString> Programs;
+	TArray<FString> Typologies;
+	TArray<FString> Styles;
+	TArray<FString> Layouts;
+	TArray<FString> FormPresets;
+	TArray<FString> RoofForms;
+};
+DECLARE_DELEGATE_ThreeParams(FOnPartiHealthReceived, bool /*bSuccess*/, const FString& /*SummaryText*/, const FPartiPanelOptions& /*Options*/);
 /** Increment 165: critique report text plus the proposals array
  *  serialized verbatim (empty when the response carried no
  *  proposals field -- named in the text, never silently
@@ -118,7 +133,7 @@ public:
 
 	static void RequestHealthCheck(
 		const FString& BackendUrl,
-		FOnPartiTextReceived OnComplete);
+		FOnPartiHealthReceived OnComplete);
 
 	static void RequestRollback(
 		const FString& BackendUrl,
