@@ -2,7 +2,9 @@
 
 Increment 185 extracts the first stage verbatim; increment 186
 extracts the disposition-receipts stage the same way; increment
-187 extracts the finalize stage (critique/audit/snapshot):
+187 extracts the finalize stage (critique/audit/snapshot);
+increment 188 extracts the single-building plan/solve/compile
+branch as ``_plan_single_building``:
 ``ArchitectSession._carry_session_context`` -- candidate-selection
 carry (increment 95), proposal-context carry (increment 84) and
 the rollback re-derivation note. These tests pin the seam (the
@@ -197,6 +199,52 @@ class TestFinalizeDesignStage(unittest.TestCase):
         self.assertEqual(result.version, 1)
         self.assertEqual(len(session.snapshots), 1)
         self.assertTrue(result.scene.scene_name)
+
+
+class TestPlanSingleBuildingStage(unittest.TestCase):
+    def test_design_calls_stage_and_wording_lives_there(self):
+        design_src = inspect.getsource(ArchitectSession.design)
+        stage_src = inspect.getsource(
+            ArchitectSession._plan_single_building)
+        self.assertIn("_plan_single_building(", design_src)
+        self.assertTrue(design_src.startswith(
+            "    @_serialized_by_instance_lock"))
+        self.assertFalse(stage_src.startswith(
+            "    @_serialized_by_instance_lock"))
+        self.assertNotIn("example program; only", design_src)
+        self.assertIn("example program; only", stage_src)
+        self.assertIn("solve_typology(", stage_src)
+        self.assertIn("compile_typology_hybrid(", stage_src)
+
+    def test_rule_stage_returns_named_tracking_defaults(self):
+        session = ArchitectSession("stage-test")
+        brief = DesignBrief(prompt="住宅", use_llm=False)
+        decision = plan_from_brief(brief)
+        degs = []
+        out = session._plan_single_building(
+            brief, decision, degs, None, "caller-stated",
+            "balanced")
+        self.assertTrue(out["scene"].scene_name)
+        self.assertIsInstance(out["metrics_summary"], dict)
+        self.assertFalse(out["_llm_consulted"])
+        self.assertFalse(out["_llm_attempt_failed"])
+        self.assertEqual(out["_llm_gap_texts"], [])
+        self.assertIsNone(out["_llm_program_room_ids"])
+        # Entrance resolved from the program, named as such.
+        self.assertIsNotNone(out["entrance_for_strategy"])
+        self.assertEqual(out["entrance_source"],
+                         "program entrance edge")
+
+    def test_caller_entrance_kept_named_caller_stated(self):
+        session = ArchitectSession("stage-test")
+        brief = DesignBrief(prompt="住宅", use_llm=False,
+                            entrance_edge="south")
+        decision = plan_from_brief(brief)
+        out = session._plan_single_building(
+            brief, decision, [], "south", "caller-stated",
+            "balanced")
+        self.assertEqual(out["entrance_for_strategy"], "south")
+        self.assertEqual(out["entrance_source"], "caller-stated")
 
 
 if __name__ == "__main__":

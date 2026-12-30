@@ -2141,6 +2141,382 @@ class ArchitectSession:
             degradations=degs,
         )
 
+    def _plan_single_building(
+            self, brief, decision, degs, entrance_for_strategy,
+            entrance_source, _solver_strategy):
+        """Design pipeline stage: single-building plan/solve/compile.
+
+        Increment 188 (architecture queue P1-2, fourth step):
+        extracted verbatim from design()'s non-masterplan branch --
+        LLM translation (or named rule fallback), typology solve
+        and hybrid compile. Mutates ``decision`` and ``degs``;
+        behaviour and wording are unchanged, only the seam is
+        new. The LLM-tracking locals the later stages consume are
+        returned by name in a dict (defaults identical to the
+        ones design() initialised before the branch); scene,
+        metrics and the entrance resolution ride along. Runs
+        under design()'s instance lock; no lock of its own.
+        """
+        _gene_selection_obj = None
+        _llm_consulted = False
+        _llm_attempt_failed = False
+        _llm_gap_texts: list = []
+        _llm_gene_reports: list = []
+        _supplied_partial_ids = None
+        _llm_program_room_ids = None
+        _llm_program_adjacencies = None
+        _llm_program_daylight = None
+        _llm_program_areas = None
+        _llm_program_floors = None
+        _llm_program_entrance_edge = None
+        _llm_program_site = None
+        _site_prompt_entries = None
+
+        prog: Optional[Program] = None
+        should_llm = brief.use_llm if brief.use_llm is not None else llm_configured()
+        if should_llm and not brief.prompt.strip():
+            degs.append(Degradation(
+                "capability_gap", "llm_planner",
+                "LLM planning requested but prompt is empty; "
+                "deterministic rule planner used"))
+        if should_llm and brief.prompt.strip():
+            # Style culture genes for the resolved style go
+            # into the LLM prompt as design knowledge; styles
+            # without a gene set say so instead of borrowing
+            # another style's. Recorded either way so the
+            # decision shows what the AI architect consulted.
+            # Increment 89: retrieve the intent-relevant gene
+            # subset instead of stuffing the whole set; the
+            # brief names withheld genes and any conflict
+            # proposals, which are never auto-arbitrated.
+            selection = select_genes_for_intent(
+                decision.style_id, brief.prompt)
+            _gene_selection_obj = selection
+            if selection is not None:
+                _supplied_partial_ids = [
+                    g.id for g in selection.selected
+                    if g.capability == "partial"]
+            if selection is not None:
+                style_context = selection.brief
+                decision.gene_selection = selection.to_dict()
+                decision.assumptions.append(
+                    f"style genes: {selection.gene_set} "
+                    f"intent-retrieved subset "
+                    f"({len(selection.selected)} of "
+                    f"{len(selection.selected) + len(selection.not_selected_ids)} "
+                    f"genes, {len(style_context)} chars) "
+                    f"supplied to the LLM prompt for style "
+                    f"{decision.style_id!r}; not selected: "
+                    f"{list(selection.not_selected_ids)}; "
+                    f"{len(selection.conflicts)} conflict "
+                    f"proposal(s) left unresolved for explicit "
+                    f"choice")
+            else:
+                style_context = None
+                decision.assumptions.append(
+                    f"style genes: no gene set yet for style "
+                    f"{decision.style_id!r}; LLM prompt carries "
+                    f"no style culture context")
+            # Increment 91: site strategies go into the LLM
+            # prompt as receipt-cited design knowledge, not
+            # only into the post-hoc decision record. Derived
+            # pre-LLM from caller-stated facts only; the
+            # entrance edge is the caller's if stated, else
+            # honestly unknown here (the program's edge is
+            # only known after translation, and the final
+            # receipt re-derives with it -- named, not hidden).
+            site_strategy_context = None
+            if brief.site_context is not None:
+                pre = derive_site_strategies(
+                    brief.site_context,
+                    neighbors=brief.site_neighbors,
+                    entrance_edge=brief.entrance_edge,
+                    view_compass=brief.view_compass,
+                    terrain_drop_m=brief.terrain_drop_m,
+                    terrain_high_edge=brief.terrain_high_edge)
+                site_strategy_context = strategy_brief(pre)
+                _site_prompt_entries = list(pre.strategies)
+                by_status = {
+                    st: [e.id for e in pre.strategies
+                         if e.status == st]
+                    for st in ("proposed", "conflict",
+                               "blocked")}
+                decision.site_strategy_prompt = {
+                    "supplied_to_llm_prompt": True,
+                    "chars": len(site_strategy_context),
+                    "strategy_ids_by_status": by_status,
+                    "entrance_edge_used": brief.entrance_edge,
+                    "entrance_source": (
+                        "caller-stated"
+                        if brief.entrance_edge is not None
+                        else "not stated before LLM call"),
+                    "note": ("final decision.site_strategies "
+                             "is re-derived after compilation "
+                             "and may differ if the program "
+                             "entrance edge differs from the "
+                             "one used here; conflict/blocked "
+                             "entries were not auto-resolved"),
+                }
+                decision.assumptions.append(
+                    f"site strategies: {len(pre.strategies)} "
+                    f"entr"
+                    f"{'y' if len(pre.strategies) == 1 else 'ies'} "
+                    f"({len(site_strategy_context)} chars, "
+                    f"proposed {len(by_status['proposed'])}/"
+                    f"conflict {len(by_status['conflict'])}/"
+                    f"blocked {len(by_status['blocked'])}) "
+                    f"supplied to the LLM prompt with basis "
+                    f"and not_claimed; entrance edge "
+                    f"{brief.entrance_edge!r} "
+                    f"({decision.site_strategy_prompt['entrance_source']})")
+            else:
+                decision.assumptions.append(
+                    "site strategies: no site_context supplied; "
+                    "LLM prompt carries no site-strategy "
+                    "context (none invented)")
+            # Increment 92: previous-round memory (gene
+            # audit proposal context + candidate selection)
+            # goes into the prompt trimmed by the intent
+            # subset, with a receipt -- it used to stop at
+            # the decision record the LLM never reads.
+            selected_gene_ids = (
+                decision.gene_selection["selected_ids"]
+                if decision.gene_selection is not None
+                else None)
+            iteration_context, iteration_receipt = (
+                iteration_brief(
+                    decision.proposal_context,
+                    decision.candidate_comparison,
+                    current_style_id=decision.style_id,
+                    selected_gene_ids=selected_gene_ids,
+                    candidate_source=(
+                        decision
+                        .candidate_comparison_source)))
+            if iteration_receipt is not None:
+                decision.iteration_context_prompt = (
+                    iteration_receipt)
+                decision.assumptions.append(
+                    "iteration context: "
+                    f"{iteration_receipt['sources']} "
+                    f"({iteration_receipt['chars']} chars) "
+                    "supplied to the LLM prompt trimmed by "
+                    "the intent subset; gap genes in full, "
+                    "expressed ids and candidate metrics "
+                    "withheld to the decision record")
+            else:
+                decision.assumptions.append(
+                    "iteration context: no previous gene "
+                    "audit and no candidate selection in "
+                    "this session; LLM prompt carries no "
+                    "iteration context (none invented)")
+            try:
+                _prior_style_id = decision.style_id
+                _translation = translate_description(
+                    brief.prompt, style_context=style_context,
+                    site_strategy_context=site_strategy_context,
+                    iteration_context=iteration_context,
+                    parti_decision_context=(
+                        _parti_decision_context(decision)))
+                llm_prog, gaps = _translation
+                # Increment 103: a plain (program, gaps)
+                # tuple from a fake transport carries no
+                # reports -- recorded as no claim made,
+                # never invented.
+                _llm_gene_reports = list(getattr(
+                    _translation, "gene_deepening_reports",
+                    ()) or ())
+                prog = llm_prog
+                # Increment 169: apply the model's own
+                # style/typology decision (or name its
+                # absence) before anything compiles.
+                for _note in _apply_llm_parti_decision(
+                        decision,
+                        getattr(_translation,
+                                "parti_decision", None),
+                        getattr(_translation,
+                                "parti_decision_errors",
+                                ()) or ()):
+                    decision.assumptions.append(_note)
+                if decision.style_id != _prior_style_id:
+                    # Gene/iteration context supplied was for
+                    # the prior style; the chosen style's
+                    # genes were not in this call, so
+                    # self-reports cannot be credited and
+                    # the gap is named, not papered over.
+                    _supplied_partial_ids = []
+                    if decision.gene_selection is not None:
+                        decision.gene_selection[
+                            "consumed_for_final_style"] = False
+                    _gap = (
+                        "style genes: full brief supplied was "
+                        f"for prior style {_prior_style_id!r}; "
+                        "LLM chose style "
+                        f"{decision.style_id!r} -- only its "
+                        "compact gene index (names/dimension/"
+                        "capability, increment 176) was in "
+                        "this call, its full genes were not "
+                        "supplied in this call -- "
+                        "gene self-reports not credited, "
+                        "next round supplies the chosen "
+                        "style's genes")
+                    decision.assumptions.append(_gap)
+                    decision.add_capability_gap(
+                        "style_genes_not_supplied_for_"
+                        "llm_chosen_style", _gap)
+                _llm_program_room_ids = [r.id for r in
+                                         llm_prog.rooms]
+                _llm_program_adjacencies = {
+                    r.id: list(r.adjacent_to)
+                    for r in llm_prog.rooms}
+                _llm_program_daylight = {
+                    r.id: r.needs_daylight
+                    for r in llm_prog.rooms}
+                _llm_program_areas = {
+                    r.id: r.target_area_m2
+                    for r in llm_prog.rooms}
+                _llm_program_floors = {
+                    r.id: r.floor
+                    for r in llm_prog.rooms}
+                _llm_program_entrance_edge = (
+                    llm_prog.site.entrance_edge)
+                _llm_program_site = {
+                    "width_m": llm_prog.site.width_m,
+                    "depth_m": llm_prog.site.depth_m,
+                    "max_floors":
+                        llm_prog.site.max_floors}
+                decision.source = "llm_planner"
+                _llm_consulted = True
+                _llm_gap_texts = [
+                    text for g in gaps
+                    for text in (g.detail, g.source_text)]
+                for g in gaps:
+                    decision.add_capability_gap(
+                        g.kind.value, g.detail,
+                        scope="single_building")
+                # The LLM program carries its own site; if it differs
+                # from the decision the brief determined, the scene
+                # follows the LLM, not the decision — name the gap.
+                site = prog.site
+                if (abs(site.width_m - decision.site_width_m) > 0.01
+                        or abs(site.depth_m - decision.site_depth_m) > 0.01
+                        or site.max_floors != decision.max_floors):
+                    note = (
+                        f"llm program site {site.width_m:g}x"
+                        f"{site.depth_m:g}m/{site.max_floors}F differs "
+                        f"from decision site {decision.site_width_m:g}x"
+                        f"{decision.site_depth_m:g}m/"
+                        f"{decision.max_floors}F; scene built on the "
+                        "LLM program site")
+                    decision.assumptions.append(note)
+                    decision.add_capability_gap(
+                        "llm_program_site_differs_from_decision",
+                        note)
+                decision.assumptions.append(
+                    "program: LLM-translated program used; example "
+                    f"program {decision.example_program!r} not built")
+                for g in gaps:
+                    degs.append(Degradation("capability_gap", "llm_planner", g.detail))
+            except (LlmConfigError, LlmTransportError, ProgramParseError) as exc:
+                _llm_attempt_failed = True
+                degs.append(Degradation(
+                    "capability_gap", "llm_planner",
+                    f"LLM planning unavailable ({exc}); fell back to deterministic rule_planner"))
+                if decision.gene_selection is not None:
+                    # Same honesty as the other prompt
+                    # receipts (increment 97): the gene subset
+                    # reached the attempted LLM call only; the
+                    # fallback did not consume it.
+                    decision.gene_selection[
+                        "consumed_by_fallback"] = False
+                    decision.assumptions.append(
+                        "style genes: subset was supplied to "
+                        "the attempted LLM call only; the "
+                        "rule-planner fallback did not "
+                        "consume it")
+                if decision.site_strategy_prompt is not None:
+                    # The brief reached the attempted LLM call
+                    # only; the fallback did not consume it.
+                    decision.site_strategy_prompt[
+                        "consumed_by_fallback"] = False
+                    decision.assumptions.append(
+                        "site strategies: brief was supplied "
+                        "to the attempted LLM call only; the "
+                        "rule-planner fallback did not "
+                        "consume it")
+                if decision.iteration_context_prompt is not None:
+                    decision.iteration_context_prompt[
+                        "consumed_by_fallback"] = False
+                    decision.assumptions.append(
+                        "iteration context: brief was "
+                        "supplied to the attempted LLM call "
+                        "only; the rule-planner fallback "
+                        "did not consume it")
+                _gene_index = (
+                    decision.style_typology_decision or {}
+                ).get("gene_index")
+                if _gene_index is not None:
+                    _gene_index["consumed_by_fallback"] = False
+                    decision.assumptions.append(
+                        "style gene index: supplied to the "
+                        "attempted LLM call only; the "
+                        "rule-planner fallback did not "
+                        "consume it")
+                _typology_cat = (
+                    decision.style_typology_decision or {}
+                ).get("typology_catalogue")
+                if _typology_cat is not None:
+                    _typology_cat["consumed_by_fallback"] = False
+                    decision.assumptions.append(
+                        "typology catalogue: supplied to the "
+                        "attempted LLM call only; the "
+                        "rule-planner fallback did not "
+                        "consume it")
+
+        if prog is None:
+            prog = _example_program(decision)
+            decision.assumptions.append(
+                f"program: rooms, entrance edge "
+                f"({prog.site.entrance_edge}), floor height "
+                f"({prog.site.floor_height_m:g}m), corridor width "
+                f"and stair core inherited from the "
+                f"{decision.example_program!r} example program; only "
+                "site size and floor cap come from the brief")
+        if entrance_for_strategy is None:
+            entrance_for_strategy = prog.site.entrance_edge
+            entrance_source = "program entrance edge"
+        tp = solve_typology(prog, typology=decision.typology,
+                            seed=brief.seed,
+                            strategy=_solver_strategy)
+        scene = compile_typology_hybrid(
+            tp, dna=PRESETS[decision.style_id],
+            scene_name=f"parti_{decision.typology}_{decision.style_id}",
+            external_asset_mapping=brief.external_asset_mapping,
+        )
+        degs.extend(scene.degradations)
+        metrics_summary = asdict(tp.metrics)
+        return {
+            "scene": scene,
+            "metrics_summary": metrics_summary,
+            "entrance_for_strategy": entrance_for_strategy,
+            "entrance_source": entrance_source,
+            "_gene_selection_obj": _gene_selection_obj,
+            "_llm_consulted": _llm_consulted,
+            "_llm_attempt_failed": _llm_attempt_failed,
+            "_llm_gap_texts": _llm_gap_texts,
+            "_llm_gene_reports": _llm_gene_reports,
+            "_supplied_partial_ids": _supplied_partial_ids,
+            "_llm_program_room_ids": _llm_program_room_ids,
+            "_llm_program_adjacencies": _llm_program_adjacencies,
+            "_llm_program_daylight": _llm_program_daylight,
+            "_llm_program_areas": _llm_program_areas,
+            "_llm_program_floors": _llm_program_floors,
+            "_llm_program_entrance_edge":
+                _llm_program_entrance_edge,
+            "_llm_program_site": _llm_program_site,
+            "_site_prompt_entries": _site_prompt_entries,
+        }
+
+
     @_serialized_by_instance_lock
     def design(self, brief: DesignBrief,
                _rollback_of: Optional[DesignSnapshot] = None,
@@ -2879,328 +3255,31 @@ class ArchitectSession:
             degs.extend(scene.degradations)
             metrics_summary = asdict(mp.metrics)
         else:
-            prog: Optional[Program] = None
-            should_llm = brief.use_llm if brief.use_llm is not None else llm_configured()
-            if should_llm and not brief.prompt.strip():
-                degs.append(Degradation(
-                    "capability_gap", "llm_planner",
-                    "LLM planning requested but prompt is empty; "
-                    "deterministic rule planner used"))
-            if should_llm and brief.prompt.strip():
-                # Style culture genes for the resolved style go
-                # into the LLM prompt as design knowledge; styles
-                # without a gene set say so instead of borrowing
-                # another style's. Recorded either way so the
-                # decision shows what the AI architect consulted.
-                # Increment 89: retrieve the intent-relevant gene
-                # subset instead of stuffing the whole set; the
-                # brief names withheld genes and any conflict
-                # proposals, which are never auto-arbitrated.
-                selection = select_genes_for_intent(
-                    decision.style_id, brief.prompt)
-                _gene_selection_obj = selection
-                if selection is not None:
-                    _supplied_partial_ids = [
-                        g.id for g in selection.selected
-                        if g.capability == "partial"]
-                if selection is not None:
-                    style_context = selection.brief
-                    decision.gene_selection = selection.to_dict()
-                    decision.assumptions.append(
-                        f"style genes: {selection.gene_set} "
-                        f"intent-retrieved subset "
-                        f"({len(selection.selected)} of "
-                        f"{len(selection.selected) + len(selection.not_selected_ids)} "
-                        f"genes, {len(style_context)} chars) "
-                        f"supplied to the LLM prompt for style "
-                        f"{decision.style_id!r}; not selected: "
-                        f"{list(selection.not_selected_ids)}; "
-                        f"{len(selection.conflicts)} conflict "
-                        f"proposal(s) left unresolved for explicit "
-                        f"choice")
-                else:
-                    style_context = None
-                    decision.assumptions.append(
-                        f"style genes: no gene set yet for style "
-                        f"{decision.style_id!r}; LLM prompt carries "
-                        f"no style culture context")
-                # Increment 91: site strategies go into the LLM
-                # prompt as receipt-cited design knowledge, not
-                # only into the post-hoc decision record. Derived
-                # pre-LLM from caller-stated facts only; the
-                # entrance edge is the caller's if stated, else
-                # honestly unknown here (the program's edge is
-                # only known after translation, and the final
-                # receipt re-derives with it -- named, not hidden).
-                site_strategy_context = None
-                if brief.site_context is not None:
-                    pre = derive_site_strategies(
-                        brief.site_context,
-                        neighbors=brief.site_neighbors,
-                        entrance_edge=brief.entrance_edge,
-                        view_compass=brief.view_compass,
-                        terrain_drop_m=brief.terrain_drop_m,
-                        terrain_high_edge=brief.terrain_high_edge)
-                    site_strategy_context = strategy_brief(pre)
-                    _site_prompt_entries = list(pre.strategies)
-                    by_status = {
-                        st: [e.id for e in pre.strategies
-                             if e.status == st]
-                        for st in ("proposed", "conflict",
-                                   "blocked")}
-                    decision.site_strategy_prompt = {
-                        "supplied_to_llm_prompt": True,
-                        "chars": len(site_strategy_context),
-                        "strategy_ids_by_status": by_status,
-                        "entrance_edge_used": brief.entrance_edge,
-                        "entrance_source": (
-                            "caller-stated"
-                            if brief.entrance_edge is not None
-                            else "not stated before LLM call"),
-                        "note": ("final decision.site_strategies "
-                                 "is re-derived after compilation "
-                                 "and may differ if the program "
-                                 "entrance edge differs from the "
-                                 "one used here; conflict/blocked "
-                                 "entries were not auto-resolved"),
-                    }
-                    decision.assumptions.append(
-                        f"site strategies: {len(pre.strategies)} "
-                        f"entr"
-                        f"{'y' if len(pre.strategies) == 1 else 'ies'} "
-                        f"({len(site_strategy_context)} chars, "
-                        f"proposed {len(by_status['proposed'])}/"
-                        f"conflict {len(by_status['conflict'])}/"
-                        f"blocked {len(by_status['blocked'])}) "
-                        f"supplied to the LLM prompt with basis "
-                        f"and not_claimed; entrance edge "
-                        f"{brief.entrance_edge!r} "
-                        f"({decision.site_strategy_prompt['entrance_source']})")
-                else:
-                    decision.assumptions.append(
-                        "site strategies: no site_context supplied; "
-                        "LLM prompt carries no site-strategy "
-                        "context (none invented)")
-                # Increment 92: previous-round memory (gene
-                # audit proposal context + candidate selection)
-                # goes into the prompt trimmed by the intent
-                # subset, with a receipt -- it used to stop at
-                # the decision record the LLM never reads.
-                selected_gene_ids = (
-                    decision.gene_selection["selected_ids"]
-                    if decision.gene_selection is not None
-                    else None)
-                iteration_context, iteration_receipt = (
-                    iteration_brief(
-                        decision.proposal_context,
-                        decision.candidate_comparison,
-                        current_style_id=decision.style_id,
-                        selected_gene_ids=selected_gene_ids,
-                        candidate_source=(
-                            decision
-                            .candidate_comparison_source)))
-                if iteration_receipt is not None:
-                    decision.iteration_context_prompt = (
-                        iteration_receipt)
-                    decision.assumptions.append(
-                        "iteration context: "
-                        f"{iteration_receipt['sources']} "
-                        f"({iteration_receipt['chars']} chars) "
-                        "supplied to the LLM prompt trimmed by "
-                        "the intent subset; gap genes in full, "
-                        "expressed ids and candidate metrics "
-                        "withheld to the decision record")
-                else:
-                    decision.assumptions.append(
-                        "iteration context: no previous gene "
-                        "audit and no candidate selection in "
-                        "this session; LLM prompt carries no "
-                        "iteration context (none invented)")
-                try:
-                    _prior_style_id = decision.style_id
-                    _translation = translate_description(
-                        brief.prompt, style_context=style_context,
-                        site_strategy_context=site_strategy_context,
-                        iteration_context=iteration_context,
-                        parti_decision_context=(
-                            _parti_decision_context(decision)))
-                    llm_prog, gaps = _translation
-                    # Increment 103: a plain (program, gaps)
-                    # tuple from a fake transport carries no
-                    # reports -- recorded as no claim made,
-                    # never invented.
-                    _llm_gene_reports = list(getattr(
-                        _translation, "gene_deepening_reports",
-                        ()) or ())
-                    prog = llm_prog
-                    # Increment 169: apply the model's own
-                    # style/typology decision (or name its
-                    # absence) before anything compiles.
-                    for _note in _apply_llm_parti_decision(
-                            decision,
-                            getattr(_translation,
-                                    "parti_decision", None),
-                            getattr(_translation,
-                                    "parti_decision_errors",
-                                    ()) or ()):
-                        decision.assumptions.append(_note)
-                    if decision.style_id != _prior_style_id:
-                        # Gene/iteration context supplied was for
-                        # the prior style; the chosen style's
-                        # genes were not in this call, so
-                        # self-reports cannot be credited and
-                        # the gap is named, not papered over.
-                        _supplied_partial_ids = []
-                        if decision.gene_selection is not None:
-                            decision.gene_selection[
-                                "consumed_for_final_style"] = False
-                        _gap = (
-                            "style genes: full brief supplied was "
-                            f"for prior style {_prior_style_id!r}; "
-                            "LLM chose style "
-                            f"{decision.style_id!r} -- only its "
-                            "compact gene index (names/dimension/"
-                            "capability, increment 176) was in "
-                            "this call, its full genes were not "
-                            "supplied in this call -- "
-                            "gene self-reports not credited, "
-                            "next round supplies the chosen "
-                            "style's genes")
-                        decision.assumptions.append(_gap)
-                        decision.add_capability_gap(
-                            "style_genes_not_supplied_for_"
-                            "llm_chosen_style", _gap)
-                    _llm_program_room_ids = [r.id for r in
-                                             llm_prog.rooms]
-                    _llm_program_adjacencies = {
-                        r.id: list(r.adjacent_to)
-                        for r in llm_prog.rooms}
-                    _llm_program_daylight = {
-                        r.id: r.needs_daylight
-                        for r in llm_prog.rooms}
-                    _llm_program_areas = {
-                        r.id: r.target_area_m2
-                        for r in llm_prog.rooms}
-                    _llm_program_floors = {
-                        r.id: r.floor
-                        for r in llm_prog.rooms}
-                    _llm_program_entrance_edge = (
-                        llm_prog.site.entrance_edge)
-                    _llm_program_site = {
-                        "width_m": llm_prog.site.width_m,
-                        "depth_m": llm_prog.site.depth_m,
-                        "max_floors":
-                            llm_prog.site.max_floors}
-                    decision.source = "llm_planner"
-                    _llm_consulted = True
-                    _llm_gap_texts = [
-                        text for g in gaps
-                        for text in (g.detail, g.source_text)]
-                    for g in gaps:
-                        decision.add_capability_gap(
-                            g.kind.value, g.detail,
-                            scope="single_building")
-                    # The LLM program carries its own site; if it differs
-                    # from the decision the brief determined, the scene
-                    # follows the LLM, not the decision — name the gap.
-                    site = prog.site
-                    if (abs(site.width_m - decision.site_width_m) > 0.01
-                            or abs(site.depth_m - decision.site_depth_m) > 0.01
-                            or site.max_floors != decision.max_floors):
-                        note = (
-                            f"llm program site {site.width_m:g}x"
-                            f"{site.depth_m:g}m/{site.max_floors}F differs "
-                            f"from decision site {decision.site_width_m:g}x"
-                            f"{decision.site_depth_m:g}m/"
-                            f"{decision.max_floors}F; scene built on the "
-                            "LLM program site")
-                        decision.assumptions.append(note)
-                        decision.add_capability_gap(
-                            "llm_program_site_differs_from_decision",
-                            note)
-                    decision.assumptions.append(
-                        "program: LLM-translated program used; example "
-                        f"program {decision.example_program!r} not built")
-                    for g in gaps:
-                        degs.append(Degradation("capability_gap", "llm_planner", g.detail))
-                except (LlmConfigError, LlmTransportError, ProgramParseError) as exc:
-                    _llm_attempt_failed = True
-                    degs.append(Degradation(
-                        "capability_gap", "llm_planner",
-                        f"LLM planning unavailable ({exc}); fell back to deterministic rule_planner"))
-                    if decision.gene_selection is not None:
-                        # Same honesty as the other prompt
-                        # receipts (increment 97): the gene subset
-                        # reached the attempted LLM call only; the
-                        # fallback did not consume it.
-                        decision.gene_selection[
-                            "consumed_by_fallback"] = False
-                        decision.assumptions.append(
-                            "style genes: subset was supplied to "
-                            "the attempted LLM call only; the "
-                            "rule-planner fallback did not "
-                            "consume it")
-                    if decision.site_strategy_prompt is not None:
-                        # The brief reached the attempted LLM call
-                        # only; the fallback did not consume it.
-                        decision.site_strategy_prompt[
-                            "consumed_by_fallback"] = False
-                        decision.assumptions.append(
-                            "site strategies: brief was supplied "
-                            "to the attempted LLM call only; the "
-                            "rule-planner fallback did not "
-                            "consume it")
-                    if decision.iteration_context_prompt is not None:
-                        decision.iteration_context_prompt[
-                            "consumed_by_fallback"] = False
-                        decision.assumptions.append(
-                            "iteration context: brief was "
-                            "supplied to the attempted LLM call "
-                            "only; the rule-planner fallback "
-                            "did not consume it")
-                    _gene_index = (
-                        decision.style_typology_decision or {}
-                    ).get("gene_index")
-                    if _gene_index is not None:
-                        _gene_index["consumed_by_fallback"] = False
-                        decision.assumptions.append(
-                            "style gene index: supplied to the "
-                            "attempted LLM call only; the "
-                            "rule-planner fallback did not "
-                            "consume it")
-                    _typology_cat = (
-                        decision.style_typology_decision or {}
-                    ).get("typology_catalogue")
-                    if _typology_cat is not None:
-                        _typology_cat["consumed_by_fallback"] = False
-                        decision.assumptions.append(
-                            "typology catalogue: supplied to the "
-                            "attempted LLM call only; the "
-                            "rule-planner fallback did not "
-                            "consume it")
-
-            if prog is None:
-                prog = _example_program(decision)
-                decision.assumptions.append(
-                    f"program: rooms, entrance edge "
-                    f"({prog.site.entrance_edge}), floor height "
-                    f"({prog.site.floor_height_m:g}m), corridor width "
-                    f"and stair core inherited from the "
-                    f"{decision.example_program!r} example program; only "
-                    "site size and floor cap come from the brief")
-            if entrance_for_strategy is None:
-                entrance_for_strategy = prog.site.entrance_edge
-                entrance_source = "program entrance edge"
-            tp = solve_typology(prog, typology=decision.typology,
-                                seed=brief.seed,
-                                strategy=_solver_strategy)
-            scene = compile_typology_hybrid(
-                tp, dna=PRESETS[decision.style_id],
-                scene_name=f"parti_{decision.typology}_{decision.style_id}",
-                external_asset_mapping=brief.external_asset_mapping,
-            )
-            degs.extend(scene.degradations)
-            metrics_summary = asdict(tp.metrics)
+            # Pipeline stage (increment 188): single-building
+            # plan/solve/compile; tracking locals return by name.
+            _single = self._plan_single_building(
+                brief, decision, degs, entrance_for_strategy,
+                entrance_source, _solver_strategy)
+            scene = _single["scene"]
+            metrics_summary = _single["metrics_summary"]
+            entrance_for_strategy = _single["entrance_for_strategy"]
+            entrance_source = _single["entrance_source"]
+            _gene_selection_obj = _single["_gene_selection_obj"]
+            _llm_consulted = _single["_llm_consulted"]
+            _llm_attempt_failed = _single["_llm_attempt_failed"]
+            _llm_gap_texts = _single["_llm_gap_texts"]
+            _llm_gene_reports = _single["_llm_gene_reports"]
+            _supplied_partial_ids = _single["_supplied_partial_ids"]
+            _llm_program_room_ids = _single["_llm_program_room_ids"]
+            _llm_program_adjacencies = _single[
+                "_llm_program_adjacencies"]
+            _llm_program_daylight = _single["_llm_program_daylight"]
+            _llm_program_areas = _single["_llm_program_areas"]
+            _llm_program_floors = _single["_llm_program_floors"]
+            _llm_program_entrance_edge = _single[
+                "_llm_program_entrance_edge"]
+            _llm_program_site = _single["_llm_program_site"]
+            _site_prompt_entries = _single["_site_prompt_entries"]
 
         # Pipeline stage (increment 186): disposition receipts.
         self._build_disposition_receipts(

@@ -50,6 +50,11 @@
   LLM 跟踪本地量具名传入，实例锁装饰器仍在 `design()` 上由
   接缝测试钉住；其余阶段（总图/单体规划求解编译段）待逐个
   抽取，`design()` 本体仍约 1080 行。
+- **进展（增量 188）**：第四步已落地——单体规划求解编译分支
+  （LLM 翻译或具名规则回退 + typology 求解 + 混合编译）逐字
+  抽为 `ArchitectSession._plan_single_building`，LLM 跟踪量
+  具名 dict 返回，实例锁装饰器仍在 `design()` 上由接缝测试
+  钉住；总图分支待抽，`design()` 本体仍约 780 行。
 
 ### P1-3：面板状态同步去字符串化（消灭 `StartsWith("Compiled")`）
 - **现状核实**：`SPartiArchitectPanel::Tick()` 仍通过轮询 `Actor->LastStatusMessage.StartsWith(TEXT("Compiled")) || StartsWith(TEXT("Error:"))` 判断异步设计完成。
