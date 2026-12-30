@@ -18,7 +18,8 @@ from parti.examples import house
 from parti.masterplan_llm import (
     MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN, MasterplanParseError,
     bespoke_building_brief, build_masterplan_messages,
-    composition_to_spec, parse_masterplan_json,
+    composition_to_spec, masterplan_style_catalogue,
+    parse_masterplan_json,
     translate_masterplan_description)
 
 _GOOD = {
@@ -478,6 +479,67 @@ class CompositionSelfReportTests(unittest.TestCase):
         self.assertIn("gene_deepening_reports is a", system)
         self.assertIn("layout=<layout>", system)
         self.assertIn("never report a gap", system)
+
+
+class StyleCatalogueTests(unittest.TestCase):
+    """Increment 177: the composition call chooses a style per
+    building; its catalogue now carries the compact gene index
+    (176 did the single-building decision), index only, and an
+    indexed gene never counts as supplied for self-reports."""
+
+    def setUp(self):
+        patcher = mock.patch.object(
+            agent, "translate_description",
+            return_value=(house(), []))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_prompt_catalogue_carries_index_not_bare_ids(self):
+        system = build_masterplan_messages(
+            "建筑群", 48.0, 42.0)[0]["content"]
+        self.assertIn("compact culture-gene", system)
+        self.assertIn("- neo_chinese:", system)
+        self.assertIn("- plain: no gene set yet", system)
+        self.assertIn("/gap]", system)
+        self.assertIn("not supplied knowledge for", system)
+        # The bare id list is gone.
+        self.assertNotIn("Style ids:", system)
+
+    def test_catalogue_receipt_shape(self):
+        text, receipt = masterplan_style_catalogue()
+        self.assertEqual(receipt["basis"],
+                         "compact_gene_index_only_not_full_brief")
+        self.assertEqual(len(receipt["styles_indexed"]), 12)
+        self.assertEqual(receipt["styles_without_gene_set"],
+                         ["plain"])
+        self.assertEqual(receipt["chars"], len(text))
+        self.assertTrue(receipt["supplied_to_llm_prompt"])
+
+    def test_receipt_on_decision_and_fallback_not_consumed(self):
+        comp = parse_masterplan_json(json.dumps(_GOOD))
+        with mock.patch.object(
+                agent, "translate_masterplan_description",
+                return_value=comp):
+            r = ArchitectSession("mp-cat").design(DesignBrief(
+                prompt="新中式建筑群", use_llm=True,
+                site_width_m=48.0, site_depth_m=42.0))
+        cat = r.decision.masterplan_style_catalogue
+        self.assertIsNotNone(cat)
+        self.assertNotIn("consumed_by_fallback", cat)
+        self.assertIn("style catalogue: compact culture-gene",
+                      "\n".join(r.decision.assumptions))
+        with mock.patch.object(
+                agent, "translate_masterplan_description",
+                side_effect=LlmTransportError("connection dropped")):
+            r2 = ArchitectSession("mp-cat-fb").design(DesignBrief(
+                prompt="新中式建筑群", use_llm=True,
+                site_width_m=48.0, site_depth_m=42.0))
+        cat2 = r2.decision.masterplan_style_catalogue
+        self.assertIs(cat2["consumed_by_fallback"], False)
+        self.assertIn("did not consume it",
+                      "\n".join(r2.decision.assumptions))
+        # Fixed composition ran, named -- catalogue not credited.
+        self.assertIsNone(r2.decision.masterplan_composition)
 
 
 if __name__ == "__main__":

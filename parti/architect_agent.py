@@ -35,6 +35,7 @@ from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
 from .masterplan_llm import (bespoke_building_brief,
                              composition_to_spec,
+                             masterplan_style_catalogue,
                              translate_masterplan_description)
 from .site import SiteContext
 from .site_strategy import (derive_site_strategies,
@@ -291,6 +292,12 @@ class PartiDecision:
     # (1 composition + 1 per building attempted). None when no
     # LLM composition ran.
     masterplan_building_programs: Optional[dict] = None
+    # Increment 177: receipt for the style catalogue put in
+    # the LLM composition prompt (compact culture-gene index
+    # per style, index only -- see masterplan_llm). None when
+    # no LLM composition was attempted; a fixed-composition
+    # fallback marks consumed_by_fallback=False.
+    masterplan_style_catalogue: Optional[dict] = None
     # Increment 91: receipt for the site-strategy brief actually
     # put in the LLM prompt (strategy ids by status, chars,
     # entrance edge used and its source). None when the LLM was
@@ -1417,6 +1424,23 @@ class ArchitectSession:
                         "this session; LLM masterplan prompt "
                         "carries no iteration context (none "
                         "invented)")
+                # Increment 177: record the style catalogue
+                # actually supplied to the composition call
+                # (compact gene index per style), so the
+                # per-building style choice shows what informed
+                # it; the fallback below marks it not consumed.
+                decision.masterplan_style_catalogue = (
+                    masterplan_style_catalogue()[1])
+                decision.assumptions.append(
+                    "style catalogue: compact culture-gene "
+                    "index for "
+                    f"{len(decision.masterplan_style_catalogue['styles_indexed'])} "
+                    "styles supplied to the LLM masterplan "
+                    "prompt (index only, not the full gene "
+                    "brief; full brief in this call only for "
+                    f"resolved style {decision.style_id!r}, "
+                    "other assigned styles get their gene "
+                    "subset in the bespoke call)")
                 try:
                     composition = translate_masterplan_description(
                         brief.prompt, decision.site_width_m,
@@ -1454,6 +1478,15 @@ class ArchitectSession:
                             "iteration context: brief was "
                             "supplied to the attempted LLM "
                             "masterplan call only; the "
+                            "fixed-composition fallback did not "
+                            "consume it")
+                    if decision.masterplan_style_catalogue is not None:
+                        decision.masterplan_style_catalogue[
+                            "consumed_by_fallback"] = False
+                        decision.assumptions.append(
+                            "style catalogue: compact gene "
+                            "index was supplied to the attempted "
+                            "LLM masterplan call only; the "
                             "fixed-composition fallback did not "
                             "consume it")
             if composition is not None:

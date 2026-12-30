@@ -36,7 +36,15 @@ complex level, evidence citing the composition itself as
 checks them against the genes actually supplied and the
 composition actually output. Per-building bespoke reports
 remain counted, uncredited -- they answer a different prompt
-with a different supplied set.
+with a different supplied set. Increment 177: the composition
+call chooses a style per building, but its prompt carried only
+the bare style-id list plus the resolved style's gene brief --
+the same blind spot increment 176 closed for the
+single-building decision. The style catalogue now carries the
+compact culture-gene index per style (index only, never the
+full brief, and an indexed gene is NOT "supplied" for the
+self-report channel); the receipt rides on the decision record
+and a fixed-composition fallback marks it not consumed.
 """
 from __future__ import annotations
 
@@ -52,6 +60,7 @@ from .llm import (CapabilityGap, LlmConfig, LlmTransportError,
                   _urllib_transport)
 from .masterplan import MASTERPLAN_LAYOUTS, MasterplanSpec
 from .style import PRESETS
+from .style_genes import STYLE_GENE_SETS, gene_index_line
 from .typology import TYPOLOGIES
 
 # Interior program templates the LLM may assign per building in
@@ -295,7 +304,7 @@ buildings west to east behind it, shared rear garden.
 top row, two per row; the top row reads as principal.
 
 Typologies: __TYPOLOGIES__
-Style ids: __STYLES__
+__STYLES__
 Program templates (interior program stand-ins, not bespoke \
 programs -- if the brief needs a program none of these carries, \
 pick the closest and state the substitution in capability_gaps):
@@ -319,6 +328,55 @@ gene, never report a gene that was not supplied, and reporting \
 a deepening does not remove the gene's missing part from \
 capability_gaps where the composition leans on it. Omit the \
 field or leave it empty when you deepened nothing."""
+
+
+def masterplan_style_catalogue():
+    """(catalogue_text, receipt) for the composition prompt
+    (increment 177): every style the LLM may assign per
+    building, with its gene-set name and the compact
+    culture-gene index (gene names, dimension, engine
+    capability incl. ``gap`` warnings) -- the same index the
+    single-building parti_decision catalogue carries since
+    increment 176.
+
+    Index only: principle/guidance/taboos are supplied in full
+    only for the resolved style in this call; a building
+    assigned another style gets that style's intent-retrieved
+    gene subset in its bespoke call (increment 137), not here.
+    An indexed gene does not count as supplied for
+    gene_deepening_reports -- only partial genes in the
+    resolved style's brief do, and the prompt says so."""
+    lines = ["Styles (style_id: gene set; compact culture-gene "
+             "index name[dimension/capability] -- index only, "
+             "not the full gene brief; capability gap means "
+             "the engine cannot express that gene yet; an "
+             "indexed gene is not supplied knowledge for "
+             "gene_deepening_reports):"]
+    indexed = []
+    for sid in sorted(PRESETS):
+        index = gene_index_line(sid)
+        if index is None:
+            lines.append(f"- {sid}: no gene set yet")
+        else:
+            indexed.append(sid)
+            lines.append(
+                f"- {sid}: {STYLE_GENE_SETS[sid]}; {index}")
+    text = "\n".join(lines)
+    receipt = {
+        "supplied_to_llm_prompt": True,
+        "basis": "compact_gene_index_only_not_full_brief",
+        "styles_indexed": indexed,
+        "styles_without_gene_set": [
+            sid for sid in sorted(PRESETS) if sid not in indexed],
+        "chars": len(text),
+        "note": ("full gene brief supplied in the composition "
+                 "call only for the resolved style; a building "
+                 "assigned another style receives that style's "
+                 "intent-retrieved gene subset in its bespoke "
+                 "call, and indexed genes alone never credit "
+                 "a gene_deepening_report"),
+    }
+    return text, receipt
 
 
 def _checked_context(name, value):
@@ -345,7 +403,7 @@ def build_masterplan_messages(description: str, site_width_m: float,
     _checked_context("iteration_context", iteration_context)
     system = (MASTERPLAN_SYSTEM_PROMPT
               .replace("__TYPOLOGIES__", ", ".join(TYPOLOGIES))
-              .replace("__STYLES__", ", ".join(sorted(PRESETS))))
+              .replace("__STYLES__", masterplan_style_catalogue()[0]))
     if style_context:
         system += ("\n\nStyle culture genes for the resolved style "
                    "(design knowledge to reason with, not a "
