@@ -1706,10 +1706,8 @@ def handle_drawing_pack_request(body: dict) -> dict:
 # do_POST -- adding such a route is now one table row plus
 # one registry row, and the test suite pins that the two
 # agree and that no route is dispatched both ways. Routes
-# that need handler-instance state (backend command,
-# architect sessions, LLM settings, critique confirmation
-# gate, plot polygon) stay in do_POST for now and are the
-# named remainder of P2-2, not silently half-migrated.
+# that need handler-instance state live in
+# POST_CONTEXT_ROUTES below (increment 196).
 POST_BODY_ROUTES = {
     "/v1/compile": handle_compile_request,
     "/v1/candidates": handle_candidates_request,
@@ -1724,6 +1722,402 @@ POST_BODY_ROUTES = {
     "/v1/eval/run": handle_eval_request,
     "/v1/genes/select": handle_gene_select_request,
     "/v1/site/strategy": handle_site_strategy_request,
+}
+
+
+class _RouteContext:
+    """Instance state route handlers may need (increment 196).
+
+    Pure body handlers (POST_BODY_ROUTES) need none of this;
+    session/settings/command routes and /health (auth mode)
+    receive it explicitly instead of closing over make_handler
+    locals, so every route can live in a declarative table.
+    """
+
+    __slots__ = ("backend", "get_session", "auth_token")
+
+    def __init__(self, backend, get_session, auth_token):
+        self.backend = backend
+        self.get_session = get_session
+        self.auth_token = auth_token
+
+
+def _get_root(ctx, query):
+    return (200, "application/json", {
+        "status": "ok",
+        "service": "Parti Local Backend",
+        "health": "/health",
+        "hybrid_schema_version": HYBRID_SCHEMA_VERSION,
+    })
+
+
+def _get_health(ctx, query):
+    llm_stat = get_llm_settings_status()
+    return (200, "application/json", {
+        "status": "ok",
+        "hybrid_schema_version": HYBRID_SCHEMA_VERSION,
+        "backend_auth": ("token_required" if ctx.auth_token
+                         else "not_configured_named"),
+        "llm_configured": llm_stat["configured"],
+        "llm_provider": llm_stat["provider"],
+        "llm_model": llm_stat["model"],
+        "presets": sorted(PRESETS),
+        "typologies": list(TYPOLOGIES),
+        "layouts": list(MASTERPLAN_LAYOUTS),
+        "panel_options": panel_options(),
+        "panel_options_source": "backend_single_source",
+    })
+
+
+def _get_v1_settings_llm(ctx, query):
+    return (200, "application/json", {"status": "ok", "llm": get_llm_settings_status()})
+
+
+def _get_v1_presets(ctx, query):
+    return (200, "application/json", {
+        "status": "ok",
+        "presets": {k: dna_to_dict(v) for k, v in sorted(PRESETS.items())},
+    })
+
+
+def _get_v1_plan_svg(ctx, query):
+    from urllib.parse import parse_qs
+    qs = parse_qs(query)
+    unknown = sorted(
+        set(qs) - ENDPOINT_FIELD_REGISTRY[
+            ("GET", "/v1/plan.svg")]["fields"])
+    if unknown:
+        raise ValueError(
+            f"/v1/plan.svg: unknown query parameter(s) {unknown}")
+    ex = qs.get("example", ["house"])[0]
+    typ = qs.get("typology", ["u_courtyard"])[0]
+    sid = qs.get("style_id", ["neo_chinese"])[0]
+    if sid not in PRESETS:
+        raise ValueError(
+            f"unknown style_id {sid!r}; choose from {sorted(PRESETS)}")
+    try:
+        fl = int(qs.get("floor", ["0"])[0])
+        seed = int(qs.get("seed", ["0"])[0])
+    except ValueError:
+        raise ValueError(
+            "floor and seed query parameters must be integers, "
+            f"got floor={qs.get('floor')!r} seed={qs.get('seed')!r}"
+        ) from None
+    prog = _program_from_request({"example": ex})
+    tp = solve_typology(prog, typology=typ, seed=seed)
+    svg = render_typology_svg(tp, floor=fl, title=f"Parti Plan — {ex} ({typ})", style_id=sid)
+    return (200, "image/svg+xml; charset=utf-8",
+            svg.encode("utf-8"))
+
+
+def _post_v1_command(body, ctx, route):
+    return (200, ctx.backend.handle(body))
+
+
+def _post_v1_design(body, ctx, route):
+    _reject_unknown_for(body, "/v1/design")
+    sess = ctx.get_session(_session_id(body))
+    brief = DesignBrief(
+        prompt=_str_field(body.get("prompt") or "", "prompt"),
+        site_width_m=body.get("site_width_m"),
+        site_depth_m=body.get("site_depth_m"),
+        max_floors=body.get("max_floors"),
+        preferred_style=body.get("style_id") or body.get("preferred_style"),
+        preferred_typology=body.get("typology") or body.get("preferred_typology"),
+        is_masterplan=body.get("is_masterplan"),
+        masterplan_layout=body.get("masterplan_layout"),
+        seed=_seed(body),
+        external_asset_mapping=_external_asset_mapping(body),
+        **_site_strategy_kwargs(body),
+    )
+    res = sess.design(brief)
+    return (200, {"status": "ok", **res.to_dict()})
+
+
+def _post_v1_design_candidates(body, ctx, route):
+    _reject_unknown_for(body, "/v1/design/candidates")
+    sess = ctx.get_session(_session_id(body))
+    brief = DesignBrief(
+        prompt=_str_field(body.get("prompt") or "", "prompt"),
+        site_width_m=body.get("site_width_m"),
+        site_depth_m=body.get("site_depth_m"),
+        max_floors=body.get("max_floors"),
+        preferred_style=body.get("style_id") or body.get("preferred_style"),
+        preferred_typology=body.get("typology") or body.get("preferred_typology"),
+        is_masterplan=body.get("is_masterplan"),
+        masterplan_layout=body.get("masterplan_layout"),
+        seed=_seed(body),
+        use_llm=False,
+        external_asset_mapping=_external_asset_mapping(body),
+        **_site_strategy_kwargs(body),
+    )
+    selected = body.get("selected_candidate_id")
+    if selected is not None:
+        _str_field(selected, "selected_candidate_id")
+    out = sess.design_candidates(
+        brief,
+        count=_int_field(body.get("count", 3), "count"),
+        selected_candidate_id=selected,
+        selection_reason=_str_field(
+            body.get("selection_reason", ""),
+            "selection_reason"))
+    payload = {"status": out["status"],
+               "comparison": out["comparison"]}
+    if out["result"] is not None:
+        payload.update(out["result"].to_dict())
+    return (200, payload)
+
+
+def _post_v1_session_lock(body, ctx, route):
+    _reject_unknown_for(body, "/v1/session/lock")
+    sess = ctx.get_session(_session_id(body))
+    item = sess.lock(
+        _str_field(_required(body, "element_id", route),
+                   "element_id"),
+        _str_field(body.get("kind", "typology"), "kind"),
+        _str_field(_required(body, "pinned_value", route),
+                   "pinned_value"),
+        _str_field(body.get("reason", "user_locked"), "reason"),
+    )
+    return (200, {"status": "ok", "lock": asdict(item)})
+
+
+def _post_v1_session_unlock(body, ctx, route):
+    _reject_unknown_for(body, "/v1/session/unlock")
+    sess = ctx.get_session(_session_id(body))
+    eid = _str_field(_required(body, "element_id", route),
+                     "element_id")
+    removed = sess.unlock(eid)
+    return (200, {
+        "status": "ok",
+        "element_id": eid,
+        "removed": removed,
+    })
+
+
+def _post_v1_session_rollback(body, ctx, route):
+    _reject_unknown_for(body, "/v1/session/rollback")
+    sess = ctx.get_session(_session_id(body))
+    version = _int_field(_required(body, "version", route),
+                         "version")
+    res = sess.rollback(version)
+    if res is None:
+        status = sess.version_status(version)
+        detail = (f"version {version} was evicted "
+                  f"(snapshot cap reached); rollback unavailable"
+                  if status == "evicted" else
+                  f"version {version} not found")
+        return (404, {"status": "rejected", "detail": detail, "version_status": status})
+    else:
+        return (200, {"status": "ok", **res.to_dict()})
+
+
+def _post_v1_settings_llm(body, ctx, route):
+    _reject_unknown_for(body, "/v1/settings/llm")
+    clear = body.get("clear", False)
+    if not isinstance(clear, bool):
+        raise ValueError(
+            f"clear must be a boolean, got {clear!r}")
+    api_key = body.get("api_key")
+    if api_key is not None:
+        _str_field(api_key, "api_key")
+    stat = configure_llm_settings(
+        provider=_str_field(body.get("provider")
+                            or "openai_compatible", "provider"),
+        base_url=_str_field(body.get("base_url") or "",
+                            "base_url"),
+        model=_str_field(body.get("model") or "", "model"),
+        api_key=body.get("api_key"),
+        clear=clear,
+    )
+    return (200, {"status": "ok", "llm": stat})
+
+
+def _post_v1_settings_llm_test(body, ctx, route):
+    _reject_unknown_for(body, "/v1/settings/llm/test")
+    timeout_s = _num_field(
+        body.get("timeout_s", 15.0), "timeout_s", positive=True
+    )
+    res = test_llm_connection(timeout_s=timeout_s)
+    return (
+        200,
+        {"status": "ok" if res["ok"] else "failed", "test": res},
+    )
+
+
+def _post_v1_settings_llm_models(body, ctx, route):
+    _reject_unknown_for(body, "/v1/settings/llm/models")
+    timeout_s = _num_field(
+        body.get("timeout_s", 10.0), "timeout_s", positive=True
+    )
+    res = list_available_llm_models(timeout_s=timeout_s)
+    return (
+        200,
+        {"status": "ok" if res["ok"] else "failed", **res},
+    )
+
+
+def _post_v1_site_polygon(body, ctx, route):
+    _reject_unknown_for(body, "/v1/site/polygon")
+    raw_vertices = _required(body, "vertices_m", route)
+    if not isinstance(raw_vertices, list) or not all(
+            isinstance(p, (list, tuple)) and len(p) == 2
+            for p in raw_vertices):
+        raise ValueError(
+            f"vertices_m must be a list of [x, y] pairs, "
+            f"got {raw_vertices!r}")
+    street = body.get("street_edge_indices")
+    if street is not None and not isinstance(street, list):
+        raise ValueError(
+            f"street_edge_indices must be a list, got {street!r}")
+    setbacks = body.get("setbacks_m")
+    if setbacks is not None and not isinstance(setbacks, list):
+        raise ValueError(
+            f"setbacks_m must be a list, got {setbacks!r}")
+    plot = PlotPolygon(
+        vertices_m=tuple(
+            (_num_field(p[0], "vertices_m x"),
+             _num_field(p[1], "vertices_m y"))
+            for p in raw_vertices),
+        # Explicit [] means "no street edge", not default 0.
+        street_edge_indices=tuple(
+            _int_field(i, "street_edge_indices entry")
+            for i in street) if street is not None else (0,),
+        setbacks_m=tuple(
+            _num_field(v, "setbacks_m entry")
+            for v in setbacks) if setbacks is not None else (),
+        north_offset_deg=_num_field(
+            body.get("north_offset_deg", 0.0),
+            "north_offset_deg"),
+    )
+    env = solve_plot_polygon(plot)
+    return (200, {"status": "ok", "envelope": env.to_dict()})
+
+
+def _post_v1_critique(body, ctx, route):
+    _reject_unknown_for(body, "/v1/critique")
+    raw_caps = body.get("captures")
+    if raw_caps is not None and not isinstance(raw_caps, list):
+        raise ValueError(
+            f"captures must be a list, got {raw_caps!r}")
+    caps = []
+    for i, c in enumerate(raw_caps or []):
+        if not isinstance(c, dict):
+            raise ValueError(
+                f"captures[{i}] must be an object, got {c!r}")
+        _reject_unknown_nested(
+            c, "captures[]", f"captures[{i}]")
+        tags = c.get("semantic_tags")
+        if tags is not None and (not isinstance(tags, list)
+                                 or not all(isinstance(t, str)
+                                            for t in tags)):
+            raise ValueError(
+                f"captures[{i}].semantic_tags must be a "
+                f"list of strings, got {tags!r}")
+        caps.append(CameraCaptureRef(
+            view_name=_str_field(
+                c.get("view_name", "viewport"), "view_name"),
+            image_path=_str_field(
+                c.get("image_path", ""), "image_path"),
+            semantic_tags=tuple(tags or ()),
+        ))
+    degradations = body.get("degradations")
+    if degradations is not None and not isinstance(
+            degradations, list):
+        raise ValueError(
+            f"degradations must be a list, got {degradations!r}")
+    rep = run_architectural_critique(
+        session_id=_session_id(body),
+        scene_name=_str_field(
+            body.get("scene_name") or "parti_building",
+            "scene_name"),
+        typology=_str_field(body.get("typology") or "bar",
+                            "typology"),
+        style_id=_str_field(body.get("style_id") or "plain",
+                            "style_id"),
+        captures=caps,
+        degradations=degradations or [],
+    )
+    return (200, {"status": "ok", "critique": rep.to_dict()})
+
+
+def _post_v1_critique_apply(body, ctx, route):
+    _reject_unknown_for(body, "/v1/critique/apply")
+    # The confirmation gate is exact: a truthy string like
+    # "false" must not count as the architect confirming.
+    if body.get("confirmed") is not True:
+        return (400, {
+            "status": "rejected",
+            "detail": "critique proposals require explicit confirmed=true from the architect",
+        })
+    sess = ctx.get_session(_session_id(body))
+    action = _str_field(body.get("action") or "", "action")
+    if action not in ("change_typology", "switch_style",
+                      "adjust_seed"):
+        raise ValueError(
+            f"unknown critique action {action!r}; choose from "
+            f"['adjust_seed', 'change_typology', 'switch_style']")
+    args = body.get("args")
+    if args is None:
+        args = {}
+    if not isinstance(args, dict):
+        raise ValueError(f"args must be an object, got {args!r}")
+    # Per-action args (increment 172): a
+    # field for another action is named and
+    # rejected, not silently ignored.
+    _reject_unknown_nested(
+        args, f"args:{action}",
+        f"args for {action}")
+    brief = DesignBrief(
+        prompt=_str_field(body.get("prompt") or "", "prompt"),
+        preferred_typology=args.get("typology") if action == "change_typology" else body.get("typology"),
+        preferred_style=args.get("style_id") if action == "switch_style" else body.get("style_id"),
+        seed=_seed(body) + (_int_field(args.get("seed_delta", 0), "args.seed_delta") if action == "adjust_seed" else 0),
+        # Increment 160: critique-apply redesigns
+        # through design(); a declared mapping
+        # must travel, not silently revert to
+        # kit starting parameters.
+        external_asset_mapping=_external_asset_mapping(body),
+    )
+    res = sess.design(brief)
+    return (200, {"status": "ok", **res.to_dict()})
+
+
+# Declarative GET route table (increment 196, architecture
+# queue P2-2 step 2): every GET route dispatches here;
+# handlers return (code, content_type, payload) where a
+# bytes payload is sent raw (plan.svg) and anything else
+# as JSON. Unknown routes keep the named 404 in _do_get.
+GET_ROUTES = {
+    "/": _get_root,
+    "/health": _get_health,
+    "/v1/settings/llm": _get_v1_settings_llm,
+    "/v1/presets": _get_v1_presets,
+    "/v1/plan.svg": _get_v1_plan_svg,
+}
+
+# Declarative context POST route table (increment 196,
+# P2-2 step 2): the routes increment 195 named as the
+# remainder -- backend command, architect sessions, LLM
+# settings, critique confirmation gate, plot polygon --
+# now dispatch here with an explicit _RouteContext and
+# return (code, payload); do_POST keeps only body parsing,
+# guards and the named 404. Together with POST_BODY_ROUTES
+# and GET_ROUTES this covers every registered route, which
+# the test suite pins against ENDPOINT_FIELD_REGISTRY.
+POST_CONTEXT_ROUTES = {
+    "/v1/command": _post_v1_command,
+    "/v1/design": _post_v1_design,
+    "/v1/design/candidates": _post_v1_design_candidates,
+    "/v1/session/lock": _post_v1_session_lock,
+    "/v1/session/unlock": _post_v1_session_unlock,
+    "/v1/session/rollback": _post_v1_session_rollback,
+    "/v1/settings/llm": _post_v1_settings_llm,
+    "/v1/settings/llm/test": _post_v1_settings_llm_test,
+    "/v1/settings/llm/models": _post_v1_settings_llm_models,
+    "/v1/site/polygon": _post_v1_site_polygon,
+    "/v1/critique": _post_v1_critique,
+    "/v1/critique/apply": _post_v1_critique_apply,
 }
 
 
@@ -1777,75 +2171,22 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                 self._send_json(500, {"status": "error", "detail": str(exc)})
 
         def _do_get(self) -> None:
-            from urllib.parse import parse_qs, urlparse
-            route = urlparse(self.path).path
-            if route == "/":
-                self._send_json(200, {
-                    "status": "ok",
-                    "service": "Parti Local Backend",
-                    "health": "/health",
-                    "hybrid_schema_version": HYBRID_SCHEMA_VERSION,
-                })
+            from urllib.parse import urlparse
+            parsed = urlparse(self.path)
+            handler = GET_ROUTES.get(parsed.path)
+            if handler is None:
+                self._send_json(404, {"status": "error", "detail": f"unknown route {parsed.path!r}"})
                 return
-            if route == "/health":
-                llm_stat = get_llm_settings_status()
-                self._send_json(200, {
-                    "status": "ok",
-                    "hybrid_schema_version": HYBRID_SCHEMA_VERSION,
-                    "backend_auth": ("token_required" if auth_token
-                                     else "not_configured_named"),
-                    "llm_configured": llm_stat["configured"],
-                    "llm_provider": llm_stat["provider"],
-                    "llm_model": llm_stat["model"],
-                    "presets": sorted(PRESETS),
-                    "typologies": list(TYPOLOGIES),
-                    "layouts": list(MASTERPLAN_LAYOUTS),
-                    "panel_options": panel_options(),
-                    "panel_options_source": "backend_single_source",
-                })
-                return
-            if route == "/v1/settings/llm":
-                self._send_json(200, {"status": "ok", "llm": get_llm_settings_status()})
-                return
-            if route == "/v1/presets":
-                self._send_json(200, {
-                    "status": "ok",
-                    "presets": {k: dna_to_dict(v) for k, v in sorted(PRESETS.items())},
-                })
-                return
-            if route == "/v1/plan.svg":
-                qs = parse_qs(urlparse(self.path).query)
-                unknown = sorted(
-                    set(qs) - ENDPOINT_FIELD_REGISTRY[
-                        ("GET", "/v1/plan.svg")]["fields"])
-                if unknown:
-                    raise ValueError(
-                        f"/v1/plan.svg: unknown query parameter(s) {unknown}")
-                ex = qs.get("example", ["house"])[0]
-                typ = qs.get("typology", ["u_courtyard"])[0]
-                sid = qs.get("style_id", ["neo_chinese"])[0]
-                if sid not in PRESETS:
-                    raise ValueError(
-                        f"unknown style_id {sid!r}; choose from {sorted(PRESETS)}")
-                try:
-                    fl = int(qs.get("floor", ["0"])[0])
-                    seed = int(qs.get("seed", ["0"])[0])
-                except ValueError:
-                    raise ValueError(
-                        "floor and seed query parameters must be integers, "
-                        f"got floor={qs.get('floor')!r} seed={qs.get('seed')!r}"
-                    ) from None
-                prog = _program_from_request({"example": ex})
-                tp = solve_typology(prog, typology=typ, seed=seed)
-                svg = render_typology_svg(tp, floor=fl, title=f"Parti Plan — {ex} ({typ})", style_id=sid)
-                raw = svg.encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
-                self.send_header("Content-Length", str(len(raw)))
+            ctx = _RouteContext(backend, _get_session, auth_token)
+            code, content_type, payload = handler(ctx, parsed.query)
+            if isinstance(payload, bytes):
+                self.send_response(code)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
-                self.wfile.write(raw)
-                return
-            self._send_json(404, {"status": "error", "detail": f"unknown route {route!r}"})
+                self.wfile.write(payload)
+            else:
+                self._send_json(code, payload)
 
         def do_POST(self) -> None:  # noqa: N802
             rejection = (request_guard_rejection("POST", self.headers)
@@ -1890,261 +2231,12 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                 body_handler = POST_BODY_ROUTES.get(route)
                 if body_handler is not None:
                     self._send_json(200, body_handler(body))
-                elif route == "/v1/command":
-                    self._send_json(200, backend.handle(body))
-                elif route == "/v1/design":
-                    _reject_unknown_for(body, "/v1/design")
-                    sess = _get_session(_session_id(body))
-                    brief = DesignBrief(
-                        prompt=_str_field(body.get("prompt") or "", "prompt"),
-                        site_width_m=body.get("site_width_m"),
-                        site_depth_m=body.get("site_depth_m"),
-                        max_floors=body.get("max_floors"),
-                        preferred_style=body.get("style_id") or body.get("preferred_style"),
-                        preferred_typology=body.get("typology") or body.get("preferred_typology"),
-                        is_masterplan=body.get("is_masterplan"),
-                        masterplan_layout=body.get("masterplan_layout"),
-                        seed=_seed(body),
-                        external_asset_mapping=_external_asset_mapping(body),
-                        **_site_strategy_kwargs(body),
-                    )
-                    res = sess.design(brief)
-                    self._send_json(200, {"status": "ok", **res.to_dict()})
-                elif route == "/v1/design/candidates":
-                    # Increment 85: 2-3 strategy candidates for one
-                    # brief. No selected_candidate_id -> comparison
-                    # only, nothing built, no auto-selection. With
-                    # one -> that candidate is designed and the
-                    # comparison lands in its decision record.
-                    _reject_unknown_for(body, "/v1/design/candidates")
-                    sess = _get_session(_session_id(body))
-                    brief = DesignBrief(
-                        prompt=_str_field(body.get("prompt") or "", "prompt"),
-                        site_width_m=body.get("site_width_m"),
-                        site_depth_m=body.get("site_depth_m"),
-                        max_floors=body.get("max_floors"),
-                        preferred_style=body.get("style_id") or body.get("preferred_style"),
-                        preferred_typology=body.get("typology") or body.get("preferred_typology"),
-                        is_masterplan=body.get("is_masterplan"),
-                        masterplan_layout=body.get("masterplan_layout"),
-                        seed=_seed(body),
-                        use_llm=False,
-                        external_asset_mapping=_external_asset_mapping(body),
-                        **_site_strategy_kwargs(body),
-                    )
-                    selected = body.get("selected_candidate_id")
-                    if selected is not None:
-                        _str_field(selected, "selected_candidate_id")
-                    out = sess.design_candidates(
-                        brief,
-                        count=_int_field(body.get("count", 3), "count"),
-                        selected_candidate_id=selected,
-                        selection_reason=_str_field(
-                            body.get("selection_reason", ""),
-                            "selection_reason"))
-                    payload = {"status": out["status"],
-                               "comparison": out["comparison"]}
-                    if out["result"] is not None:
-                        payload.update(out["result"].to_dict())
-                    self._send_json(200, payload)
-                elif route == "/v1/session/lock":
-                    _reject_unknown_for(body, "/v1/session/lock")
-                    sess = _get_session(_session_id(body))
-                    item = sess.lock(
-                        _str_field(_required(body, "element_id", route),
-                                   "element_id"),
-                        _str_field(body.get("kind", "typology"), "kind"),
-                        _str_field(_required(body, "pinned_value", route),
-                                   "pinned_value"),
-                        _str_field(body.get("reason", "user_locked"), "reason"),
-                    )
-                    self._send_json(200, {"status": "ok", "lock": asdict(item)})
-                elif route == "/v1/session/unlock":
-                    _reject_unknown_for(body, "/v1/session/unlock")
-                    sess = _get_session(_session_id(body))
-                    eid = _str_field(_required(body, "element_id", route),
-                                     "element_id")
-                    removed = sess.unlock(eid)
-                    self._send_json(200, {
-                        "status": "ok",
-                        "element_id": eid,
-                        "removed": removed,
-                    })
-                elif route == "/v1/session/rollback":
-                    _reject_unknown_for(body, "/v1/session/rollback")
-                    sess = _get_session(_session_id(body))
-                    version = _int_field(_required(body, "version", route),
-                                         "version")
-                    res = sess.rollback(version)
-                    if res is None:
-                        status = sess.version_status(version)
-                        detail = (f"version {version} was evicted "
-                                  f"(snapshot cap reached); rollback unavailable"
-                                  if status == "evicted" else
-                                  f"version {version} not found")
-                        self._send_json(404, {"status": "rejected", "detail": detail, "version_status": status})
-                    else:
-                        self._send_json(200, {"status": "ok", **res.to_dict()})
-                elif route == "/v1/settings/llm":
-                    _reject_unknown_for(body, "/v1/settings/llm")
-                    clear = body.get("clear", False)
-                    if not isinstance(clear, bool):
-                        raise ValueError(
-                            f"clear must be a boolean, got {clear!r}")
-                    api_key = body.get("api_key")
-                    if api_key is not None:
-                        _str_field(api_key, "api_key")
-                    stat = configure_llm_settings(
-                        provider=_str_field(body.get("provider")
-                                            or "openai_compatible", "provider"),
-                        base_url=_str_field(body.get("base_url") or "",
-                                            "base_url"),
-                        model=_str_field(body.get("model") or "", "model"),
-                        api_key=body.get("api_key"),
-                        clear=clear,
-                    )
-                    self._send_json(200, {"status": "ok", "llm": stat})
-                elif route == "/v1/settings/llm/test":
-                    _reject_unknown_for(body, "/v1/settings/llm/test")
-                    timeout_s = _num_field(
-                        body.get("timeout_s", 15.0), "timeout_s", positive=True
-                    )
-                    res = test_llm_connection(timeout_s=timeout_s)
-                    self._send_json(
-                        200,
-                        {"status": "ok" if res["ok"] else "failed", "test": res},
-                    )
-                elif route == "/v1/settings/llm/models":
-                    _reject_unknown_for(body, "/v1/settings/llm/models")
-                    timeout_s = _num_field(
-                        body.get("timeout_s", 10.0), "timeout_s", positive=True
-                    )
-                    res = list_available_llm_models(timeout_s=timeout_s)
-                    self._send_json(
-                        200,
-                        {"status": "ok" if res["ok"] else "failed", **res},
-                    )
-                elif route == "/v1/site/polygon":
-                    _reject_unknown_for(body, "/v1/site/polygon")
-                    raw_vertices = _required(body, "vertices_m", route)
-                    if not isinstance(raw_vertices, list) or not all(
-                            isinstance(p, (list, tuple)) and len(p) == 2
-                            for p in raw_vertices):
-                        raise ValueError(
-                            f"vertices_m must be a list of [x, y] pairs, "
-                            f"got {raw_vertices!r}")
-                    street = body.get("street_edge_indices")
-                    if street is not None and not isinstance(street, list):
-                        raise ValueError(
-                            f"street_edge_indices must be a list, got {street!r}")
-                    setbacks = body.get("setbacks_m")
-                    if setbacks is not None and not isinstance(setbacks, list):
-                        raise ValueError(
-                            f"setbacks_m must be a list, got {setbacks!r}")
-                    plot = PlotPolygon(
-                        vertices_m=tuple(
-                            (_num_field(p[0], "vertices_m x"),
-                             _num_field(p[1], "vertices_m y"))
-                            for p in raw_vertices),
-                        # Explicit [] means "no street edge", not default 0.
-                        street_edge_indices=tuple(
-                            _int_field(i, "street_edge_indices entry")
-                            for i in street) if street is not None else (0,),
-                        setbacks_m=tuple(
-                            _num_field(v, "setbacks_m entry")
-                            for v in setbacks) if setbacks is not None else (),
-                        north_offset_deg=_num_field(
-                            body.get("north_offset_deg", 0.0),
-                            "north_offset_deg"),
-                    )
-                    env = solve_plot_polygon(plot)
-                    self._send_json(200, {"status": "ok", "envelope": env.to_dict()})
-                elif route == "/v1/critique":
-                    _reject_unknown_for(body, "/v1/critique")
-                    raw_caps = body.get("captures")
-                    if raw_caps is not None and not isinstance(raw_caps, list):
-                        raise ValueError(
-                            f"captures must be a list, got {raw_caps!r}")
-                    caps = []
-                    for i, c in enumerate(raw_caps or []):
-                        if not isinstance(c, dict):
-                            raise ValueError(
-                                f"captures[{i}] must be an object, got {c!r}")
-                        _reject_unknown_nested(
-                            c, "captures[]", f"captures[{i}]")
-                        tags = c.get("semantic_tags")
-                        if tags is not None and (not isinstance(tags, list)
-                                                 or not all(isinstance(t, str)
-                                                            for t in tags)):
-                            raise ValueError(
-                                f"captures[{i}].semantic_tags must be a "
-                                f"list of strings, got {tags!r}")
-                        caps.append(CameraCaptureRef(
-                            view_name=_str_field(
-                                c.get("view_name", "viewport"), "view_name"),
-                            image_path=_str_field(
-                                c.get("image_path", ""), "image_path"),
-                            semantic_tags=tuple(tags or ()),
-                        ))
-                    degradations = body.get("degradations")
-                    if degradations is not None and not isinstance(
-                            degradations, list):
-                        raise ValueError(
-                            f"degradations must be a list, got {degradations!r}")
-                    rep = run_architectural_critique(
-                        session_id=_session_id(body),
-                        scene_name=_str_field(
-                            body.get("scene_name") or "parti_building",
-                            "scene_name"),
-                        typology=_str_field(body.get("typology") or "bar",
-                                            "typology"),
-                        style_id=_str_field(body.get("style_id") or "plain",
-                                            "style_id"),
-                        captures=caps,
-                        degradations=degradations or [],
-                    )
-                    self._send_json(200, {"status": "ok", "critique": rep.to_dict()})
-                elif route == "/v1/critique/apply":
-                    _reject_unknown_for(body, "/v1/critique/apply")
-                    # The confirmation gate is exact: a truthy string like
-                    # "false" must not count as the architect confirming.
-                    if body.get("confirmed") is not True:
-                        self._send_json(400, {
-                            "status": "rejected",
-                            "detail": "critique proposals require explicit confirmed=true from the architect",
-                        })
-                        return
-                    sess = _get_session(_session_id(body))
-                    action = _str_field(body.get("action") or "", "action")
-                    if action not in ("change_typology", "switch_style",
-                                      "adjust_seed"):
-                        raise ValueError(
-                            f"unknown critique action {action!r}; choose from "
-                            f"['adjust_seed', 'change_typology', 'switch_style']")
-                    args = body.get("args")
-                    if args is None:
-                        args = {}
-                    if not isinstance(args, dict):
-                        raise ValueError(f"args must be an object, got {args!r}")
-                    # Per-action args (increment 172): a
-                    # field for another action is named and
-                    # rejected, not silently ignored.
-                    _reject_unknown_nested(
-                        args, f"args:{action}",
-                        f"args for {action}")
-                    brief = DesignBrief(
-                        prompt=_str_field(body.get("prompt") or "", "prompt"),
-                        preferred_typology=args.get("typology") if action == "change_typology" else body.get("typology"),
-                        preferred_style=args.get("style_id") if action == "switch_style" else body.get("style_id"),
-                        seed=_seed(body) + (_int_field(args.get("seed_delta", 0), "args.seed_delta") if action == "adjust_seed" else 0),
-                        # Increment 160: critique-apply redesigns
-                        # through design(); a declared mapping
-                        # must travel, not silently revert to
-                        # kit starting parameters.
-                        external_asset_mapping=_external_asset_mapping(body),
-                    )
-                    res = sess.design(brief)
-                    self._send_json(200, {"status": "ok", **res.to_dict()})
+                elif route in POST_CONTEXT_ROUTES:
+                    ctx = _RouteContext(backend, _get_session,
+                                        auth_token)
+                    code, payload = POST_CONTEXT_ROUTES[route](
+                        body, ctx, route)
+                    self._send_json(code, payload)
                 else:
                     self._send_json(404, {"status": "error", "detail": f"unknown route {route!r}"})
             except ValueError as exc:

@@ -20,7 +20,9 @@ from pathlib import Path
 
 from parti.backend import Backend
 from parti.server import (ENDPOINT_FIELD_REGISTRY,
+                          GET_ROUTES,
                           POST_BODY_ROUTES,
+                          POST_CONTEXT_ROUTES,
                           NESTED_FIELD_REGISTRY,
                           PartiLocalServer,
                           endpoint_field_registry,
@@ -54,7 +56,12 @@ def _dispatch_routes():
                 routes.add((method, sub.comparators[0].value))
     # Increment 195 (P2-2 step 1): pure body-handler POST
     # routes dispatch through POST_BODY_ROUTES, not if/elif.
+    # Increment 196 (P2-2 step 2): context POST routes and
+    # GET routes dispatch through their tables the same way.
     routes.update(("POST", route) for route in POST_BODY_ROUTES)
+    routes.update(("POST", route)
+                  for route in POST_CONTEXT_ROUTES)
+    routes.update(("GET", route) for route in GET_ROUTES)
     return routes
 
 
@@ -91,6 +98,43 @@ class EndpointFieldRegistryTests(unittest.TestCase):
                 self.assertIn(("POST", route),
                               ENDPOINT_FIELD_REGISTRY)
                 self.assertTrue(callable(handler))
+
+    def test_all_route_tables_cover_registry_exactly(self):
+        # Increment 196 (P2-2 step 2): context POST routes
+        # (command/sessions/settings/critique/polygon) and
+        # GET routes joined the declarative tables. The
+        # three tables together are exactly the registry --
+        # no route dispatched twice, none registered but
+        # undispatched, and no route literal branch left in
+        # _do_get/do_POST to drift from the tables.
+        self.assertEqual(len(GET_ROUTES), 5)
+        self.assertEqual(len(POST_CONTEXT_ROUTES), 12)
+        self.assertFalse(
+            set(POST_BODY_ROUTES) & set(POST_CONTEXT_ROUTES))
+        tabled = ({("GET", r) for r in GET_ROUTES}
+                  | {("POST", r) for r in POST_BODY_ROUTES}
+                  | {("POST", r)
+                     for r in POST_CONTEXT_ROUTES})
+        self.assertEqual(tabled, set(ENDPOINT_FIELD_REGISTRY))
+        for table in (GET_ROUTES, POST_CONTEXT_ROUTES):
+            for route, handler in table.items():
+                with self.subTest(route=route):
+                    self.assertTrue(callable(handler))
+        tree = ast.parse(SERVER_SRC.read_text(encoding="utf-8"))
+        branch_routes = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and node.name in (
+                    "_do_get", "do_POST"):
+                for sub in ast.walk(node):
+                    if (isinstance(sub, ast.Compare)
+                            and isinstance(sub.left, ast.Name)
+                            and sub.left.id == "route"
+                            and len(sub.comparators) == 1
+                            and isinstance(sub.comparators[0],
+                                           ast.Constant)):
+                        branch_routes.add(
+                            sub.comparators[0].value)
+        self.assertEqual(branch_routes, set())
 
     def test_no_handler_keeps_its_own_top_level_field_list(self):
         # Top-level body validation must go through the

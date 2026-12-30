@@ -80,6 +80,7 @@
 - **现状核实**：`server.py` 目前维护长串 `if/elif` 分发链 + 独立的 `ENDPOINT_SCHEMAS` 字典，两处容易漂移。
 - **目标**：合并为纯标准库声明式路由表（`(method, path) -> RouteSpec(allowed_fields, compiles_scene, mapping_policy, handler)`），消除重复定义。
 - **进展（增量 195）**：第一步已落地——13 条纯 body 处理 POST 路由收进 `POST_BODY_ROUTES` 声明式表，`do_POST` 先查表；机检钉住表内路由与字段注册表一致、不得与 if/elif 双重分发。余项：需实例状态的路由（command/会话/LLM 设置/critique/plot polygon）与 GET 路由仍在 if/elif，待第二步收进同一 RouteSpec 形态。
+- **进展（增量 196）**：第二步已落地——12 条需实例状态的 POST 路由收进 `POST_CONTEXT_ROUTES`、5 条 GET 路由收进 `GET_ROUTES`，实例状态经显式 `_RouteContext`（backend/get_session/auth_token）传入，处理器逐字抽取、返回 `(code, payload)`（GET 带 content_type、bytes 原样发送）；三表并集与 `ENDPOINT_FIELD_REGISTRY` 机检对齐，`_do_get`/`do_POST` 内不再有 route 字面分支，P2-2 至此走完。下一项按序 P2-3（Backend/ArchitectSession 会话统一）或 P3-1（pyproject ci.yml 随手）。
 
 ### P2-3：统一 `Backend` 与 `ArchitectSession` 会话管理
 - **现状核实**：`Backend` 与 `ArchitectSession` 各自维护一套会话状态。
