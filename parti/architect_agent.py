@@ -1613,6 +1613,82 @@ class ArchitectSession:
                             scope=b.name, text=detail)
                     reports = getattr(
                         translation, "gene_deepening_reports", ())
+                    # Increment 179: disposition of a bespoke
+                    # parti_decision against the composition
+                    # decision. Until now the choice/errors sat
+                    # only inside program_rows -- a disagreement
+                    # with the composition (the second LLM call
+                    # second-guessing the first) never reached
+                    # assumptions, so the presenter saw a clean
+                    # composition while a building's own call had
+                    # argued for another style/typology. The
+                    # composition still wins; disagreement and
+                    # malformed decisions are now named per
+                    # building in assumptions, agreement counted
+                    # in the receipt without per-building noise,
+                    # and absence (the bespoke prompt carries no
+                    # parti_decision context, so omission is the
+                    # instructed behaviour) counted, not flagged.
+                    _choice = getattr(
+                        translation, "parti_decision", None)
+                    _choice_errors = list(getattr(
+                        translation, "parti_decision_errors", ())
+                        or ())
+                    if _choice is not None:
+                        _differing = [
+                            {"field": field,
+                             "composition_value": comp_value,
+                             "bespoke_value": bespoke_value}
+                            for field, comp_value, bespoke_value
+                            in (("style_id", b.style_id,
+                                 _choice.style_id),
+                                ("typology", b.typology,
+                                 _choice.typology))
+                            if comp_value != bespoke_value]
+                        _disposition = {
+                            "status": (
+                                "disagrees_with_composition_"
+                                "not_applied" if _differing else
+                                "agrees_with_composition_"
+                                "not_applied"),
+                            "composition_style_id": b.style_id,
+                            "composition_typology": b.typology,
+                            "differing_fields": _differing}
+                        if _differing:
+                            decision.assumptions.append(
+                                f"bespoke parti_decision: {b.name} "
+                                f"argued for "
+                                + ", ".join(
+                                    f"{d['field']}="
+                                    f"{d['bespoke_value']!r} over "
+                                    f"composition "
+                                    f"{d['composition_value']!r}"
+                                    for d in _differing)
+                                + f" (rationale: "
+                                f"{_choice.rationale!r}); not "
+                                f"applied -- composition decision "
+                                f"kept, disagreement named here "
+                                f"and in decision."
+                                f"masterplan_building_programs")
+                    elif _choice_errors:
+                        _disposition = {
+                            "status":
+                                "malformed_named_not_applied",
+                            "composition_style_id": b.style_id,
+                            "composition_typology": b.typology,
+                            "differing_fields": []}
+                        decision.assumptions.append(
+                            f"bespoke parti_decision: {b.name} "
+                            f"returned a malformed parti_decision "
+                            f"({'; '.join(_choice_errors)}); not "
+                            f"applied, bespoke program kept, "
+                            f"composition decision kept")
+                    else:
+                        _disposition = {
+                            "status": "not_returned",
+                            "composition_style_id": b.style_id,
+                            "composition_typology": b.typology,
+                            "differing_fields": []}
                     program_rows.append({
                         "name": b.name,
                         "source": "llm_bespoke",
@@ -1635,19 +1711,27 @@ class ArchitectSession:
                         # by name, never silently dropped or
                         # applied over the composition.
                         "parti_decision_not_applied": (
-                            getattr(translation,
-                                    "parti_decision", None)
-                            .to_dict()
-                            if getattr(translation,
-                                       "parti_decision",
-                                       None) is not None
-                            else None),
+                            _choice.to_dict()
+                            if _choice is not None else None),
                         # Increment 170: malformed bespoke
                         # parti_decision errors named, program
                         # kept (composition decided anyway).
-                        "parti_decision_errors": list(getattr(
-                            translation,
-                            "parti_decision_errors", ()) or ())})
+                        "parti_decision_errors": _choice_errors,
+                        # Increment 179: see disposition above.
+                        "parti_decision_disposition":
+                            _disposition})
+                # Increment 179: disposition counts across the
+                # bespoke rows that landed (template-fallback
+                # rows carry no disposition -- no bespoke call
+                # answered, and counting them as not_returned
+                # would blur a named fallback into an omission).
+                _disp_counts = {}
+                for _row in program_rows:
+                    _disp = _row.get("parti_decision_disposition")
+                    if _disp is not None:
+                        _disp_counts[_disp["status"]] = (
+                            _disp_counts.get(_disp["status"], 0)
+                            + 1)
                 decision.masterplan_building_programs = {
                     "schema":
                         "parti-masterplan-building-programs-v1",
@@ -1656,8 +1740,29 @@ class ArchitectSession:
                     "llm_calls_basis": (
                         "1 composition call + 1 bespoke-program "
                         "call per building attempted"),
+                    "parti_decision_disposition_counts":
+                        _disp_counts,
+                    "parti_decision_disposition_basis": (
+                        "bespoke parti_decision compared field "
+                        "by field with the composition decision "
+                        "for that building; never applied over "
+                        "the composition; disagreement/malformed "
+                        "named per building in assumptions, "
+                        "agreement and instructed omission "
+                        "counted here only; template-fallback "
+                        "rows excluded"),
                     "buildings": program_rows,
                 }
+                _agreed = _disp_counts.get(
+                    "agrees_with_composition_not_applied", 0)
+                if _agreed:
+                    decision.assumptions.append(
+                        f"bespoke parti_decision: {_agreed} "
+                        f"building(s) returned a parti_decision "
+                        f"agreeing with the composition "
+                        f"style/typology; recorded not applied "
+                        f"in decision."
+                        f"masterplan_building_programs")
                 decision.assumptions.append(
                     f"masterplan composition: LLM-planned "
                     f"{len(composition.buildings)} building(s) "

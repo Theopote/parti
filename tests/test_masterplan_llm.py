@@ -11,7 +11,8 @@ from unittest import mock
 
 import parti.architect_agent as agent
 from parti.architect_agent import ArchitectSession, DesignBrief
-from parti.llm import LlmConfig, LlmConfigError, LlmTransportError
+from parti.llm import (LlmConfig, LlmConfigError, LlmTransportError,
+                       PartiDecisionChoice, ProgramTranslation)
 from parti.site import NeighborBuilding, Setbacks, SiteContext
 from parti.masterplan import solve_masterplan
 from parti.ir import Site
@@ -612,6 +613,98 @@ class TypologyCatalogueTests(unittest.TestCase):
         self.assertIn("typology catalogue: supplied to the "
                       "attempted LLM masterplan call only",
                       "\n".join(r2.decision.assumptions))
+
+
+class BespokePartiDecisionDispositionTests(unittest.TestCase):
+    """Increment 179: a bespoke parti_decision that disagrees
+    with the composition (or is malformed) surfaces in
+    assumptions by building name; agreement/omission counted in
+    the receipt only. Composition decision always kept."""
+
+    def _run(self, translations):
+        comp = parse_masterplan_json(json.dumps(_GOOD))
+        seq = iter(translations)
+        with mock.patch.object(
+                agent, "translate_masterplan_description",
+                return_value=comp), \
+                mock.patch.object(
+                    agent, "translate_description",
+                    side_effect=lambda *a, **k: next(seq)):
+            return ArchitectSession("mp-disp").design(DesignBrief(
+                prompt="新中式建筑群", use_llm=True,
+                site_width_m=48.0, site_depth_m=42.0))
+
+    def test_disagree_malformed_agree_named_and_counted(self):
+        # Main Hall: agrees (neo_chinese/u_courtyard).
+        # West Pavilion: disagrees on style only.
+        # South Gatehouse: malformed decision, program kept.
+        r = self._run([
+            ProgramTranslation(
+                house(), [],
+                parti_decision=PartiDecisionChoice(
+                    "neo_chinese", "u_courtyard", "axis holds")),
+            ProgramTranslation(
+                house(), [],
+                parti_decision=PartiDecisionChoice(
+                    "nordic_timber", "l_wing",
+                    "timber suits the west light")),
+            ProgramTranslation(
+                house(), [],
+                parti_decision_errors=(
+                    "parti_decision.style_id: missing",)),
+        ])
+        receipt = r.decision.masterplan_building_programs
+        rows = {row["name"]: row for row in receipt["buildings"]}
+        self.assertEqual(
+            rows["Main Hall"]["parti_decision_disposition"]
+            ["status"],
+            "agrees_with_composition_not_applied")
+        west = rows["West Pavilion"]["parti_decision_disposition"]
+        self.assertEqual(
+            west["status"],
+            "disagrees_with_composition_not_applied")
+        self.assertEqual(west["differing_fields"], [{
+            "field": "style_id",
+            "composition_value": "neo_chinese",
+            "bespoke_value": "nordic_timber"}])
+        self.assertEqual(
+            rows["South Gatehouse"]
+            ["parti_decision_disposition"]["status"],
+            "malformed_named_not_applied")
+        self.assertEqual(
+            receipt["parti_decision_disposition_counts"], {
+                "agrees_with_composition_not_applied": 1,
+                "disagrees_with_composition_not_applied": 1,
+                "malformed_named_not_applied": 1})
+        joined = "\n".join(r.decision.assumptions)
+        # Disagreement named with both values + rationale;
+        # malformed named with its error; agreement one summary
+        # line, no per-building noise.
+        self.assertIn("West Pavilion argued for "
+                      "style_id='nordic_timber' over composition "
+                      "'neo_chinese'", joined)
+        self.assertIn("timber suits the west light", joined)
+        self.assertIn("South Gatehouse returned a malformed "
+                      "parti_decision", joined)
+        self.assertIn("parti_decision.style_id: missing", joined)
+        self.assertIn("1 building(s) returned a parti_decision "
+                      "agreeing", joined)
+        self.assertNotIn("Main Hall argued", joined)
+        # Composition kept: scene style/typology per building
+        # unchanged in the composition record.
+        comp_rows = {b["name"]: b for b in
+                     r.decision.masterplan_composition["buildings"]}
+        self.assertEqual(comp_rows["West Pavilion"]["style_id"],
+                         "neo_chinese")
+
+    def test_omission_counted_not_flagged(self):
+        r = self._run([(house(), [])] * 3)
+        receipt = r.decision.masterplan_building_programs
+        self.assertEqual(
+            receipt["parti_decision_disposition_counts"],
+            {"not_returned": 3})
+        joined = "\n".join(r.decision.assumptions)
+        self.assertNotIn("bespoke parti_decision", joined)
 
 
 if __name__ == "__main__":
