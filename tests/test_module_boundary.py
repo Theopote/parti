@@ -21,12 +21,15 @@ modules and the facade import from ``parti.compiler.facades``
 ``unconsumed_traits`` / ``LATTICE_KIND``, 31 import sites) got
 public names the same way.
 
-The remaining cross-module ``_private`` imports are all inside the
-compiler subpackage plus its ``parti.hybrid_compiler`` re-export
-facade.  This test pins that shape and the exact baseline count so a
-new cross-module private import anywhere else fails loudly instead of
-quietly widening the private surface; later P2-1 batches shrink the
-baseline and update the pin with attribution.
+Increment 194 (fourth batch): the last five helpers (``WP5_ROOFS`` /
+``compile_curved_or_pitched_roof`` / ``compile_wp5_roof`` from
+``parti.compiler.roofs``, ``emit_site_works`` from
+``parti.compiler.site_works``, ``compile_building_into`` from
+``parti.compiler.typology_compiler``, 18 import sites) got public
+names the same way, so no cross-module ``_private`` import remains
+anywhere in the package.  This test pins that zero baseline so a new
+cross-module private import fails loudly instead of quietly widening
+the private surface again.
 """
 
 import ast
@@ -36,12 +39,12 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "parti"
 
-# Baseline after increment 193: 105 total cross-module private imports
+# Baseline after increment 194: 105 total cross-module private imports
 # before increment 191, 11 promoted there, 45 more (compiler.types)
 # promoted in increment 192, 31 more (compiler.facades) promoted in
-# increment 193, 18 remaining -- all compiler-internal or the
-# hybrid_compiler facade (roofs 12, site_works 3, typology_compiler 3).
-REMAINING_PRIVATE_IMPORT_BASELINE = 18
+# increment 193, and the last 18 (roofs 12, site_works 3,
+# typology_compiler 3) promoted in increment 194 -- none remaining.
+REMAINING_PRIVATE_IMPORT_BASELINE = 0
 
 
 def _module_name(path: pathlib.Path) -> str:
@@ -126,6 +129,21 @@ class ModuleBoundaryTests(unittest.TestCase):
             self.assertIs(getattr(facades, public),
                           getattr(facades, "_" + public),
                           f"parti.compiler.facades.{public}")
+
+    def test_last_helpers_are_public_with_underscore_aliases(self):
+        from parti.compiler import roofs, site_works, typology_compiler
+
+        pairs = [
+            (roofs, "WP5_ROOFS"),
+            (roofs, "compile_curved_or_pitched_roof"),
+            (roofs, "compile_wp5_roof"),
+            (site_works, "emit_site_works"),
+            (typology_compiler, "compile_building_into"),
+        ]
+        for module, public in pairs:
+            self.assertIs(getattr(module, public),
+                          getattr(module, "_" + public),
+                          f"{module.__name__}.{public}")
 
     def test_promoted_helpers_are_public_with_underscore_aliases(self):
         from parti import llm, plot_polygon, tools

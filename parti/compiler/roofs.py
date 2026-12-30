@@ -16,7 +16,7 @@ from .types import (
     ShellBuilder,
 )
 
-_WP5_ROOFS = ("pyramid", "dome", "barrel_vault", "folded_plate")
+WP5_ROOFS = ("pyramid", "dome", "barrel_vault", "folded_plate")
 
 # --- WP-5 remainder: East Asian corner eave upturn + ridge sweeps ---
 # Borrowing, critically: 翼角起翘 is adopted as a parametric eave
@@ -81,7 +81,7 @@ def _diagonal_ridge_pts(start, corner, z_eave, rise, concavity,
 
 
 
-def _compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
+def compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
                       sweeps, instances, rotation_deg, pivot_m):
     """WP-5 roofs: pyramid / dome+drum / barrel vault / folded plate.
 
@@ -333,7 +333,7 @@ def _compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
                         f"{vol.id}:{kind}_end{end}_{i}", "wall", pts)
 
 
-def _compile_curved_or_pitched_roof(
+def compile_curved_or_pitched_roof(
     sb: ShellBuilder,
     vol: MassingVolume,
     dna: StyleDNA,
@@ -386,8 +386,8 @@ def _compile_curved_or_pitched_roof(
         ])
         return
 
-    if roof_kind in _WP5_ROOFS:
-        _compile_wp5_roof(sb, vol, dna, z_eave, building_id,
+    if roof_kind in WP5_ROOFS:
+        compile_wp5_roof(sb, vol, dna, z_eave, building_id,
                           offset_m, sweeps, instances,
                           rotation_deg, pivot_m)
         return
@@ -598,3 +598,12 @@ def _compile_curved_or_pitched_roof(
                     (ra_end, b_c), (ca, cb), z_eave, rise,
                     concavity, upturn)],
                 offset_m, rotation_deg, pivot_m)
+
+
+# Increment 194 (architecture queue P2-1, fourth batch): the helpers
+# above are imported by sibling compiler modules and the
+# hybrid_compiler facade, so they carry public names; the underscore
+# spellings remain as aliases.
+_WP5_ROOFS = WP5_ROOFS
+_compile_curved_or_pitched_roof = compile_curved_or_pitched_roof
+_compile_wp5_roof = compile_wp5_roof

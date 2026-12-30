@@ -25,7 +25,7 @@ from .types import (
     validate_volume,
 )
 
-def _compile_building_into(
+def compile_building_into(
     building_id: str,
     typology_plan: TypologyPlan,
     dna: StyleDNA,
@@ -206,7 +206,7 @@ def compile_typology_hybrid(
     instances: list[KitInstance] = []
     degs = list(typology_plan.degradations)
 
-    _compile_building_into(
+    compile_building_into(
         "bldg_0", typology_plan, style, (0.0, 0.0, 0.0), 0.0,
         shells, sweeps, instances, degs,
     )
@@ -230,3 +230,10 @@ def compile_typology_hybrid(
         degradations=degs,
         tectonic_kits=kits,
     )
+
+
+# Increment 194 (architecture queue P2-1, fourth batch):
+# compile_building_into is imported by sibling compiler modules and
+# the hybrid_compiler facade, so it carries a public name; the
+# underscore spelling remains as an alias.
+_compile_building_into = compile_building_into

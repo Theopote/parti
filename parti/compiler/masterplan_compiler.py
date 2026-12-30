@@ -9,7 +9,7 @@ from ..ir import Degradation
 from ..masterplan import MasterplanResult
 from ..style import PRESETS, StyleDNA
 from ..tectonic_kit import tectonic_kits_for_dnas
-from .site_works import _emit_site_works
+from .site_works import emit_site_works
 from .types import (
     HYBRID_FRAME,
     HYBRID_SCHEMA_VERSION,
@@ -21,7 +21,7 @@ from .types import (
     ShellBuilder,
     validate_dna,
 )
-from .typology_compiler import _compile_building_into
+from .typology_compiler import compile_building_into
 
 def compile_masterplan_hybrid(
     masterplan: MasterplanResult,
@@ -108,7 +108,7 @@ def compile_masterplan_hybrid(
         palettes[style.id] = asdict(style.materials)
         kit_dnas.append(style)
         courtyard_total += len(slot.typology_plan.courtyards)
-        _compile_building_into(
+        compile_building_into(
             slot.id,
             slot.typology_plan,
             style,
@@ -122,7 +122,7 @@ def compile_masterplan_hybrid(
         finished_levels[slot.id] = slot.base_elevation_m + max(
             style.base_plinth_height_m, slot.plinth_height_m)
 
-    site_works = _emit_site_works(masterplan, finished_levels, degs)
+    site_works = emit_site_works(masterplan, finished_levels, degs)
     if site_works is not None:
         shells.append(site_works)
 

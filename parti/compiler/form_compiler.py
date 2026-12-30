@@ -34,7 +34,7 @@ from .facades import (
     lattice_state,
     trait_degradation,
 )
-from .roofs import _WP5_ROOFS, _compile_curved_or_pitched_roof, _compile_wp5_roof
+from .roofs import WP5_ROOFS, compile_curved_or_pitched_roof, compile_wp5_roof
 from .types import (
     HYBRID_FRAME,
     HYBRID_SCHEMA_VERSION,
@@ -665,7 +665,7 @@ def compile_form_recipe_hybrid(
                         y_m=sub[1], w_m=sub[3] - sub[0],
                         d_m=sub[4] - sub[1], base_floor=0, floors=1,
                         floor_height_m=fh)
-                    _compile_curved_or_pitched_roof(
+                    compile_curved_or_pitched_roof(
                         sb, vol, node_dna, sub[5], building_id,
                         (0.0, 0.0, 0.0), sweeps, instances,
                         node.rotation_deg, pivot)

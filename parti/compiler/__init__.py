@@ -13,8 +13,8 @@ from .facades import (
 )
 from .form_compiler import compile_form_recipe_hybrid
 from .masterplan_compiler import compile_masterplan_hybrid
-from .roofs import _WP5_ROOFS, _compile_curved_or_pitched_roof, _compile_wp5_roof
-from .site_works import _emit_site_works
+from .roofs import WP5_ROOFS, compile_curved_or_pitched_roof, compile_wp5_roof
+from .site_works import emit_site_works
 from .types import (
     HYBRID_FRAME,
     HYBRID_SCHEMA_VERSION,
@@ -32,7 +32,7 @@ from .types import (
     validate_volume,
     window_kit_tag,
 )
-from .typology_compiler import _compile_building_into, compile_typology_hybrid
+from .typology_compiler import compile_building_into, compile_typology_hybrid
 
 __all__ = [
     "HYBRID_FRAME",

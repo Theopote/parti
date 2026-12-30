@@ -28,7 +28,7 @@ from ..geometry import arch_points, to_ue_cm
 from ..ir import Degradation
 from ..style import StyleDNA
 from ..typology import MassingVolume
-from .roofs import _WP5_ROOFS, _compile_curved_or_pitched_roof, _compile_wp5_roof
+from .roofs import WP5_ROOFS, compile_curved_or_pitched_roof, compile_wp5_roof
 from .types import (
     DOOR_ROLES,
     EPS,
@@ -928,7 +928,7 @@ def emit_volume_tectonics(
         ))
 
     # 6. Roof (curved/pitched/flat)
-    _compile_curved_or_pitched_roof(sb, vol, dna, z_top, building_id, offset_m, sweeps, instances)
+    compile_curved_or_pitched_roof(sb, vol, dna, z_top, building_id, offset_m, sweeps, instances)
 
     # 6b. Entrance rain canopy over main south door
     if vol.base_floor == 0 and vol.role in ("main", "entry_wing", "podium") and vol.w_m >= 3.2:

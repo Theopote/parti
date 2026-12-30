@@ -26,7 +26,7 @@ def _site_rects_overlap(a, b) -> bool:
             and a[1] < b[3] - EPS and b[1] < a[3] - EPS)
 
 
-def _emit_site_works(masterplan: MasterplanResult,
+def emit_site_works(masterplan: MasterplanResult,
                      levels: dict, degs: list) -> Optional[ShellMesh]:
     """Terraced platforms + retaining walls + entrance steps +
     inter-building corridor paving for sloped masterplans.
@@ -306,3 +306,10 @@ def _emit_site_works(masterplan: MasterplanResult,
                        rect[0], sy0, levels[lo.id], rect[2], sy1,
                        levels[lo.id] + (i + 1) * riser)
     return sb.build() if sb.faces else None
+
+
+# Increment 194 (architecture queue P2-1, fourth batch): emit_site_works
+# is imported by sibling compiler modules and the hybrid_compiler
+# facade, so it carries a public name; the underscore spelling remains
+# as an alias.
+_emit_site_works = emit_site_works
