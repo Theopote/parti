@@ -2517,6 +2517,724 @@ class ArchitectSession:
         }
 
 
+    def _plan_masterplan(self, brief, decision, degs):
+        """Design pipeline stage: masterplan plan/solve/compile.
+
+        Increment 189 (architecture queue P1-2, fifth step):
+        extracted verbatim from design()'s masterplan branch --
+        LLM composition + bespoke per-building programs (or the
+        named fixed composition), solve_masterplan and hybrid
+        compile. Mutates ``decision`` and ``degs``; behaviour and
+        wording are unchanged, only the seam is new. The
+        LLM-tracking locals the later stages consume are returned
+        by name in a dict (defaults identical to the ones
+        design() initialised before the branch); scene and
+        metrics ride along. Runs under design()'s instance lock;
+        no lock of its own.
+        """
+        _gene_selection_obj = None
+        _llm_consulted = False
+        _llm_attempt_failed = False
+        _llm_gap_texts: list = []
+        _llm_gene_reports: list = []
+        _supplied_partial_ids = None
+        _llm_composition_layout = None
+        _llm_composition_building_names = None
+        _site_prompt_entries = None
+
+        # Increment 135: the masterplan branch consults the
+        # LLM (step 1 of LLM masterplan planning): it reasons
+        # about layout + composition, solve_masterplan stays
+        # the checking/executing layer. Failure falls back to
+        # the fixed composition BY NAME; explicit use_llm=False
+        # is the caller choosing the rule planner, no gap.
+        llm_would_consult = (
+            brief.use_llm if brief.use_llm is not None
+            else llm_configured())
+        composition = None
+        if llm_would_consult and not brief.prompt.strip():
+            gap_detail = (
+                "LLM masterplan planning requested or "
+                "auto-configured but prompt is empty; fixed "
+                "rule composition used -- named capability "
+                "gap, not a silent fallback")
+            degs.append(Degradation(
+                "capability_gap", "llm_planner", gap_detail))
+            decision.add_capability_gap(
+                "llm_masterplan_empty_prompt_fixed_composition",
+                gap_detail)
+        if llm_would_consult and brief.prompt.strip():
+            selection = select_genes_for_intent(
+                decision.style_id, brief.prompt)
+            _gene_selection_obj = selection
+            if selection is not None:
+                _supplied_partial_ids = [
+                    g.id for g in selection.selected
+                    if g.capability == "partial"]
+                style_context = selection.brief
+                decision.gene_selection = selection.to_dict()
+                decision.assumptions.append(
+                    f"style genes: {selection.gene_set} "
+                    f"intent-retrieved subset "
+                    f"({len(selection.selected)} of "
+                    f"{len(selection.selected) + len(selection.not_selected_ids)} "
+                    f"genes, {len(style_context)} chars) "
+                    f"supplied to the LLM masterplan prompt "
+                    f"for style {decision.style_id!r}; not "
+                    f"selected: "
+                    f"{list(selection.not_selected_ids)}; "
+                    f"{len(selection.conflicts)} conflict "
+                    f"proposal(s) left unresolved for explicit "
+                    f"choice")
+            else:
+                style_context = None
+                decision.assumptions.append(
+                    f"style genes: no gene set yet for style "
+                    f"{decision.style_id!r}; LLM masterplan "
+                    f"prompt carries no style culture context")
+            # Increment 136: site strategies and iteration
+            # context join the masterplan prompt (the
+            # single-building prompt has carried both since
+            # increments 91/92). Same derivation/receipts as
+            # that path, so the disposition receipts below
+            # check the entries actually supplied instead of
+            # enumerating them not_consulted.
+            site_strategy_context = None
+            if brief.site_context is not None:
+                pre = derive_site_strategies(
+                    brief.site_context,
+                    neighbors=brief.site_neighbors,
+                    entrance_edge=brief.entrance_edge,
+                    view_compass=brief.view_compass,
+                    terrain_drop_m=brief.terrain_drop_m,
+                    terrain_high_edge=brief.terrain_high_edge)
+                site_strategy_context = strategy_brief(pre)
+                _site_prompt_entries = list(pre.strategies)
+                by_status = {
+                    st: [e.id for e in pre.strategies
+                         if e.status == st]
+                    for st in ("proposed", "conflict",
+                               "blocked")}
+                decision.site_strategy_prompt = {
+                    "supplied_to_llm_prompt": True,
+                    "chars": len(site_strategy_context),
+                    "strategy_ids_by_status": by_status,
+                    "entrance_edge_used": brief.entrance_edge,
+                    "entrance_source": (
+                        "caller-stated"
+                        if brief.entrance_edge is not None
+                        else "not stated before LLM call"),
+                    "note": ("final decision.site_strategies "
+                             "is re-derived after compilation "
+                             "and may differ if the entrance "
+                             "edge differs from the one used "
+                             "here; conflict/blocked entries "
+                             "were not auto-resolved"),
+                }
+                decision.assumptions.append(
+                    f"site strategies: {len(pre.strategies)} "
+                    f"entr"
+                    f"{'y' if len(pre.strategies) == 1 else 'ies'} "
+                    f"({len(site_strategy_context)} chars, "
+                    f"proposed {len(by_status['proposed'])}/"
+                    f"conflict {len(by_status['conflict'])}/"
+                    f"blocked {len(by_status['blocked'])}) "
+                    f"supplied to the LLM masterplan prompt "
+                    f"with basis and not_claimed; entrance "
+                    f"edge {brief.entrance_edge!r} "
+                    f"({decision.site_strategy_prompt['entrance_source']})")
+            else:
+                decision.assumptions.append(
+                    "site strategies: no site_context supplied; "
+                    "LLM masterplan prompt carries no "
+                    "site-strategy context (none invented)")
+            selected_gene_ids = (
+                decision.gene_selection["selected_ids"]
+                if decision.gene_selection is not None
+                else None)
+            iteration_context, iteration_receipt = (
+                iteration_brief(
+                    decision.proposal_context,
+                    decision.candidate_comparison,
+                    current_style_id=decision.style_id,
+                    selected_gene_ids=selected_gene_ids,
+                    candidate_source=(
+                        decision
+                        .candidate_comparison_source)))
+            if iteration_receipt is not None:
+                decision.iteration_context_prompt = (
+                    iteration_receipt)
+                decision.assumptions.append(
+                    "iteration context: "
+                    f"{iteration_receipt['sources']} "
+                    f"({iteration_receipt['chars']} chars) "
+                    "supplied to the LLM masterplan prompt "
+                    "trimmed by the intent subset; gap genes "
+                    "in full, expressed ids and candidate "
+                    "metrics withheld to the decision record")
+            else:
+                decision.assumptions.append(
+                    "iteration context: no previous gene "
+                    "audit and no candidate selection in "
+                    "this session; LLM masterplan prompt "
+                    "carries no iteration context (none "
+                    "invented)")
+            # Increment 177: record the style catalogue
+            # actually supplied to the composition call
+            # (compact gene index per style), so the
+            # per-building style choice shows what informed
+            # it; the fallback below marks it not consumed.
+            decision.masterplan_style_catalogue = (
+                masterplan_style_catalogue()[1])
+            decision.assumptions.append(
+                "style catalogue: compact culture-gene "
+                "index for "
+                f"{len(decision.masterplan_style_catalogue['styles_indexed'])} "
+                "styles supplied to the LLM masterplan "
+                "prompt (index only, not the full gene "
+                "brief; full brief in this call only for "
+                f"resolved style {decision.style_id!r}, "
+                "other assigned styles get their gene "
+                "subset in the bespoke call)")
+            # Increment 178: same for the typology
+            # catalogue in the composition prompt.
+            decision.masterplan_typology_catalogue = (
+                typology_catalogue()[1])
+            decision.assumptions.append(
+                "typology catalogue: spatial idea and "
+                "engine limits for "
+                f"{len(decision.masterplan_typology_catalogue['typologies'])} "
+                "typologies supplied to the LLM masterplan "
+                "prompt (proportions are fixed solver "
+                "fractions; tight-site degradations stay "
+                "solver-named)")
+            try:
+                composition = translate_masterplan_description(
+                    brief.prompt, decision.site_width_m,
+                    decision.site_depth_m,
+                    style_context=style_context,
+                    site_strategy_context=site_strategy_context,
+                    iteration_context=iteration_context)
+            except (LlmConfigError, LlmTransportError,
+                    ProgramParseError) as exc:
+                _llm_attempt_failed = True
+                gap_detail = (
+                    f"LLM masterplan planning unavailable "
+                    f"({exc}); fell back to fixed rule "
+                    f"composition -- named, not silent")
+                degs.append(Degradation(
+                    "capability_gap", "llm_planner", gap_detail))
+                decision.add_capability_gap(
+                    "llm_masterplan_unavailable_fixed_composition",
+                    gap_detail)
+                if decision.gene_selection is not None:
+                    decision.gene_selection[
+                        "consumed_by_fallback"] = False
+                if decision.site_strategy_prompt is not None:
+                    decision.site_strategy_prompt[
+                        "consumed_by_fallback"] = False
+                    decision.assumptions.append(
+                        "site strategies: brief was supplied "
+                        "to the attempted LLM masterplan call "
+                        "only; the fixed-composition fallback "
+                        "did not consume it")
+                if decision.iteration_context_prompt is not None:
+                    decision.iteration_context_prompt[
+                        "consumed_by_fallback"] = False
+                    decision.assumptions.append(
+                        "iteration context: brief was "
+                        "supplied to the attempted LLM "
+                        "masterplan call only; the "
+                        "fixed-composition fallback did not "
+                        "consume it")
+                if decision.masterplan_style_catalogue is not None:
+                    decision.masterplan_style_catalogue[
+                        "consumed_by_fallback"] = False
+                    decision.assumptions.append(
+                        "style catalogue: compact gene "
+                        "index was supplied to the attempted "
+                        "LLM masterplan call only; the "
+                        "fixed-composition fallback did not "
+                        "consume it")
+                if decision.masterplan_typology_catalogue is not None:
+                    decision.masterplan_typology_catalogue[
+                        "consumed_by_fallback"] = False
+                    decision.assumptions.append(
+                        "typology catalogue: supplied to the "
+                        "attempted LLM masterplan call only; "
+                        "the fixed-composition fallback did "
+                        "not consume it")
+        if composition is not None:
+            _llm_consulted = True
+            # Increment 139: composition self-reports enter
+            # the same receipt as single-building ones,
+            # checked against the partial genes supplied to
+            # the composition prompt and the composition
+            # actually output.
+            _llm_gene_reports = list(
+                composition.gene_deepening_reports)
+            _llm_composition_layout = composition.layout
+            _llm_composition_building_names = [
+                b.name for b in composition.buildings]
+            decision.source = "llm_planner"
+            decision.masterplan_composition = (
+                composition.to_dict())
+            _llm_gap_texts = [
+                text for g in composition.capability_gaps
+                for text in (g.detail, g.source_text)]
+            for g in composition.capability_gaps:
+                decision.add_capability_gap(
+                    g.kind.value, g.detail,
+                    scope="masterplan_composition")
+            for g in composition.capability_gaps:
+                degs.append(Degradation(
+                    "capability_gap", "llm_planner", g.detail))
+            if composition.layout != decision.masterplan_layout:
+                decision.assumptions.append(
+                    f"masterplan_layout: LLM composition chose "
+                    f"{composition.layout!r} over rule-resolved "
+                    f"{decision.masterplan_layout!r}; scene "
+                    f"built on the LLM layout")
+                decision.masterplan_layout = composition.layout
+            # Increment 137: bespoke per-building programs.
+            # Each building goes through the single-building
+            # LLM translation with its role in the complex;
+            # a failure falls back to that building's
+            # template BY NAME and never sinks the
+            # composition. Calls spent: 1 composition + 1
+            # per building (bounded, see masterplan_llm).
+            bespoke = {}
+            program_rows = []
+            for b in composition.buildings:
+                if b.style_id == decision.style_id:
+                    b_context = style_context
+                    # Increment 180: the partial genes this
+                    # building's bespoke call actually saw
+                    # (empty when no gene brief was supplied,
+                    # never None-as-unknown: the caller knows).
+                    b_supplied_partial_ids = (
+                        list(_supplied_partial_ids or [])
+                        if b_context is not None else [])
+                else:
+                    b_sel = select_genes_for_intent(
+                        b.style_id, brief.prompt)
+                    b_context = (b_sel.brief
+                                 if b_sel is not None else None)
+                    b_supplied_partial_ids = (
+                        [g.id for g in b_sel.selected
+                         if g.capability == "partial"]
+                        if b_sel is not None else [])
+                try:
+                    translation = translate_description(
+                        bespoke_building_brief(
+                            composition, b, brief.prompt),
+                        style_context=b_context)
+                except (LlmConfigError, LlmTransportError,
+                        ProgramParseError) as exc:
+                    detail = (
+                        f"{b.name}: bespoke program "
+                        f"translation unavailable ({exc}); "
+                        f"fell back to the "
+                        f"{b.program_template!r} example "
+                        f"template -- named, not silent")
+                    degs.append(Degradation(
+                        "capability_gap",
+                        f"masterplan_llm:{b.name}", detail))
+                    decision.add_capability_gap(
+                        "bespoke_template_fallback_named",
+                        "bespoke program translation "
+                        f"unavailable ({exc}); fell back to "
+                        f"the {b.program_template!r} example "
+                        "template -- named, not silent",
+                        scope=b.name, text=detail)
+                    program_rows.append({
+                        "name": b.name,
+                        "source": "template_fallback_named",
+                        "program_template": b.program_template,
+                        "reason": str(exc)})
+                    continue
+                prog, prog_gaps = translation
+                bespoke[b.name] = prog
+                for g in prog_gaps:
+                    detail = f"{b.name}: {g.detail}"
+                    degs.append(Degradation(
+                        "capability_gap",
+                        f"masterplan_llm:{b.name}", detail))
+                    decision.add_capability_gap(
+                        g.kind.value, g.detail,
+                        scope=b.name, text=detail)
+                reports = getattr(
+                    translation, "gene_deepening_reports", ())
+                # Increment 180: disposition of bespoke gene
+                # self-reports. Until now only their count
+                # survived (gene_deepening_reports_
+                # uncredited): the claim text, which gene,
+                # and whether it was even a supplied partial
+                # gene were dropped, so a report naming a
+                # gap gene or a gene this building's call
+                # never saw vanished silently -- the same
+                # burial increment 179 fixed for
+                # parti_decision. Classify with the same
+                # receipt the single-building/composition
+                # channels use, against the partial set this
+                # building's call was actually supplied and
+                # the program it actually output; keep the
+                # reports verbatim in the row, name invalid
+                # ones per building in assumptions, and keep
+                # them uncredited (the composition channel
+                # remains the credited one -- a supplied-
+                # partial claim here is presented, not
+                # scored, and never upgrades capability).
+                try:
+                    _gene_receipt = (
+                        gene_deepening_self_report_receipt(
+                            b.style_id, list(reports or ()),
+                            consulted=True,
+                            basis=(
+                                "bespoke_gene_deepening_"
+                                "reports_checked_against_"
+                                "supplied_partial_genes_"
+                                "uncredited"),
+                            supplied_partial_ids=(
+                                b_supplied_partial_ids),
+                            program_room_ids=[
+                                r.id for r in prog.rooms],
+                            program_adjacencies={
+                                r.id: list(r.adjacent_to)
+                                for r in prog.rooms},
+                            program_daylight={
+                                r.id: r.needs_daylight
+                                for r in prog.rooms},
+                            program_areas={
+                                r.id: r.target_area_m2
+                                for r in prog.rooms},
+                            program_floors={
+                                r.id: r.floor
+                                for r in prog.rooms},
+                            program_entrance_edge=(
+                                prog.site.entrance_edge),
+                            program_site={
+                                "width_m": prog.site.width_m,
+                                "depth_m": prog.site.depth_m,
+                                "max_floors":
+                                    prog.site.max_floors}))
+                    _gene_rows = []
+                    for _row in _gene_receipt["reports"]:
+                        _status = _row["status"]
+                        if _status == "self_reported":
+                            _status = (
+                                "supplied_partial_uncredited")
+                        _gene_rows.append({
+                            "gene_id": _row["gene_id"],
+                            "status": _status,
+                            "deepening": _row["deepening"],
+                            "program_evidence":
+                                _row["program_evidence"],
+                            "reason": _row["reason"],
+                            "evidence_check_statuses": {
+                                _k: _row[_k]["status"]
+                                for _k in _row
+                                if _k.startswith(
+                                    "evidence_")
+                                and _k.endswith("_check")
+                                and isinstance(
+                                    _row[_k], dict)},
+                        })
+                        if _status.startswith("invalid_"):
+                            decision.assumptions.append(
+                                f"bespoke gene self-report: "
+                                f"{b.name} reported gene "
+                                f"{_row['gene_id']!r} "
+                                f"({_status}: "
+                                f"{_row['reason']}); claim "
+                                f"recorded in decision."
+                                f"masterplan_building_"
+                                f"programs, not credited")
+                    _gene_disposition = {
+                        "basis": _gene_receipt["basis"],
+                        "style_id": b.style_id,
+                        "supplied_partial_ids":
+                            b_supplied_partial_ids,
+                        "reports": _gene_rows,
+                    }
+                except ValueError as _gene_exc:
+                    # Duplicate/malformed reports from a
+                    # transport that bypassed the strict
+                    # parser: name, never crash the design
+                    # or silently drop the channel.
+                    _gene_disposition = {
+                        "basis": (
+                            "bespoke_gene_deepening_"
+                            "reports_malformed_named_"
+                            "uncredited"),
+                        "style_id": b.style_id,
+                        "supplied_partial_ids":
+                            b_supplied_partial_ids,
+                        "reports": [],
+                        "error": str(_gene_exc),
+                    }
+                    decision.assumptions.append(
+                        f"bespoke gene self-report: {b.name} "
+                        f"returned malformed "
+                        f"gene_deepening_reports "
+                        f"({_gene_exc}); bespoke program "
+                        f"kept, no report credited")
+                # Increment 179: disposition of a bespoke
+                # parti_decision against the composition
+                # decision. Until now the choice/errors sat
+                # only inside program_rows -- a disagreement
+                # with the composition (the second LLM call
+                # second-guessing the first) never reached
+                # assumptions, so the presenter saw a clean
+                # composition while a building's own call had
+                # argued for another style/typology. The
+                # composition still wins; disagreement and
+                # malformed decisions are now named per
+                # building in assumptions, agreement counted
+                # in the receipt without per-building noise,
+                # and absence (the bespoke prompt carries no
+                # parti_decision context, so omission is the
+                # instructed behaviour) counted, not flagged.
+                _choice = getattr(
+                    translation, "parti_decision", None)
+                _choice_errors = list(getattr(
+                    translation, "parti_decision_errors", ())
+                    or ())
+                if _choice is not None:
+                    _differing = [
+                        {"field": field,
+                         "composition_value": comp_value,
+                         "bespoke_value": bespoke_value}
+                        for field, comp_value, bespoke_value
+                        in (("style_id", b.style_id,
+                             _choice.style_id),
+                            ("typology", b.typology,
+                             _choice.typology))
+                        if comp_value != bespoke_value]
+                    _disposition = {
+                        "status": (
+                            "disagrees_with_composition_"
+                            "not_applied" if _differing else
+                            "agrees_with_composition_"
+                            "not_applied"),
+                        "composition_style_id": b.style_id,
+                        "composition_typology": b.typology,
+                        "differing_fields": _differing}
+                    if _differing:
+                        decision.assumptions.append(
+                            f"bespoke parti_decision: {b.name} "
+                            f"argued for "
+                            + ", ".join(
+                                f"{d['field']}="
+                                f"{d['bespoke_value']!r} over "
+                                f"composition "
+                                f"{d['composition_value']!r}"
+                                for d in _differing)
+                            + f" (rationale: "
+                            f"{_choice.rationale!r}); not "
+                            f"applied -- composition decision "
+                            f"kept, disagreement named here "
+                            f"and in decision."
+                            f"masterplan_building_programs")
+                elif _choice_errors:
+                    _disposition = {
+                        "status":
+                            "malformed_named_not_applied",
+                        "composition_style_id": b.style_id,
+                        "composition_typology": b.typology,
+                        "differing_fields": []}
+                    decision.assumptions.append(
+                        f"bespoke parti_decision: {b.name} "
+                        f"returned a malformed parti_decision "
+                        f"({'; '.join(_choice_errors)}); not "
+                        f"applied, bespoke program kept, "
+                        f"composition decision kept")
+                else:
+                    _disposition = {
+                        "status": "not_returned",
+                        "composition_style_id": b.style_id,
+                        "composition_typology": b.typology,
+                        "differing_fields": []}
+                program_rows.append({
+                    "name": b.name,
+                    "source": "llm_bespoke",
+                    "program_template_replaced":
+                        b.program_template,
+                    "building_type": prog.building_type,
+                    "room_ids": [r.id for r in prog.rooms],
+                    "capability_gap_count": len(prog_gaps),
+                    # Per-building self-reports ride along
+                    # uncredited: they answer the bespoke
+                    # prompt with that building's supplied
+                    # set, so they are counted, never scored
+                    # (the composition channel, increment
+                    # 139, is the credited one).
+                    "gene_deepening_reports_uncredited":
+                        len(reports),
+                    # Increment 180: verbatim reports with
+                    # per-report disposition (see above);
+                    # the count field above stays for
+                    # receipt readers that only tally.
+                    "gene_report_disposition":
+                        _gene_disposition,
+                    # Increment 169: composition already
+                    # decided this building's style/typology;
+                    # a bespoke parti_decision is recorded
+                    # by name, never silently dropped or
+                    # applied over the composition.
+                    "parti_decision_not_applied": (
+                        _choice.to_dict()
+                        if _choice is not None else None),
+                    # Increment 170: malformed bespoke
+                    # parti_decision errors named, program
+                    # kept (composition decided anyway).
+                    "parti_decision_errors": _choice_errors,
+                    # Increment 179: see disposition above.
+                    "parti_decision_disposition":
+                        _disposition})
+            # Increment 179: disposition counts across the
+            # bespoke rows that landed (template-fallback
+            # rows carry no disposition -- no bespoke call
+            # answered, and counting them as not_returned
+            # would blur a named fallback into an omission).
+            _disp_counts = {}
+            for _row in program_rows:
+                _disp = _row.get("parti_decision_disposition")
+                if _disp is not None:
+                    _disp_counts[_disp["status"]] = (
+                        _disp_counts.get(_disp["status"], 0)
+                        + 1)
+            # Increment 180: gene-report disposition counts
+            # across landed bespoke rows (template-fallback
+            # rows excluded, same reasoning as above);
+            # malformed channels count once per building.
+            _gene_counts = {}
+            for _row in program_rows:
+                _gdisp = _row.get("gene_report_disposition")
+                if _gdisp is None:
+                    continue
+                if "error" in _gdisp:
+                    _gene_counts[
+                        "malformed_named_uncredited"] = (
+                        _gene_counts.get(
+                            "malformed_named_uncredited",
+                            0) + 1)
+                for _grep in _gdisp["reports"]:
+                    _gene_counts[_grep["status"]] = (
+                        _gene_counts.get(
+                            _grep["status"], 0) + 1)
+            decision.masterplan_building_programs = {
+                "schema":
+                    "parti-masterplan-building-programs-v1",
+                "llm_calls_spent":
+                    1 + len(composition.buildings),
+                "llm_calls_basis": (
+                    "1 composition call + 1 bespoke-program "
+                    "call per building attempted"),
+                "parti_decision_disposition_counts":
+                    _disp_counts,
+                "parti_decision_disposition_basis": (
+                    "bespoke parti_decision compared field "
+                    "by field with the composition decision "
+                    "for that building; never applied over "
+                    "the composition; disagreement/malformed "
+                    "named per building in assumptions, "
+                    "agreement and instructed omission "
+                    "counted here only; template-fallback "
+                    "rows excluded"),
+                "gene_report_disposition_counts":
+                    _gene_counts,
+                "gene_report_disposition_basis": (
+                    "bespoke gene_deepening_reports "
+                    "classified per building against the "
+                    "partial genes that building's call was "
+                    "supplied and the program it output; "
+                    "supplied-partial claims presented "
+                    "uncredited (composition channel is the "
+                    "credited one), invalid reports named "
+                    "per building in assumptions, verbatim "
+                    "claims in each row's "
+                    "gene_report_disposition; "
+                    "template-fallback rows excluded"),
+                "buildings": program_rows,
+            }
+            _agreed = _disp_counts.get(
+                "agrees_with_composition_not_applied", 0)
+            if _agreed:
+                decision.assumptions.append(
+                    f"bespoke parti_decision: {_agreed} "
+                    f"building(s) returned a parti_decision "
+                    f"agreeing with the composition "
+                    f"style/typology; recorded not applied "
+                    f"in decision."
+                    f"masterplan_building_programs")
+            _gene_ok = _gene_counts.get(
+                "supplied_partial_uncredited", 0)
+            if _gene_ok:
+                decision.assumptions.append(
+                    f"bespoke gene self-report: {_gene_ok} "
+                    f"report(s) named a partial gene "
+                    f"supplied to that building's call; "
+                    f"claims presented uncredited in "
+                    f"decision.masterplan_building_"
+                    f"programs (composition channel remains "
+                    f"the credited one)")
+            decision.assumptions.append(
+                f"masterplan composition: LLM-planned "
+                f"{len(composition.buildings)} building(s) "
+                f"({', '.join(b.name for b in composition.buildings)}); "
+                f"rationale and per-building intent in "
+                f"decision.masterplan_composition; interior "
+                f"programs bespoke per building where the "
+                f"translation landed, template fallback named "
+                f"per building otherwise "
+                f"(decision.masterplan_building_programs); "
+                f"placement/spacing/coverage measured by "
+                f"solve_masterplan")
+            spec, spec_degs = composition_to_spec(
+                composition, decision.site_width_m,
+                decision.site_depth_m, decision.style_id,
+                programs=bespoke)
+            degs.extend(spec_degs)
+        else:
+            # Fixed composition: only Main Hall follows the
+            # decision typology. Named, never implied to be
+            # what the brief asked for.
+            decision.assumptions.append(
+                "masterplan composition: fixed 4-building "
+                f"program (Main Hall={decision.typology}, "
+                "West Pavilion=l_wing, East Tea House=bar, "
+                "South Gatehouse=bar); only Main Hall follows "
+                "the decision typology")
+            spec = _masterplan_spec(decision)
+        decision.assumptions.append(
+            f"max_floors: decision value {decision.max_floors} "
+            "not applied to masterplan buildings (each "
+            "building program -- bespoke or template -- keeps "
+            "its own floor cap)")
+        mp = solve_masterplan(spec, seed=brief.seed)
+        scene = compile_masterplan_hybrid(
+            mp,
+            external_asset_mapping=brief.external_asset_mapping)
+        degs.extend(scene.degradations)
+        metrics_summary = asdict(mp.metrics)
+
+        return {
+            "scene": scene,
+            "metrics_summary": metrics_summary,
+            "_gene_selection_obj": _gene_selection_obj,
+            "_llm_consulted": _llm_consulted,
+            "_llm_attempt_failed": _llm_attempt_failed,
+            "_llm_gap_texts": _llm_gap_texts,
+            "_llm_gene_reports": _llm_gene_reports,
+            "_supplied_partial_ids": _supplied_partial_ids,
+            "_llm_composition_layout": _llm_composition_layout,
+            "_llm_composition_building_names":
+                _llm_composition_building_names,
+            "_site_prompt_entries": _site_prompt_entries,
+        }
+
+
     @_serialized_by_instance_lock
     def design(self, brief: DesignBrief,
                _rollback_of: Optional[DesignSnapshot] = None,
@@ -2578,682 +3296,21 @@ class ArchitectSession:
         # supplied to an attempted LLM call.
         _site_prompt_entries = None
         if decision.is_masterplan:
-            # Increment 135: the masterplan branch consults the
-            # LLM (step 1 of LLM masterplan planning): it reasons
-            # about layout + composition, solve_masterplan stays
-            # the checking/executing layer. Failure falls back to
-            # the fixed composition BY NAME; explicit use_llm=False
-            # is the caller choosing the rule planner, no gap.
-            llm_would_consult = (
-                brief.use_llm if brief.use_llm is not None
-                else llm_configured())
-            composition = None
-            if llm_would_consult and not brief.prompt.strip():
-                gap_detail = (
-                    "LLM masterplan planning requested or "
-                    "auto-configured but prompt is empty; fixed "
-                    "rule composition used -- named capability "
-                    "gap, not a silent fallback")
-                degs.append(Degradation(
-                    "capability_gap", "llm_planner", gap_detail))
-                decision.add_capability_gap(
-                    "llm_masterplan_empty_prompt_fixed_composition",
-                    gap_detail)
-            if llm_would_consult and brief.prompt.strip():
-                selection = select_genes_for_intent(
-                    decision.style_id, brief.prompt)
-                _gene_selection_obj = selection
-                if selection is not None:
-                    _supplied_partial_ids = [
-                        g.id for g in selection.selected
-                        if g.capability == "partial"]
-                    style_context = selection.brief
-                    decision.gene_selection = selection.to_dict()
-                    decision.assumptions.append(
-                        f"style genes: {selection.gene_set} "
-                        f"intent-retrieved subset "
-                        f"({len(selection.selected)} of "
-                        f"{len(selection.selected) + len(selection.not_selected_ids)} "
-                        f"genes, {len(style_context)} chars) "
-                        f"supplied to the LLM masterplan prompt "
-                        f"for style {decision.style_id!r}; not "
-                        f"selected: "
-                        f"{list(selection.not_selected_ids)}; "
-                        f"{len(selection.conflicts)} conflict "
-                        f"proposal(s) left unresolved for explicit "
-                        f"choice")
-                else:
-                    style_context = None
-                    decision.assumptions.append(
-                        f"style genes: no gene set yet for style "
-                        f"{decision.style_id!r}; LLM masterplan "
-                        f"prompt carries no style culture context")
-                # Increment 136: site strategies and iteration
-                # context join the masterplan prompt (the
-                # single-building prompt has carried both since
-                # increments 91/92). Same derivation/receipts as
-                # that path, so the disposition receipts below
-                # check the entries actually supplied instead of
-                # enumerating them not_consulted.
-                site_strategy_context = None
-                if brief.site_context is not None:
-                    pre = derive_site_strategies(
-                        brief.site_context,
-                        neighbors=brief.site_neighbors,
-                        entrance_edge=brief.entrance_edge,
-                        view_compass=brief.view_compass,
-                        terrain_drop_m=brief.terrain_drop_m,
-                        terrain_high_edge=brief.terrain_high_edge)
-                    site_strategy_context = strategy_brief(pre)
-                    _site_prompt_entries = list(pre.strategies)
-                    by_status = {
-                        st: [e.id for e in pre.strategies
-                             if e.status == st]
-                        for st in ("proposed", "conflict",
-                                   "blocked")}
-                    decision.site_strategy_prompt = {
-                        "supplied_to_llm_prompt": True,
-                        "chars": len(site_strategy_context),
-                        "strategy_ids_by_status": by_status,
-                        "entrance_edge_used": brief.entrance_edge,
-                        "entrance_source": (
-                            "caller-stated"
-                            if brief.entrance_edge is not None
-                            else "not stated before LLM call"),
-                        "note": ("final decision.site_strategies "
-                                 "is re-derived after compilation "
-                                 "and may differ if the entrance "
-                                 "edge differs from the one used "
-                                 "here; conflict/blocked entries "
-                                 "were not auto-resolved"),
-                    }
-                    decision.assumptions.append(
-                        f"site strategies: {len(pre.strategies)} "
-                        f"entr"
-                        f"{'y' if len(pre.strategies) == 1 else 'ies'} "
-                        f"({len(site_strategy_context)} chars, "
-                        f"proposed {len(by_status['proposed'])}/"
-                        f"conflict {len(by_status['conflict'])}/"
-                        f"blocked {len(by_status['blocked'])}) "
-                        f"supplied to the LLM masterplan prompt "
-                        f"with basis and not_claimed; entrance "
-                        f"edge {brief.entrance_edge!r} "
-                        f"({decision.site_strategy_prompt['entrance_source']})")
-                else:
-                    decision.assumptions.append(
-                        "site strategies: no site_context supplied; "
-                        "LLM masterplan prompt carries no "
-                        "site-strategy context (none invented)")
-                selected_gene_ids = (
-                    decision.gene_selection["selected_ids"]
-                    if decision.gene_selection is not None
-                    else None)
-                iteration_context, iteration_receipt = (
-                    iteration_brief(
-                        decision.proposal_context,
-                        decision.candidate_comparison,
-                        current_style_id=decision.style_id,
-                        selected_gene_ids=selected_gene_ids,
-                        candidate_source=(
-                            decision
-                            .candidate_comparison_source)))
-                if iteration_receipt is not None:
-                    decision.iteration_context_prompt = (
-                        iteration_receipt)
-                    decision.assumptions.append(
-                        "iteration context: "
-                        f"{iteration_receipt['sources']} "
-                        f"({iteration_receipt['chars']} chars) "
-                        "supplied to the LLM masterplan prompt "
-                        "trimmed by the intent subset; gap genes "
-                        "in full, expressed ids and candidate "
-                        "metrics withheld to the decision record")
-                else:
-                    decision.assumptions.append(
-                        "iteration context: no previous gene "
-                        "audit and no candidate selection in "
-                        "this session; LLM masterplan prompt "
-                        "carries no iteration context (none "
-                        "invented)")
-                # Increment 177: record the style catalogue
-                # actually supplied to the composition call
-                # (compact gene index per style), so the
-                # per-building style choice shows what informed
-                # it; the fallback below marks it not consumed.
-                decision.masterplan_style_catalogue = (
-                    masterplan_style_catalogue()[1])
-                decision.assumptions.append(
-                    "style catalogue: compact culture-gene "
-                    "index for "
-                    f"{len(decision.masterplan_style_catalogue['styles_indexed'])} "
-                    "styles supplied to the LLM masterplan "
-                    "prompt (index only, not the full gene "
-                    "brief; full brief in this call only for "
-                    f"resolved style {decision.style_id!r}, "
-                    "other assigned styles get their gene "
-                    "subset in the bespoke call)")
-                # Increment 178: same for the typology
-                # catalogue in the composition prompt.
-                decision.masterplan_typology_catalogue = (
-                    typology_catalogue()[1])
-                decision.assumptions.append(
-                    "typology catalogue: spatial idea and "
-                    "engine limits for "
-                    f"{len(decision.masterplan_typology_catalogue['typologies'])} "
-                    "typologies supplied to the LLM masterplan "
-                    "prompt (proportions are fixed solver "
-                    "fractions; tight-site degradations stay "
-                    "solver-named)")
-                try:
-                    composition = translate_masterplan_description(
-                        brief.prompt, decision.site_width_m,
-                        decision.site_depth_m,
-                        style_context=style_context,
-                        site_strategy_context=site_strategy_context,
-                        iteration_context=iteration_context)
-                except (LlmConfigError, LlmTransportError,
-                        ProgramParseError) as exc:
-                    _llm_attempt_failed = True
-                    gap_detail = (
-                        f"LLM masterplan planning unavailable "
-                        f"({exc}); fell back to fixed rule "
-                        f"composition -- named, not silent")
-                    degs.append(Degradation(
-                        "capability_gap", "llm_planner", gap_detail))
-                    decision.add_capability_gap(
-                        "llm_masterplan_unavailable_fixed_composition",
-                        gap_detail)
-                    if decision.gene_selection is not None:
-                        decision.gene_selection[
-                            "consumed_by_fallback"] = False
-                    if decision.site_strategy_prompt is not None:
-                        decision.site_strategy_prompt[
-                            "consumed_by_fallback"] = False
-                        decision.assumptions.append(
-                            "site strategies: brief was supplied "
-                            "to the attempted LLM masterplan call "
-                            "only; the fixed-composition fallback "
-                            "did not consume it")
-                    if decision.iteration_context_prompt is not None:
-                        decision.iteration_context_prompt[
-                            "consumed_by_fallback"] = False
-                        decision.assumptions.append(
-                            "iteration context: brief was "
-                            "supplied to the attempted LLM "
-                            "masterplan call only; the "
-                            "fixed-composition fallback did not "
-                            "consume it")
-                    if decision.masterplan_style_catalogue is not None:
-                        decision.masterplan_style_catalogue[
-                            "consumed_by_fallback"] = False
-                        decision.assumptions.append(
-                            "style catalogue: compact gene "
-                            "index was supplied to the attempted "
-                            "LLM masterplan call only; the "
-                            "fixed-composition fallback did not "
-                            "consume it")
-                    if decision.masterplan_typology_catalogue is not None:
-                        decision.masterplan_typology_catalogue[
-                            "consumed_by_fallback"] = False
-                        decision.assumptions.append(
-                            "typology catalogue: supplied to the "
-                            "attempted LLM masterplan call only; "
-                            "the fixed-composition fallback did "
-                            "not consume it")
-            if composition is not None:
-                _llm_consulted = True
-                # Increment 139: composition self-reports enter
-                # the same receipt as single-building ones,
-                # checked against the partial genes supplied to
-                # the composition prompt and the composition
-                # actually output.
-                _llm_gene_reports = list(
-                    composition.gene_deepening_reports)
-                _llm_composition_layout = composition.layout
-                _llm_composition_building_names = [
-                    b.name for b in composition.buildings]
-                decision.source = "llm_planner"
-                decision.masterplan_composition = (
-                    composition.to_dict())
-                _llm_gap_texts = [
-                    text for g in composition.capability_gaps
-                    for text in (g.detail, g.source_text)]
-                for g in composition.capability_gaps:
-                    decision.add_capability_gap(
-                        g.kind.value, g.detail,
-                        scope="masterplan_composition")
-                for g in composition.capability_gaps:
-                    degs.append(Degradation(
-                        "capability_gap", "llm_planner", g.detail))
-                if composition.layout != decision.masterplan_layout:
-                    decision.assumptions.append(
-                        f"masterplan_layout: LLM composition chose "
-                        f"{composition.layout!r} over rule-resolved "
-                        f"{decision.masterplan_layout!r}; scene "
-                        f"built on the LLM layout")
-                    decision.masterplan_layout = composition.layout
-                # Increment 137: bespoke per-building programs.
-                # Each building goes through the single-building
-                # LLM translation with its role in the complex;
-                # a failure falls back to that building's
-                # template BY NAME and never sinks the
-                # composition. Calls spent: 1 composition + 1
-                # per building (bounded, see masterplan_llm).
-                bespoke = {}
-                program_rows = []
-                for b in composition.buildings:
-                    if b.style_id == decision.style_id:
-                        b_context = style_context
-                        # Increment 180: the partial genes this
-                        # building's bespoke call actually saw
-                        # (empty when no gene brief was supplied,
-                        # never None-as-unknown: the caller knows).
-                        b_supplied_partial_ids = (
-                            list(_supplied_partial_ids or [])
-                            if b_context is not None else [])
-                    else:
-                        b_sel = select_genes_for_intent(
-                            b.style_id, brief.prompt)
-                        b_context = (b_sel.brief
-                                     if b_sel is not None else None)
-                        b_supplied_partial_ids = (
-                            [g.id for g in b_sel.selected
-                             if g.capability == "partial"]
-                            if b_sel is not None else [])
-                    try:
-                        translation = translate_description(
-                            bespoke_building_brief(
-                                composition, b, brief.prompt),
-                            style_context=b_context)
-                    except (LlmConfigError, LlmTransportError,
-                            ProgramParseError) as exc:
-                        detail = (
-                            f"{b.name}: bespoke program "
-                            f"translation unavailable ({exc}); "
-                            f"fell back to the "
-                            f"{b.program_template!r} example "
-                            f"template -- named, not silent")
-                        degs.append(Degradation(
-                            "capability_gap",
-                            f"masterplan_llm:{b.name}", detail))
-                        decision.add_capability_gap(
-                            "bespoke_template_fallback_named",
-                            "bespoke program translation "
-                            f"unavailable ({exc}); fell back to "
-                            f"the {b.program_template!r} example "
-                            "template -- named, not silent",
-                            scope=b.name, text=detail)
-                        program_rows.append({
-                            "name": b.name,
-                            "source": "template_fallback_named",
-                            "program_template": b.program_template,
-                            "reason": str(exc)})
-                        continue
-                    prog, prog_gaps = translation
-                    bespoke[b.name] = prog
-                    for g in prog_gaps:
-                        detail = f"{b.name}: {g.detail}"
-                        degs.append(Degradation(
-                            "capability_gap",
-                            f"masterplan_llm:{b.name}", detail))
-                        decision.add_capability_gap(
-                            g.kind.value, g.detail,
-                            scope=b.name, text=detail)
-                    reports = getattr(
-                        translation, "gene_deepening_reports", ())
-                    # Increment 180: disposition of bespoke gene
-                    # self-reports. Until now only their count
-                    # survived (gene_deepening_reports_
-                    # uncredited): the claim text, which gene,
-                    # and whether it was even a supplied partial
-                    # gene were dropped, so a report naming a
-                    # gap gene or a gene this building's call
-                    # never saw vanished silently -- the same
-                    # burial increment 179 fixed for
-                    # parti_decision. Classify with the same
-                    # receipt the single-building/composition
-                    # channels use, against the partial set this
-                    # building's call was actually supplied and
-                    # the program it actually output; keep the
-                    # reports verbatim in the row, name invalid
-                    # ones per building in assumptions, and keep
-                    # them uncredited (the composition channel
-                    # remains the credited one -- a supplied-
-                    # partial claim here is presented, not
-                    # scored, and never upgrades capability).
-                    try:
-                        _gene_receipt = (
-                            gene_deepening_self_report_receipt(
-                                b.style_id, list(reports or ()),
-                                consulted=True,
-                                basis=(
-                                    "bespoke_gene_deepening_"
-                                    "reports_checked_against_"
-                                    "supplied_partial_genes_"
-                                    "uncredited"),
-                                supplied_partial_ids=(
-                                    b_supplied_partial_ids),
-                                program_room_ids=[
-                                    r.id for r in prog.rooms],
-                                program_adjacencies={
-                                    r.id: list(r.adjacent_to)
-                                    for r in prog.rooms},
-                                program_daylight={
-                                    r.id: r.needs_daylight
-                                    for r in prog.rooms},
-                                program_areas={
-                                    r.id: r.target_area_m2
-                                    for r in prog.rooms},
-                                program_floors={
-                                    r.id: r.floor
-                                    for r in prog.rooms},
-                                program_entrance_edge=(
-                                    prog.site.entrance_edge),
-                                program_site={
-                                    "width_m": prog.site.width_m,
-                                    "depth_m": prog.site.depth_m,
-                                    "max_floors":
-                                        prog.site.max_floors}))
-                        _gene_rows = []
-                        for _row in _gene_receipt["reports"]:
-                            _status = _row["status"]
-                            if _status == "self_reported":
-                                _status = (
-                                    "supplied_partial_uncredited")
-                            _gene_rows.append({
-                                "gene_id": _row["gene_id"],
-                                "status": _status,
-                                "deepening": _row["deepening"],
-                                "program_evidence":
-                                    _row["program_evidence"],
-                                "reason": _row["reason"],
-                                "evidence_check_statuses": {
-                                    _k: _row[_k]["status"]
-                                    for _k in _row
-                                    if _k.startswith(
-                                        "evidence_")
-                                    and _k.endswith("_check")
-                                    and isinstance(
-                                        _row[_k], dict)},
-                            })
-                            if _status.startswith("invalid_"):
-                                decision.assumptions.append(
-                                    f"bespoke gene self-report: "
-                                    f"{b.name} reported gene "
-                                    f"{_row['gene_id']!r} "
-                                    f"({_status}: "
-                                    f"{_row['reason']}); claim "
-                                    f"recorded in decision."
-                                    f"masterplan_building_"
-                                    f"programs, not credited")
-                        _gene_disposition = {
-                            "basis": _gene_receipt["basis"],
-                            "style_id": b.style_id,
-                            "supplied_partial_ids":
-                                b_supplied_partial_ids,
-                            "reports": _gene_rows,
-                        }
-                    except ValueError as _gene_exc:
-                        # Duplicate/malformed reports from a
-                        # transport that bypassed the strict
-                        # parser: name, never crash the design
-                        # or silently drop the channel.
-                        _gene_disposition = {
-                            "basis": (
-                                "bespoke_gene_deepening_"
-                                "reports_malformed_named_"
-                                "uncredited"),
-                            "style_id": b.style_id,
-                            "supplied_partial_ids":
-                                b_supplied_partial_ids,
-                            "reports": [],
-                            "error": str(_gene_exc),
-                        }
-                        decision.assumptions.append(
-                            f"bespoke gene self-report: {b.name} "
-                            f"returned malformed "
-                            f"gene_deepening_reports "
-                            f"({_gene_exc}); bespoke program "
-                            f"kept, no report credited")
-                    # Increment 179: disposition of a bespoke
-                    # parti_decision against the composition
-                    # decision. Until now the choice/errors sat
-                    # only inside program_rows -- a disagreement
-                    # with the composition (the second LLM call
-                    # second-guessing the first) never reached
-                    # assumptions, so the presenter saw a clean
-                    # composition while a building's own call had
-                    # argued for another style/typology. The
-                    # composition still wins; disagreement and
-                    # malformed decisions are now named per
-                    # building in assumptions, agreement counted
-                    # in the receipt without per-building noise,
-                    # and absence (the bespoke prompt carries no
-                    # parti_decision context, so omission is the
-                    # instructed behaviour) counted, not flagged.
-                    _choice = getattr(
-                        translation, "parti_decision", None)
-                    _choice_errors = list(getattr(
-                        translation, "parti_decision_errors", ())
-                        or ())
-                    if _choice is not None:
-                        _differing = [
-                            {"field": field,
-                             "composition_value": comp_value,
-                             "bespoke_value": bespoke_value}
-                            for field, comp_value, bespoke_value
-                            in (("style_id", b.style_id,
-                                 _choice.style_id),
-                                ("typology", b.typology,
-                                 _choice.typology))
-                            if comp_value != bespoke_value]
-                        _disposition = {
-                            "status": (
-                                "disagrees_with_composition_"
-                                "not_applied" if _differing else
-                                "agrees_with_composition_"
-                                "not_applied"),
-                            "composition_style_id": b.style_id,
-                            "composition_typology": b.typology,
-                            "differing_fields": _differing}
-                        if _differing:
-                            decision.assumptions.append(
-                                f"bespoke parti_decision: {b.name} "
-                                f"argued for "
-                                + ", ".join(
-                                    f"{d['field']}="
-                                    f"{d['bespoke_value']!r} over "
-                                    f"composition "
-                                    f"{d['composition_value']!r}"
-                                    for d in _differing)
-                                + f" (rationale: "
-                                f"{_choice.rationale!r}); not "
-                                f"applied -- composition decision "
-                                f"kept, disagreement named here "
-                                f"and in decision."
-                                f"masterplan_building_programs")
-                    elif _choice_errors:
-                        _disposition = {
-                            "status":
-                                "malformed_named_not_applied",
-                            "composition_style_id": b.style_id,
-                            "composition_typology": b.typology,
-                            "differing_fields": []}
-                        decision.assumptions.append(
-                            f"bespoke parti_decision: {b.name} "
-                            f"returned a malformed parti_decision "
-                            f"({'; '.join(_choice_errors)}); not "
-                            f"applied, bespoke program kept, "
-                            f"composition decision kept")
-                    else:
-                        _disposition = {
-                            "status": "not_returned",
-                            "composition_style_id": b.style_id,
-                            "composition_typology": b.typology,
-                            "differing_fields": []}
-                    program_rows.append({
-                        "name": b.name,
-                        "source": "llm_bespoke",
-                        "program_template_replaced":
-                            b.program_template,
-                        "building_type": prog.building_type,
-                        "room_ids": [r.id for r in prog.rooms],
-                        "capability_gap_count": len(prog_gaps),
-                        # Per-building self-reports ride along
-                        # uncredited: they answer the bespoke
-                        # prompt with that building's supplied
-                        # set, so they are counted, never scored
-                        # (the composition channel, increment
-                        # 139, is the credited one).
-                        "gene_deepening_reports_uncredited":
-                            len(reports),
-                        # Increment 180: verbatim reports with
-                        # per-report disposition (see above);
-                        # the count field above stays for
-                        # receipt readers that only tally.
-                        "gene_report_disposition":
-                            _gene_disposition,
-                        # Increment 169: composition already
-                        # decided this building's style/typology;
-                        # a bespoke parti_decision is recorded
-                        # by name, never silently dropped or
-                        # applied over the composition.
-                        "parti_decision_not_applied": (
-                            _choice.to_dict()
-                            if _choice is not None else None),
-                        # Increment 170: malformed bespoke
-                        # parti_decision errors named, program
-                        # kept (composition decided anyway).
-                        "parti_decision_errors": _choice_errors,
-                        # Increment 179: see disposition above.
-                        "parti_decision_disposition":
-                            _disposition})
-                # Increment 179: disposition counts across the
-                # bespoke rows that landed (template-fallback
-                # rows carry no disposition -- no bespoke call
-                # answered, and counting them as not_returned
-                # would blur a named fallback into an omission).
-                _disp_counts = {}
-                for _row in program_rows:
-                    _disp = _row.get("parti_decision_disposition")
-                    if _disp is not None:
-                        _disp_counts[_disp["status"]] = (
-                            _disp_counts.get(_disp["status"], 0)
-                            + 1)
-                # Increment 180: gene-report disposition counts
-                # across landed bespoke rows (template-fallback
-                # rows excluded, same reasoning as above);
-                # malformed channels count once per building.
-                _gene_counts = {}
-                for _row in program_rows:
-                    _gdisp = _row.get("gene_report_disposition")
-                    if _gdisp is None:
-                        continue
-                    if "error" in _gdisp:
-                        _gene_counts[
-                            "malformed_named_uncredited"] = (
-                            _gene_counts.get(
-                                "malformed_named_uncredited",
-                                0) + 1)
-                    for _grep in _gdisp["reports"]:
-                        _gene_counts[_grep["status"]] = (
-                            _gene_counts.get(
-                                _grep["status"], 0) + 1)
-                decision.masterplan_building_programs = {
-                    "schema":
-                        "parti-masterplan-building-programs-v1",
-                    "llm_calls_spent":
-                        1 + len(composition.buildings),
-                    "llm_calls_basis": (
-                        "1 composition call + 1 bespoke-program "
-                        "call per building attempted"),
-                    "parti_decision_disposition_counts":
-                        _disp_counts,
-                    "parti_decision_disposition_basis": (
-                        "bespoke parti_decision compared field "
-                        "by field with the composition decision "
-                        "for that building; never applied over "
-                        "the composition; disagreement/malformed "
-                        "named per building in assumptions, "
-                        "agreement and instructed omission "
-                        "counted here only; template-fallback "
-                        "rows excluded"),
-                    "gene_report_disposition_counts":
-                        _gene_counts,
-                    "gene_report_disposition_basis": (
-                        "bespoke gene_deepening_reports "
-                        "classified per building against the "
-                        "partial genes that building's call was "
-                        "supplied and the program it output; "
-                        "supplied-partial claims presented "
-                        "uncredited (composition channel is the "
-                        "credited one), invalid reports named "
-                        "per building in assumptions, verbatim "
-                        "claims in each row's "
-                        "gene_report_disposition; "
-                        "template-fallback rows excluded"),
-                    "buildings": program_rows,
-                }
-                _agreed = _disp_counts.get(
-                    "agrees_with_composition_not_applied", 0)
-                if _agreed:
-                    decision.assumptions.append(
-                        f"bespoke parti_decision: {_agreed} "
-                        f"building(s) returned a parti_decision "
-                        f"agreeing with the composition "
-                        f"style/typology; recorded not applied "
-                        f"in decision."
-                        f"masterplan_building_programs")
-                _gene_ok = _gene_counts.get(
-                    "supplied_partial_uncredited", 0)
-                if _gene_ok:
-                    decision.assumptions.append(
-                        f"bespoke gene self-report: {_gene_ok} "
-                        f"report(s) named a partial gene "
-                        f"supplied to that building's call; "
-                        f"claims presented uncredited in "
-                        f"decision.masterplan_building_"
-                        f"programs (composition channel remains "
-                        f"the credited one)")
-                decision.assumptions.append(
-                    f"masterplan composition: LLM-planned "
-                    f"{len(composition.buildings)} building(s) "
-                    f"({', '.join(b.name for b in composition.buildings)}); "
-                    f"rationale and per-building intent in "
-                    f"decision.masterplan_composition; interior "
-                    f"programs bespoke per building where the "
-                    f"translation landed, template fallback named "
-                    f"per building otherwise "
-                    f"(decision.masterplan_building_programs); "
-                    f"placement/spacing/coverage measured by "
-                    f"solve_masterplan")
-                spec, spec_degs = composition_to_spec(
-                    composition, decision.site_width_m,
-                    decision.site_depth_m, decision.style_id,
-                    programs=bespoke)
-                degs.extend(spec_degs)
-            else:
-                # Fixed composition: only Main Hall follows the
-                # decision typology. Named, never implied to be
-                # what the brief asked for.
-                decision.assumptions.append(
-                    "masterplan composition: fixed 4-building "
-                    f"program (Main Hall={decision.typology}, "
-                    "West Pavilion=l_wing, East Tea House=bar, "
-                    "South Gatehouse=bar); only Main Hall follows "
-                    "the decision typology")
-                spec = _masterplan_spec(decision)
-            decision.assumptions.append(
-                f"max_floors: decision value {decision.max_floors} "
-                "not applied to masterplan buildings (each "
-                "building program -- bespoke or template -- keeps "
-                "its own floor cap)")
-            mp = solve_masterplan(spec, seed=brief.seed)
-            scene = compile_masterplan_hybrid(
-                mp,
-                external_asset_mapping=brief.external_asset_mapping)
-            degs.extend(scene.degradations)
-            metrics_summary = asdict(mp.metrics)
+            # Pipeline stage (increment 189): masterplan
+            # plan/solve/compile; tracking locals return by name.
+            _mp = self._plan_masterplan(brief, decision, degs)
+            scene = _mp["scene"]
+            metrics_summary = _mp["metrics_summary"]
+            _gene_selection_obj = _mp["_gene_selection_obj"]
+            _llm_consulted = _mp["_llm_consulted"]
+            _llm_attempt_failed = _mp["_llm_attempt_failed"]
+            _llm_gap_texts = _mp["_llm_gap_texts"]
+            _llm_gene_reports = _mp["_llm_gene_reports"]
+            _supplied_partial_ids = _mp["_supplied_partial_ids"]
+            _llm_composition_layout = _mp["_llm_composition_layout"]
+            _llm_composition_building_names = _mp[
+                "_llm_composition_building_names"]
+            _site_prompt_entries = _mp["_site_prompt_entries"]
         else:
             # Pipeline stage (increment 188): single-building
             # plan/solve/compile; tracking locals return by name.

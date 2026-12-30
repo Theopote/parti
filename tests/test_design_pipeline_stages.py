@@ -4,7 +4,8 @@ Increment 185 extracts the first stage verbatim; increment 186
 extracts the disposition-receipts stage the same way; increment
 187 extracts the finalize stage (critique/audit/snapshot);
 increment 188 extracts the single-building plan/solve/compile
-branch as ``_plan_single_building``:
+branch as ``_plan_single_building``; increment 189 extracts the
+masterplan plan/solve/compile branch as ``_plan_masterplan``:
 ``ArchitectSession._carry_session_context`` -- candidate-selection
 carry (increment 95), proposal-context carry (increment 84) and
 the rollback re-derivation note. These tests pin the seam (the
@@ -245,6 +246,48 @@ class TestPlanSingleBuildingStage(unittest.TestCase):
             "balanced")
         self.assertEqual(out["entrance_for_strategy"], "south")
         self.assertEqual(out["entrance_source"], "caller-stated")
+
+
+class TestPlanMasterplanStage(unittest.TestCase):
+    def test_design_calls_stage_and_wording_lives_there(self):
+        design_src = inspect.getsource(ArchitectSession.design)
+        stage_src = inspect.getsource(
+            ArchitectSession._plan_masterplan)
+        self.assertIn("_plan_masterplan(", design_src)
+        self.assertTrue(design_src.startswith(
+            "    @_serialized_by_instance_lock"))
+        self.assertFalse(stage_src.startswith(
+            "    @_serialized_by_instance_lock"))
+        self.assertNotIn("fixed 4-building", design_src)
+        self.assertIn("fixed 4-building", stage_src)
+        self.assertIn("solve_masterplan(", stage_src)
+        self.assertIn("compile_masterplan_hybrid(", stage_src)
+
+    def test_rule_stage_returns_named_tracking_defaults(self):
+        session = ArchitectSession("stage-test")
+        brief = DesignBrief(prompt="建筑群", use_llm=False)
+        decision = plan_from_brief(brief)
+        self.assertTrue(decision.is_masterplan)
+        degs = []
+        out = session._plan_masterplan(brief, decision, degs)
+        self.assertTrue(out["scene"].scene_name)
+        self.assertIsInstance(out["metrics_summary"], dict)
+        self.assertFalse(out["_llm_consulted"])
+        self.assertFalse(out["_llm_attempt_failed"])
+        self.assertEqual(out["_llm_gap_texts"], [])
+        self.assertIsNone(out["_llm_composition_layout"])
+        self.assertIsNone(out["_llm_composition_building_names"])
+        # Fixed composition is named, never implied.
+        self.assertTrue(any("fixed 4-building" in a
+                            for a in decision.assumptions))
+
+    def test_masterplan_design_end_to_end(self):
+        session = ArchitectSession("stage-test-mp")
+        result = session.design(
+            DesignBrief(prompt="建筑群", use_llm=False))
+        self.assertTrue(result.decision.is_masterplan)
+        self.assertEqual(result.version, 1)
+        self.assertTrue(result.scene.scene_name)
 
 
 if __name__ == "__main__":

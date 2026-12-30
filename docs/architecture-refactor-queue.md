@@ -55,6 +55,13 @@
   抽为 `ArchitectSession._plan_single_building`，LLM 跟踪量
   具名 dict 返回，实例锁装饰器仍在 `design()` 上由接缝测试
   钉住；总图分支待抽，`design()` 本体仍约 780 行。
+- **进展（增量 189）**：第五步已落地——总图规划求解编译分支
+  （LLM composition + 逐栋 bespoke 程序或具名固定
+  composition + `solve_masterplan` + 混合编译）逐字抽为
+  `ArchitectSession._plan_masterplan`，LLM 跟踪量具名 dict
+  返回，实例锁装饰器仍在 `design()` 上由接缝测试钉住；
+  `design()` 本体只剩流水线编排约 120 行，P1-2 的 design()
+  拆分至此走完（`ArchitectSession` 类本身仍大，后续按需再拆）。
 
 ### P1-3：面板状态同步去字符串化（消灭 `StartsWith("Compiled")`）
 - **现状核实**：`SPartiArchitectPanel::Tick()` 仍通过轮询 `Actor->LastStatusMessage.StartsWith(TEXT("Compiled")) || StartsWith(TEXT("Error:"))` 判断异步设计完成。
