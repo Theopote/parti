@@ -63,7 +63,7 @@ MAX_SNAPSHOTS = 50
 _PROVIDER_DEFAULTS = {
     "openai_compatible": ("https://api.openai.com/v1", "gpt-4o-mini"),
     "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
-    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite"),
     "anthropic": ("https://api.anthropic.com/v1", "claude-sonnet-4-20250514"),
     "deepseek": ("https://api.deepseek.com/v1", "deepseek-chat"),
     "qwen": ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
@@ -739,11 +739,38 @@ def plan_from_brief(
                     f"kept locked style '{lock.pinned_value}' instead of "
                     f"'{style_id}' ({lock.reason})")
                 style_id = lock.pinned_value
+        elif element_id == "scope":
+            if lock.pinned_value not in ("single", "masterplan"):
+                lock_notices.append(
+                    f"ignored locked scope {lock.pinned_value!r}: "
+                    "expected 'single' or 'masterplan'")
+            else:
+                locked_mp = (lock.pinned_value == "masterplan")
+                if locked_mp != is_mp:
+                    lock_notices.append(
+                        f"kept locked scope '{lock.pinned_value}' instead of "
+                        f"'{'masterplan' if is_mp else 'single'}' ({lock.reason})")
+                    is_mp = locked_mp
+                    if brief.site_width_m is None and w_parsed is None:
+                        site_w = 48.0 if is_mp else 14.0
+                    if brief.site_depth_m is None and d_parsed is None:
+                        site_d = 42.0 if is_mp else 12.0
+        elif element_id == "program":
+            _valid_programs = ("house", "cafe", "office", "office2")
+            if lock.pinned_value not in _valid_programs:
+                lock_notices.append(
+                    f"ignored locked program {lock.pinned_value!r}: "
+                    "not a known example program")
+            elif lock.pinned_value != example_prog:
+                lock_notices.append(
+                    f"kept locked program '{lock.pinned_value}' instead of "
+                    f"'{example_prog}' ({lock.reason})")
+                example_prog = lock.pinned_value
         else:
             lock_notices.append(
                 f"lock '{element_id}' ({lock.kind}={lock.pinned_value!r}) "
-                "not applied: rule planner only honours typology/style_id "
-                "locks (capability gap)")
+                "not applied: rule planner only honours "
+                "scope/program/typology/style_id locks (capability gap)")
 
     rationale = (
         f"Parti: {'masterplan (' + mp_layout + ')' if is_mp else 'single building (' + typology + ')'} "

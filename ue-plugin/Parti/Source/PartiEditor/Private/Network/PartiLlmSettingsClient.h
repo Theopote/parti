@@ -12,6 +12,8 @@
  * PartiEditor so a packaged Runtime build cannot contain the
  * forwarding path at all. Pinned by tests/test_byok_boundary.py.
  */
+DECLARE_DELEGATE_ThreeParams(FOnPartiModelsReceived, bool /*bSuccess*/, const TArray<FString>& /*Models*/, const FString& /*Message*/);
+
 class FPartiLlmSettingsClient
 {
 public:
@@ -29,4 +31,9 @@ public:
 		const FString& BackendUrl,
 		bool bChinese,
 		FOnPartiTextReceived OnComplete);
+
+	static void RequestListLlmModels(
+		const FString& BackendUrl,
+		bool bChinese,
+		FOnPartiModelsReceived OnComplete);
 };

@@ -142,3 +142,55 @@ void FPartiLlmSettingsClient::RequestTestLlm(
 	Req->ProcessRequest();
 }
 
+void FPartiLlmSettingsClient::RequestListLlmModels(
+	const FString& BackendUrl,
+	bool bChinese,
+	FOnPartiModelsReceived OnComplete)
+{
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req =
+		FPartiBackendClient::CreateLocalAwareRequest(BackendUrl + TEXT("/v1/settings/llm/models"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(TEXT("{\"timeout_s\":10}"));
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete), bChinese](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		{
+			TArray<FString> Models;
+			if (!bOk || !Resp.IsValid())
+			{
+				Callback.ExecuteIfBound(false, Models, bChinese
+					? TEXT("无法连接本地 Parti 后端以拉取模型列表。")
+					: TEXT("Could not reach local Parti backend to list models."));
+				return;
+			}
+			if (Resp->GetResponseCode() >= 300)
+			{
+				Callback.ExecuteIfBound(false, Models, FormatHttpFailure(Resp->GetResponseCode(), Resp->GetContentAsString(), bChinese));
+				return;
+			}
+			TSharedPtr<FJsonObject> Root;
+			if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Resp->GetContentAsString()), Root) && Root.IsValid())
+			{
+				const bool bPass = Root->GetBoolField(TEXT("ok"));
+				const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+				if (Root->TryGetArrayField(TEXT("models"), Arr) && Arr)
+				{
+					for (const TSharedPtr<FJsonValue>& V : *Arr)
+					{
+						FString Id;
+						if (V.IsValid() && V->TryGetString(Id) && !Id.IsEmpty())
+						{
+							Models.Add(Id);
+						}
+					}
+				}
+				FString Msg;
+				Root->TryGetStringField(bChinese ? TEXT("detail_zh") : TEXT("detail_en"), Msg);
+				Callback.ExecuteIfBound(bPass, Models, Msg);
+				return;
+			}
+			Callback.ExecuteIfBound(false, Models, bChinese ? TEXT("无法解析模型列表响应。") : TEXT("Could not parse model list response."));
+		});
+	Req->ProcessRequest();
+}
+

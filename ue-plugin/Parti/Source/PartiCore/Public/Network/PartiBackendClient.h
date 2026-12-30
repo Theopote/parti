@@ -21,7 +21,20 @@ struct FPartiPanelOptions
 	TArray<FString> FormPresets;
 	TArray<FString> RoofForms;
 };
+struct FPartiCandidateInfo
+{
+	FString CandidateId;
+	FString Strategy;
+	FString Typology;
+	FString StyleId;
+	FString MasterplanLayout;
+	FString Rationale;
+	double FloorAreaM2 = 0.0;
+	int32 UnmetAdjacencies = 0;
+	int32 DegradationCount = 0;
+};
 DECLARE_DELEGATE_ThreeParams(FOnPartiHealthReceived, bool /*bSuccess*/, const FString& /*SummaryText*/, const FPartiPanelOptions& /*Options*/);
+DECLARE_DELEGATE_ThreeParams(FOnPartiCandidatesReceived, bool /*bSuccess*/, const TArray<FPartiCandidateInfo>& /*Candidates*/, const FString& /*SummaryOrError*/);
 /** Increment 165: critique report text plus the proposals array
  *  serialized verbatim (empty when the response carried no
  *  proposals field -- named in the text, never silently
@@ -154,6 +167,36 @@ public:
 		const FString& Kind,
 		const FString& PinnedValue,
 		FOnPartiTextReceived OnComplete);
+
+	static void RequestUnlockElement(
+		const FString& BackendUrl,
+		const FString& SessionId,
+		const FString& ElementId,
+		FOnPartiTextReceived OnComplete);
+
+	static void RequestDesignCandidates(
+		const FString& BackendUrl,
+		const FString& SessionId,
+		const FString& Prompt,
+		const FString& StyleId,
+		const FString& Typology,
+		bool bIsMasterplan,
+		const FString& MasterplanLayout,
+		int32 Seed,
+		FOnPartiCandidatesReceived OnComplete);
+
+	static void RequestSelectCandidate(
+		const FString& BackendUrl,
+		const FString& SessionId,
+		const FString& Prompt,
+		const FString& StyleId,
+		const FString& Typology,
+		bool bIsMasterplan,
+		const FString& MasterplanLayout,
+		int32 Seed,
+		const FString& SelectedCandidateId,
+		const FString& SelectionReason,
+		FOnPartiSceneReceived OnComplete);
 
 	static void RequestCritique(
 		const FString& BackendUrl,

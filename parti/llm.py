@@ -1260,3 +1260,123 @@ def translate_description(description: str,
         raise LlmTransportError(
             "LLM response choices[0].message.content is not a string")
     return parse_program_json(content)
+
+
+_NON_CHAT_MODEL_TOKENS = (
+    "embedding", "embed", "whisper", "tts", "dall-e", "imagen",
+    "veo", "aqa", "moderation", "audio", "realtime", "transcribe",
+    "babbage", "davinci", "rerank", "text-search", "code-search",
+)
+
+
+def list_available_llm_models(config: Optional[LlmConfig] = None,
+                              provider: Optional[str] = None,
+                              timeout_s: float = 10.0) -> dict:
+    """Query the configured provider's live GET /models endpoint.
+
+    Never echoes the raw API key. Strips leading 'models/' prefixes
+    (returned by Google Gemini's OpenAI-compatible endpoint) and
+    prefers chat-capable models when both chat and utility models
+    are returned.
+    """
+    prov = (provider if provider is not None
+            else os.environ.get("PARTI_LLM_PROVIDER", "openai_compatible"))
+    try:
+        cfg = config if config is not None else LlmConfig.from_env()
+    except LlmConfigError as exc:
+        return {
+            "ok": False,
+            "provider": prov,
+            "models": [],
+            "detail_en": f"LLM config incomplete (enter API key first): {exc}",
+            "detail_zh": f"LLM 配置不完整（请先填写 API Key）：{exc}",
+        }
+
+    base = cfg.base_url.rstrip("/")
+    for suffix in ("/chat/completions", "/messages"):
+        if base.endswith(suffix):
+            base = base[:-len(suffix)]
+    url = base + "/models"
+
+    is_anthropic = _is_anthropic_endpoint(cfg.base_url, prov)
+    headers = {"Accept": "application/json"}
+    if is_anthropic:
+        headers["x-api-key"] = cfg.api_key
+        headers["anthropic-version"] = "2023-06-01"
+    else:
+        headers["Authorization"] = f"Bearer {cfg.api_key}"
+
+    request = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=min(cfg.timeout_s, timeout_s)) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+        data = json.loads(raw)
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", "replace")[:240]
+        except Exception:
+            pass
+        if cfg.api_key:
+            err_body = err_body.replace(cfg.api_key, "***")
+        return {
+            "ok": False,
+            "provider": prov,
+            "models": [],
+            "detail_en": f"Failed to fetch models (HTTP {exc.code}): {err_body}",
+            "detail_zh": f"拉取可用模型失败 (HTTP {exc.code})：{err_body}",
+        }
+    except Exception as exc:
+        msg = str(exc)
+        if cfg.api_key:
+            msg = msg.replace(cfg.api_key, "***")
+        return {
+            "ok": False,
+            "provider": prov,
+            "models": [],
+            "detail_en": f"Failed to reach /models endpoint: {msg}",
+            "detail_zh": f"无法连接模型列表接口：{msg}",
+        }
+
+    entries = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(entries, list) and isinstance(data, dict):
+        entries = data.get("models")
+    raw_ids: list[str] = []
+    if isinstance(entries, list):
+        for item in entries:
+            mid = None
+            if isinstance(item, dict):
+                mid = item.get("id") or item.get("name")
+            elif isinstance(item, str):
+                mid = item
+            if isinstance(mid, str) and mid.strip():
+                cleaned = mid.strip()
+                if cleaned.startswith("models/"):
+                    cleaned = cleaned[len("models/"):]
+                if cleaned not in raw_ids:
+                    raw_ids.append(cleaned)
+
+    chat_ids = [
+        m for m in raw_ids
+        if not any(tok in m.lower() for tok in _NON_CHAT_MODEL_TOKENS)
+    ]
+    models = chat_ids if chat_ids else raw_ids
+    # Keep newest / flash / chat models near the top for convenience
+    models.sort(key=lambda m: (
+        0 if ("flash" in m.lower() or "chat" in m.lower() or "sonnet" in m.lower() or "gpt-4" in m.lower()) else 1,
+        m.lower(),
+    ))
+    return {
+        "ok": len(models) > 0,
+        "provider": prov,
+        "models": models[:60],
+        "count": len(models),
+        "detail_en": (
+            f"Fetched {len(models)} live model(s) from {prov}."
+            if models else f"{prov} returned 0 models."
+        ),
+        "detail_zh": (
+            f"已从 {prov} 自动识别到 {len(models)} 个可用模型。"
+            if models else f"{prov} 返回了 0 个可用模型。"
+        ),
+    }

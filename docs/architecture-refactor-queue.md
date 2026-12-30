@@ -1,0 +1,63 @@
+# Parti 架构重构与工程债队列（2026-12-30 外部审计采纳版）
+
+> **来源**：2026-12-30 外部代码审计，经逐项实测核对当前代码库后采纳排期。  
+> **原则**：增量重构，不推倒重来；每项改动必须保持现有全部测试与 UE 5.8.4 三目标构建全绿。
+
+---
+
+## 一、已落地项（审计指出的 P0 项已在增量 181–183 + 真机修复中闭环）
+
+| 审计项 | 当前状态 | 落地位置 |
+|---|---|---|
+| 改 `provider` / `base_url` 时清除旧 API Key | ✅ 已落地（增量 181） | `parti/architect_agent.py:configure_llm_settings` |
+| 拒绝外部 `Origin` / 异常 `Host`、POST 强制 `application/json` | ✅ 已落地（增量 181 + Windows TCP 排空修复） | `parti/server.py:do_POST` |
+| UE 启动后端生成随机 Token，每请求带 `X-Parti-Token` | ✅ 已落地（增量 182 + UE 5.8 编译修复） | `SPartiArchitectPanel.cpp:OnStartBackendClicked` / `PartiBackendClient.cpp` |
+| UE 面板下拉选项改为从 `/health panel_options` 读取 | ✅ 已落地（增量 183） | `parti/server.py:panel_options` / `SPartiArchitectPanel.cpp:ApplyPanelOptions` |
+
+---
+
+## 二、已采纳并排入执行队列的架构债（按优先级排序）
+
+### P1-1：`ThreadingHTTPServer` 并发会话加锁（风险高、改动极小）
+- **现状核实**：`parti/server.py` 使用 `ThreadingHTTPServer`，但共享会话字典与 `ArchitectSession` 实例没有任何 `threading.Lock`（`SERVER_LOCK = False`）。在 WP-6 100ms 实时拖拽或并发请求下存在竞态风险。
+- **目标**：为全局会话表及每个 `ArchitectSession` 实例引入 `threading.RLock()`（每个会话独立锁，不阻塞健康检查和不同会话），并补充多线程并发请求单元测试。
+
+### P1-2：拆分巨石类 `ArchitectSession`（2,264 行）与 `design()`（1,921 行）
+- **现状核实**：`parti/architect_agent.py` 全文件 3,388 行，其中 `ArchitectSession` 2,264 行、`design()` 单函数高达 1,921 行。
+- **目标**：按清晰流水线拆分为独立、可单测的阶段函数/子模块（保持 `ArchitectSession.design()` 对外签名与返回值完全兼容）：
+  1. `parse_brief`（任务书与场地参数解析）
+  2. `decide_parti`（规则/LLM 规划决策）
+  3. `apply_locks`（会话锁定约束应用与具名冲突）
+  4. `solve_layout`（单体/总图求解）
+  5. `compile_scene`（三通道几何与材质编译）
+  6. `build_receipt`（推敲链、降级汇总与版本快照回执）
+
+### P1-3：面板状态同步去字符串化（消灭 `StartsWith("Compiled")`）
+- **现状核实**：`SPartiArchitectPanel::Tick()` 仍通过轮询 `Actor->LastStatusMessage.StartsWith(TEXT("Compiled")) || StartsWith(TEXT("Error:"))` 判断异步设计完成。
+- **目标**：在 `APartiBuildingActor` 上新增结构化状态枚举（`EPartiAsyncDesignState`：`Idle / InFlight / Succeeded / Failed`）或 `FOnPartiDesignFinished` 委托，面板直接订阅回调更新状态、版本号与降级列表，彻底移除 `Tick()` 字符串猜测。
+
+### P2-1：收口模块公开边界，清理跨模块 `_private` 导入
+- **现状核实**：跨模块直接导入下划线私有函数数量较多（`hybrid_compiler.py` 拆分后仍跨模块引用子包内部私有函数）。
+- **目标**：为各核心子模块定义明确的公开接口与 `__all__`，将跨模块复用的工具函数去下划线提升为公开内部 API，并增加 CI 静态检查防止新增跨模块 `_` 导入。
+
+### P2-2：合并 `parti/server.py` 路由分发与字段注册表
+- **现状核实**：`server.py` 目前维护长串 `if/elif` 分发链 + 独立的 `ENDPOINT_SCHEMAS` 字典，两处容易漂移。
+- **目标**：合并为纯标准库声明式路由表（`(method, path) -> RouteSpec(allowed_fields, compiles_scene, mapping_policy, handler)`），消除重复定义。
+
+### P2-3：统一 `Backend` 与 `ArchitectSession` 会话管理
+- **现状核实**：`Backend` 与 `ArchitectSession` 各自维护一套会话状态。
+- **目标**：收敛为单一会话真相源，由统一 `SessionManager` 管理生命周期、快照上限与并发锁。
+
+### P3-1：文档与工程配置清理（10 分钟可完成）
+- **现状核实**：
+  - `pyproject.toml` 仍引用不存在的 `tests.yml`（实际工作流文件为 `.github/workflows/ci.yml`）；
+  - `README.md` 的「当前状态」堆积了大量增量日志。
+- **目标**：修正 `pyproject.toml` 引用为 `ci.yml`；将 `README.md` 增量历史迁入 `CHANGELOG.md`，让 `README.md` 回归精炼的项目简介与上手指南。
+
+---
+
+## 三、经评估不采纳/保留现状的 1 项说明
+
+- **关于「拖拽节流逻辑在 Python 和 C++ 各有一份」**：
+  - 实时拖拽的 100ms 节流与防乱序场景门控**必须在 UE C++ 本地执行**（否则发出 HTTP 请求后才节流已无防抖意义）；Python 侧对应实现是**跨语言差分测试的黄金契约参照**，而非业务建筑规则双写。
+  - **决策**：保留该差分契约设计，不合并删除，仅在架构文档中注明「实时交互防抖归 C++、Python 仅作契约镜像验证」。

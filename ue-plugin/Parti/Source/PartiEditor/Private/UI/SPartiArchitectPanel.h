@@ -1,13 +1,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Widgets/SCompoundWidget.h"
+#include "Network/PartiBackendClient.h"
 #include "Widgets/Input/SComboBox.h"
+#include "Widgets/SCompoundWidget.h"
 
 class APartiBuildingActor;
-struct FPartiPanelOptions;
+class SVerticalBox;
+class SWidgetSwitcher;
 
-/** Dockable UE5 Slate panel for Parti Architect Studio (Bilingual ZH / EN). */
+/** Dockable UE5 Slate panel for Parti Studio (UI v3: Design / Compare / Delivery + Settings, Bilingual ZH / EN). */
 class SPartiArchitectPanel : public SCompoundWidget
 {
 public:
@@ -24,7 +26,24 @@ public:
 		const float InDeltaTime) override;
 
 private:
+	// UI v3 tab builders
+	TSharedRef<SWidget> BuildTopBar();
+	TSharedRef<SWidget> BuildTabBar();
+	TSharedRef<SWidget> BuildDesignTab();
+	TSharedRef<SWidget> BuildCompareTab();
+	TSharedRef<SWidget> BuildDeliveryTab();
+	TSharedRef<SWidget> BuildSettingsTab();
+	void RebuildCandidatesList();
+	void RebuildDegradationsList();
+	int32 GetDeliveryBadgeCount() const;
+	int32 GetPendingCritiqueCount() const;
+	FText GetCurrentCritiqueSummaryText() const;
+
 	FText L(const TCHAR* En, const TCHAR* Zh) const;
+	FReply OnSelectTabClicked(int32 TabIndex);
+	FReply OnToggleSettingsClicked();
+	FReply OnToggleSculptModeClicked();
+	FReply OnToggleLockClicked(const FString& ElementId, const FString& Kind, const FString& Value);
 	FReply OnToggleLanguageClicked();
 	FReply OnPlaceAnchorAtViewportClicked();
 	FReply OnGenerateClicked(bool bMasterplan);
@@ -32,10 +51,13 @@ private:
 	FReply OnCycleCameraViewClicked();
 	FReply OnDesignFromPromptClicked();
 	FReply OnCompareCandidatesClicked();
+	FReply OnSelectCandidateCardClicked(int32 Index);
+	FReply OnApplySelectedCandidateClicked();
 	FReply OnLockCurrentStyleClicked();
 	FReply OnLockCurrentTypologyClicked();
 	FReply OnCaptureAndCritiqueClicked();
 	FReply OnApplyCritiqueProposalClicked();
+	FReply OnSkipCritiqueProposalClicked();
 	FReply OnSpawnOrSolveSitePolygonClicked();
 	FReply OnCheckBackendClicked();
 	FReply OnStartBackendClicked();
@@ -45,7 +67,10 @@ private:
 	FReply OnRollbackClicked();
 	FReply OnApplyLlmSettingsClicked(bool bClear);
 	FReply OnTestLlmConnectionClicked();
+	FReply OnFetchLiveModelsClicked();
+	void ApplyLiveModelList(const TArray<FString>& LiveModels);
 	FReply OnBakeNaniteClicked();
+
 	// Increment 183: replace the six dropdown lists with
 	// the backend-served options, preserving each selection
 	// by value; a selection the backend no longer offers is
@@ -59,13 +84,28 @@ private:
 	APartiBuildingActor* FindOrSpawnPartiActor();
 	FVector ComputeViewportPlacementPoint(UWorld* World) const;
 
+	// UI v3 navigation & connection state
+	// ActiveTabIndex: 0 = Design, 1 = Compare, 2 = Delivery
+	int32 ActiveTabIndex = 0;
+	bool bShowSettings = false;
+	bool bBackendConnected = false;
+	bool bLlmActive = false;
+	bool bMasterplanScope = false;
+	int32 SessionVersion = 1;
+
+	// Per-condition lock states (synced via /v1/session/lock & /v1/session/unlock)
+	TSet<FString> LockedElements;
+
 	bool bUseChinese = true;
 	bool bCustomBaseUrlMode = false;
+	bool bCustomModelMode = false;
+	float AutoCheckBackendTimer = -1.0f;
 	int32 CurrentSeed = 0;
 	int32 CurrentCameraViewIndex = 0;
 	// 0 = SingleBuilding, 1 = Masterplan, 2 = FormRecipe
 	int32 LastGenerationMode = 0;
 
+	TArray<TSharedPtr<FString>> ScopeOptions;
 	TArray<TSharedPtr<FString>> ProgramOptions;
 	TArray<TSharedPtr<FString>> TypologyOptions;
 	TArray<TSharedPtr<FString>> StyleOptions;
@@ -76,6 +116,7 @@ private:
 	TArray<TSharedPtr<FString>> LlmModelOptions;
 	TArray<TSharedPtr<FString>> LlmBaseUrlOptions;
 
+	TSharedPtr<FString> SelectedScope;
 	TSharedPtr<FString> SelectedProgram;
 	TSharedPtr<FString> SelectedTypology;
 	TSharedPtr<FString> SelectedStyle;
@@ -85,6 +126,8 @@ private:
 	TSharedPtr<FString> SelectedLlmProvider;
 	TSharedPtr<FString> SelectedLlmModel;
 	TSharedPtr<FString> SelectedLlmBaseUrlOption;
+
+	TSharedPtr<SComboBox<TSharedPtr<FString>>> ScopeCombo;
 	TSharedPtr<SComboBox<TSharedPtr<FString>>> ProgramCombo;
 	TSharedPtr<SComboBox<TSharedPtr<FString>>> TypologyCombo;
 	TSharedPtr<SComboBox<TSharedPtr<FString>>> StyleCombo;
@@ -95,10 +138,22 @@ private:
 	TSharedPtr<SComboBox<TSharedPtr<FString>>> LlmModelCombo;
 	TSharedPtr<SComboBox<TSharedPtr<FString>>> LlmBaseUrlCombo;
 
+	TSharedPtr<SWidgetSwitcher> MainSwitcher;
+	TSharedPtr<SVerticalBox> CandidatesListBox;
+	TSharedPtr<SVerticalBox> DegradationsListBox;
+
+	// UI v3 Compare tab state (no auto-selection)
+	TArray<FPartiCandidateInfo> CompareCandidates;
+	int32 SelectedCandidateIndex = INDEX_NONE;
+	FString SelectionReasonText;
+
+	// UI v3 Delivery tab degradation items
+	TArray<FString> LatestDegradationNotes;
+
 	FString BackendUrl = TEXT("http://127.0.0.1:18765");
 	FString DesignPrompt = TEXT("24x20米南向新中式两层合院别墅");
 	FString LlmBaseUrl;
-	FString LlmModel = TEXT("gemini-2.5-flash");
+	FString LlmModel = TEXT("gemini-3.5-flash-lite");
 	FString LlmApiKey;
 	// Increment 158 (WP-9): external-asset mapping text,
 	// "semantic = /Game/..." per line; empty = no mapping.
@@ -107,7 +162,7 @@ private:
 	// StatusText naming every bad line and returns false so
 	// nothing is sent with a partial mapping.
 	bool ValidateExternalAssetMappingText();
-	FString StatusText = TEXT("就绪。下拉选项尚未从后端加载（当前仅离线默认单值）；请点击“检查连接”确认本地后端（127.0.0.1:18765）在线并加载选项。");
+	FString StatusText = TEXT("就绪。下拉选项尚未从后端加载（当前仅离线默认单值）；请点击顶部“启动”或“设置 -> 检查连接”加载完整选项。");
 	// Increment 165: proposals from the last critique,
 	// verbatim JSON array; applied one at a time, each
 	// only on an explicit confirm-button click. The

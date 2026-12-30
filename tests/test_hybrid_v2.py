@@ -293,7 +293,7 @@ class TestLocalHttpServer(unittest.TestCase):
         })
         self.assertEqual(code, 200)
         self.assertEqual(auto_g["llm"]["provider"], "gemini")
-        self.assertEqual(auto_g["llm"]["model"], "gemini-2.5-flash")
+        self.assertEqual(auto_g["llm"]["model"], "gemini-3.5-flash-lite")
 
         code, auto_ds = self._req("/v1/settings/llm", {
             "provider": "deepseek",

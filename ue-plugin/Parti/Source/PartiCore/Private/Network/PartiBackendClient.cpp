@@ -749,6 +749,166 @@ void FPartiBackendClient::RequestLockElement(
 	Req->ProcessRequest();
 }
 
+void FPartiBackendClient::RequestUnlockElement(
+	const FString& BackendUrl,
+	const FString& SessionId,
+	const FString& ElementId,
+	FOnPartiTextReceived OnComplete)
+{
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("session_id"), SessionId);
+	Body->SetStringField(TEXT("element_id"), ElementId);
+
+	FString Payload;
+	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/v1/session/unlock"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(Payload);
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete), ElementId](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		{
+			if (!bOk || !Resp.IsValid() || Resp->GetResponseCode() >= 300)
+			{
+				Callback.ExecuteIfBound(false, FString::Printf(TEXT("Failed to unlock %s."), *ElementId));
+				return;
+			}
+			Callback.ExecuteIfBound(true, FString::Printf(TEXT("Unlocked %s."), *ElementId));
+		});
+	Req->ProcessRequest();
+}
+
+void FPartiBackendClient::RequestDesignCandidates(
+	const FString& BackendUrl,
+	const FString& SessionId,
+	const FString& Prompt,
+	const FString& StyleId,
+	const FString& Typology,
+	bool bIsMasterplan,
+	const FString& MasterplanLayout,
+	int32 Seed,
+	FOnPartiCandidatesReceived OnComplete)
+{
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("session_id"), SessionId);
+	Body->SetStringField(TEXT("prompt"), Prompt);
+	if (!StyleId.IsEmpty()) Body->SetStringField(TEXT("style_id"), StyleId);
+	if (!Typology.IsEmpty()) Body->SetStringField(TEXT("typology"), Typology);
+	Body->SetBoolField(TEXT("is_masterplan"), bIsMasterplan);
+	if (!MasterplanLayout.IsEmpty()) Body->SetStringField(TEXT("masterplan_layout"), MasterplanLayout);
+	Body->SetNumberField(TEXT("seed"), Seed);
+	Body->SetNumberField(TEXT("count"), 3);
+
+	FString Payload;
+	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/v1/design/candidates"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(Payload);
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		{
+			TArray<FPartiCandidateInfo> Out;
+			if (!bOk || !Resp.IsValid() || Resp->GetResponseCode() >= 300)
+			{
+				Callback.ExecuteIfBound(false, Out, TEXT("Failed to fetch design candidates from backend."));
+				return;
+			}
+			TSharedPtr<FJsonObject> Root;
+			if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Resp->GetContentAsString()), Root) || !Root.IsValid())
+			{
+				Callback.ExecuteIfBound(false, Out, TEXT("Invalid candidates JSON response."));
+				return;
+			}
+			const TSharedPtr<FJsonObject>* CompObj = nullptr;
+			if (!Root->TryGetObjectField(TEXT("comparison"), CompObj) || !CompObj || !CompObj->IsValid())
+			{
+				Callback.ExecuteIfBound(false, Out, TEXT("Missing comparison object in candidates response."));
+				return;
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+			if ((*CompObj)->TryGetArrayField(TEXT("candidates"), Arr) && Arr)
+			{
+				for (const TSharedPtr<FJsonValue>& Val : *Arr)
+				{
+					const TSharedPtr<FJsonObject> C = Val->AsObject();
+					if (!C.IsValid()) continue;
+					FPartiCandidateInfo Info;
+					C->TryGetStringField(TEXT("candidate_id"), Info.CandidateId);
+					C->TryGetStringField(TEXT("strategy"), Info.Strategy);
+					C->TryGetStringField(TEXT("rationale"), Info.Rationale);
+					const TSharedPtr<FJsonObject>* Axes = nullptr;
+					if (C->TryGetObjectField(TEXT("axes"), Axes) && Axes && Axes->IsValid())
+					{
+						(*Axes)->TryGetStringField(TEXT("typology"), Info.Typology);
+						(*Axes)->TryGetStringField(TEXT("style_id"), Info.StyleId);
+						(*Axes)->TryGetStringField(TEXT("masterplan_layout"), Info.MasterplanLayout);
+					}
+					const TSharedPtr<FJsonObject>* Eval = nullptr;
+					if (C->TryGetObjectField(TEXT("evaluation"), Eval) && Eval && Eval->IsValid())
+					{
+						double DegCount = 0.0;
+						if ((*Eval)->TryGetNumberField(TEXT("degradation_count"), DegCount))
+						{
+							Info.DegradationCount = static_cast<int32>(DegCount);
+						}
+						const TSharedPtr<FJsonObject>* Metrics = nullptr;
+						if ((*Eval)->TryGetObjectField(TEXT("metrics"), Metrics) && Metrics && Metrics->IsValid())
+						{
+							double Area = 0.0;
+							if ((*Metrics)->TryGetNumberField(TEXT("total_floor_area_m2"), Area)
+								|| (*Metrics)->TryGetNumberField(TEXT("total_gfa_m2"), Area))
+							{
+								Info.FloorAreaM2 = Area;
+							}
+							double Unmet = 0.0;
+							if ((*Metrics)->TryGetNumberField(TEXT("unmet_adjacencies"), Unmet))
+							{
+								Info.UnmetAdjacencies = static_cast<int32>(Unmet);
+							}
+						}
+					}
+					Out.Add(MoveTemp(Info));
+				}
+			}
+			Callback.ExecuteIfBound(true, Out, FString::Printf(TEXT("Loaded %d strategy candidates (no auto-selection)."), Out.Num()));
+		});
+	Req->ProcessRequest();
+}
+
+void FPartiBackendClient::RequestSelectCandidate(
+	const FString& BackendUrl,
+	const FString& SessionId,
+	const FString& Prompt,
+	const FString& StyleId,
+	const FString& Typology,
+	bool bIsMasterplan,
+	const FString& MasterplanLayout,
+	int32 Seed,
+	const FString& SelectedCandidateId,
+	const FString& SelectionReason,
+	FOnPartiSceneReceived OnComplete)
+{
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("session_id"), SessionId);
+	Body->SetStringField(TEXT("prompt"), Prompt);
+	if (!StyleId.IsEmpty()) Body->SetStringField(TEXT("style_id"), StyleId);
+	if (!Typology.IsEmpty()) Body->SetStringField(TEXT("typology"), Typology);
+	Body->SetBoolField(TEXT("is_masterplan"), bIsMasterplan);
+	if (!MasterplanLayout.IsEmpty()) Body->SetStringField(TEXT("masterplan_layout"), MasterplanLayout);
+	Body->SetNumberField(TEXT("seed"), Seed);
+	Body->SetNumberField(TEXT("count"), 3);
+	Body->SetStringField(TEXT("selected_candidate_id"), SelectedCandidateId);
+	Body->SetStringField(TEXT("selection_reason"), SelectionReason);
+
+	FString Payload;
+	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
+
+	PostJsonAndParseScene(BackendUrl + TEXT("/v1/design/candidates"), Payload, MoveTemp(OnComplete));
+}
+
 void FPartiBackendClient::RequestCritique(
 	const FString& BackendUrl,
 	const FString& SessionId,

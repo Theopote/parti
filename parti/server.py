@@ -21,7 +21,7 @@ from typing import Any, Optional
 from .architect_agent import (ArchitectSession, DesignBrief,
                               configure_llm_settings, get_llm_settings_status,
                               llm_configured)
-from .llm import test_llm_connection
+from .llm import list_available_llm_models, test_llm_connection
 from .backend import Backend
 from .camera_plan import plan_form_cameras
 from .critique_pipeline import CameraCaptureRef, run_architectural_critique
@@ -336,6 +336,10 @@ ENDPOINT_FIELD_REGISTRY = {
          "pinned_value", "reason"),
         compiles_scene=False, mapping=_NOT_APPLICABLE,
         reason="records a session lock; compiles nothing"),
+    ("POST", "/v1/session/unlock"): _endpoint(
+        ("session_id", "element_id"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="removes a session lock; compiles nothing"),
     ("POST", "/v1/session/rollback"): _endpoint(
         ("session_id", "version"),
         compiles_scene=True, mapping=_NOT_APPLICABLE,
@@ -353,6 +357,11 @@ ENDPOINT_FIELD_REGISTRY = {
         compiles_scene=False, mapping=_NOT_APPLICABLE,
         reason="tests the LLM connection; compiles "
                "nothing"),
+    ("POST", "/v1/settings/llm/models"): _endpoint(
+        ("timeout_s",),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="lists live available models from the "
+               "configured LLM provider; compiles nothing"),
     ("POST", "/v1/site/polygon"): _endpoint(
         ("vertices_m", "street_edge_indices",
          "setbacks_m", "north_offset_deg"),
@@ -1940,6 +1949,17 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         _str_field(body.get("reason", "user_locked"), "reason"),
                     )
                     self._send_json(200, {"status": "ok", "lock": asdict(item)})
+                elif route == "/v1/session/unlock":
+                    _reject_unknown_for(body, "/v1/session/unlock")
+                    sess = _get_session(_session_id(body))
+                    eid = _str_field(_required(body, "element_id", route),
+                                     "element_id")
+                    removed = sess.unlock(eid)
+                    self._send_json(200, {
+                        "status": "ok",
+                        "element_id": eid,
+                        "removed": removed,
+                    })
                 elif route == "/v1/session/rollback":
                     _reject_unknown_for(body, "/v1/session/rollback")
                     sess = _get_session(_session_id(body))
@@ -1983,6 +2003,16 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     self._send_json(
                         200,
                         {"status": "ok" if res["ok"] else "failed", "test": res},
+                    )
+                elif route == "/v1/settings/llm/models":
+                    _reject_unknown_for(body, "/v1/settings/llm/models")
+                    timeout_s = _num_field(
+                        body.get("timeout_s", 10.0), "timeout_s", positive=True
+                    )
+                    res = list_available_llm_models(timeout_s=timeout_s)
+                    self._send_json(
+                        200,
+                        {"status": "ok" if res["ok"] else "failed", **res},
                     )
                 elif route == "/v1/site/polygon":
                     _reject_unknown_for(body, "/v1/site/polygon")
@@ -2121,6 +2151,17 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
     return PartiHandler
 
 
+class _PartiHTTPServer(ThreadingHTTPServer):
+    """Loopback HTTP server that prevents silent multi-bind on Windows.
+
+    Python's HTTPServer sets allow_reuse_address = True (SO_REUSEADDR),
+    which on Windows lets multiple stale ``parti --serve 18765``
+    processes bind the same port simultaneously with different
+    per-launch tokens, causing random 401/Offline failures.
+    """
+    allow_reuse_address = (os.name != "nt")
+
+
 class PartiLocalServer:
     """Managed localhost HTTP server (127.0.0.1 only)."""
 
@@ -2135,7 +2176,7 @@ class PartiLocalServer:
         self._auth_token = (auth_token.strip() if auth_token
                             else backend_token_from_env())
         self.auth_token_configured = bool(self._auth_token)
-        self._httpd = ThreadingHTTPServer(
+        self._httpd = _PartiHTTPServer(
             (host, port),
             make_handler(self.backend, auth_token=self._auth_token))
         self.port = self._httpd.server_address[1]
