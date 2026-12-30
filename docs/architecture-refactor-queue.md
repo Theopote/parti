@@ -31,6 +31,12 @@
   4. `solve_layout`（单体/总图求解）
   5. `compile_scene`（三通道几何与材质编译）
   6. `build_receipt`（推敲链、降级汇总与版本快照回执）
+- **进展（增量 185）**：第一步已落地——会话记忆携带（候选选择
+  携带/提案上下文携带/回滚重导说明）逐字抽为
+  `ArchitectSession._carry_session_context` 阶段函数，`design()`
+  只调用它，接缝与阶段行为由 `tests/test_design_pipeline_stages.py`
+  钉住；其余阶段（parse_brief/decide_parti/apply_locks/
+  solve_layout/compile_scene/build_receipt）待逐个抽取。
 
 ### P1-3：面板状态同步去字符串化（消灭 `StartsWith("Compiled")`）
 - **现状核实**：`SPartiArchitectPanel::Tick()` 仍通过轮询 `Actor->LastStatusMessage.StartsWith(TEXT("Compiled")) || StartsWith(TEXT("Error:"))` 判断异步设计完成。

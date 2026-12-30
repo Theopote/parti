@@ -1220,13 +1220,20 @@ class ArchitectSession:
             self.design_log.append({"event": "unlock", "element_id": element_id})
         return removed
 
-    @_serialized_by_instance_lock
-    def design(self, brief: DesignBrief,
-               _rollback_of: Optional[DesignSnapshot] = None,
-               _candidate_comparison: Optional[dict] = None,
-               _solver_strategy: str = "balanced") -> DesignResult:
-        decision = plan_from_brief(brief, locks=self.locks)
-        degs: list[Degradation] = []
+    def _carry_session_context(self, decision, degs,
+                               _rollback_of,
+                               _candidate_comparison) -> None:
+        """Design pipeline stage: carry session memory into a round.
+
+        Increment 185 (architecture queue P1-2, first step):
+        extracted verbatim from design() -- candidate-selection
+        carry (increment 95), proposal-context carry (increment
+        84) and the rollback re-derivation note. Mutates
+        ``decision`` (assumptions / candidate_comparison /
+        proposal_context) and appends to ``degs``; behaviour and
+        wording are unchanged, only the seam is new so later
+        stages can be extracted the same way.
+        """
         # Candidate selection is session memory (increment 95):
         # a fresh selection this round, else the live selection
         # carried from the round that made it, else -- on
@@ -1330,6 +1337,17 @@ class ArchitectSession:
                     f"version {_rollback_of.version} was LLM-planned; its "
                     "program is not stored, so rollback rebuilt the "
                     "rule-planner example program instead"))
+
+    @_serialized_by_instance_lock
+    def design(self, brief: DesignBrief,
+               _rollback_of: Optional[DesignSnapshot] = None,
+               _candidate_comparison: Optional[dict] = None,
+               _solver_strategy: str = "balanced") -> DesignResult:
+        decision = plan_from_brief(brief, locks=self.locks)
+        degs: list[Degradation] = []
+        # Pipeline stage (increment 185): session-memory carry.
+        self._carry_session_context(
+            decision, degs, _rollback_of, _candidate_comparison)
 
         entrance_for_strategy = brief.entrance_edge
         entrance_source = "caller-stated"
