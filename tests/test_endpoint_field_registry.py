@@ -20,11 +20,16 @@ from pathlib import Path
 
 from parti.backend import Backend
 from parti.server import (ENDPOINT_FIELD_REGISTRY,
+                          NESTED_FIELD_REGISTRY,
+                          PartiLocalServer,
                           endpoint_field_registry,
-                          handle_drawing_pack_request)
+                          handle_drawing_pack_request,
+                          nested_field_registry)
 
 SERVER_SRC = (Path(__file__).resolve().parent.parent
               / "parti" / "server.py")
+BACKEND_SRC = (Path(__file__).resolve().parent.parent
+               / "parti" / "backend.py")
 
 
 def _dispatch_routes():
@@ -165,6 +170,132 @@ class EndpointFieldRegistryTests(unittest.TestCase):
             d["element_id"]
             == "drawing_pack:external_asset_mapping"
             for d in out["drawing_pack"]["degradations"]))
+
+
+
+class NestedFieldRegistryTests(unittest.TestCase):
+    """Increment 172: nested objects registered the same way
+    as top-level fields (Mlin ordered this before
+    declared_only)."""
+
+    def test_every_fixed_nested_object_is_enforced(self):
+        tree = ast.parse(SERVER_SRC.read_text(encoding="utf-8"))
+        enforced = set()
+        literal_lists = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", None)
+            if name == "_reject_unknown_nested":
+                key = node.args[1]
+                if isinstance(key, ast.Constant):
+                    enforced.add(key.value)
+                else:
+                    # f"args:{action}" -- one key per action.
+                    enforced.update(
+                        k for k in NESTED_FIELD_REGISTRY
+                        if k.startswith("args:"))
+            if name == "_reject_unknown" and len(node.args) > 1 \
+                    and isinstance(node.args[1],
+                                   (ast.Set, ast.Dict)):
+                literal_lists.append(node.lineno)
+        # No parse site keeps its own literal field list.
+        self.assertEqual(literal_lists, [])
+        fixed = {k for k, e in NESTED_FIELD_REGISTRY.items()
+                 if e["fields"] is not None}
+        # command.* is enforced in parti.backend (pinned
+        # below); everything else must be enforced here, and
+        # nothing unregistered may be enforced.
+        self.assertEqual(
+            enforced,
+            {k for k in fixed
+             if not k.startswith("command.")})
+
+    def test_command_payload_fields_match_backend(self):
+        for action, fields in Backend._PAYLOAD_FIELDS.items():
+            entry = NESTED_FIELD_REGISTRY[
+                f"command.payload:{action}"]
+            self.assertEqual(set(entry["fields"]), set(fields))
+        registered = {k.split(":", 1)[1]
+                      for k in NESTED_FIELD_REGISTRY
+                      if k.startswith("command.payload:")}
+        self.assertEqual(registered,
+                         set(Backend._PAYLOAD_FIELDS))
+
+    def test_tool_calls_fields_match_backend(self):
+        # The literal set in backend._validate_calls.
+        tree = ast.parse(BACKEND_SRC.read_text(encoding="utf-8"))
+        found = None
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Set) and {
+                    e.value for e in node.elts
+                    if isinstance(e, ast.Constant)} == {
+                    "tool", "args", "reason"}:
+                found = {"tool", "args", "reason"}
+        self.assertIsNotNone(found)
+        entry = NESTED_FIELD_REGISTRY[
+            "command.payload.user_directive.tool_calls[]"]
+        self.assertEqual(set(entry["fields"]), found)
+
+    def test_plot_polygon_matches_site_polygon_route(self):
+        self.assertEqual(
+            set(NESTED_FIELD_REGISTRY["plot_polygon"]["fields"]),
+            set(ENDPOINT_FIELD_REGISTRY[
+                ("POST", "/v1/site/polygon")]["fields"]))
+
+    def test_open_maps_name_why_they_are_open(self):
+        for key, entry in NESTED_FIELD_REGISTRY.items():
+            with self.subTest(key=key):
+                self.assertTrue(entry["used_by"].strip())
+                if entry["fields"] is None:
+                    self.assertTrue(
+                        entry["open_reason"].strip())
+                else:
+                    self.assertTrue(entry["fields"])
+                    self.assertIsNone(entry["open_reason"])
+
+    def test_nested_registry_copy_serializable_detached(self):
+        copy = nested_field_registry()
+        json.dumps(copy)
+        self.assertEqual(len(copy), len(NESTED_FIELD_REGISTRY))
+        copy["neighbors[]"]["fields"].append("bogus")
+        self.assertNotIn(
+            "bogus",
+            NESTED_FIELD_REGISTRY["neighbors[]"]["fields"])
+        self.assertIsNone(copy["geojson"]["fields"])
+
+    def test_critique_args_inapplicable_field_named(self):
+        # Before 172 the union list accepted seed_delta on
+        # change_typology and silently ignored it.
+        import urllib.error
+        import urllib.request
+        server = PartiLocalServer(port=0)
+        server.start_background()
+        try:
+            for action, args in (
+                    ("change_typology",
+                     {"typology": "bar", "seed_delta": 1}),
+                    ("switch_style",
+                     {"style_id": "plain", "typology": "bar"}),
+                    ("adjust_seed",
+                     {"seed_delta": 1, "style_id": "plain"})):
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{server.port}"
+                    "/v1/critique/apply",
+                    data=json.dumps({
+                        "confirmed": True, "action": action,
+                        "args": args}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST")
+                with self.assertRaises(
+                        urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req, timeout=10)
+                self.assertEqual(ctx.exception.code, 422)
+                detail = json.loads(
+                    ctx.exception.read())["detail"]
+                self.assertIn(f"args for {action}", detail)
+        finally:
+            server.stop()
 
 
 if __name__ == "__main__":

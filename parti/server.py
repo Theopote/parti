@@ -83,9 +83,8 @@ _MAX_BODY_BYTES = 16 * 1024 * 1024
 # (the field is in the list and travels into the compiled
 # scene) or "not_applicable_named" with the reason, so a new
 # scene-compiling endpoint cannot quietly omit the mapping
-# decision. Nested objects (neighbors[], recipe nodes,
-# captures[], critique args, the backend command payload)
-# keep their own _reject_unknown lists at the parse site.
+# decision. Nested objects are registered the same way in
+# NESTED_FIELD_REGISTRY below (increment 172).
 def _endpoint(fields, *, compiles_scene, mapping, reason):
     return {
         "fields": frozenset(fields),
@@ -304,6 +303,170 @@ def endpoint_field_registry() -> dict:
     }
 
 
+# Nested field registry (increment 172, Mlin 2026-12-29
+# review, ordered before declared_only): increment 167 made
+# top-level fields a single source, but every nested object
+# still kept its own field list at its parse site -- the same
+# enumeration failure one level down, and one list (critique
+# args) was a union across actions, so a field that did not
+# apply to the chosen action was silently ignored. Every
+# nested object a handler parses is now registered here:
+# handlers reject through _reject_unknown_nested, and the
+# test suite goes red when a parse site keeps a literal list,
+# when a registered key is never enforced, or when the
+# backend command payload/tool_calls lists drift from here.
+# Open maps (keys are user data, not a fixed field set) are
+# registered with fields=None and the reason their keys
+# cannot be enumerated, so "not in the registry" never has
+# to be guessed at.
+def _nested(fields, *, used_by):
+    return {"fields": frozenset(fields), "used_by": used_by,
+            "open_reason": None}
+
+
+def _open_nested(reason, *, used_by):
+    return {"fields": None, "used_by": used_by,
+            "open_reason": reason}
+
+
+_NEIGHBOR_FIELDS = ("name", "min_x_m", "min_y_m", "max_x_m",
+                    "max_y_m", "height_m", "base_z_m")
+_PLOT_POLYGON_FIELDS = ("vertices_m", "street_edge_indices",
+                        "setbacks_m", "north_offset_deg")
+
+NESTED_FIELD_REGISTRY = {
+    "neighbors[]": _nested(
+        _NEIGHBOR_FIELDS,
+        used_by="/v1/masterplan, /v1/design, "
+                "/v1/design/candidates, /v1/site/strategy "
+                "(via _neighbors_from_request) and "
+                "/v1/cameras/plan"),
+    "site_context": _nested(
+        ("plot_width_m", "plot_depth_m", "setbacks",
+         "street_edges", "north_offset_deg",
+         "preferred_main_orientation", "max_coverage"),
+        used_by="/v1/design, /v1/design/candidates, "
+                "/v1/site/strategy"),
+    "site_context.setbacks": _nested(
+        ("south", "north", "east", "west"),
+        used_by="site_context.setbacks"),
+    "declared_conflicts[]": _nested(
+        ("gene_a", "gene_b", "detail"),
+        used_by="/v1/genes/select"),
+    "buildings[]": _nested(
+        ("name", "example", "typology", "style_id"),
+        used_by="/v1/masterplan (and the nested "
+                "masterplan body of /v1/export/drawings)"),
+    "terrain": _nested(
+        ("origin_x_m", "origin_y_m", "cell_size_m",
+         "heights_m"),
+        used_by="/v1/masterplan"),
+    "plot_polygon": _nested(
+        _PLOT_POLYGON_FIELDS,
+        used_by="/v1/masterplan layout='subdivision'; "
+                "same field set as the /v1/site/polygon "
+                "top level, pinned equal by test"),
+    "recipe": _nested(
+        ("name", "style_id", "nodes",
+         "max_height_limit_m", "max_cantilever_ratio",
+         "schema_version"),
+        used_by="/v1/form/compile, /v1/form/sculpt, "
+                "/v1/form/interior-fitout, /v1/export/obj, "
+                "/v1/export/drawings"),
+    "recipe.nodes[]": _nested(
+        ("id", "op", "role", "x_m", "y_m", "z_m", "w_m",
+         "d_m", "h_m", "floors", "rotation_deg",
+         "roof_form", "is_void", "parent_id", "note"),
+        used_by="recipe.nodes[]"),
+    "programs[*]": _nested(
+        ("example",),
+        used_by="/v1/form/interior-fitout programs "
+                "(keys are node ids, open by design)"),
+    "ops[]": _nested(
+        ("node_id", "handle", "delta"),
+        used_by="/v1/form/sculpt"),
+    "volumes[]": _nested(
+        ("id", "role", "x_m", "y_m", "w_m", "d_m",
+         "base_floor", "floors", "floor_height_m"),
+        used_by="/v1/cameras/plan"),
+    "courtyard": _nested(
+        ("id", "kind", "x_m", "y_m", "w_m", "d_m",
+         "elevation_m"),
+        used_by="/v1/cameras/plan"),
+    "captures[]": _nested(
+        ("view_name", "image_path", "semantic_tags"),
+        used_by="/v1/critique"),
+    # Per action, not a union (increment 172): with the old
+    # union list, change_typology carrying seed_delta (or
+    # adjust_seed carrying typology) was accepted and the
+    # inapplicable field silently did nothing.
+    "args:change_typology": _nested(
+        ("typology",), used_by="/v1/critique/apply"),
+    "args:switch_style": _nested(
+        ("style_id",), used_by="/v1/critique/apply"),
+    "args:adjust_seed": _nested(
+        ("seed_delta",), used_by="/v1/critique/apply"),
+    # Enforced in parti.backend; registered here so the
+    # command payload is enumerable from one place, with
+    # tests pinning both sides equal.
+    "command.payload:init_session": _nested(
+        ("session_id",), used_by="/v1/command"),
+    "command.payload:user_directive": _nested(
+        ("session_id", "tool_calls", "text"),
+        used_by="/v1/command"),
+    "command.payload:sync_rollback": _nested(
+        ("session_id", "state_version"),
+        used_by="/v1/command"),
+    "command.payload:critique_views_ready": _nested(
+        ("session_id", "paths"), used_by="/v1/command"),
+    "command.payload.user_directive.tool_calls[]": _nested(
+        ("tool", "args", "reason"), used_by="/v1/command"),
+    "external_asset_mapping": _open_nested(
+        "keys are material semantic names, not a fixed "
+        "field set; unknown or malformed semantics are "
+        "named per slot in the application receipt "
+        "(increment 156), never silently applied",
+        used_by="every endpoint whose registry entry "
+                "accepts external_asset_mapping"),
+    "geojson": _open_nested(
+        "a GeoJSON document; its structure is validated "
+        "by parti.external_import, not by a field list",
+        used_by="/v1/import/external format='geojson'"),
+    "degradations[]": _open_nested(
+        "scene degradation receipts forwarded for review; "
+        "only 'kind' is read, entries without a non-empty "
+        "kind are counted and named as malformed in the "
+        "critique notes, unreviewed kinds are named",
+        used_by="/v1/critique"),
+    "command.payload.user_directive.tool_calls[].args":
+        _open_nested(
+            "fields are per tool; unknown args are named "
+            "against TOOLS[name].required_args in "
+            "parti.tools._validate_call",
+            used_by="/v1/command"),
+    "masterplan": _open_nested(
+        "the nested /v1/masterplan body of "
+        "/v1/export/drawings; its fields are the "
+        "ENDPOINT_FIELD_REGISTRY entry for "
+        "POST /v1/masterplan, enforced by "
+        "_solve_masterplan_request",
+        used_by="/v1/export/drawings"),
+}
+
+
+def nested_field_registry() -> dict:
+    """Serializable detached copy of NESTED_FIELD_REGISTRY."""
+    return {
+        key: {
+            "fields": (None if entry["fields"] is None
+                       else sorted(entry["fields"])),
+            "used_by": entry["used_by"],
+            "open_reason": entry["open_reason"],
+        }
+        for key, entry in sorted(NESTED_FIELD_REGISTRY.items())
+    }
+
+
 def _reject_unknown(body: dict, allowed: set, route: str) -> None:
     unknown = sorted(set(body) - allowed)
     if unknown:
@@ -317,6 +480,20 @@ def _reject_unknown_for(body: dict, route: str) -> None:
     for this POST route (increment 167)."""
     entry = ENDPOINT_FIELD_REGISTRY[("POST", route)]
     _reject_unknown(body, set(entry["fields"]), route)
+
+
+def _reject_unknown_nested(obj: dict, key: str,
+                           label: str) -> None:
+    """Reject nested fields the registry does not list for
+    this object (increment 172). ``label`` keeps the
+    instance name (neighbors[2], recipe.nodes[0]) in the
+    error; ``key`` is the NESTED_FIELD_REGISTRY entry."""
+    entry = NESTED_FIELD_REGISTRY[key]
+    if entry["fields"] is None:
+        raise AssertionError(
+            f"{key} is an open map ({entry['open_reason']}); "
+            "it has no field list to enforce")
+    _reject_unknown(obj, set(entry["fields"]), label)
 
 
 def _int_field(value: Any, name: str) -> int:
@@ -498,9 +675,8 @@ def _neighbors_from_request(body: dict):
         if not isinstance(entry, dict):
             raise ValueError(
                 f"neighbors[{i}] must be an object, got {entry!r}")
-        _reject_unknown(entry, {"name", "min_x_m", "min_y_m",
-                                "max_x_m", "max_y_m", "height_m",
-                                "base_z_m"}, f"neighbors[{i}]")
+        _reject_unknown_nested(entry, "neighbors[]",
+                               f"neighbors[{i}]")
         parsed.append(NeighborBuilding(
             name=_str_field(_required(entry, "name",
                                       f"neighbors[{i}]"),
@@ -533,19 +709,16 @@ def _site_context_from_request(raw: Any) -> SiteContext:
     if not isinstance(raw, dict):
         raise ValueError(f"site_context must be an object, "
                          f"got {raw!r}")
-    _reject_unknown(raw, {"plot_width_m", "plot_depth_m",
-                          "setbacks", "street_edges",
-                          "north_offset_deg",
-                          "preferred_main_orientation",
-                          "max_coverage"}, "site_context")
+    _reject_unknown_nested(raw, "site_context",
+                           "site_context")
     setbacks = Setbacks()
     raw_sb = raw.get("setbacks")
     if raw_sb is not None:
         if not isinstance(raw_sb, dict):
             raise ValueError(f"site_context.setbacks must be an "
                              f"object, got {raw_sb!r}")
-        _reject_unknown(raw_sb, {"south", "north", "east", "west"},
-                        "site_context.setbacks")
+        _reject_unknown_nested(raw_sb, "site_context.setbacks",
+                               "site_context.setbacks")
         setbacks = Setbacks(**{
             edge: _num_field(raw_sb.get(edge, 0.0),
                              f"site_context.setbacks.{edge}")
@@ -686,8 +859,8 @@ def handle_gene_select_request(body: dict) -> dict:
             "{gene_a, gene_b, detail} objects")
     triples = []
     for d in declared:
-        _reject_unknown(d, {"gene_a", "gene_b", "detail"},
-                        route + " declared_conflicts[]")
+        _reject_unknown_nested(d, "declared_conflicts[]",
+                               route + " declared_conflicts[]")
         triples.append((_str_field(d.get("gene_a"), "gene_a"),
                         _str_field(d.get("gene_b"), "gene_b"),
                         _str_field(d.get("detail", ""), "detail")))
@@ -757,8 +930,8 @@ def _solve_masterplan_request(body: dict):
     for i, entry in enumerate(raw_bldgs):
         if not isinstance(entry, dict):
             raise ValueError(f"buildings[{i}] must be an object, got {entry!r}")
-        _reject_unknown(entry, {"name", "example", "typology", "style_id"},
-                        f"buildings[{i}]")
+        _reject_unknown_nested(entry, "buildings[]",
+                               f"buildings[{i}]")
         ex_name = _str_field(entry.get("example", "house"),
                              f"buildings[{i}].example")
         if ex_name not in _EXAMPLES:
@@ -776,9 +949,8 @@ def _solve_masterplan_request(body: dict):
     if terrain_data is not None:
         if not isinstance(terrain_data, dict):
             raise ValueError(f"terrain must be an object, got {terrain_data!r}")
-        _reject_unknown(terrain_data,
-                        {"origin_x_m", "origin_y_m", "cell_size_m", "heights_m"},
-                        "terrain")
+        _reject_unknown_nested(terrain_data, "terrain",
+                               "terrain")
         heights = terrain_data.get("heights_m")
         if not heights:
             raise ValueError(
@@ -831,11 +1003,8 @@ def _solve_masterplan_request(body: dict):
             if not isinstance(raw_poly, dict):
                 raise ValueError(
                     f"plot_polygon must be an object, got {raw_poly!r}")
-            _reject_unknown(
-                raw_poly,
-                {"vertices_m", "street_edge_indices", "setbacks_m", "north_offset_deg"},
-                "plot_polygon",
-            )
+            _reject_unknown_nested(raw_poly, "plot_polygon",
+                                   "plot_polygon")
             verts_raw = _required(raw_poly, "vertices_m", "plot_polygon")
             if not isinstance(verts_raw, list) or len(verts_raw) < 3:
                 raise ValueError("plot_polygon.vertices_m must have >= 3 vertices")
@@ -920,19 +1089,16 @@ _FORM_PRESETS = {
     "neo_chinese_courtyard_hall": neo_chinese_courtyard_hall_recipe,
 }
 
-_FORM_NODE_FIELDS = {
-    "id", "op", "role", "x_m", "y_m", "z_m", "w_m", "d_m", "h_m",
-    "floors", "rotation_deg", "roof_form", "is_void", "parent_id",
-    "note",
-}
+# Derived from the registry (increment 172); kept as a name
+# for readers of the recipe parser.
+_FORM_NODE_FIELDS = set(
+    NESTED_FIELD_REGISTRY["recipe.nodes[]"]["fields"])
 
 
 def _form_recipe_from_request(raw: Any) -> FormRecipe:
     if not isinstance(raw, dict):
         raise ValueError(f"recipe must be an object, got {raw!r}")
-    _reject_unknown(raw, {"name", "style_id", "nodes",
-                          "max_height_limit_m", "max_cantilever_ratio",
-                          "schema_version"}, "recipe")
+    _reject_unknown_nested(raw, "recipe", "recipe")
     raw_nodes = _required(raw, "nodes", "recipe")
     if not isinstance(raw_nodes, list) or not raw_nodes:
         raise ValueError(
@@ -942,7 +1108,7 @@ def _form_recipe_from_request(raw: Any) -> FormRecipe:
         where = f"recipe.nodes[{i}]"
         if not isinstance(entry, dict):
             raise ValueError(f"{where} must be an object, got {entry!r}")
-        _reject_unknown(entry, _FORM_NODE_FIELDS, where)
+        _reject_unknown_nested(entry, "recipe.nodes[]", where)
         is_void = entry.get("is_void", False)
         if not isinstance(is_void, bool):
             raise ValueError(
@@ -1103,8 +1269,9 @@ def handle_interior_fitout_request(body: dict) -> dict:
                 raise ValueError(
                     f"programs[{node_id!r}] must be an object, "
                     f"got {spec!r}")
-            _reject_unknown(spec, {"example"},
-                            f"programs[{node_id!r}]")
+            _reject_unknown_nested(
+                spec, "programs[*]",
+                f"programs[{node_id!r}]")
             programs[node_id] = _program_from_request(spec)
     receipt = fit_out_form_recipe(recipe, programs=programs,
                                   enabled=enabled)
@@ -1130,7 +1297,7 @@ def handle_form_sculpt_request(body: dict) -> dict:
         where = f"ops[{i}]"
         if not isinstance(entry, dict):
             raise ValueError(f"{where} must be an object, got {entry!r}")
-        _reject_unknown(entry, {"node_id", "handle", "delta"}, where)
+        _reject_unknown_nested(entry, "ops[]", where)
         ops.append(SculptOp(
             node_id=_str_field(_required(entry, "node_id", where),
                                f"{where}.node_id"),
@@ -1177,9 +1344,7 @@ def handle_camera_plan_request(body: dict) -> dict:
         if not isinstance(entry, dict):
             raise ValueError(f"{where} must be an object, "
                              f"got {entry!r}")
-        _reject_unknown(entry, {"id", "role", "x_m", "y_m", "w_m",
-                                "d_m", "base_floor", "floors",
-                                "floor_height_m"}, where)
+        _reject_unknown_nested(entry, "volumes[]", where)
         volumes.append(MassingVolume(
             id=_str_field(entry.get("id", f"volume_{i}"),
                           f"{where}.id"),
@@ -1212,9 +1377,8 @@ def handle_camera_plan_request(body: dict) -> dict:
             if not isinstance(entry, dict):
                 raise ValueError(f"{where} must be an object, "
                                  f"got {entry!r}")
-            _reject_unknown(entry, {"name", "min_x_m", "min_y_m",
-                                    "max_x_m", "max_y_m", "height_m",
-                                    "base_z_m"}, where)
+            _reject_unknown_nested(entry, "neighbors[]",
+                                   where)
             neighbors.append(NeighborBuilding(
                 name=_str_field(_required(entry, "name", where),
                                 f"{where}.name"),
@@ -1237,8 +1401,8 @@ def handle_camera_plan_request(body: dict) -> dict:
         if not isinstance(entry, dict):
             raise ValueError(f"courtyard must be an object, "
                              f"got {entry!r}")
-        _reject_unknown(entry, {"id", "kind", "x_m", "y_m", "w_m",
-                                "d_m", "elevation_m"}, "courtyard")
+        _reject_unknown_nested(entry, "courtyard",
+                               "courtyard")
         courtyard = CourtyardVoid(
             id=_str_field(entry.get("id", "courtyard"), "courtyard.id"),
             kind=_str_field(entry.get("kind", "interior_courtyard"),
@@ -1725,8 +1889,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         if not isinstance(c, dict):
                             raise ValueError(
                                 f"captures[{i}] must be an object, got {c!r}")
-                        _reject_unknown(c, {"view_name", "image_path",
-                                            "semantic_tags"}, f"captures[{i}]")
+                        _reject_unknown_nested(
+                            c, "captures[]", f"captures[{i}]")
                         tags = c.get("semantic_tags")
                         if tags is not None and (not isinstance(tags, list)
                                                  or not all(isinstance(t, str)
@@ -1781,8 +1945,12 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                         args = {}
                     if not isinstance(args, dict):
                         raise ValueError(f"args must be an object, got {args!r}")
-                    _reject_unknown(args, {"typology", "style_id",
-                                           "seed_delta"}, "args")
+                    # Per-action args (increment 172): a
+                    # field for another action is named and
+                    # rejected, not silently ignored.
+                    _reject_unknown_nested(
+                        args, f"args:{action}",
+                        f"args for {action}")
                     brief = DesignBrief(
                         prompt=_str_field(body.get("prompt") or "", "prompt"),
                         preferred_typology=args.get("typology") if action == "change_typology" else body.get("typology"),
