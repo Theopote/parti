@@ -40,7 +40,7 @@ from .types import (
     window_kit_tag,
 )
 
-def _unconsumed_traits(dna: StyleDNA,
+def unconsumed_traits(dna: StyleDNA,
                        facade_grammar: bool = False,
                        string_course: bool = False) -> list[str]:
     """Style traits this compiler does not actually emit.
@@ -124,10 +124,10 @@ def _unconsumed_traits(dna: StyleDNA,
     return out
 
 
-def _trait_degradation(building_id: str, dna: StyleDNA,
+def trait_degradation(building_id: str, dna: StyleDNA,
                        facade_grammar: bool = False,
                        string_course: bool = False):
-    traits = _unconsumed_traits(dna, facade_grammar, string_course)
+    traits = unconsumed_traits(dna, facade_grammar, string_course)
     if not traits:
         return None
     return Degradation(
@@ -136,7 +136,7 @@ def _trait_degradation(building_id: str, dna: StyleDNA,
         + "; ".join(traits))
 
 
-def _emit_diagonal_struts(sweeps, degradations, building_id,
+def emit_diagonal_struts(sweeps, degradations, building_id,
                           element_id, x_m, y_m, w_m, d_m, z_base,
                           floors, floor_height_m,
                           offset_m=(0.0, 0.0, 0.0),
@@ -211,7 +211,7 @@ def _emit_diagonal_struts(sweeps, degradations, building_id,
     return count
 
 
-def _emit_eave_brackets(sweeps, degradations, building_id,
+def emit_eave_brackets(sweeps, degradations, building_id,
                         element_id, x_m, y_m, w_m, d_m, z_top,
                         dna, offset_m=(0.0, 0.0, 0.0),
                         rotation_deg=0.0, pivot_m=(0.0, 0.0)):
@@ -291,7 +291,7 @@ def _emit_eave_brackets(sweeps, degradations, building_id,
     return members
 
 
-def _emit_perimeter_gallery(sb, sweeps, degradations, building_id,
+def emit_perimeter_gallery(sb, sweeps, degradations, building_id,
                             element_id, x_m, y_m, w_m, d_m,
                             z_base, floor_height_m, dna,
                             offset_m=(0.0, 0.0, 0.0),
@@ -411,17 +411,17 @@ def _emit_perimeter_gallery(sb, sweeps, degradations, building_id,
     return columns
 
 
-_LATTICE_KIND = {"vertical_timber_louvers": "vertical",
+LATTICE_KIND = {"vertical_timber_louvers": "vertical",
                  "horizontal_fins": "horizontal",
                  "perforated_screen": "grid"}
 
 
-def _lattice_state():
+def lattice_state():
     return {"openings": 0, "slats": 0, "notes": set(),
             "porosities": [], "suppressed_loggia": 0}
 
 
-def _emit_lattice_screen(sweeps, state, building_id, tag, dna,
+def emit_lattice_screen(sweeps, state, building_id, tag, dna,
                          opening_w_m, opening_h_m, pt):
     """WP-7 lattice screen v0, shared by both compilers.
 
@@ -432,7 +432,7 @@ def _emit_lattice_screen(sweeps, state, building_id, tag, dna,
     named in the state, flushed once per building/volume."""
     plan, notes = lattice_screen_plan(
         opening_w_m, opening_h_m, dna.shading_spacing_m,
-        dna.shading_depth_m, _LATTICE_KIND[dna.shading_type])
+        dna.shading_depth_m, LATTICE_KIND[dna.shading_type])
     if plan is None:
         state["notes"].update(
             f"shading_type {dna.shading_type!r}: {n}"
@@ -464,10 +464,10 @@ def _emit_lattice_screen(sweeps, state, building_id, tag, dna,
         state["slats"] += 1
 
 
-def _flush_lattice_state(degradations, scope, dna, state):
+def flush_lattice_state(degradations, scope, dna, state):
     """One named receipt per scope; silence is not an option when
     a screen was declared but nothing could be emitted."""
-    if dna.shading_type not in _LATTICE_KIND:
+    if dna.shading_type not in LATTICE_KIND:
         return
     for note in sorted(state["notes"]):
         degradations.append(Degradation(
@@ -500,7 +500,7 @@ def _flush_lattice_state(degradations, scope, dna, state):
 
 
 
-def _emit_loggia_recess(sb, tag, x0, x1, y0, wall_t, loggia,
+def emit_loggia_recess(sb, tag, x0, x1, y0, wall_t, loggia,
                         zf0, zf1, sill_h, win_h, dna, arch_notes):
     """South loggia recess behind one bay mouth (WP-7, inc. 68).
 
@@ -541,7 +541,7 @@ def _emit_loggia_recess(sb, tag, x0, x1, y0, wall_t, loggia,
                    x0 + a1, y_back + wall_t, zf0 + sill_h + zb)
 
 
-def _emit_volume_tectonics(
+def emit_volume_tectonics(
     sb: ShellBuilder,
     vol: MassingVolume,
     dna: StyleDNA,
@@ -601,7 +601,7 @@ def _emit_volume_tectonics(
     arch_notes: set = set()
     loggia_notes: set = set()
     loggia_emitted = False
-    lattice_state = _lattice_state()
+    volume_lattice_state = lattice_state()
 
     for fl in range(vol.floors):
         zf0 = z_base + fl * vol.floor_height_m
@@ -693,7 +693,7 @@ def _emit_volume_tectonics(
                         _wbox(f"arch_sp_{b}_{i}", u0 + a0, u0 + a1,
                               zf0 + o_sill + za, zf0 + o_sill + zb)
                 if loggia is not None:
-                    _emit_loggia_recess(
+                    emit_loggia_recess(
                         sb, f"{vol.id}:south:f{fl}:{b}",
                         ex + u0, ex + u1, ey,
                         wall_t, loggia, zf0, zf1, sill_h, win_h,
@@ -777,9 +777,9 @@ def _emit_volume_tectonics(
                     ))
 
                 # Channel B: lattice screen slats (WP-7, inc. 75)
-                if not is_door and dna.shading_type in _LATTICE_KIND:
+                if not is_door and dna.shading_type in LATTICE_KIND:
                     if loggia is not None:
-                        lattice_state["suppressed_loggia"] += 1
+                        volume_lattice_state["suppressed_loggia"] += 1
                     else:
                         out_off = (-LATTICE_FACE_OFFSET_M
                                    if edge_name in ("south", "west")
@@ -798,8 +798,8 @@ def _emit_volume_tectonics(
                                           _ey + _off,
                                           _z + z_m, offset_m)
 
-                        _emit_lattice_screen(
-                            sweeps, lattice_state, building_id,
+                        emit_lattice_screen(
+                            sweeps, volume_lattice_state, building_id,
                             f"{vol.id}:{edge_name}:f{fl}:bay{b}",
                             dna, actual_win_w, o_h, _lat_pt)
 
@@ -815,9 +815,9 @@ def _emit_volume_tectonics(
     for note in sorted(arch_notes):
         degradations.append(Degradation(
             "capability_gap", f"{building_id}:{vol.id}", note))
-    _flush_lattice_state(degradations,
+    flush_lattice_state(degradations,
                          f"{building_id}:{vol.id}", dna,
-                         lattice_state)
+                         volume_lattice_state)
     for note in sorted(loggia_notes):
         degradations.append(Degradation(
             "capability_gap", f"{building_id}:{vol.id}", note))
@@ -968,7 +968,7 @@ def _emit_volume_tectonics(
     # with dougong), and members are real sweeps, not the old
     # token instance.
     if dna.cantilever_strategy == "stepped_brackets":
-        _emit_eave_brackets(
+        emit_eave_brackets(
             sweeps, degradations, building_id, vol.id,
             vol.x_m, vol.y_m, vol.w_m, vol.d_m, z_top, dna,
             offset_m=offset_m)
@@ -988,7 +988,7 @@ def _emit_volume_tectonics(
     # longer infers a gallery, and columns are real sweeps,
     # not the old token instances.
     if vol.base_floor == 0 and dna.gallery_depth_m > 0:
-        _emit_perimeter_gallery(
+        emit_perimeter_gallery(
             sb, sweeps, degradations, building_id, vol.id,
             vol.x_m, vol.y_m, vol.w_m, vol.d_m, z_base,
             vol.floor_height_m, dna, offset_m=offset_m,
@@ -1034,7 +1034,7 @@ def _emit_volume_tectonics(
             suppressed.append("south balconies")
         if vol.base_floor == 0 and dna.gallery_depth_m > 0:
             suppressed.append("perimeter gallery")
-        _emit_diagonal_struts(
+        emit_diagonal_struts(
             sweeps, degradations, building_id, vol.id,
             vol.x_m, vol.y_m, vol.w_m, vol.d_m, z_base,
             vol.floors, vol.floor_height_m, offset_m=offset_m,
@@ -1060,3 +1060,20 @@ def _emit_volume_tectonics(
                 target_bounds_cm=[20.0, 20.0, 20.0],
                 semantic_id=f"{vol.id}:light:{target}",
             ))
+
+
+# Increment 193 (architecture queue P2-1, third batch): the helpers
+# above are imported by sibling compiler modules and the
+# hybrid_compiler facade, so they carry public names; the underscore
+# spellings remain as aliases.
+_emit_diagonal_struts = emit_diagonal_struts
+_emit_eave_brackets = emit_eave_brackets
+_emit_lattice_screen = emit_lattice_screen
+_emit_loggia_recess = emit_loggia_recess
+_emit_perimeter_gallery = emit_perimeter_gallery
+_emit_volume_tectonics = emit_volume_tectonics
+_flush_lattice_state = flush_lattice_state
+_lattice_state = lattice_state
+_trait_degradation = trait_degradation
+_unconsumed_traits = unconsumed_traits
+_LATTICE_KIND = LATTICE_KIND

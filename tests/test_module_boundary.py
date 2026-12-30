@@ -14,6 +14,13 @@ modules import from ``parti.compiler.types`` (``ShellBuilder`` /
 ``window_kit_tag`` / ``EPS`` / ``SLOT`` / ``validate_volume`` /
 ``DOOR_ROLES``, 45 import sites) got public names the same way.
 
+Increment 193 (third batch): the eleven helpers sibling compiler
+modules and the facade import from ``parti.compiler.facades``
+(the ``emit_*`` facade emitters, ``lattice_state`` /
+``flush_lattice_state`` / ``trait_degradation`` /
+``unconsumed_traits`` / ``LATTICE_KIND``, 31 import sites) got
+public names the same way.
+
 The remaining cross-module ``_private`` imports are all inside the
 compiler subpackage plus its ``parti.hybrid_compiler`` re-export
 facade.  This test pins that shape and the exact baseline count so a
@@ -29,11 +36,12 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "parti"
 
-# Baseline after increment 192: 105 total cross-module private imports
+# Baseline after increment 193: 105 total cross-module private imports
 # before increment 191, 11 promoted there, 45 more (compiler.types)
-# promoted in increment 192, 49 remaining -- all compiler-internal or
-# the hybrid_compiler facade.
-REMAINING_PRIVATE_IMPORT_BASELINE = 49
+# promoted in increment 192, 31 more (compiler.facades) promoted in
+# increment 193, 18 remaining -- all compiler-internal or the
+# hybrid_compiler facade (roofs 12, site_works 3, typology_compiler 3).
+REMAINING_PRIVATE_IMPORT_BASELINE = 18
 
 
 def _module_name(path: pathlib.Path) -> str:
@@ -105,6 +113,19 @@ class ModuleBoundaryTests(unittest.TestCase):
             self.assertIs(getattr(types, public),
                           getattr(types, "_" + public),
                           f"parti.compiler.types.{public}")
+
+    def test_facades_helpers_are_public_with_underscore_aliases(self):
+        from parti.compiler import facades
+
+        for public in ("emit_diagonal_struts", "emit_eave_brackets",
+                       "emit_lattice_screen", "emit_loggia_recess",
+                       "emit_perimeter_gallery", "emit_volume_tectonics",
+                       "flush_lattice_state", "lattice_state",
+                       "trait_degradation", "unconsumed_traits",
+                       "LATTICE_KIND"):
+            self.assertIs(getattr(facades, public),
+                          getattr(facades, "_" + public),
+                          f"parti.compiler.facades.{public}")
 
     def test_promoted_helpers_are_public_with_underscore_aliases(self):
         from parti import llm, plot_polygon, tools

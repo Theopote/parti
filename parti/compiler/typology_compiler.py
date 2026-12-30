@@ -9,7 +9,7 @@ from ..ir import Degradation
 from ..style import PRESETS, StyleDNA
 from ..tectonic_kit import tectonic_kits_for_dnas
 from ..typology import TypologyPlan
-from .facades import _emit_volume_tectonics, _trait_degradation
+from .facades import emit_volume_tectonics, trait_degradation
 from .types import (
     HYBRID_FRAME,
     HYBRID_SCHEMA_VERSION,
@@ -49,7 +49,7 @@ def _compile_building_into(
             f"finite, got {extra_plinth_m!r}")
     for vol in typology_plan.volumes:
         validate_volume(vol)
-    trait_deg = _trait_degradation(
+    trait_deg = trait_degradation(
         building_id, dna, facade_grammar=True,
         string_course=any(v.floors >= 3
                           for v in typology_plan.volumes))
@@ -60,7 +60,7 @@ def _compile_building_into(
     instances_before = len(instances)
 
     for vol in typology_plan.volumes:
-        _emit_volume_tectonics(sb, vol, dna, plinth_h, building_id, offset_m, sweeps, instances, degradations)
+        emit_volume_tectonics(sb, vol, dna, plinth_h, building_id, offset_m, sweeps, instances, degradations)
 
     if not any(i.kit_tag == "door_entrance"
                for i in instances[instances_before:]):

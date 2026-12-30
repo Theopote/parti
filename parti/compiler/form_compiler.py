@@ -24,15 +24,15 @@ from ..style import PRESETS, StyleDNA
 from ..tectonic_kit import tectonic_kits_for_dnas
 from ..typology import MassingVolume
 from .facades import (
-    _LATTICE_KIND,
-    _emit_diagonal_struts,
-    _emit_eave_brackets,
-    _emit_lattice_screen,
-    _emit_loggia_recess,
-    _emit_perimeter_gallery,
-    _flush_lattice_state,
-    _lattice_state,
-    _trait_degradation,
+    LATTICE_KIND,
+    emit_diagonal_struts,
+    emit_eave_brackets,
+    emit_lattice_screen,
+    emit_loggia_recess,
+    emit_perimeter_gallery,
+    flush_lattice_state,
+    lattice_state,
+    trait_degradation,
 )
 from .roofs import _WP5_ROOFS, _compile_curved_or_pitched_roof, _compile_wp5_roof
 from .types import (
@@ -253,7 +253,7 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                 wbox(f"arch_sp_{b}_{i}", u0 + a0, u0 + a1,
                      zf0 + o_sill + za, zf0 + o_sill + zb)
         if loggia is not None:
-            _emit_loggia_recess(
+            emit_loggia_recess(
                 sb, f"{tag}:{b}", span0 + u0, span0 + u1, fixed,
                 wall_t, loggia, zf0, zf1, sill_h, win_h, dna,
                 arch_notes)
@@ -308,7 +308,7 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
         # Channel B: lattice screen slats (WP-7, inc. 75)
         if not is_door and sweeps is not None \
                 and lattice_state is not None \
-                and dna.shading_type in _LATTICE_KIND:
+                and dna.shading_type in LATTICE_KIND:
             if loggia is not None:
                 lattice_state["suppressed_loggia"] += 1
             else:
@@ -335,7 +335,7 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                                   _z + z_m, (0.0, 0.0, 0.0),
                                   node.rotation_deg, _pivot)
 
-                _emit_lattice_screen(
+                emit_lattice_screen(
                     sweeps, lattice_state, building_id,
                     f"{tag}:bay{b}", dna, actual_win_w, o_h,
                     _lat_pt)
@@ -381,7 +381,7 @@ def compile_form_recipe_hybrid(
             "capability_gap", recipe.name,
             f"style override {dna.id!r} used instead of recipe "
             f"style_id {recipe.style_id!r}"))
-    trait_deg = _trait_degradation(
+    trait_deg = trait_degradation(
         building_id, dna, facade_grammar=True,
         string_course=any(n.op != "plinth_base" and n.floors >= 3
                           for n in solids))
@@ -524,7 +524,7 @@ def compile_form_recipe_hybrid(
     instances: list[KitInstance] = []
     form_arch_notes: set = set()
     form_loggia_state = {"notes": set(), "emitted": False}
-    form_lattice_state = _lattice_state()
+    form_lattice_state = lattice_state()
 
     for node in solids:
         pivot = (node.x_m + node.w_m / 2.0, node.y_m + node.d_m / 2.0)
@@ -800,7 +800,7 @@ def compile_form_recipe_hybrid(
                     "solid: members would float across the "
                     "court void"))
             else:
-                _emit_diagonal_struts(
+                emit_diagonal_struts(
                     sweeps, degs, building_id, node.id,
                     node.x_m, node.y_m, node.w_m, node.d_m,
                     node.z_m, floors, fh,
@@ -822,7 +822,7 @@ def compile_form_recipe_hybrid(
                     "solid: the eave line is broken by the "
                     "court void"))
             else:
-                _emit_eave_brackets(
+                emit_eave_brackets(
                     sweeps, degs, building_id, node.id,
                     node.x_m, node.y_m, node.w_m, node.d_m,
                     node.z_m + node.h_m, dna,
@@ -837,7 +837,7 @@ def compile_form_recipe_hybrid(
                     "perimeter gallery not emitted on a carved "
                     "solid: the deck would cross the court void"))
             else:
-                _emit_perimeter_gallery(
+                emit_perimeter_gallery(
                     sb, sweeps, degs, building_id, node.id,
                     node.x_m, node.y_m, node.w_m, node.d_m,
                     node.z_m, fh, dna,
@@ -909,7 +909,7 @@ def compile_form_recipe_hybrid(
                     void.z_m)
         shells.append(vsb.build())
 
-    _flush_lattice_state(degs, recipe.name, dna,
+    flush_lattice_state(degs, recipe.name, dna,
                          form_lattice_state)
     for note in sorted(form_arch_notes):
         degs.append(Degradation(

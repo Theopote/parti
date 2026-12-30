@@ -1,15 +1,15 @@
 """Modular 3-Channel Hybrid Geometry Compiler subpackage (HybridCompiledScene v2)."""
 from .facades import (
-    _emit_diagonal_struts,
-    _emit_eave_brackets,
-    _emit_lattice_screen,
-    _emit_loggia_recess,
-    _emit_perimeter_gallery,
-    _emit_volume_tectonics,
-    _flush_lattice_state,
-    _lattice_state,
-    _trait_degradation,
-    _unconsumed_traits,
+    emit_diagonal_struts,
+    emit_eave_brackets,
+    emit_lattice_screen,
+    emit_loggia_recess,
+    emit_perimeter_gallery,
+    emit_volume_tectonics,
+    flush_lattice_state,
+    lattice_state,
+    trait_degradation,
+    unconsumed_traits,
 )
 from .form_compiler import compile_form_recipe_hybrid
 from .masterplan_compiler import compile_masterplan_hybrid
