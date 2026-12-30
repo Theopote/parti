@@ -30,6 +30,7 @@ from .hybrid_compiler import (HybridCompiledScene, compile_masterplan_hybrid,
                               compile_typology_hybrid)
 from .ir import Degradation, Program, Site
 from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
+                  summarize_capability_gap_records,
                   translate_description)
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
 from .masterplan_llm import (bespoke_building_brief,
@@ -208,6 +209,30 @@ class PartiDecision:
     max_floors: int
     lock_notices: list = field(default_factory=list)
     capability_gaps: list = field(default_factory=list)
+    # Increment 174: structured parallel record per gap --
+    # {code, detail, scope?}. capability_gaps above stays the
+    # human-readable text list (bespoke gaps carry their
+    # building-name prefix there); the record keeps the code
+    # (GapKind value or a named internal code) that the text
+    # list used to drop, so gaps can be deduped by code
+    # instead of reported as one inflated raw count (the
+    # 2026-12-29 masterplan real run reported 60). Every gap
+    # goes through add_capability_gap; a test pins that no
+    # other site appends to capability_gaps directly.
+    capability_gap_records: list = field(default_factory=list)
+
+    def add_capability_gap(self, code, detail, scope=None,
+                           text=None):
+        record = {"code": code, "detail": detail}
+        if scope is not None:
+            record["scope"] = scope
+        self.capability_gap_records.append(record)
+        self.capability_gaps.append(
+            text if text is not None else detail)
+
+    def capability_gap_summary(self) -> dict:
+        return summarize_capability_gap_records(
+            self.capability_gap_records)
     # Every value the planner defaulted, clamped or substituted because
     # the brief did not state it (or stated something unknown), named
     # one by one. Empty only when the brief fully determined the plan.
@@ -418,7 +443,14 @@ class DesignResult:
         return {
             "session_id": self.session_id,
             "version": self.version,
-            "decision": asdict(self.decision),
+            "decision": {
+                **asdict(self.decision),
+                # Increment 174: raw count + deduped-by-code
+                # count side by side; neither replaces the
+                # gap texts themselves.
+                "capability_gap_summary": (
+                    self.decision.capability_gap_summary()),
+            },
             "deliberation_trace_text": (
                 render_deliberation_trace(trace)
                 if trace is not None else None),
@@ -1228,7 +1260,9 @@ class ArchitectSession:
                     "gap, not a silent fallback")
                 degs.append(Degradation(
                     "capability_gap", "llm_planner", gap_detail))
-                decision.capability_gaps.append(gap_detail)
+                decision.add_capability_gap(
+                    "llm_masterplan_empty_prompt_fixed_composition",
+                    gap_detail)
             if llm_would_consult and brief.prompt.strip():
                 selection = select_genes_for_intent(
                     decision.style_id, brief.prompt)
@@ -1361,7 +1395,9 @@ class ArchitectSession:
                         f"composition -- named, not silent")
                     degs.append(Degradation(
                         "capability_gap", "llm_planner", gap_detail))
-                    decision.capability_gaps.append(gap_detail)
+                    decision.add_capability_gap(
+                        "llm_masterplan_unavailable_fixed_composition",
+                        gap_detail)
                     if decision.gene_selection is not None:
                         decision.gene_selection[
                             "consumed_by_fallback"] = False
@@ -1400,8 +1436,10 @@ class ArchitectSession:
                 _llm_gap_texts = [
                     text for g in composition.capability_gaps
                     for text in (g.detail, g.source_text)]
-                decision.capability_gaps = [
-                    g.detail for g in composition.capability_gaps]
+                for g in composition.capability_gaps:
+                    decision.add_capability_gap(
+                        g.kind.value, g.detail,
+                        scope="masterplan_composition")
                 for g in composition.capability_gaps:
                     degs.append(Degradation(
                         "capability_gap", "llm_planner", g.detail))
@@ -1445,7 +1483,13 @@ class ArchitectSession:
                         degs.append(Degradation(
                             "capability_gap",
                             f"masterplan_llm:{b.name}", detail))
-                        decision.capability_gaps.append(detail)
+                        decision.add_capability_gap(
+                            "bespoke_template_fallback_named",
+                            "bespoke program translation "
+                            f"unavailable ({exc}); fell back to "
+                            f"the {b.program_template!r} example "
+                            "template -- named, not silent",
+                            scope=b.name, text=detail)
                         program_rows.append({
                             "name": b.name,
                             "source": "template_fallback_named",
@@ -1459,7 +1503,9 @@ class ArchitectSession:
                         degs.append(Degradation(
                             "capability_gap",
                             f"masterplan_llm:{b.name}", detail))
-                        decision.capability_gaps.append(detail)
+                        decision.add_capability_gap(
+                            g.kind.value, g.detail,
+                            scope=b.name, text=detail)
                     reports = getattr(
                         translation, "gene_deepening_reports", ())
                     program_rows.append({
@@ -1732,7 +1778,9 @@ class ArchitectSession:
                             "next round supplies the chosen "
                             "style's genes")
                         decision.assumptions.append(_gap)
-                        decision.capability_gaps.append(_gap)
+                        decision.add_capability_gap(
+                            "style_genes_not_supplied_for_"
+                            "llm_chosen_style", _gap)
                     _llm_program_room_ids = [r.id for r in
                                              llm_prog.rooms]
                     _llm_program_adjacencies = {
@@ -1759,9 +1807,10 @@ class ArchitectSession:
                     _llm_gap_texts = [
                         text for g in gaps
                         for text in (g.detail, g.source_text)]
-                    decision.capability_gaps = (
-                        list(decision.capability_gaps)
-                        + [g.detail for g in gaps])
+                    for g in gaps:
+                        decision.add_capability_gap(
+                            g.kind.value, g.detail,
+                            scope="single_building")
                     # The LLM program carries its own site; if it differs
                     # from the decision the brief determined, the scene
                     # follows the LLM, not the decision — name the gap.
@@ -1777,7 +1826,9 @@ class ArchitectSession:
                             f"{decision.max_floors}F; scene built on the "
                             "LLM program site")
                         decision.assumptions.append(note)
-                        decision.capability_gaps.append(note)
+                        decision.add_capability_gap(
+                            "llm_program_site_differs_from_decision",
+                            note)
                     decision.assumptions.append(
                         "program: LLM-translated program used; example "
                         f"program {decision.example_program!r} not built")

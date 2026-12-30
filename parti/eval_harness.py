@@ -1890,7 +1890,14 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                     deg.detail for deg in result.degradations
                     if "fell back" in deg.detail],
                 "assumptions_count": len(d.assumptions),
+                # Increment 174: raw count kept for archive
+                # comparability, deduped-by-code summary beside
+                # it (Mlin 2026-12-29: report count + distinct
+                # kinds; the masterplan case's raw 60 repeated
+                # the same gaps per building).
                 "capability_gap_count": len(d.capability_gaps),
+                "capability_gap_summary": (
+                    d.capability_gap_summary()),
                 "degradation_count": len(result.degradations),
             },
             "gene_expression": _gene_expression_dimension(
@@ -2077,6 +2084,27 @@ def run_eval(mode: str = "rule", cases=None,
                 "total_degradations": sum(
                     c["dimensions"]["honesty"]["degradation_count"]
                     for c in ok),
+                # Increment 174: per-case dedupe summed; a gap
+                # repeated across DIFFERENT cases still counts
+                # once per case here -- cross-case dedupe would
+                # hide that several briefs hit the same wall.
+                "total_capability_gaps": sum(
+                    c["dimensions"]["honesty"]
+                    ["capability_gap_count"] for c in ok),
+                "sum_of_case_unique_capability_gaps": sum(
+                    c["dimensions"]["honesty"]
+                    ["capability_gap_summary"]["unique_count"]
+                    for c in ok),
+                "capability_gap_code_counts": {
+                    code: sum(
+                        c["dimensions"]["honesty"]
+                        ["capability_gap_summary"]["code_counts"]
+                        .get(code, 0) for c in ok)
+                    for code in sorted({
+                        code for c in ok for code in
+                        c["dimensions"]["honesty"]
+                        ["capability_gap_summary"]
+                        ["code_counts"]})},
             },
             "gene_expression": {
                 "expressed_count": sum(

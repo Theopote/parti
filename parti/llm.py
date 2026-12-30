@@ -67,6 +67,63 @@ class CapabilityGap:
                 "detail": self.detail}
 
 
+def summarize_capability_gap_records(records) -> dict:
+    """Dedupe capability gaps by code (increment 174, Mlin
+    2026-12-29: report raw count AND distinct kinds -- the
+    masterplan real-run case reported 60 gaps, a number that
+    counts the same unexpressible intent once per building it
+    was repeated for).
+
+    ``records`` are dicts with ``code`` (the GapKind value for
+    LLM-reported gaps, or a named internal code) and ``detail``;
+    an optional ``scope`` (e.g. the building a bespoke gap was
+    repeated for) is carried on the record but is NOT part of
+    the dedupe key, so the same gap named for five buildings
+    counts once in ``unique_count`` while ``total_count`` keeps
+    the raw, archive-comparable number. Same detail under two
+    different codes is two gaps, never merged. Whitespace runs
+    are collapsed for the key; case is preserved. Malformed
+    records raise by name instead of being silently skipped --
+    a summary that quietly drops gaps would understate them.
+    """
+    total = 0
+    seen = set()
+    code_counts = {}
+    for i, record in enumerate(records):
+        if not isinstance(record, dict):
+            raise ValueError(
+                f"capability_gap_records[{i}]: must be an object "
+                f"with code/detail, got {type(record).__name__}")
+        code = record.get("code")
+        detail = record.get("detail")
+        if not isinstance(code, str) or not code.strip():
+            raise ValueError(
+                f"capability_gap_records[{i}].code: must be a "
+                f"non-empty string, got {code!r}")
+        if not isinstance(detail, str) or not detail.strip():
+            raise ValueError(
+                f"capability_gap_records[{i}].detail: must be a "
+                f"non-empty string, got {detail!r}")
+        total += 1
+        code_counts[code] = code_counts.get(code, 0) + 1
+        seen.add((code, " ".join(detail.split())))
+    return {
+        "total_count": total,
+        "unique_count": len(seen),
+        "duplicate_count": total - len(seen),
+        "distinct_code_count": len(code_counts),
+        "code_counts": {code: code_counts[code]
+                        for code in sorted(code_counts)},
+        "basis": ("dedupe key is (code, whitespace-normalized "
+                  "detail); scope (e.g. building name) is not "
+                  "part of the key, so a gap repeated per "
+                  "building counts once in unique_count; "
+                  "total_count is the raw count and stays "
+                  "comparable with pre-174 archives, which "
+                  "recorded no codes and are not rewritten"),
+    }
+
+
 @dataclass(frozen=True)
 class GeneDeepeningReport:
     """One planner self-report that a partial style gene was
