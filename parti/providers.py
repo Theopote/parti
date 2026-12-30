@@ -71,7 +71,7 @@ from .llm import LlmConfigError, LlmTransportError
 from .review import MAX_ROUNDS, estimate_review_cost, parse_critique
 from .skeleton import derive_skeleton
 from .style import PRESETS
-from .tools import TOOLS, ToolSession, _validate_call, execute_tool
+from .tools import TOOLS, ToolSession, validate_tool_call, execute_tool
 
 # --------------------------------------------------------------------------
 # Tool argument schemas — single source, exported per provider
@@ -598,7 +598,7 @@ def _prevalidate(session: ToolSession, calls: list) -> list:
     errors = []
     for i, call in enumerate(calls):
         name, args = call.get("name", ""), call.get("args") or {}
-        for err in _validate_call(name, args, call.get("reason", "")):
+        for err in validate_tool_call(name, args, call.get("reason", "")):
             errors.append(f"call[{i}] {name or '?'}: {err}")
         if name == "place_semantic_anchor" \
                 and args.get("segment_id") not in seg_ids:

@@ -55,9 +55,9 @@ from typing import Optional
 from .examples import cafe, house, office, office_two_floor
 from .ir import Degradation
 from .llm import (CapabilityGap, LlmConfig, LlmTransportError,
-                  ProgramParseError, Transport, _parse_gaps,
-                  _parse_gene_reports, _string, _unknown_fields,
-                  _urllib_transport)
+                  ProgramParseError, Transport, parse_gaps,
+                  parse_gene_reports, string_field, unknown_fields,
+                  urllib_transport)
 from .masterplan import MASTERPLAN_LAYOUTS, MasterplanSpec
 from .style import PRESETS
 from .style_genes import STYLE_GENE_SETS, gene_index_line
@@ -187,15 +187,15 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
         raise MasterplanParseError(
             errors + ["top level must be a JSON object"])
 
-    _unknown_fields(data, _TOP_FIELDS, "$", errors)
-    layout = _string(data, "layout", "$", errors)
+    unknown_fields(data, _TOP_FIELDS, "$", errors)
+    layout = string_field(data, "layout", "$", errors)
     if layout is not None and layout not in MASTERPLAN_LAYOUTS:
         errors.append(
             f"$.layout: {layout!r} not one of "
             f"{list(MASTERPLAN_LAYOUTS)} (an unsupported layout "
             "belongs in capability_gaps with the substitution "
             "stated)")
-    rationale = _string(data, "rationale", "$", errors)
+    rationale = string_field(data, "rationale", "$", errors)
 
     buildings = []
     raw_buildings = data.get("buildings")
@@ -210,8 +210,8 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
             if not isinstance(item, dict):
                 errors.append(f"{path}: must be an object")
                 continue
-            _unknown_fields(item, _BUILDING_FIELDS, path, errors)
-            name = _string(item, "name", path, errors)
+            unknown_fields(item, _BUILDING_FIELDS, path, errors)
+            name = string_field(item, "name", path, errors)
             if name is not None:
                 if name in seen_names:
                     errors.append(
@@ -219,24 +219,24 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
                         f"{name!r}; names must be unique so solver "
                         "receipts can name each building")
                 seen_names.add(name)
-            typology = _string(item, "typology", path, errors)
+            typology = string_field(item, "typology", path, errors)
             if typology is not None and typology not in TYPOLOGIES:
                 errors.append(
                     f"{path}.typology: {typology!r} not one of "
                     f"{list(TYPOLOGIES)}")
-            style_id = _string(item, "style_id", path, errors)
+            style_id = string_field(item, "style_id", path, errors)
             if style_id is not None and style_id not in PRESETS:
                 errors.append(
                     f"{path}.style_id: {style_id!r} not one of "
                     f"{sorted(PRESETS)}")
-            template = _string(item, "program_template", path, errors)
+            template = string_field(item, "program_template", path, errors)
             if template is not None and template not in PROGRAM_TEMPLATES:
                 errors.append(
                     f"{path}.program_template: {template!r} not one "
                     f"of {list(PROGRAM_TEMPLATES)} (bespoke "
                     "per-building programs are not expressible yet; "
                     "state the substitution in capability_gaps)")
-            b_rationale = _string(item, "rationale", path, errors)
+            b_rationale = string_field(item, "rationale", path, errors)
             if None not in (name, typology, style_id, template,
                             b_rationale):
                 buildings.append(MasterplanBuildingIntent(
@@ -251,8 +251,8 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
                     f"{len(raw_buildings)}; compose within the "
                     "bound instead of relying on solver truncation")
 
-    gaps = _parse_gaps(data.get("capability_gaps"), errors)
-    reports = _parse_gene_reports(
+    gaps = parse_gaps(data.get("capability_gaps"), errors)
+    reports = parse_gene_reports(
         data.get("gene_deepening_reports"), errors)
     if errors:
         raise MasterplanParseError(errors)
@@ -466,7 +466,7 @@ def translate_masterplan_description(
                    site_strategy_context=site_strategy_context,
                    iteration_context=iteration_context),
                "temperature": 0}
-    send = transport if transport is not None else _urllib_transport
+    send = transport if transport is not None else urllib_transport
     response = send(cfg, payload)
     try:
         content = response["choices"][0]["message"]["content"]

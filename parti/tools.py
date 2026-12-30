@@ -181,7 +181,7 @@ def _is_number(value) -> bool:
         and math.isfinite(value)
 
 
-def _validate_call(name: str, args: dict, reason: str) -> list:
+def validate_tool_call(name: str, args: dict, reason: str) -> list:
     errs = []
     if not isinstance(name, str) or name not in TOOLS:
         errs.append(f"unknown tool {name!r}")
@@ -262,7 +262,7 @@ def _validate_call(name: str, args: dict, reason: str) -> list:
     return errs
 
 
-def _dna_to_dict(dna: StyleDNA) -> dict:
+def dna_to_dict(dna: StyleDNA) -> dict:
     import dataclasses
     data = dataclasses.asdict(dna)
     data["materials"] = dataclasses.asdict(dna.materials)
@@ -282,7 +282,7 @@ def execute_tool(session: ToolSession, name: str, args: dict = None,
     state_version. Every call lands in the design log."""
     if args is None:
         args = {}
-    errs = _validate_call(name, args, reason)
+    errs = validate_tool_call(name, args, reason)
     if errs:
         receipt = ToolReceipt(
             tool=name, reason=reason, status="rejected",
@@ -326,7 +326,7 @@ def execute_tool(session: ToolSession, name: str, args: dict = None,
             f"{result.evaluation_after.building_window_wall_ratio:.3f}",
             degradations=result.degradations, applied=True)
     if name == "patch_style_dna":
-        data = _dna_to_dict(session.dna)
+        data = dna_to_dict(session.dna)
         for op in args["patch"]:
             data[op["path"].lstrip("/")] = op.get("value")
         try:
@@ -441,3 +441,10 @@ def execute_tool(session: ToolSession, name: str, args: dict = None,
     return finish("capability_gap", gap_details[name],
                   degradations=[Degradation("capability_gap", name,
                                             gap_details[name])])
+
+
+# Increment 191 (architecture queue P2-1, first batch): helpers other
+# modules import are public API now; the underscore names stay as
+# aliases so existing callers/tests keep working unchanged.
+_validate_call = validate_tool_call
+_dna_to_dict = dna_to_dict

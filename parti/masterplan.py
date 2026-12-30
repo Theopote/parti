@@ -788,8 +788,8 @@ def _inscribed_axis_rect(poly):
     rectangle never overhangs a slanted or notched boundary.
     Returns (x, y, w, d) or None.
     """
-    from .plot_polygon import _point_in_poly_inclusive, \
-        _segment_crosses_open_rect
+    from .plot_polygon import point_in_poly_inclusive, \
+        segment_crosses_open_rect
     pts = [(float(p[0]), float(p[1])) for p in poly]
     if len(pts) < 3:
         return None
@@ -805,11 +805,11 @@ def _inscribed_axis_rect(poly):
                     area = (x1 - x0) * (y1 - y0)
                     if area <= best_area:
                         continue
-                    if not all(_point_in_poly_inclusive(cx, cy, pts)
+                    if not all(point_in_poly_inclusive(cx, cy, pts)
                                for cx, cy in ((x0, y0), (x1, y0),
                                               (x1, y1), (x0, y1))):
                         continue
-                    if any(_segment_crosses_open_rect(
+                    if any(segment_crosses_open_rect(
                             pts[k], pts[(k + 1) % m], x0, y0, x1, y1)
                            for k in range(m)):
                         continue

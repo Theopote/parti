@@ -567,13 +567,13 @@ _ROOM_FIELDS = {"id", "use", "target_area_m2", "min_width_m",
 _GAP_FIELDS = {"kind", "source_text", "detail"}
 
 
-def _unknown_fields(obj: dict, allowed: set, path: str, errors: list):
+def unknown_fields(obj: dict, allowed: set, path: str, errors: list):
     for key in sorted(set(obj) - allowed):
         errors.append(f"{path}: unknown field {key!r} (rejected, not kept; "
                       "extra intent belongs in capability_gaps)")
 
 
-def _string(obj: dict, key: str, path: str, errors: list,
+def string_field(obj: dict, key: str, path: str, errors: list,
             required: bool = True):
     if key not in obj:
         if required:
@@ -609,10 +609,10 @@ def _parse_site(raw, errors: list) -> Optional[Site]:
     if not isinstance(raw, dict):
         errors.append("site: must be an object")
         return None
-    _unknown_fields(raw, _SITE_FIELDS, "site", errors)
+    unknown_fields(raw, _SITE_FIELDS, "site", errors)
     width = _number(raw, "width_m", "site", errors)
     depth = _number(raw, "depth_m", "site", errors)
-    entrance = _string(raw, "entrance_edge", "site", errors, required=False)
+    entrance = string_field(raw, "entrance_edge", "site", errors, required=False)
     if entrance is not None and entrance not in ENTRANCE_EDGES:
         errors.append(f"site.entrance_edge: {entrance!r} not one of "
                       f"{list(ENTRANCE_EDGES)}")
@@ -646,13 +646,13 @@ def _parse_rooms(raw, errors: list) -> list:
         if not isinstance(item, dict):
             errors.append(f"{path}: must be an object")
             continue
-        _unknown_fields(item, _ROOM_FIELDS, path, errors)
-        rid = _string(item, "id", path, errors)
+        unknown_fields(item, _ROOM_FIELDS, path, errors)
+        rid = string_field(item, "id", path, errors)
         if rid is not None:
             if rid in seen_ids:
                 errors.append(f"{path}.id: duplicate room id {rid!r}")
             seen_ids.add(rid)
-        use_raw = _string(item, "use", path, errors)
+        use_raw = string_field(item, "use", path, errors)
         use = None
         if use_raw is not None:
             try:
@@ -706,7 +706,7 @@ def _parse_rooms(raw, errors: list) -> list:
     return rooms
 
 
-def _parse_gaps(raw, errors: list) -> list:
+def parse_gaps(raw, errors: list) -> list:
     if raw is None:
         return []
     if not isinstance(raw, list):
@@ -718,8 +718,8 @@ def _parse_gaps(raw, errors: list) -> list:
         if not isinstance(item, dict):
             errors.append(f"{path}: must be an object")
             continue
-        _unknown_fields(item, _GAP_FIELDS, path, errors)
-        kind_raw = _string(item, "kind", path, errors)
+        unknown_fields(item, _GAP_FIELDS, path, errors)
+        kind_raw = string_field(item, "kind", path, errors)
         kind = None
         if kind_raw is not None:
             try:
@@ -727,15 +727,15 @@ def _parse_gaps(raw, errors: list) -> list:
             except ValueError:
                 errors.append(f"{path}.kind: unknown kind {kind_raw!r}; "
                               f"expected one of {[k.value for k in GapKind]}")
-        source_text = _string(item, "source_text", path, errors)
-        detail = _string(item, "detail", path, errors)
+        source_text = string_field(item, "source_text", path, errors)
+        detail = string_field(item, "detail", path, errors)
         if kind is not None and source_text and detail:
             gaps.append(CapabilityGap(kind=kind, source_text=source_text,
                                       detail=detail))
     return gaps
 
 
-def _parse_gene_reports(raw, errors: list) -> list:
+def parse_gene_reports(raw, errors: list) -> list:
     """Strict shape check for the self-report channel. Semantic
     validity (is this a supplied partial gene of the resolved
     style?) is the architect session's check, because this
@@ -752,10 +752,10 @@ def _parse_gene_reports(raw, errors: list) -> list:
         if not isinstance(item, dict):
             errors.append(f"{path}: must be an object")
             continue
-        _unknown_fields(item, _REPORT_FIELDS, path, errors)
-        gene_id = _string(item, "gene_id", path, errors)
-        deepening = _string(item, "deepening", path, errors)
-        evidence = _string(item, "program_evidence", path, errors)
+        unknown_fields(item, _REPORT_FIELDS, path, errors)
+        gene_id = string_field(item, "gene_id", path, errors)
+        deepening = string_field(item, "deepening", path, errors)
+        evidence = string_field(item, "program_evidence", path, errors)
         if gene_id is not None:
             if gene_id in seen:
                 errors.append(
@@ -775,11 +775,11 @@ def _parse_parti_decision(raw, errors: list):
     if not isinstance(raw, dict):
         errors.append("parti_decision: must be an object")
         return None
-    _unknown_fields(raw, _PARTI_DECISION_FIELDS,
+    unknown_fields(raw, _PARTI_DECISION_FIELDS,
                     "parti_decision", errors)
-    style_id = _string(raw, "style_id", "parti_decision", errors)
-    typology = _string(raw, "typology", "parti_decision", errors)
-    rationale = _string(raw, "rationale", "parti_decision", errors)
+    style_id = string_field(raw, "style_id", "parti_decision", errors)
+    typology = string_field(raw, "typology", "parti_decision", errors)
+    rationale = string_field(raw, "rationale", "parti_decision", errors)
     if style_id and typology and rationale:
         return PartiDecisionChoice(style_id=style_id,
                                    typology=typology,
@@ -828,8 +828,8 @@ def parse_program_json(text: str) -> ProgramTranslation:
     if not isinstance(data, dict):
         raise ProgramParseError(errors + ["top level must be a JSON object"])
 
-    _unknown_fields(data, _TOP_FIELDS, "$", errors)
-    building_type = _string(data, "building_type", "$", errors)
+    unknown_fields(data, _TOP_FIELDS, "$", errors)
+    building_type = string_field(data, "building_type", "$", errors)
     if building_type is not None and building_type not in BUILDING_TYPES:
         errors.append(f"$.building_type: {building_type!r} not one of "
                       f"{list(BUILDING_TYPES)} (an unsupported type belongs "
@@ -846,8 +846,8 @@ def parse_program_json(text: str) -> ProgramTranslation:
         rooms = _parse_rooms(data["rooms"], errors)
     corridor = _number(data, "corridor_width_m", "$", errors,
                        required=False, minimum=0.0, exclusive=False)
-    gaps = _parse_gaps(data.get("capability_gaps"), errors)
-    reports = _parse_gene_reports(
+    gaps = parse_gaps(data.get("capability_gaps"), errors)
+    reports = parse_gene_reports(
         data.get("gene_deepening_reports"), errors)
     # Increment 170: parti_decision errors are collected apart
     # from program errors (see ProgramTranslation). Only when
@@ -972,7 +972,7 @@ def _diagnose_http_error(code: int, raw_msg: str, model: str) -> tuple[str, str,
     )
 
 
-def _urllib_transport(config: LlmConfig, payload: dict) -> dict:
+def urllib_transport(config: LlmConfig, payload: dict) -> dict:
     provider = os.environ.get("PARTI_LLM_PROVIDER", "")
     is_anthropic = _is_anthropic_endpoint(config.base_url, provider)
     if is_anthropic:
@@ -1247,7 +1247,7 @@ def translate_description(description: str,
                    iteration_context=iteration_context,
                    parti_decision_context=parti_decision_context),
                "temperature": 0}
-    send = transport if transport is not None else _urllib_transport
+    send = transport if transport is not None else urllib_transport
     response = send(cfg, payload)
     try:
         content = response["choices"][0]["message"]["content"]
@@ -1380,3 +1380,11 @@ def list_available_llm_models(config: Optional[LlmConfig] = None,
             if models else f"{prov} 返回了 0 个可用模型。"
         ),
     }
+
+
+# Increment 191 (architecture queue P2-1, first batch): see tools.py.
+_unknown_fields = unknown_fields
+_parse_gaps = parse_gaps
+_parse_gene_reports = parse_gene_reports
+_string = string_field
+_urllib_transport = urllib_transport

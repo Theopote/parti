@@ -120,7 +120,7 @@ def _segments_intersect(p1, p2, p3, p4) -> bool:
             (abs(d4) <= _EPS and on_segment(p1, p4, p2)))
 
 
-def _is_simple_polygon(pts: list[tuple[float, float]]) -> bool:
+def is_simple_polygon(pts: list[tuple[float, float]]) -> bool:
     n = len(pts)
     for i in range(n):
         a, b = pts[i], pts[(i + 1) % n]
@@ -188,7 +188,7 @@ def _halfplane_setback(pts, setbacks):
     return clipped
 
 
-def _point_in_poly_inclusive(x: float, y: float,
+def point_in_poly_inclusive(x: float, y: float,
                              poly: list[tuple[float, float]]) -> bool:
     """Ray casting with boundary points counted as inside."""
     n = len(poly)
@@ -252,10 +252,10 @@ def _miter_setback(pts, setbacks):
         return None, "offset collapsed below 3 vertices"
     if signed_area(dedup) <= _EPS:
         return None, "offset polygon has non-positive signed area"
-    if not _is_simple_polygon(dedup):
+    if not is_simple_polygon(dedup):
         return None, "offset polygon self-intersects (setbacks too deep for a wing/neck)"
     for pt in dedup:
-        if not _point_in_poly_inclusive(pt[0], pt[1], pts):
+        if not point_in_poly_inclusive(pt[0], pt[1], pts):
             return None, "offset vertex escapes the lot boundary"
     # No offset edge may run backwards against its source edge.
     if len(dedup) == n:
@@ -273,7 +273,7 @@ def _rotate_pt(x: float, y: float, angle_rad: float) -> tuple[float, float]:
     return (x * c - y * s, x * s + y * c)
 
 
-def _segment_crosses_open_rect(p, q, x0, y0, x1, y1) -> bool:
+def segment_crosses_open_rect(p, q, x0, y0, x1, y1) -> bool:
     """True if segment pq passes through the rect interior (boundary ok)."""
     dx, dy = q[0] - p[0], q[1] - p[1]
     t_lo, t_hi = 0.0, 1.0
@@ -308,7 +308,7 @@ def solve_plot_polygon(plot: PlotPolygon) -> BuildableEnvelopeResult:
         a, b = raw[i], raw[(i + 1) % n]
         if math.hypot(b[0] - a[0], b[1] - a[1]) <= _EPS:
             raise ValueError(f"duplicate consecutive vertices at edge {i}")
-    if not _is_simple_polygon(raw):
+    if not is_simple_polygon(raw):
         raise ValueError("PlotPolygon boundary is self-intersecting")
     if len(plot.setbacks_m) > n:
         raise ValueError(
@@ -417,11 +417,11 @@ def solve_plot_polygon(plot: PlotPolygon) -> BuildableEnvelopeResult:
         for ix in range(grid):
             x0, y0 = min_x + ix * dx, min_y + iy * dy
             x1, y1 = x0 + dx, y0 + dy
-            ok = all(_point_in_poly_inclusive(cx, cy, rot_pts)
+            ok = all(point_in_poly_inclusive(cx, cy, rot_pts)
                      for cx, cy in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)))
             if ok:
                 ok = not any(
-                    _segment_crosses_open_rect(rot_pts[k], rot_pts[(k + 1) % m],
+                    segment_crosses_open_rect(rot_pts[k], rot_pts[(k + 1) % m],
                                                x0, y0, x1, y1)
                     for k in range(m))
             row.append(ok)
@@ -691,7 +691,7 @@ def solve_plot_subdivision(plot: PlotPolygon,
         a, b = raw[i], raw[(i + 1) % n]
         if math.hypot(b[0] - a[0], b[1] - a[1]) <= _EPS:
             raise ValueError(f"duplicate consecutive vertices at edge {i}")
-    if not _is_simple_polygon(raw):
+    if not is_simple_polygon(raw):
         raise ValueError("PlotPolygon boundary is self-intersecting")
     street_in = list(plot.street_edge_indices) or [0]
     for idx in street_in:
@@ -880,3 +880,9 @@ def solve_plot_subdivision(plot: PlotPolygon,
         parcel_area_m2=round(parcel_area, 3),
         residual_area_m2=round(residual, 3),
         degradations=degs)
+
+
+# Increment 191 (architecture queue P2-1, first batch): see tools.py.
+_is_simple_polygon = is_simple_polygon
+_point_in_poly_inclusive = point_in_poly_inclusive
+_segment_crosses_open_rect = segment_crosses_open_rect

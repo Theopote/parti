@@ -71,6 +71,7 @@
 ### P2-1：收口模块公开边界，清理跨模块 `_private` 导入
 - **现状核实**：跨模块直接导入下划线私有函数数量较多（`hybrid_compiler.py` 拆分后仍跨模块引用子包内部私有函数）。
 - **目标**：为各核心子模块定义明确的公开接口与 `__all__`，将跨模块复用的工具函数去下划线提升为公开内部 API，并增加 CI 静态检查防止新增跨模块 `_` 导入。
+- **进展（增量 191）**：第一批已落地——compiler 子包外 11 处跨模块 `_private` 导入（`tools`/`plot_polygon`/`llm` 共 10 个助手）提升为公开名、旧名保留别名；剩余 94 处全在 compiler 子包内与 `hybrid_compiler` 门面，`tests/test_module_boundary.py` 机检钉住形状与基线计数，子包外新增私有导入即红。后续批次收 compiler 内部。
 
 ### P2-2：合并 `parti/server.py` 路由分发与字段注册表
 - **现状核实**：`server.py` 目前维护长串 `if/elif` 分发链 + 独立的 `ENDPOINT_SCHEMAS` 字典，两处容易漂移。

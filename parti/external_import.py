@@ -54,7 +54,7 @@ import math
 from dataclasses import dataclass, field
 
 from .ir import Degradation
-from .plot_polygon import _is_simple_polygon, signed_area
+from .plot_polygon import is_simple_polygon, signed_area
 from .site import NeighborBuilding
 
 _EARTH_R_M = 6371008.8
@@ -382,7 +382,7 @@ def import_geojson(doc, *, origin_lon_lat=None, floor_height_m=None):
         tx = min(p[0] for p in pts)
         ty = min(p[1] for p in pts)
         shifted = [(x - tx, y - ty) for x, y in pts]
-        if not _is_simple_polygon(shifted):
+        if not is_simple_polygon(shifted):
             raise ValueError(
                 f"plot polygon {plot_candidates[0][0]!r} is "
                 "self-intersecting; fix the red line at the source")

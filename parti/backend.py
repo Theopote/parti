@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from functools import wraps
 
 from .tools import (PATCHABLE_PATHS, PROTOCOL_VERSION, ToolSession,
-                    _dna_to_dict, execute_tool)
+                    dna_to_dict, execute_tool)
 
 HISTORY_LIMIT = 50
 
@@ -256,7 +256,7 @@ class Backend:
             return {"status": "rejected", "mock_agent": mock,
                     "detail": structural, "receipts": [],
                     "state_version": ts.state_version}
-        before = _dna_to_dict(ts.dna)
+        before = dna_to_dict(ts.dna)
         receipts = []
         evicted = []
         for call in calls:
@@ -268,7 +268,7 @@ class Backend:
                              "state_version": r.state_version})
             if r.status == "applied":
                 evicted += self._snapshot(state)
-        after = _dna_to_dict(ts.dna)
+        after = dna_to_dict(ts.dna)
         applied = sum(r["status"] == "applied" for r in receipts)
         gaps = sum(r["status"] == "capability_gap" for r in receipts)
         rejected_n = len(receipts) - applied - gaps

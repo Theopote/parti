@@ -1,0 +1,116 @@
+"""Architecture queue P2-1: cross-module private imports converge.
+
+Increment 191 (first batch): every helper imported across modules
+outside the ``parti.compiler`` subpackage got a public name
+(``parti.tools.dna_to_dict`` / ``validate_tool_call``,
+``parti.plot_polygon.is_simple_polygon`` / ``point_in_poly_inclusive``
+/ ``segment_crosses_open_rect``, ``parti.llm.unknown_fields`` /
+``parse_gaps`` / ``parse_gene_reports`` / ``string_field`` /
+``urllib_transport``); the underscore names remain as aliases.
+
+The remaining cross-module ``_private`` imports are all inside the
+compiler subpackage plus its ``parti.hybrid_compiler`` re-export
+facade.  This test pins that shape and the exact baseline count so a
+new cross-module private import anywhere else fails loudly instead of
+quietly widening the private surface; later P2-1 batches shrink the
+baseline and update the pin with attribution.
+"""
+
+import ast
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PACKAGE = ROOT / "parti"
+
+# Baseline after increment 191: 105 total cross-module private imports
+# before, 11 promoted to public names in this batch, 94 remaining --
+# all compiler-internal or the hybrid_compiler facade.
+REMAINING_PRIVATE_IMPORT_BASELINE = 94
+
+
+def _module_name(path: pathlib.Path) -> str:
+    parts = list(path.relative_to(ROOT).with_suffix("").parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def _resolve_import_from(importer: str, path: pathlib.Path,
+                         node: ast.ImportFrom) -> str:
+    if node.level == 0:
+        return node.module or ""
+    package = importer.split(".")
+    if path.name != "__init__.py":
+        package = package[:-1]
+    keep = package[:len(package) - node.level + 1]
+    return ".".join(keep + ([node.module] if node.module else []))
+
+
+def cross_module_private_imports():
+    found = []
+    for path in sorted(PACKAGE.rglob("*.py")):
+        importer = _module_name(path)
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            source = _resolve_import_from(importer, path, node)
+            if not source or source == importer:
+                continue
+            for alias in node.names:
+                if alias.name.startswith("_") and not \
+                        alias.name.startswith("__"):
+                    found.append((importer, source, alias.name))
+    return found
+
+
+def _is_compiler_internal(importer: str, source: str) -> bool:
+    if source.startswith("parti.compiler"):
+        return importer.startswith("parti.compiler") or \
+            importer == "parti.hybrid_compiler"
+    return False
+
+
+class ModuleBoundaryTests(unittest.TestCase):
+    def test_no_private_imports_outside_compiler_subpackage(self):
+        offenders = [
+            f"{importer} imports {name} from {source}"
+            for importer, source, name in cross_module_private_imports()
+            if not _is_compiler_internal(importer, source)
+        ]
+        self.assertEqual(offenders, [])
+
+    def test_remaining_private_import_baseline_is_pinned(self):
+        remaining = cross_module_private_imports()
+        self.assertEqual(
+            len(remaining), REMAINING_PRIVATE_IMPORT_BASELINE,
+            "cross-module private import count moved; a P2-1 batch "
+            "shrinking it updates the pin, anything else is a new "
+            "private-surface widening to name")
+
+    def test_promoted_helpers_are_public_with_underscore_aliases(self):
+        from parti import llm, plot_polygon, tools
+
+        pairs = [
+            (tools, "dna_to_dict", "_dna_to_dict"),
+            (tools, "validate_tool_call", "_validate_call"),
+            (plot_polygon, "is_simple_polygon", "_is_simple_polygon"),
+            (plot_polygon, "point_in_poly_inclusive",
+             "_point_in_poly_inclusive"),
+            (plot_polygon, "segment_crosses_open_rect",
+             "_segment_crosses_open_rect"),
+            (llm, "unknown_fields", "_unknown_fields"),
+            (llm, "parse_gaps", "_parse_gaps"),
+            (llm, "parse_gene_reports", "_parse_gene_reports"),
+            (llm, "string_field", "_string"),
+            (llm, "urllib_transport", "_urllib_transport"),
+        ]
+        for module, public, private in pairs:
+            self.assertIs(getattr(module, public),
+                          getattr(module, private),
+                          f"{module.__name__}.{public}")
+
+
+if __name__ == "__main__":
+    unittest.main()

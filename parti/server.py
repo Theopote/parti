@@ -52,7 +52,7 @@ from .gene_retrieval import select_genes_for_intent
 from .scene_export import export_hybrid_scene_obj
 from .sculpt import SculptOp, sculpt_and_compile, sculpt_handle_manifest
 from .style import PRESETS
-from .tools import _dna_to_dict
+from .tools import dna_to_dict
 from .typology import (TYPOLOGIES, CourtyardVoid, MassingVolume,
                        solve_typology, typology_candidates)
 
@@ -543,7 +543,7 @@ NESTED_FIELD_REGISTRY = {
         _open_nested(
             "fields are per tool; unknown args are named "
             "against TOOLS[name].required_args in "
-            "parti.tools._validate_call",
+            "parti.tools.validate_tool_call",
             used_by="/v1/command"),
     "masterplan": _open_nested(
         "the nested /v1/masterplan body of "
@@ -1782,7 +1782,7 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
             if route == "/v1/presets":
                 self._send_json(200, {
                     "status": "ok",
-                    "presets": {k: _dna_to_dict(v) for k, v in sorted(PRESETS.items())},
+                    "presets": {k: dna_to_dict(v) for k, v in sorted(PRESETS.items())},
                 })
                 return
             if route == "/v1/plan.svg":
