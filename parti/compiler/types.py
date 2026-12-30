@@ -12,7 +12,7 @@ from ..typology import MassingVolume
 HYBRID_SCHEMA_VERSION = "2"
 HYBRID_FRAME = "ue_cm:x_east,y_south,z_up"
 _SLOT_BY_NAME = {name: number for number, name in MATERIAL_SLOTS.items()}
-_SLOT = {
+SLOT = {
     "slab": _SLOT_BY_NAME["slab"],
     "floor": _SLOT_BY_NAME["slab"],
     "primary_wall": _SLOT_BY_NAME["primary_wall"],
@@ -23,11 +23,11 @@ _SLOT = {
     "trim": _SLOT_BY_NAME["trim"],
     "accent": _SLOT_BY_NAME["trim"],
 }
-_EPS = 1e-6
-_DOOR_ROLES = ("main", "entry_wing", "podium")
+EPS = 1e-6
+DOOR_ROLES = ("main", "entry_wing", "podium")
 
 
-def _window_kit_tag(dna: StyleDNA) -> str:
+def window_kit_tag(dna: StyleDNA) -> str:
     if dna.opening_shape == "pointed_arch":
         return "window_pointed_arch"
     if dna.opening_shape == "round_arch":
@@ -37,7 +37,7 @@ def _window_kit_tag(dna: StyleDNA) -> str:
             else "window_standard")
 
 
-def _validate_dna(dna: StyleDNA) -> None:
+def validate_dna(dna: StyleDNA) -> None:
     """Reject an invalid StyleDNA at the compiler door.
 
     Without this, ``roof="mansard"`` silently compiled as gable and a
@@ -52,7 +52,7 @@ def _validate_dna(dna: StyleDNA) -> None:
 
 
 
-def _validate_volume(vol: MassingVolume) -> None:
+def validate_volume(vol: MassingVolume) -> None:
     for name in ("x_m", "y_m", "w_m", "d_m", "floor_height_m"):
         v = getattr(vol, name)
         if isinstance(v, bool) or not isinstance(v, (int, float)) \
@@ -160,7 +160,7 @@ class HybridCompiledScene:
         return asdict(self)
 
 
-def _rotate_xy(x_m: float, y_m: float, rotation_deg: float,
+def rotate_xy(x_m: float, y_m: float, rotation_deg: float,
                pivot_m: tuple[float, float]) -> tuple[float, float]:
     """Rotate a plan point CCW (x east, y north) about a pivot."""
     if not rotation_deg:
@@ -172,7 +172,7 @@ def _rotate_xy(x_m: float, y_m: float, rotation_deg: float,
             pivot_m[1] + dx * sin_r + dy * cos_r)
 
 
-class _ShellBuilder:
+class ShellBuilder:
     def __init__(self, mesh_id: str, building_id: str, style_id: str,
                  offset_m: tuple[float, float, float] = (0.0, 0.0, 0.0),
                  rotation_deg: float = 0.0,
@@ -193,7 +193,7 @@ class _ShellBuilder:
         self.faces: list[ShellFace] = []
 
     def _v(self, p_m: tuple[float, float, float]) -> int:
-        rx, ry = _rotate_xy(p_m[0], p_m[1], self.rotation_deg,
+        rx, ry = rotate_xy(p_m[0], p_m[1], self.rotation_deg,
                             self.pivot_m)
         wx = round(rx + self.ox, 5)
         wy = round(ry + self.oy, 5)
@@ -210,12 +210,12 @@ class _ShellBuilder:
              pts_m: list[tuple[float, float, float]]) -> None:
         # Reverse ring so right-hand normal stays outward after y-flip in to_ue_cm
         indices = [self._v(p) for p in reversed(pts_m)]
-        self.faces.append(ShellFace(kind, semantic_id, _SLOT[slot_name], indices))
+        self.faces.append(ShellFace(kind, semantic_id, SLOT[slot_name], indices))
 
     def box(self, kind: str, semantic_id: str, slot_name: str,
             x0: float, y0: float, z0: float,
             x1: float, y1: float, z1: float) -> bool:
-        if x1 - x0 <= _EPS or y1 - y0 <= _EPS or z1 - z0 <= _EPS:
+        if x1 - x0 <= EPS or y1 - y0 <= EPS or z1 - z0 <= EPS:
             return False
         c = [
             (x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
@@ -240,16 +240,16 @@ class _ShellBuilder:
         )
 
 
-def _pt_ue(x_m: float, y_m: float, z_m: float,
+def pt_ue(x_m: float, y_m: float, z_m: float,
            offset_m: tuple[float, float, float],
            rotation_deg: float = 0.0,
            pivot_m: tuple[float, float] = (0.0, 0.0)) -> list[float]:
-    rx, ry = _rotate_xy(x_m, y_m, rotation_deg, pivot_m)
+    rx, ry = rotate_xy(x_m, y_m, rotation_deg, pivot_m)
     return list(to_ue_cm(rx + offset_m[0], ry + offset_m[1],
                          z_m + offset_m[2]))
 
 
-def _build_metrics(
+def build_metrics(
     building_count: int,
     courtyard_count: int,
     shells: list[ShellMesh],
@@ -271,3 +271,19 @@ def _build_metrics(
         courtyard_count=courtyard_count,
         styles_used=sorted(set(styles_used)),
     )
+
+
+# Increment 192 (architecture queue P2-1, second batch): the helpers
+# above are the compiler subpackage's shared internal API, imported by
+# sibling compiler modules and the hybrid_compiler facade, so they carry
+# public names; the underscore spellings remain as aliases.
+_ShellBuilder = ShellBuilder
+_pt_ue = pt_ue
+_build_metrics = build_metrics
+_validate_dna = validate_dna
+_rotate_xy = rotate_xy
+_window_kit_tag = window_kit_tag
+_EPS = EPS
+_SLOT = SLOT
+_validate_volume = validate_volume
+_DOOR_ROLES = DOOR_ROLES

@@ -24,13 +24,13 @@ from .types import (
     ProfileSweep,
     ShellFace,
     ShellMesh,
-    _build_metrics,
-    _pt_ue,
-    _rotate_xy,
-    _ShellBuilder,
-    _validate_dna,
-    _validate_volume,
-    _window_kit_tag,
+    build_metrics,
+    pt_ue,
+    rotate_xy,
+    ShellBuilder,
+    validate_dna,
+    validate_volume,
+    window_kit_tag,
 )
 from .typology_compiler import _compile_building_into, compile_typology_hybrid
 

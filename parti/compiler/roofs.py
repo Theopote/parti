@@ -7,13 +7,13 @@ from ..geometry import roof_curve_deflection, to_ue_cm
 from ..style import StyleDNA
 from ..typology import MassingVolume
 from .types import (
-    _EPS,
-    _SLOT,
+    EPS,
+    SLOT,
     KitInstance,
     ProfileSweep,
-    _pt_ue,
-    _rotate_xy,
-    _ShellBuilder,
+    pt_ue,
+    rotate_xy,
+    ShellBuilder,
 )
 
 _WP5_ROOFS = ("pyramid", "dome", "barrel_vault", "folded_plate")
@@ -59,8 +59,8 @@ def _ridge_sweep(sweeps, building_id, vol, name, pts_m, offset_m,
         id=f"{building_id}:{vol.id}:{name}",
         building_id=building_id, kind="roof_ridge",
         semantic_id=f"{vol.id}:{name}",
-        material_slot=_SLOT["roof"],
-        path_cm=[_pt_ue(px, py, pz, offset_m, rotation_deg, pivot_m)
+        material_slot=SLOT["roof"],
+        path_cm=[pt_ue(px, py, pz, offset_m, rotation_deg, pivot_m)
                  for px, py, pz in pts_m],
         profile_2d_cm=[list(q) for q in profile],
         closed_path=False))
@@ -120,8 +120,8 @@ def _compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
             id=f"{building_id}:{vol.id}:roof_finial",
             building_id=building_id, semantic_role="ornament_node",
             kit_tag=orn_kind, style_id=dna.id,
-            material_slot=_SLOT["accent"],
-            location_cm=_pt_ue(cx, cy, z_top, offset_m,
+            material_slot=SLOT["accent"],
+            location_cm=pt_ue(cx, cy, z_top, offset_m,
                                rotation_deg, pivot_m),
             rotation_deg=[0.0, -rotation_deg, 0.0],
             target_bounds_cm=[round(orn_scale * 100, 1),
@@ -210,8 +210,8 @@ def _compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
             id=f"{building_id}:{vol.id}:dome_drum_cornice",
             building_id=building_id, kind="cornice",
             semantic_id=f"{vol.id}:dome_drum",
-            material_slot=_SLOT["accent"],
-            path_cm=[_pt_ue(px, py, z_eave + drum_h, offset_m,
+            material_slot=SLOT["accent"],
+            path_cm=[pt_ue(px, py, z_eave + drum_h, offset_m,
                             rotation_deg, pivot_m)
                      for px, py, _ in drum_hi],
             profile_2d_cm=[[0.0, 0.0], [16.0, 0.0], [20.0, 14.0],
@@ -229,8 +229,8 @@ def _compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
                     building_id=building_id,
                     semantic_role="window_assembly",
                     kit_tag=win_tag, style_id=dna.id,
-                    material_slot=_SLOT["glass"],
-                    location_cm=_pt_ue(
+                    material_slot=SLOT["glass"],
+                    location_cm=pt_ue(
                         cx + r * math.cos(phi),
                         cy + r * math.sin(phi),
                         z_eave + (drum_h - win_h) / 2.0,
@@ -313,7 +313,7 @@ def _compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
     for end in (0, 1):
         for i in range(len(profile) - 1):
             (ua, za), (ub, zb) = profile[i], profile[i + 1]
-            if za <= z_eave + _EPS and zb <= z_eave + _EPS:
+            if za <= z_eave + EPS and zb <= z_eave + EPS:
                 continue
             a_base = pt(ua, z_eave, end)
             b_base = pt(ub, z_eave, end)
@@ -334,7 +334,7 @@ def _compile_wp5_roof(sb, vol, dna, z_eave, building_id, offset_m,
 
 
 def _compile_curved_or_pitched_roof(
-    sb: _ShellBuilder,
+    sb: ShellBuilder,
     vol: MassingVolume,
     dna: StyleDNA,
     z_eave: float,
@@ -556,8 +556,8 @@ def _compile_curved_or_pitched_roof(
                 semantic_role="ornament_node",
                 kit_tag=orn_kind,
                 style_id=dna.id,
-                material_slot=_SLOT["accent"],
-                location_cm=_pt_ue(px, py, pz, offset_m,
+                material_slot=SLOT["accent"],
+                location_cm=pt_ue(px, py, pz, offset_m,
                                    rotation_deg, pivot_m),
                 # UE y is south (mirrored), so a CCW Parti
                 # rotation lands as negative UE yaw.

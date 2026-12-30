@@ -38,19 +38,19 @@ from .roofs import _WP5_ROOFS, _compile_curved_or_pitched_roof, _compile_wp5_roo
 from .types import (
     HYBRID_FRAME,
     HYBRID_SCHEMA_VERSION,
-    _DOOR_ROLES,
-    _EPS,
-    _SLOT,
+    DOOR_ROLES,
+    EPS,
+    SLOT,
     HybridCompiledScene,
     KitInstance,
     ProfileSweep,
     ShellMesh,
-    _build_metrics,
-    _pt_ue,
-    _rotate_xy,
-    _ShellBuilder,
-    _validate_dna,
-    _window_kit_tag,
+    build_metrics,
+    pt_ue,
+    rotate_xy,
+    ShellBuilder,
+    validate_dna,
+    window_kit_tag,
 )
 
 
@@ -83,22 +83,22 @@ def _box_subtract(box, cut):
                      max(box[2], cut[2]))
     ix1, iy1, iz1 = (min(box[3], cut[3]), min(box[4], cut[4]),
                      min(box[5], cut[5]))
-    if ix1 - ix0 <= _EPS or iy1 - iy0 <= _EPS or iz1 - iz0 <= _EPS:
+    if ix1 - ix0 <= EPS or iy1 - iy0 <= EPS or iz1 - iz0 <= EPS:
         return [box]
     pieces = []
     # x slabs (full y/z), then y slabs within the x overlap, then
     # z slabs within the xy overlap: the union is exactly box-cut.
-    if ix0 > box[0] + _EPS:
+    if ix0 > box[0] + EPS:
         pieces.append((box[0], box[1], box[2], ix0, box[4], box[5]))
-    if ix1 < box[3] - _EPS:
+    if ix1 < box[3] - EPS:
         pieces.append((ix1, box[1], box[2], box[3], box[4], box[5]))
-    if iy0 > box[1] + _EPS:
+    if iy0 > box[1] + EPS:
         pieces.append((ix0, box[1], box[2], ix1, iy0, box[5]))
-    if iy1 < box[4] - _EPS:
+    if iy1 < box[4] - EPS:
         pieces.append((ix0, iy1, box[2], ix1, box[4], box[5]))
-    if iz0 > box[2] + _EPS:
+    if iz0 > box[2] + EPS:
         pieces.append((ix0, iy0, box[2], ix1, iy1, iz0))
-    if iz1 < box[5] - _EPS:
+    if iz1 < box[5] - EPS:
         pieces.append((ix0, iy0, iz1, ix1, iy1, box[5]))
     return pieces
 
@@ -112,7 +112,7 @@ def _node_box(node: FormNode):
 def _node_aabb(node: FormNode):
     """Plan AABB (exact when unrotated, bounding when rotated)."""
     pivot = (node.x_m + node.w_m / 2.0, node.y_m + node.d_m / 2.0)
-    pts = [_rotate_xy(x, y, node.rotation_deg, pivot)
+    pts = [rotate_xy(x, y, node.rotation_deg, pivot)
            for x in (node.x_m, node.x_m + node.w_m)
            for y in (node.y_m, node.y_m + node.d_m)]
     return (min(p[0] for p in pts), min(p[1] for p in pts),
@@ -191,7 +191,7 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
     win_w = dna.window_widths_m[-1] if dna.window_widths_m else 1.5
     win_h = min(dna.window_height_m, fh - 0.6)
     sill_h = min(dna.window_sill_m, max(0.0, fh - win_h - 0.35))
-    win_tag = _window_kit_tag(dna)
+    win_tag = window_kit_tag(dna)
     # WP-7 split grammar: rhythm bays + tripartite zone proportions,
     # parameter-driven only. Zone shortfall degradations are emitted
     # once per node by the caller, not per wall segment.
@@ -238,11 +238,11 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
         if loggia is not None:
             o_sill, o_h = 0.0, loggia.mouth_height_m
         o_top = o_sill + o_h
-        if u0 > cursor + _EPS:
+        if u0 > cursor + EPS:
             wbox(f"pier_{b}", cursor, u0, zf0, zf1)
-        if o_sill > _EPS:
+        if o_sill > EPS:
             wbox(f"sill_{b}", u0, u1, zf0, zf0 + o_sill)
-        if zf0 + o_top < zf1 - _EPS:
+        if zf0 + o_top < zf1 - EPS:
             wbox(f"head_{b}", u0, u1, zf0 + o_top, zf1)
         if not is_door and dna.opening_shape != "rectangular":
             profile = arch_opening_profile(dna, actual_win_w, o_h)
@@ -264,8 +264,8 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                     semantic_role="loggia_railing",
                     kit_tag="railing_glass_trim",
                     style_id=dna.id,
-                    material_slot=_SLOT["accent"],
-                    location_cm=_pt_ue(
+                    material_slot=SLOT["accent"],
+                    location_cm=pt_ue(
                         span0 + (u0 + u1) / 2.0, fixed + 0.06, zf0,
                         (0.0, 0.0, 0.0), node.rotation_deg,
                         (node.x_m + node.w_m / 2.0,
@@ -288,8 +288,8 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
             else "window_assembly",
             kit_tag="door_entrance" if is_door else win_tag,
             style_id=dna.id,
-            material_slot=_SLOT["trim"] if is_door else _SLOT["glass"],
-            location_cm=_pt_ue(
+            material_slot=SLOT["trim"] if is_door else SLOT["glass"],
+            location_cm=pt_ue(
                 cx, cy,
                 zf0 + (sill_h if loggia is not None else o_sill),
                 (0.0, 0.0, 0.0),
@@ -327,11 +327,11 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                             _is_y=is_y, _z=zf0 + o_sill,
                             _pivot=pivot):
                     if _is_y:
-                        return _pt_ue(_plane,
+                        return pt_ue(_plane,
                                       span0 + _u0 + u_m,
                                       _z + z_m, (0.0, 0.0, 0.0),
                                       node.rotation_deg, _pivot)
-                    return _pt_ue(span0 + _u0 + u_m, _plane,
+                    return pt_ue(span0 + _u0 + u_m, _plane,
                                   _z + z_m, (0.0, 0.0, 0.0),
                                   node.rotation_deg, _pivot)
 
@@ -339,7 +339,7 @@ def _emit_form_wall(sb, node, dna, sub, side, kind, fl, zf0, zf1,
                     sweeps, lattice_state, building_id,
                     f"{tag}:bay{b}", dna, actual_win_w, o_h,
                     _lat_pt)
-    if cursor < span - _EPS:
+    if cursor < span - EPS:
         wbox("pier_end", cursor, span, zf0, zf1)
 
 
@@ -367,7 +367,7 @@ def compile_form_recipe_hybrid(
                 f"unknown style_id {recipe.style_id!r}; "
                 f"choose from {sorted(PRESETS)}")
         dna = PRESETS[recipe.style_id]
-    _validate_dna(dna)
+    validate_dna(dna)
     solids = [n for n in recipe.nodes if not n.is_void]
     voids = [n for n in recipe.nodes if n.is_void]
     if not solids:
@@ -416,9 +416,9 @@ def compile_form_recipe_hybrid(
         cut_any = False
         for node in solids:
             box, cut = _node_box(node), _node_box(void)
-            if _overlap_len(box[0], box[3], cut[0], cut[3]) <= _EPS \
-                    or _overlap_len(box[1], box[4], cut[1], cut[4]) <= _EPS \
-                    or _overlap_len(box[2], box[5], cut[2], cut[5]) <= _EPS:
+            if _overlap_len(box[0], box[3], cut[0], cut[3]) <= EPS \
+                    or _overlap_len(box[1], box[4], cut[1], cut[4]) <= EPS \
+                    or _overlap_len(box[2], box[5], cut[2], cut[5]) <= EPS:
                 continue
             if node.rotation_deg or void.rotation_deg:
                 degs.append(Degradation(
@@ -431,7 +431,7 @@ def compile_form_recipe_hybrid(
             applied[node.id].append(void)
             cut_any = True
             if void.op == "carve_atrium" \
-                    and void.z_m + void.h_m < node.z_m + node.h_m - _EPS:
+                    and void.z_m + void.h_m < node.z_m + node.h_m - EPS:
                 degs.append(Degradation(
                     "capability_gap", void.id,
                     f"atrium capped by the slab above at "
@@ -474,14 +474,14 @@ def compile_form_recipe_hybrid(
                     ob = _node_aabb(other)
                     if _overlap_len(node.z_m, node.z_m + node.h_m,
                                     other.z_m,
-                                    other.z_m + other.h_m) <= _EPS:
+                                    other.z_m + other.h_m) <= EPS:
                         continue
                     if axis == "x" and _overlap_len(
-                            aa[1], aa[3], ob[1], ob[3]) > _EPS \
+                            aa[1], aa[3], ob[1], ob[3]) > EPS \
                             and ob[0] - 0.05 <= plane <= ob[2] + 0.05:
                         supported = True
                     if axis == "y" and _overlap_len(
-                            aa[0], aa[2], ob[0], ob[2]) > _EPS \
+                            aa[0], aa[2], ob[0], ob[2]) > EPS \
                             and ob[1] - 0.05 <= plane <= ob[3] + 0.05:
                         supported = True
                 if not supported:
@@ -495,7 +495,7 @@ def compile_form_recipe_hybrid(
                 aa, bb = _node_aabb(node), _node_aabb(parent)
                 area = (_overlap_len(aa[0], aa[2], bb[0], bb[2])
                         * _overlap_len(aa[1], aa[3], bb[1], bb[3]))
-                if area <= _EPS:
+                if area <= EPS:
                     degs.append(Degradation(
                         "capability_gap", node.id,
                         f"cantilever footprint does not overlap "
@@ -528,7 +528,7 @@ def compile_form_recipe_hybrid(
 
     for node in solids:
         pivot = (node.x_m + node.w_m / 2.0, node.y_m + node.d_m / 2.0)
-        sb = _ShellBuilder(f"{building_id}:{node.id}:shell",
+        sb = ShellBuilder(f"{building_id}:{node.id}:shell",
                            building_id, dna.id, (0.0, 0.0, 0.0),
                            node.rotation_deg, pivot)
         if node.op == "plinth_base" or node.floors == 0:
@@ -540,8 +540,8 @@ def compile_form_recipe_hybrid(
                 id=f"{building_id}:{node.id}:plinth_trim",
                 building_id=building_id, kind="plinth_trim",
                 semantic_id=f"{node.id}:plinth",
-                material_slot=_SLOT["accent"],
-                path_cm=[_pt_ue(x, y, node.z_m + node.h_m,
+                material_slot=SLOT["accent"],
+                path_cm=[pt_ue(x, y, node.z_m + node.h_m,
                                 (0.0, 0.0, 0.0), node.rotation_deg, pivot)
                          for x, y in (
                              (node.x_m, node.y_m),
@@ -591,15 +591,15 @@ def compile_form_recipe_hybrid(
             # Floor slabs (never spanning a carved void).
             for fl in range(floors):
                 level = node.z_m + fl * fh
-                if sub[2] - _EPS <= level < sub[5] - _EPS:
+                if sub[2] - EPS <= level < sub[5] - EPS:
                     kind_id = (f"{node.id}:soffit" if fl == 0
                                and node.op == "cantilever"
                                else f"{node.id}:slab_f{fl}")
                     sb.box("slab", f"{kind_id}#{idx}", "floor",
                            sub[0], sub[1], level - 0.18,
                            sub[3], sub[4], level)
-            if sub[2] > node.z_m + _EPS and all(
-                    abs(sub[2] - (node.z_m + fl * fh)) > _EPS
+            if sub[2] > node.z_m + EPS and all(
+                    abs(sub[2] - (node.z_m + fl * fh)) > EPS
                     for fl in range(floors + 1)):
                 sb.box("slab", f"{node.id}:cap_slab#{idx}", "floor",
                        sub[0], sub[1], sub[2] - 0.18,
@@ -608,7 +608,7 @@ def compile_form_recipe_hybrid(
             for fl in range(floors):
                 zf0 = max(sub[2], node.z_m + fl * fh)
                 zf1 = min(sub[5], node.z_m + (fl + 1) * fh)
-                if zf1 - zf0 <= _EPS:
+                if zf1 - zf0 <= EPS:
                     continue
                 for side in ("south", "north", "west", "east"):
                     kind = _form_face_kind(node, node_voids, sub, side)
@@ -622,9 +622,9 @@ def compile_form_recipe_hybrid(
                         and fl == 0 and node.z_m <= 1.0
                         and node.role in ("main", "podium")
                         and node.op == "base_mass"
-                        and sub[0] - _EPS
+                        and sub[0] - EPS
                         <= node.x_m + node.w_m / 2.0
-                        <= sub[3] + _EPS)
+                        <= sub[3] + EPS)
                     _emit_form_wall(sb, node, dna, sub, side, kind,
                                     fl, zf0, zf1, fh, building_id,
                                     instances, door_allowed,
@@ -674,8 +674,8 @@ def compile_form_recipe_hybrid(
                 id=f"{building_id}:{node.id}:cornice",
                 building_id=building_id, kind="cornice",
                 semantic_id=f"{node.id}:eave_line",
-                material_slot=_SLOT["accent"],
-                path_cm=[_pt_ue(x, y, node.z_m + node.h_m,
+                material_slot=SLOT["accent"],
+                path_cm=[pt_ue(x, y, node.z_m + node.h_m,
                                 (0.0, 0.0, 0.0), node.rotation_deg, pivot)
                          for x, y in (
                              (node.x_m, node.y_m),
@@ -711,8 +711,8 @@ def compile_form_recipe_hybrid(
                     semantic_id=f"{node.id}:string_course:"
                                 f"{bound.below_zone}->"
                                 f"{bound.above_zone}",
-                    material_slot=_SLOT["accent"],
-                    path_cm=[_pt_ue(x, y, z_band, (0.0, 0.0, 0.0),
+                    material_slot=SLOT["accent"],
+                    path_cm=[pt_ue(x, y, z_band, (0.0, 0.0, 0.0),
                                     node.rotation_deg, pivot)
                              for x, y in (
                                  (node.x_m, node.y_m),
@@ -724,7 +724,7 @@ def compile_form_recipe_hybrid(
                     closed_path=True))
                 continue
             for idx, sub in enumerate(sub_boxes):
-                if not sub[2] - _EPS <= z_band < sub[5] - _EPS:
+                if not sub[2] - EPS <= z_band < sub[5] - EPS:
                     continue
                 for side in ("south", "north", "west", "east"):
                     kind = _form_face_kind(node, node_voids, sub, side)
@@ -761,7 +761,7 @@ def compile_form_recipe_hybrid(
                                               min(sub[4],
                                                   v.y_m + v.d_m)))
                         spans = [sp for sp in spans
-                                 if sp[1] - sp[0] > _EPS]
+                                 if sp[1] - sp[0] > EPS]
                     for si, (a0, a1) in enumerate(spans):
                         if side == "south":
                             pts = [(a0, sub[1]), (a1, sub[1])]
@@ -783,8 +783,8 @@ def compile_form_recipe_hybrid(
                                         f"{bound.below_zone}->"
                                         f"{bound.above_zone}:"
                                         f"{kind}_{side}#{idx}",
-                            material_slot=_SLOT["accent"],
-                            path_cm=[_pt_ue(x, y, z_band,
+                            material_slot=SLOT["accent"],
+                            path_cm=[pt_ue(x, y, z_band,
                                             (0.0, 0.0, 0.0))
                                      for x, y in pts],
                             profile_2d_cm=profile,
@@ -866,12 +866,12 @@ def compile_form_recipe_hybrid(
                     f"setback sits on a {parent.roof_form!r} parent "
                     "roof; no terrace ring is emitted"))
             elif abs(parent.z_m + parent.h_m - node.z_m) > 0.05 \
-                    or node.x_m < parent.x_m - _EPS \
-                    or node.y_m < parent.y_m - _EPS \
+                    or node.x_m < parent.x_m - EPS \
+                    or node.y_m < parent.y_m - EPS \
                     or node.x_m + node.w_m \
-                    > parent.x_m + parent.w_m + _EPS \
+                    > parent.x_m + parent.w_m + EPS \
                     or node.y_m + node.d_m \
-                    > parent.y_m + parent.d_m + _EPS:
+                    > parent.y_m + parent.d_m + EPS:
                 degs.append(Degradation(
                     "capability_gap", node.id,
                     "setback footprint is not inside the parent "
@@ -898,7 +898,7 @@ def compile_form_recipe_hybrid(
 
     # Void floors: court paving / atrium floor piece.
     if voids:
-        vsb = _ShellBuilder(f"{building_id}:voids:shell",
+        vsb = ShellBuilder(f"{building_id}:voids:shell",
                             building_id, dna.id)
         for void in voids:
             kind = ("courtyard_paving" if void.op == "carve_court"
@@ -929,7 +929,7 @@ def compile_form_recipe_hybrid(
             "capability_gap", recipe.name,
             "no entrance door emitted (no ground-level main/podium "
             "base_mass with a south span >= 2.2m)"))
-    metrics = _build_metrics(1, len(voids), shells, sweeps,
+    metrics = build_metrics(1, len(voids), shells, sweeps,
                              instances, [dna.id])
     kits, kit_degs = tectonic_kits_for_dnas(
         [dna], external_asset_mapping)

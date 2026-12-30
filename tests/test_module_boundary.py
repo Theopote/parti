@@ -8,6 +8,12 @@ outside the ``parti.compiler`` subpackage got a public name
 ``parse_gaps`` / ``parse_gene_reports`` / ``string_field`` /
 ``urllib_transport``); the underscore names remain as aliases.
 
+Increment 192 (second batch): the ten helpers sibling compiler
+modules import from ``parti.compiler.types`` (``ShellBuilder`` /
+``pt_ue`` / ``build_metrics`` / ``validate_dna`` / ``rotate_xy`` /
+``window_kit_tag`` / ``EPS`` / ``SLOT`` / ``validate_volume`` /
+``DOOR_ROLES``, 45 import sites) got public names the same way.
+
 The remaining cross-module ``_private`` imports are all inside the
 compiler subpackage plus its ``parti.hybrid_compiler`` re-export
 facade.  This test pins that shape and the exact baseline count so a
@@ -23,10 +29,11 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "parti"
 
-# Baseline after increment 191: 105 total cross-module private imports
-# before, 11 promoted to public names in this batch, 94 remaining --
-# all compiler-internal or the hybrid_compiler facade.
-REMAINING_PRIVATE_IMPORT_BASELINE = 94
+# Baseline after increment 192: 105 total cross-module private imports
+# before increment 191, 11 promoted there, 45 more (compiler.types)
+# promoted in increment 192, 49 remaining -- all compiler-internal or
+# the hybrid_compiler facade.
+REMAINING_PRIVATE_IMPORT_BASELINE = 49
 
 
 def _module_name(path: pathlib.Path) -> str:
@@ -88,6 +95,16 @@ class ModuleBoundaryTests(unittest.TestCase):
             "cross-module private import count moved; a P2-1 batch "
             "shrinking it updates the pin, anything else is a new "
             "private-surface widening to name")
+
+    def test_types_helpers_are_public_with_underscore_aliases(self):
+        from parti.compiler import types
+
+        for public in ("ShellBuilder", "pt_ue", "build_metrics",
+                       "validate_dna", "rotate_xy", "window_kit_tag",
+                       "EPS", "SLOT", "validate_volume", "DOOR_ROLES"):
+            self.assertIs(getattr(types, public),
+                          getattr(types, "_" + public),
+                          f"parti.compiler.types.{public}")
 
     def test_promoted_helpers_are_public_with_underscore_aliases(self):
         from parti import llm, plot_polygon, tools

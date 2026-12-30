@@ -17,9 +17,9 @@ from .types import (
     KitInstance,
     ProfileSweep,
     ShellMesh,
-    _build_metrics,
-    _ShellBuilder,
-    _validate_dna,
+    build_metrics,
+    ShellBuilder,
+    validate_dna,
 )
 from .typology_compiler import _compile_building_into
 
@@ -52,7 +52,7 @@ def compile_masterplan_hybrid(
                 "style override names no building slot; ignored"))
 
     # Site public spaces (plazas, streets, gardens)
-    site_sb = _ShellBuilder("site:public_spaces", "site", "plain", (0.0, 0.0, 0.0))
+    site_sb = ShellBuilder("site:public_spaces", "site", "plain", (0.0, 0.0, 0.0))
     for ps in masterplan.public_spaces:
         if not all(math.isfinite(v) for v in
                    (ps.x_m, ps.y_m, ps.w_m, ps.d_m, ps.elevation_m)) \
@@ -94,7 +94,7 @@ def compile_masterplan_hybrid(
                 "capability_gap", slot.id,
                 f"unknown style_id {slot.style_id!r}; compiled as "
                 "'plain' instead"))
-        _validate_dna(style)
+        validate_dna(style)
         if slot.rotation_deg:
             if not math.isfinite(slot.rotation_deg):
                 raise ValueError(
@@ -126,7 +126,7 @@ def compile_masterplan_hybrid(
     if site_works is not None:
         shells.append(site_works)
 
-    metrics = _build_metrics(
+    metrics = build_metrics(
         compiled, courtyard_total, shells, sweeps, instances, styles_used,
     )
     kits, kit_degs = tectonic_kits_for_dnas(

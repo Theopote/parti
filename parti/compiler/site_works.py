@@ -6,7 +6,7 @@ from typing import Optional
 
 from ..ir import Degradation
 from ..masterplan import MasterplanResult
-from .types import _EPS, ShellMesh, _ShellBuilder
+from .types import EPS, ShellMesh, ShellBuilder
 
 # WP-2 site works (hillside terraces / retaining walls / steps /
 # corridor paving). Thresholds are geometry conventions, not code
@@ -22,8 +22,8 @@ _SITE_CORRIDOR_WIDTH_M = 2.4
 
 
 def _site_rects_overlap(a, b) -> bool:
-    return (a[0] < b[2] - _EPS and b[0] < a[2] - _EPS
-            and a[1] < b[3] - _EPS and b[1] < a[3] - _EPS)
+    return (a[0] < b[2] - EPS and b[0] < a[2] - EPS
+            and a[1] < b[3] - EPS and b[1] < a[3] - EPS)
 
 
 def _emit_site_works(masterplan: MasterplanResult,
@@ -52,7 +52,7 @@ def _emit_site_works(masterplan: MasterplanResult,
                   if all(math.isfinite(v) for v in
                          (p.x_m, p.y_m, p.w_m, p.d_m))
                   and p.w_m > 0 and p.d_m > 0]
-    sb = _ShellBuilder("site:site_works", "site", "plain", (0.0, 0.0, 0.0))
+    sb = ShellBuilder("site:site_works", "site", "plain", (0.0, 0.0, 0.0))
 
     for slot in slots:
         top = levels[slot.id]
@@ -103,23 +103,23 @@ def _emit_site_works(masterplan: MasterplanResult,
         for ob in obstacles:
             if ob == own or _site_rects_overlap(ob, own):
                 continue
-            if ob[1] < own[3] - _EPS and own[1] < ob[3] - _EPS:
-                if ob[2] <= own[0] + _EPS:
+            if ob[1] < own[3] - EPS and own[1] < ob[3] - EPS:
+                if ob[2] <= own[0] + EPS:
                     margins["west"] = min(margins["west"],
                                           own[0] - ob[2])
-                if ob[0] >= own[2] - _EPS:
+                if ob[0] >= own[2] - EPS:
                     margins["east"] = min(margins["east"],
                                           ob[0] - own[2])
-            if ob[0] < own[2] - _EPS and own[0] < ob[2] - _EPS:
-                if ob[3] <= own[1] + _EPS:
+            if ob[0] < own[2] - EPS and own[0] < ob[2] - EPS:
+                if ob[3] <= own[1] + EPS:
                     margins["south"] = min(margins["south"],
                                            own[1] - ob[3])
-                if ob[1] >= own[3] - _EPS:
+                if ob[1] >= own[3] - EPS:
                     margins["north"] = min(margins["north"],
                                            ob[1] - own[3])
         clipped = [f"{side} {margins[side]:.2f}m"
                    for side in ("west", "east", "south", "north")
-                   if margins[side] < _SITE_TERRACE_MARGIN_M - _EPS]
+                   if margins[side] < _SITE_TERRACE_MARGIN_M - EPS]
         if clipped:
             degs.append(Degradation(
                 "capability_gap", f"site:{slot.id}",
@@ -147,14 +147,14 @@ def _emit_site_works(masterplan: MasterplanResult,
         cx = slot.x_m + slot.w_m / 2.0
         south_rect = (cx - step_w / 2.0, slot.y_m - run,
                       cx + step_w / 2.0, slot.y_m)
-        south_ok = run > 0 and south_rect[1] >= -_EPS and not any(
+        south_ok = run > 0 and south_rect[1] >= -EPS and not any(
             ob != own and _site_rects_overlap(ob, south_rect)
             for ob in building_rects)
         strip_w = min(1.2, margins["south"] - 0.3)
         side_rect = (x0 - _SITE_TREAD_M, y0 + 0.3,
                      x0 + run, y0 + 0.3 + strip_w)
         side_ok = (not south_ok and run > 0 and strip_w >= 0.9
-                   and side_rect[0] >= -_EPS and side_rect[2] <= x1
+                   and side_rect[0] >= -EPS and side_rect[2] <= x1
                    and not any(ob != own
                                and _site_rects_overlap(ob, side_rect)
                                for ob in building_rects))
@@ -259,7 +259,7 @@ def _emit_site_works(masterplan: MasterplanResult,
                   + min(a.y_m + a.d_m, b.y_m + b.d_m)) / 2.0
             rect = (gx0, cy - _SITE_CORRIDOR_WIDTH_M / 2.0,
                     gx1, cy + _SITE_CORRIDOR_WIDTH_M / 2.0)
-            hi_at_high_end = hi.x_m >= gx1 - _EPS
+            hi_at_high_end = hi.x_m >= gx1 - EPS
         else:
             gy0 = min(a.y_m + a.d_m, b.y_m + b.d_m)
             gy1 = gy0 + gap
@@ -267,7 +267,7 @@ def _emit_site_works(masterplan: MasterplanResult,
                   + min(a.x_m + a.w_m, b.x_m + b.w_m)) / 2.0
             rect = (cx - _SITE_CORRIDOR_WIDTH_M / 2.0, gy0,
                     cx + _SITE_CORRIDOR_WIDTH_M / 2.0, gy1)
-            hi_at_high_end = hi.y_m >= gy1 - _EPS
+            hi_at_high_end = hi.y_m >= gy1 - EPS
         sb.box("corridor_paving", f"site:corridor:{aid}:{bid}",
                "floor", rect[0], rect[1], levels[lo.id] - 0.15,
                rect[2], rect[3], levels[lo.id])

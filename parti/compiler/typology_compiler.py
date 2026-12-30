@@ -13,16 +13,16 @@ from .facades import _emit_volume_tectonics, _trait_degradation
 from .types import (
     HYBRID_FRAME,
     HYBRID_SCHEMA_VERSION,
-    _SLOT,
+    SLOT,
     HybridCompiledScene,
     KitInstance,
     ProfileSweep,
     ShellMesh,
-    _build_metrics,
-    _pt_ue,
-    _ShellBuilder,
-    _validate_dna,
-    _validate_volume,
+    build_metrics,
+    pt_ue,
+    ShellBuilder,
+    validate_dna,
+    validate_volume,
 )
 
 def _compile_building_into(
@@ -36,7 +36,7 @@ def _compile_building_into(
     instances: list[KitInstance],
     degradations: list,
 ) -> None:
-    _validate_dna(dna)
+    validate_dna(dna)
     for _name, _v in zip(("offset_x", "offset_y", "offset_z"),
                          offset_m):
         if not math.isfinite(_v):
@@ -48,14 +48,14 @@ def _compile_building_into(
             f"building {building_id!r}: plinth height must be "
             f"finite, got {extra_plinth_m!r}")
     for vol in typology_plan.volumes:
-        _validate_volume(vol)
+        validate_volume(vol)
     trait_deg = _trait_degradation(
         building_id, dna, facade_grammar=True,
         string_course=any(v.floors >= 3
                           for v in typology_plan.volumes))
     if trait_deg is not None:
         degradations.append(trait_deg)
-    sb = _ShellBuilder(f"{building_id}:shell", building_id, dna.id, offset_m)
+    sb = ShellBuilder(f"{building_id}:shell", building_id, dna.id, offset_m)
     plinth_h = max(dna.base_plinth_height_m, extra_plinth_m)
     instances_before = len(instances)
 
@@ -96,8 +96,8 @@ def _compile_building_into(
                         semantic_role="door_assembly",
                         kit_tag="door_interior",
                         style_id=dna.id,
-                        material_slot=_SLOT["trim"],
-                        location_cm=_pt_ue(px, mid_y, zf0, offset_m),
+                        material_slot=SLOT["trim"],
+                        location_cm=pt_ue(px, mid_y, zf0, offset_m),
                         rotation_deg=[0.0, 90.0, 0.0],
                         target_bounds_cm=[round(door_w * 100, 1), 12.0, round(dh * 100, 1)],
                         semantic_id=f"{r.id}:interior_door_e",
@@ -126,8 +126,8 @@ def _compile_building_into(
                         semantic_role="door_assembly",
                         kit_tag="door_interior",
                         style_id=dna.id,
-                        material_slot=_SLOT["trim"],
-                        location_cm=_pt_ue(mid_x, py, zf0, offset_m),
+                        material_slot=SLOT["trim"],
+                        location_cm=pt_ue(mid_x, py, zf0, offset_m),
                         rotation_deg=[0.0, 0.0, 0.0],
                         target_bounds_cm=[round(door_w * 100, 1), 12.0, round(dh * 100, 1)],
                         semantic_id=f"{r.id}:interior_door_n",
@@ -200,7 +200,7 @@ def compile_typology_hybrid(
     payload exactly as before, no mapping implied.
     """
     style = dna or PRESETS["plain"]
-    _validate_dna(style)
+    validate_dna(style)
     shells: list[ShellMesh] = []
     sweeps: list[ProfileSweep] = []
     instances: list[KitInstance] = []
@@ -211,7 +211,7 @@ def compile_typology_hybrid(
         shells, sweeps, instances, degs,
     )
     palettes = {style.id: asdict(style.materials)}
-    metrics = _build_metrics(
+    metrics = build_metrics(
         1, len(typology_plan.courtyards), shells, sweeps, instances, [style.id],
     )
     kits, kit_degs = tectonic_kits_for_dnas(

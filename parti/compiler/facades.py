@@ -30,14 +30,14 @@ from ..style import StyleDNA
 from ..typology import MassingVolume
 from .roofs import _WP5_ROOFS, _compile_curved_or_pitched_roof, _compile_wp5_roof
 from .types import (
-    _DOOR_ROLES,
-    _EPS,
-    _SLOT,
+    DOOR_ROLES,
+    EPS,
+    SLOT,
     KitInstance,
     ProfileSweep,
-    _pt_ue,
-    _ShellBuilder,
-    _window_kit_tag,
+    pt_ue,
+    ShellBuilder,
+    window_kit_tag,
 )
 
 def _unconsumed_traits(dna: StyleDNA,
@@ -184,11 +184,11 @@ def _emit_diagonal_struts(sweeps, degradations, building_id,
                     kind="diagonal_strut",
                     semantic_id=(f"{element_id}:diagonal_strut:"
                                  f"{side}_f{fl}_b{bi}"),
-                    material_slot=_SLOT["accent"],
+                    material_slot=SLOT["accent"],
                     path_cm=[
-                        _pt_ue(x_m + lo, fy, zf0, offset_m,
+                        pt_ue(x_m + lo, fy, zf0, offset_m,
                                rotation_deg, pivot_m),
-                        _pt_ue(x_m + hi, fy, zf1, offset_m,
+                        pt_ue(x_m + hi, fy, zf1, offset_m,
                                rotation_deg, pivot_m)],
                     profile_2d_cm=profile,
                     closed_path=False))
@@ -248,8 +248,8 @@ def _emit_eave_brackets(sweeps, degradations, building_id,
             id=f"{building_id}:{element_id}:ebracket_{tag}",
             building_id=building_id, kind="eave_bracket",
             semantic_id=f"{element_id}:eave_bracket:{tag}",
-            material_slot=_SLOT["accent"],
-            path_cm=[_pt_ue(px, py, pz, offset_m,
+            material_slot=SLOT["accent"],
+            path_cm=[pt_ue(px, py, pz, offset_m,
                             rotation_deg, pivot_m)
                      for px, py, pz in pts],
             profile_2d_cm=prof, closed_path=False))
@@ -348,10 +348,10 @@ def _emit_perimeter_gallery(sb, sweeps, degradations, building_id,
             id=f"{building_id}:{element_id}:gallery_col_{tag}",
             building_id=building_id, kind="perimeter_gallery",
             semantic_id=f"{element_id}:gallery_column:{tag}",
-            material_slot=_SLOT["accent"],
-            path_cm=[_pt_ue(cx, cy, z_base, offset_m,
+            material_slot=SLOT["accent"],
+            path_cm=[pt_ue(cx, cy, z_base, offset_m,
                             rotation_deg, pivot_m),
-                     _pt_ue(cx, cy, beam_z0, offset_m,
+                     pt_ue(cx, cy, beam_z0, offset_m,
                             rotation_deg, pivot_m)],
             profile_2d_cm=profile, closed_path=False))
         columns += 1
@@ -449,7 +449,7 @@ def _emit_lattice_screen(sweeps, state, building_id, tag, dna,
             id=f"{building_id}:{tag}:lattice_v{i}",
             building_id=building_id, kind="lattice_screen",
             semantic_id=f"{tag}:lattice_screen",
-            material_slot=_SLOT["accent"],
+            material_slot=SLOT["accent"],
             path_cm=[pt(u, 0.0), pt(u, opening_h_m)],
             profile_2d_cm=profile, closed_path=False))
         state["slats"] += 1
@@ -458,7 +458,7 @@ def _emit_lattice_screen(sweeps, state, building_id, tag, dna,
             id=f"{building_id}:{tag}:lattice_h{i}",
             building_id=building_id, kind="lattice_screen",
             semantic_id=f"{tag}:lattice_screen",
-            material_slot=_SLOT["accent"],
+            material_slot=SLOT["accent"],
             path_cm=[pt(0.0, z), pt(opening_w_m, z)],
             profile_2d_cm=profile, closed_path=False))
         state["slats"] += 1
@@ -522,10 +522,10 @@ def _emit_loggia_recess(sb, tag, x0, x1, y0, wall_t, loggia,
             ("cheek_r", x1 - LOGGIA_CHEEK_M, x1)):
         sb.box("exterior_wall", f"{tag}:loggia_{side_name}", "wall",
                cx0, y0 + wall_t, zf0, cx1, y_back, z_mouth_top)
-    if sill_h > _EPS:
+    if sill_h > EPS:
         sb.box("exterior_wall", f"{tag}:loggia_back_sill", "wall",
                x0, y_back, zf0, x1, y_back + wall_t, zf0 + sill_h)
-    if zf0 + sill_h + win_h < zf1 - _EPS:
+    if zf0 + sill_h + win_h < zf1 - EPS:
         sb.box("exterior_wall", f"{tag}:loggia_back_head", "wall",
                x0, y_back, zf0 + sill_h + win_h,
                x1, y_back + wall_t, zf1)
@@ -542,7 +542,7 @@ def _emit_loggia_recess(sb, tag, x0, x1, y0, wall_t, loggia,
 
 
 def _emit_volume_tectonics(
-    sb: _ShellBuilder,
+    sb: ShellBuilder,
     vol: MassingVolume,
     dna: StyleDNA,
     plinth_h: float,
@@ -568,12 +568,12 @@ def _emit_volume_tectonics(
             building_id=building_id,
             kind="plinth_trim",
             semantic_id=f"{vol.id}:plinth",
-            material_slot=_SLOT["accent"],
+            material_slot=SLOT["accent"],
             path_cm=[
-                _pt_ue(vol.x_m - pad, vol.y_m - pad, plinth_h, offset_m),
-                _pt_ue(vol.x_m + vol.w_m + pad, vol.y_m - pad, plinth_h, offset_m),
-                _pt_ue(vol.x_m + vol.w_m + pad, vol.y_m + vol.d_m + pad, plinth_h, offset_m),
-                _pt_ue(vol.x_m - pad, vol.y_m + vol.d_m + pad, plinth_h, offset_m),
+                pt_ue(vol.x_m - pad, vol.y_m - pad, plinth_h, offset_m),
+                pt_ue(vol.x_m + vol.w_m + pad, vol.y_m - pad, plinth_h, offset_m),
+                pt_ue(vol.x_m + vol.w_m + pad, vol.y_m + vol.d_m + pad, plinth_h, offset_m),
+                pt_ue(vol.x_m - pad, vol.y_m + vol.d_m + pad, plinth_h, offset_m),
             ],
             profile_2d_cm=[[0.0, 0.0], [8.0, 0.0], [8.0, -10.0], [0.0, -14.0]],
             closed_path=True,
@@ -597,7 +597,7 @@ def _emit_volume_tectonics(
             "tripartite zones apportioned per volume, not over the "
             f"whole building: volume starts at floor {vol.base_floor} "
             "yet carries its own base/shaft/crown split"))
-    win_tag = _window_kit_tag(dna)
+    win_tag = window_kit_tag(dna)
     arch_notes: set = set()
     loggia_notes: set = set()
     loggia_emitted = False
@@ -642,7 +642,7 @@ def _emit_volume_tectonics(
             for b, bay in enumerate(bays):
                 u0, u1 = bay.opening_u0_m, bay.opening_u1_m
                 actual_win_w = u1 - u0
-                is_door = (fl == 0 and vol.base_floor == 0 and edge_name == "south" and b == door_bay and vol.role in _DOOR_ROLES)
+                is_door = (fl == 0 and vol.base_floor == 0 and edge_name == "south" and b == door_bay and vol.role in DOOR_ROLES)
                 if target_wwr <= 0 and not is_door:
                     # WWR 0 is a legal "no windows on this edge"
                     # instruction; the 0.8m width floor must not
@@ -672,13 +672,13 @@ def _emit_volume_tectonics(
                                ex + a0, ey, za, ex + a1, ey + wall_t, zb)
 
                 # Pier before opening
-                if u0 > cursor + _EPS:
+                if u0 > cursor + EPS:
                     _wbox(f"pier_{b}", cursor, u0, zf0, zf1)
                 # Sill below opening
-                if o_sill > _EPS:
+                if o_sill > EPS:
                     _wbox(f"sill_{b}", u0, u1, zf0, zf0 + o_sill)
                 # Header above opening
-                if zf0 + o_top < zf1 - _EPS:
+                if zf0 + o_top < zf1 - EPS:
                     _wbox(f"head_{b}", u0, u1, zf0 + o_top, zf1)
                 # True arch hole: stepped spandrel fill above the
                 # arch curve (windows only; the entrance door stays
@@ -705,8 +705,8 @@ def _emit_volume_tectonics(
                             semantic_role="loggia_railing",
                             kit_tag="railing_glass_trim",
                             style_id=dna.id,
-                            material_slot=_SLOT["accent"],
-                            location_cm=_pt_ue(
+                            material_slot=SLOT["accent"],
+                            location_cm=pt_ue(
                                 ex + (u0 + u1) / 2.0, ey + 0.06,
                                 zf0, offset_m),
                             rotation_deg=[0.0, 0.0, 0.0],
@@ -732,8 +732,8 @@ def _emit_volume_tectonics(
                     semantic_role="door_assembly" if is_door else "window_assembly",
                     kit_tag="door_entrance" if is_door else win_tag,
                     style_id=dna.id,
-                    material_slot=_SLOT["trim"] if is_door else _SLOT["glass"],
-                    location_cm=_pt_ue(
+                    material_slot=SLOT["trim"] if is_door else SLOT["glass"],
+                    location_cm=pt_ue(
                         cx, cy,
                         zf0 + (sill_h if loggia is not None
                                else o_sill), offset_m),
@@ -757,20 +757,20 @@ def _emit_volume_tectonics(
                         for u_pt, z_pt in profile.outline[2:]:
                             px = (ex + out_off) if is_y else (ex + u0 + u_pt)
                             py = (ey + u0 + u_pt) if is_y else (ey + out_off)
-                            arch_pts.append(_pt_ue(
+                            arch_pts.append(pt_ue(
                                 px, py, zf0 + o_sill + z_pt, offset_m))
                     else:
                         # Rectangular frame head + jambs
                         for u_pt, z_pt in ((u0, zf0 + o_sill), (u0, zf0 + o_top), (u1, zf0 + o_top), (u1, zf0 + o_sill)):
                             px = (ex + out_off) if is_y else (ex + u_pt)
                             py = (ey + u_pt) if is_y else (ey + out_off)
-                            arch_pts.append(_pt_ue(px, py, z_pt, offset_m))
+                            arch_pts.append(pt_ue(px, py, z_pt, offset_m))
                     sweeps.append(ProfileSweep(
                         id=f"{building_id}:{vol.id}:{edge_name}:f{fl}:wtrim_{b}",
                         building_id=building_id,
                         kind="window_trim",
                         semantic_id=f"{vol.id}:{edge_name}:f{fl}:opening_{b}",
-                        material_slot=_SLOT["accent"],
+                        material_slot=SLOT["accent"],
                         path_cm=arch_pts,
                         profile_2d_cm=[[0.0, 0.0], [10.0, 0.0], [10.0, 8.0], [0.0, 8.0]],
                         closed_path=False,
@@ -791,10 +791,10 @@ def _emit_volume_tectonics(
                                     _is_y=is_y,
                                     _z=zf0 + o_sill):
                             if _is_y:
-                                return _pt_ue(_ex + _off,
+                                return pt_ue(_ex + _off,
                                               _ey + _u0 + u_m,
                                               _z + z_m, offset_m)
-                            return _pt_ue(_ex + _u0 + u_m,
+                            return pt_ue(_ex + _u0 + u_m,
                                           _ey + _off,
                                           _z + z_m, offset_m)
 
@@ -804,7 +804,7 @@ def _emit_volume_tectonics(
                             dna, actual_win_w, o_h, _lat_pt)
 
             # Trailing pier
-            if cursor < span - _EPS:
+            if cursor < span - EPS:
                 if is_y:
                     sb.box("exterior_wall", f"{vol.id}:{edge_name}:f{fl}:pier_end", "wall",
                            ex, ey + cursor, zf0, ex + wall_t, ey + span, zf1)
@@ -829,12 +829,12 @@ def _emit_volume_tectonics(
             "and the entrance bay stays a door, no loggia "
             "furniture/planting is modelled"))
     if dna.opening_shape != "rectangular" \
-            and vol.base_floor == 0 and vol.role in _DOOR_ROLES:
+            and vol.base_floor == 0 and vol.role in DOOR_ROLES:
         degradations.append(Degradation(
             "capability_gap", f"{building_id}:{vol.id}",
             f"{dna.opening_shape} windows emitted; the entrance "
             "door opening stays rectangular (no arched door kit)"))
-    if vol.base_floor == 0 and vol.role in _DOOR_ROLES and vol.w_m < 2.2:
+    if vol.base_floor == 0 and vol.role in DOOR_ROLES and vol.w_m < 2.2:
         degradations.append(Degradation(
             "capability_gap", f"{building_id}:{vol.id}",
             f"no entrance door emitted: south span {vol.w_m:g}m "
@@ -860,8 +860,8 @@ def _emit_volume_tectonics(
                 semantic_role="column",
                 kit_tag=col_tag,
                 style_id=dna.id,
-                material_slot=_SLOT["accent"],
-                location_cm=_pt_ue(cx, cy, z_base, offset_m),
+                material_slot=SLOT["accent"],
+                location_cm=pt_ue(cx, cy, z_base, offset_m),
                 rotation_deg=[0.0, 0.0, 0.0],
                 target_bounds_cm=[round(col_dia * 100, 1), round(col_dia * 100, 1), round(col_h * 100, 1)],
                 semantic_id=f"{vol.id}:col_{ci}",
@@ -873,8 +873,8 @@ def _emit_volume_tectonics(
                     semantic_role="ornament_node",
                     kit_tag=cap_node.kind,
                     style_id=dna.id,
-                    material_slot=_SLOT["accent"],
-                    location_cm=_pt_ue(cx, cy, z_top - 0.25, offset_m),
+                    material_slot=SLOT["accent"],
+                    location_cm=pt_ue(cx, cy, z_top - 0.25, offset_m),
                     rotation_deg=[0.0, 0.0, 0.0],
                     target_bounds_cm=[round(cap_node.scale_m * 100, 1)] * 3,
                     semantic_id=f"{vol.id}:cap_{ci}",
@@ -891,12 +891,12 @@ def _emit_volume_tectonics(
         building_id=building_id,
         kind="cornice",
         semantic_id=f"{vol.id}:eave_line",
-        material_slot=_SLOT["accent"],
+        material_slot=SLOT["accent"],
         path_cm=[
-            _pt_ue(vol.x_m, vol.y_m, z_top, offset_m),
-            _pt_ue(vol.x_m + vol.w_m, vol.y_m, z_top, offset_m),
-            _pt_ue(vol.x_m + vol.w_m, vol.y_m + vol.d_m, z_top, offset_m),
-            _pt_ue(vol.x_m, vol.y_m + vol.d_m, z_top, offset_m),
+            pt_ue(vol.x_m, vol.y_m, z_top, offset_m),
+            pt_ue(vol.x_m + vol.w_m, vol.y_m, z_top, offset_m),
+            pt_ue(vol.x_m + vol.w_m, vol.y_m + vol.d_m, z_top, offset_m),
+            pt_ue(vol.x_m, vol.y_m + vol.d_m, z_top, offset_m),
         ],
         profile_2d_cm=profile_cm,
         closed_path=True,
@@ -916,12 +916,12 @@ def _emit_volume_tectonics(
             kind="string_course",
             semantic_id=(f"{vol.id}:string_course:"
                          f"{bound.below_zone}->{bound.above_zone}"),
-            material_slot=_SLOT["accent"],
+            material_slot=SLOT["accent"],
             path_cm=[
-                _pt_ue(vol.x_m, vol.y_m, z_band, offset_m),
-                _pt_ue(vol.x_m + vol.w_m, vol.y_m, z_band, offset_m),
-                _pt_ue(vol.x_m + vol.w_m, vol.y_m + vol.d_m, z_band, offset_m),
-                _pt_ue(vol.x_m, vol.y_m + vol.d_m, z_band, offset_m),
+                pt_ue(vol.x_m, vol.y_m, z_band, offset_m),
+                pt_ue(vol.x_m + vol.w_m, vol.y_m, z_band, offset_m),
+                pt_ue(vol.x_m + vol.w_m, vol.y_m + vol.d_m, z_band, offset_m),
+                pt_ue(vol.x_m, vol.y_m + vol.d_m, z_band, offset_m),
             ],
             profile_2d_cm=string_course_profile_cm(dna),
             closed_path=True,
@@ -955,8 +955,8 @@ def _emit_volume_tectonics(
                 semantic_role="balcony_railing",
                 kit_tag="railing_glass_trim",
                 style_id=dna.id,
-                material_slot=_SLOT["accent"],
-                location_cm=_pt_ue(bx0 + bal_w * 0.5, vol.y_m - bal_d, bz, offset_m),
+                material_slot=SLOT["accent"],
+                location_cm=pt_ue(bx0 + bal_w * 0.5, vol.y_m - bal_d, bz, offset_m),
                 rotation_deg=[0.0, 0.0, 0.0],
                 target_bounds_cm=[round(bal_w * 100, 1), round(bal_d * 100, 1), 105.0],
                 semantic_id=f"{vol.id}:balcony_railing_f{fl}",
@@ -993,7 +993,7 @@ def _emit_volume_tectonics(
             vol.x_m, vol.y_m, vol.w_m, vol.d_m, z_base,
             vol.floor_height_m, dna, offset_m=offset_m,
             door_centre_u=(vol.w_m / 2.0
-                           if vol.role in _DOOR_ROLES
+                           if vol.role in DOOR_ROLES
                            and vol.w_m >= 2.2 else None),
             suppressed=(("south balconies",)
                         if vol.floors >= 2 and vol.w_m >= 4.0
@@ -1014,10 +1014,10 @@ def _emit_volume_tectonics(
                 building_id=building_id,
                 kind="panel_joint",
                 semantic_id=f"{vol.id}:panel_joint_s_{ji}",
-                material_slot=_SLOT["accent"],
+                material_slot=SLOT["accent"],
                 path_cm=[
-                    _pt_ue(jx, vol.y_m - 0.02, z_base, offset_m),
-                    _pt_ue(jx, vol.y_m - 0.02, z_top, offset_m),
+                    pt_ue(jx, vol.y_m - 0.02, z_base, offset_m),
+                    pt_ue(jx, vol.y_m - 0.02, z_top, offset_m),
                 ],
                 profile_2d_cm=[[-gw * 0.5, 0.0], [gw * 0.5, 0.0], [gw * 0.5, 2.5], [-gw * 0.5, 2.5]],
                 closed_path=False,
@@ -1040,7 +1040,7 @@ def _emit_volume_tectonics(
             vol.floors, vol.floor_height_m, offset_m=offset_m,
             door_centre_u=(vol.w_m / 2.0
                            if vol.base_floor == 0
-                           and vol.role in _DOOR_ROLES
+                           and vol.role in DOOR_ROLES
                            and vol.w_m >= 2.2 else None),
             suppressed=tuple(suppressed))
 
@@ -1054,8 +1054,8 @@ def _emit_volume_tectonics(
                 semantic_role="accent_light",
                 kit_tag=f"light_{target}",
                 style_id=dna.id,
-                material_slot=_SLOT["accent"],
-                location_cm=_pt_ue(vol.x_m + vol.w_m * 0.5, vol.y_m - 0.3, lz, offset_m),
+                material_slot=SLOT["accent"],
+                location_cm=pt_ue(vol.x_m + vol.w_m * 0.5, vol.y_m - 0.3, lz, offset_m),
                 rotation_deg=[0.0, 0.0, 0.0],
                 target_bounds_cm=[20.0, 20.0, 20.0],
                 semantic_id=f"{vol.id}:light:{target}",
