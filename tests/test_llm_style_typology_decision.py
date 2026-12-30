@@ -126,16 +126,50 @@ class LlmStyleTypologyDecisionTests(unittest.TestCase):
         self.assertIsNone(rec["llm_decision"])
 
     def test_parse_strict_and_prompt_contract(self):
+        # Increment 170 flips the increment-169 pin: a malformed
+        # parti_decision no longer sinks the whole program (the
+        # 2026-12-30 extended real run fell back on 5/16 cases
+        # with no reason text archived). The decision is withheld
+        # whole, errors named, program kept.
         bad = dict(PROGRAM, parti_decision={
             "style_id": "high_tech", "typology": "bar",
             "rationale": "x", "extra": 1})
-        with self.assertRaises(ProgramParseError):
-            parse_program_json(json.dumps(bad))
+        t = parse_program_json(json.dumps(bad))
+        self.assertIsNone(t.parti_decision)
+        self.assertTrue(any("unknown field 'extra'" in e
+                            for e in t.parti_decision_errors))
+        self.assertEqual(t.program.building_type, "small_office")
+        # Program errors still raise, decision errors joined.
+        worse = dict(bad, rooms=[])
+        with self.assertRaises(ProgramParseError) as cm:
+            parse_program_json(json.dumps(worse))
+        self.assertTrue(any("parti_decision" in e
+                            for e in cm.exception.errors))
         msgs = build_messages("办公楼",
                               parti_decision_context="catalogue")
         self.assertIn("parti_decision", msgs[0]["content"])
         with self.assertRaises(ValueError):
             build_messages("办公楼", parti_decision_context="  ")
+
+
+    def test_malformed_decision_keeps_llm_program_named(self):
+        # Increment 170: session level -- source stays
+        # llm_planner (no silent fallback), prior retained,
+        # malformed errors in the receipt by name.
+        def _translate(prompt, **kw):
+            return parse_program_json(json.dumps(dict(
+                PROGRAM, parti_decision={"style_id": "high_tech"})))
+        with mock.patch.object(agent, "translate_description",
+                               _translate):
+            r = ArchitectSession().design(
+                DesignBrief(prompt="高技派办公塔楼", use_llm=True))
+        self.assertEqual(r.decision.source, "llm_planner")
+        rec = r.decision.style_typology_decision
+        self.assertEqual(rec["disposition"],
+                         "llm_decision_invalid_prior_retained_named")
+        self.assertTrue(rec["llm_decision_errors"])
+        self.assertTrue(any("malformed" in a
+                            for a in r.decision.assumptions))
 
 
 if __name__ == "__main__":

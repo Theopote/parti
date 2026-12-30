@@ -921,7 +921,8 @@ def _parti_decision_context(decision) -> str:
     return "\n".join(lines)
 
 
-def _apply_llm_parti_decision(decision, choice) -> list:
+def _apply_llm_parti_decision(decision, choice,
+                              invalid_errors=()) -> list:
     """Apply the LLM's style/typology choice field by field.
 
     Returns named conflict/blocked notes. Locks and explicit
@@ -932,6 +933,19 @@ def _apply_llm_parti_decision(decision, choice) -> list:
     note, so neither side is silently overwritten."""
     rec = decision.style_typology_decision
     notes: list = []
+    if invalid_errors:
+        # Increment 170: malformed parti_decision, program kept.
+        rec["llm_decision_errors"] = list(invalid_errors)
+        rec["disposition"] = (
+            "llm_decision_invalid_prior_retained_named")
+        notes.append(
+            "style/typology: LLM parti_decision was malformed ("
+            + "; ".join(invalid_errors)
+            + "); the LLM program itself was kept, keyword prior "
+            f"style={decision.style_id!r} "
+            f"typology={decision.typology!r} retained and NOT "
+            "credited as an LLM choice")
+        return notes
     if choice is None:
         rec["disposition"] = "llm_decision_absent_prior_retained_named"
         notes.append(
@@ -1476,7 +1490,13 @@ class ArchitectSession:
                             if getattr(translation,
                                        "parti_decision",
                                        None) is not None
-                            else None)})
+                            else None),
+                        # Increment 170: malformed bespoke
+                        # parti_decision errors named, program
+                        # kept (composition decided anyway).
+                        "parti_decision_errors": list(getattr(
+                            translation,
+                            "parti_decision_errors", ()) or ())})
                 decision.masterplan_building_programs = {
                     "schema":
                         "parti-masterplan-building-programs-v1",
@@ -1687,7 +1707,10 @@ class ArchitectSession:
                     for _note in _apply_llm_parti_decision(
                             decision,
                             getattr(_translation,
-                                    "parti_decision", None)):
+                                    "parti_decision", None),
+                            getattr(_translation,
+                                    "parti_decision_errors",
+                                    ()) or ()):
                         decision.assumptions.append(_note)
                     if decision.style_id != _prior_style_id:
                         # Gene/iteration context supplied was for

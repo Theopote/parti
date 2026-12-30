@@ -124,6 +124,15 @@ class ProgramTranslation:
     capability_gaps: list
     gene_deepening_reports: tuple = ()
     parti_decision: object = None
+    # Increment 170: a malformed parti_decision no longer sinks
+    # the whole program (the 2026-12-30 extended real run fell
+    # back to rule on 5/16 cases after increment 169 added the
+    # field; the archive kept no reason text, so a decision-only
+    # parse failure taking the entire LLM program down with it
+    # is the named suspect). The errors ride here, the decision
+    # is None, and the architect names them and retains the
+    # prior without credit -- the program itself still lands.
+    parti_decision_errors: tuple = ()
 
     def __iter__(self):
         yield self.program
@@ -783,11 +792,20 @@ def parse_program_json(text: str) -> ProgramTranslation:
     gaps = _parse_gaps(data.get("capability_gaps"), errors)
     reports = _parse_gene_reports(
         data.get("gene_deepening_reports"), errors)
+    # Increment 170: parti_decision errors are collected apart
+    # from program errors (see ProgramTranslation). Only when
+    # the program itself is also invalid do they join the raise,
+    # so no error text is ever dropped.
+    decision_errors: list = []
     parti_decision = _parse_parti_decision(
-        data.get("parti_decision"), errors)
+        data.get("parti_decision"), decision_errors)
+    if decision_errors:
+        # A malformed decision is not partially applied: the
+        # whole choice is withheld, errors named, prior kept.
+        parti_decision = None
 
     if errors:
-        raise ProgramParseError(errors)
+        raise ProgramParseError(errors + decision_errors)
     program = Program(building_type=building_type, rooms=rooms, site=site,
                       corridor_width_m=corridor if corridor is not None
                       else 1.2)
@@ -799,7 +817,8 @@ def parse_program_json(text: str) -> ProgramTranslation:
     return ProgramTranslation(
         program=program, capability_gaps=gaps,
         gene_deepening_reports=tuple(reports),
-        parti_decision=parti_decision)
+        parti_decision=parti_decision,
+        parti_decision_errors=tuple(decision_errors))
 
 
 def to_building_plan(program: Program, capability_gaps: list) -> BuildingPlan:

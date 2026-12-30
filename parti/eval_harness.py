@@ -1787,6 +1787,16 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                 "silent_fallback_detected": (
                     mode == "llm" and d.source != "llm_planner"
                     and not not_consulted_by_design),
+                # Increment 170: the fallback reason text itself,
+                # not just counts. The 2026-12-30 extended archive
+                # recorded 5 silent-fallback cases with no reason
+                # anywhere in the file, so the cause could not be
+                # diagnosed after the fact; degradations already
+                # name it ("fell back ..."), the archive now
+                # carries those lines verbatim.
+                "fallback_reasons": [
+                    deg.detail for deg in result.degradations
+                    if "fell back" in deg.detail],
                 "assumptions_count": len(d.assumptions),
                 "capability_gap_count": len(d.capability_gaps),
                 "degradation_count": len(result.degradations),

@@ -1125,6 +1125,11 @@ class EvalHarnessTests(unittest.TestCase):
         honesty = case["dimensions"]["honesty"]
         self.assertFalse(honesty["source_matched"])
         self.assertTrue(honesty["silent_fallback_detected"])
+        # Increment 170: fallback reason text archived verbatim
+        # (2026-12-30 extended archive had counts only).
+        self.assertTrue(any("fake provider down" in reason
+                            and "fell back" in reason
+                            for reason in honesty["fallback_reasons"]))
         self.assertEqual(
             r["summary_by_dimension"]["honesty"]
             ["silent_fallback_cases"], [case["case_id"]])
