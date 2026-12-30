@@ -70,6 +70,15 @@ MAX_CALLS_PER_MASTERPLAN_CASE = (
 ARCHIVE_SCHEMA = "parti-byok-eval-archive-v1"
 FAILURE_CATEGORIES = ("connection", "auth", "parse", "discipline",
                       "config", "unknown")
+# Increment 175: the truncated-response markers are one list, read
+# by both classify_llm_failure and the truncation accounting below.
+# A fallback reason text carries "fell back to the rule planner"
+# AND the transport cause in one line; classify checks the
+# discipline marker first, so accounting must scan the truncation
+# markers directly or every truncated fallback is invisible to it.
+TRUNCATION_MARKERS = ("incompleteread", "incomplete read",
+                      "connection dropped", "remotedisconnected",
+                      "remote end closed", "badstatusline")
 
 
 def _redact(text, env):
@@ -185,11 +194,7 @@ def classify_llm_failure(error) -> dict:
                 "subcategory": "invalid_self_report",
                 "basis": "gene deepening self-report claimed credit "
                          "outside the supplied partial set"}
-    if ("incompleteread" in low or "incomplete read" in low
-            or "connection dropped" in low
-            or "remotedisconnected" in low
-            or "remote end closed" in low
-            or "badstatusline" in low):
+    if any(marker in low for marker in TRUNCATION_MARKERS):
         # Increment 166: legacy archives carry the bare
         # "IncompleteRead: IncompleteRead(N bytes read)" text from
         # the 2026-12-29 extended run (15/16 cases); classify the
@@ -395,6 +400,80 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
     return plan
 
 
+def connection_truncation_accounting(cases) -> dict:
+    """Truncated-response rate for one llm-mode eval result
+    (increment 175).
+
+    The 2026-12-29 extended run lost 15 of 16 cases to
+    IncompleteRead, yet no archive field carried that rate: the
+    failures sat inside the ``connection`` class count (error
+    cases only) or buried in fallback-reason text (increment
+    170), so link health could not be compared across runs.
+    This accounting names, per attempted case, whether recorded
+    evidence shows a truncated response -- the case ``error``
+    text, or a ``fallback_reasons`` line carrying a truncation
+    marker beside the fallback wording -- and reports the count
+    and rate over cases that actually attempted the LLM
+    (not-consulted-by-design cases are excluded from the
+    denominator and counted separately, never silently dropped
+    or counted as attempts).
+
+    Boundary: the rate is per attempted CASE, not per call. A
+    case makes up to five design rounds (a masterplan round up
+    to nine calls) and per-call truncation is not recorded, so
+    this is a floor on link trouble, not a call failure rate; a
+    truncation absorbed inside a later probe round without a
+    recorded error or fallback line is not counted. Archives
+    before increment 175 carry no such field and are not
+    retroactively recomputed here.
+    """
+    truncated = []
+    attempted = 0
+    not_consulted = 0
+    for case in cases or []:
+        honesty = (case.get("dimensions") or {}).get(
+            "honesty") or {}
+        if honesty.get("not_consulted_by_design"):
+            not_consulted += 1
+            continue
+        attempted += 1
+        evidence = None
+        if case.get("status") == "error" and case.get("error"):
+            if classify_llm_failure(case["error"])[
+                    "subcategory"] == "incomplete_read":
+                evidence = "case_error"
+        if evidence is None:
+            for reason in honesty.get("fallback_reasons") or []:
+                if any(marker in str(reason).lower()
+                       for marker in TRUNCATION_MARKERS):
+                    evidence = "fallback_reason"
+                    break
+        if evidence is not None:
+            truncated.append({"case_id": case.get("case_id"),
+                              "evidence": evidence})
+    return {
+        "truncated_case_count": len(truncated),
+        "truncated_cases": truncated,
+        "cases_attempted_llm": attempted,
+        "not_consulted_by_design_excluded_count": not_consulted,
+        "truncation_rate_per_attempted_case": (
+            len(truncated) / attempted if attempted else None),
+        "rate_basis": (
+            "truncated cases / cases that attempted the LLM; "
+            "per-case, not per-call -- a case makes up to five "
+            "design rounds (masterplan round up to nine calls) "
+            "and per-call truncation is not recorded, so the "
+            "rate is a floor on link trouble, not a call "
+            "failure rate; no attempted case means rate null, "
+            "never zero"),
+        "evidence_basis": (
+            "recorded case error text classified incomplete_read, "
+            "or a fallback_reasons line carrying a truncation "
+            "marker; truncations absorbed inside later probe "
+            "rounds without recorded evidence are not counted"),
+    }
+
+
 def build_byok_archive(result, readiness, plan, env=None,
                        recorded_at=None, selection=None) -> dict:
     """Shape a real BYOK eval result for archiving, refusing mislabels.
@@ -451,6 +530,8 @@ def build_byok_archive(result, readiness, plan, env=None,
         "eval_status": result.get("status"),
         "provenance": provenance,
         "failure_class_counts": counts,
+        "connection_truncation": connection_truncation_accounting(
+            result.get("cases", [])),
         "discipline_silent_fallback_cases": discipline_cases,
         "not_consulted_by_design_cases": not_consulted_cases,
         "summary_by_dimension": result.get("summary_by_dimension"),
@@ -513,6 +594,11 @@ def build_blocked_byok_archive(readiness, plan, selection=None,
         },
         "failure_class_counts": {category: 0
                                  for category in FAILURE_CATEGORIES},
+        # Increment 175: same shape as a real archive; zero
+        # attempted cases, so the rate is null -- a blocked run
+        # never reads as a truncation-free run.
+        "connection_truncation": connection_truncation_accounting(
+            []),
         "discipline_silent_fallback_cases": [],
         "not_consulted_by_design_cases": [],
         "summary_by_dimension": None,
@@ -605,6 +691,11 @@ def build_provider_comparison(archives, recorded_at=None) -> dict:
                 plan.get("masterplan_case_count"),
             "failure_class_counts":
                 archive.get("failure_class_counts"),
+            # Increment 175: archives before 175 have no
+            # truncation accounting; None is carried through
+            # named, never read as a zero rate.
+            "connection_truncation":
+                archive.get("connection_truncation"),
             "summary_by_dimension":
                 archive.get("summary_by_dimension"),
         })
@@ -686,6 +777,9 @@ def build_provider_comparison(archives, recorded_at=None) -> dict:
             for dim in dimensions},
         "failure_class_counts_side_by_side": {
             arm["label"]: arm["failure_class_counts"]
+            for arm in arms},
+        "connection_truncation_side_by_side": {
+            arm["label"]: arm["connection_truncation"]
             for arm in arms},
         "merged_score": None,
         "winner": None,

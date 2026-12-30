@@ -78,6 +78,16 @@ python -m parti --byok-eval-run \
 - 留档与 rule 基线**分列、永不混标**：`build_byok_archive` 拒绝
   把 `provenance.mode != "llm"` 的结果归档为 BYOK 结果。
 - 维度汇总原样带入、分列不合成；失败类计数与维度分开。
+- 连接截断率进账（增量 175）：留档带 `connection_truncation`
+  ——被截断例数/逐例证据（case error 归 `incomplete_read`，或
+  `fallback_reasons` 行带截断标记；该行同时含回退措辞、失败
+  分类先命中 discipline，故截断标记单独扫）/实际尝试 LLM 的
+  例数（not-consulted-by-design 排除分母并单列计数）/比率。
+  比率是**逐例**不是逐调用（一例至多五轮、总图轮至多九次
+  调用，逐调用截断未记录），是链路问题的下限不是调用失败率；
+  无尝试例时比率为 null 不是零，blocked 留档同形。增量 175 前
+  留档无此字段、不追算；第二 provider 对照并排带出，缺字段的
+  旧臂为 null 不读作零截断。
 - 就绪（ready）只证配置形状完整，不证端点接受 key/模型；blocked
   留档与真跑留档同 schema（`build_blocked_byok_archive`），
   `cases` 为空、失败计数全零、标签明说没跑过任何一例，可在 key
