@@ -9,8 +9,10 @@ logic duplication in C++.
 """
 from __future__ import annotations
 
+import hmac
 import json
 import math
+import os
 import threading
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -75,8 +77,8 @@ _MAX_BODY_BYTES = 16 * 1024 * 1024
 # settings so a stored key goes to an attacker endpoint. The UE
 # plugin and CLI send no Origin, a loopback Host and
 # application/json; anything else is named and rejected before
-# dispatch. A per-launch random token is the next queued step;
-# these guards do not authenticate a local process.
+# dispatch. These guards do not authenticate a local process;
+# that is the per-launch token below (increment 182).
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
@@ -117,6 +119,45 @@ def request_guard_rejection(method: str, headers) -> tuple | None:
                          f"{content_type!r} is not "
                          "application/json; simple-request "
                          "content types are refused")
+    return None
+
+
+# Per-launch backend token (increment 182, external review
+# adopted by Navi 2026-12-30): the guards above stop a web page,
+# but any local process could still POST to the backend and
+# rewrite the LLM settings. When the UE panel launches the
+# backend it generates a random token, passes it to the child
+# through the environment (never the command line, never a
+# log or receipt) and sends it on every request; the backend
+# then requires it. A manually started backend without the
+# env var stays unauthenticated -- named in the startup line
+# and /health, never silent -- so the documented CLI flow
+# keeps working, but it does not claim local-process auth.
+BACKEND_TOKEN_ENV = "PARTI_BACKEND_TOKEN"
+BACKEND_TOKEN_HEADER = "X-Parti-Token"
+
+
+def backend_token_from_env() -> Optional[str]:
+    token = (os.environ.get(BACKEND_TOKEN_ENV) or "").strip()
+    return token or None
+
+
+def token_rejection(headers, expected: Optional[str]) -> tuple | None:
+    """(401, detail) when a token is configured and the request
+    does not carry it. The token value is never echoed."""
+    if not expected:
+        return None
+    supplied = headers.get(BACKEND_TOKEN_HEADER) or ""
+    if not supplied:
+        return (401, "rejected: backend token required "
+                     f"({BACKEND_TOKEN_HEADER} header missing); "
+                     "start the backend from the UE panel, "
+                     "which generates a per-launch token")
+    if not hmac.compare_digest(supplied, expected):
+        return (401, "rejected: backend token mismatch; the "
+                     "backend was launched with a different "
+                     "per-launch token (restart it from the "
+                     "UE panel)")
     return None
 
 
@@ -1626,7 +1667,8 @@ def handle_drawing_pack_request(body: dict) -> dict:
     return {"status": "ok", "drawing_pack": pack.to_dict()}
 
 
-def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None):
+def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None,
+                 auth_token: Optional[str] = None):
     sessions = architect_sessions if architect_sessions is not None else {}
 
     def _get_session(sid: str) -> ArchitectSession:
@@ -1650,7 +1692,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
             # Every GET failure is a structured JSON receipt — never a
             # dropped connection (previously a bad plan.svg parameter
             # raised out of the handler and the client saw a reset).
-            rejection = request_guard_rejection("GET", self.headers)
+            rejection = (request_guard_rejection("GET", self.headers)
+                         or token_rejection(self.headers, auth_token))
             if rejection is not None:
                 self._send_json(rejection[0], {
                     "status": "rejected", "detail": rejection[1]})
@@ -1678,6 +1721,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                 self._send_json(200, {
                     "status": "ok",
                     "hybrid_schema_version": HYBRID_SCHEMA_VERSION,
+                    "backend_auth": ("token_required" if auth_token
+                                     else "not_configured_named"),
                     "llm_configured": llm_stat["configured"],
                     "llm_provider": llm_stat["provider"],
                     "llm_model": llm_stat["model"],
@@ -1730,7 +1775,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
             self._send_json(404, {"status": "error", "detail": f"unknown route {route!r}"})
 
         def do_POST(self) -> None:  # noqa: N802
-            rejection = request_guard_rejection("POST", self.headers)
+            rejection = (request_guard_rejection("POST", self.headers)
+                         or token_rejection(self.headers, auth_token))
             if rejection is not None:
                 self._send_json(rejection[0], {
                     "status": "rejected", "detail": rejection[1]})
@@ -2045,10 +2091,19 @@ class PartiLocalServer:
     """Managed localhost HTTP server (127.0.0.1 only)."""
 
     def __init__(self, host: str = "127.0.0.1", port: int = 18765,
-                 backend: Optional[Backend] = None):
+                 backend: Optional[Backend] = None,
+                 auth_token: Optional[str] = None):
         self.host = host
         self.backend = backend or Backend()
-        self._httpd = ThreadingHTTPServer((host, port), make_handler(self.backend))
+        # Explicit token wins; otherwise the UE panel's
+        # per-launch env token; otherwise unauthenticated
+        # (named, see backend_auth in /health).
+        self._auth_token = (auth_token.strip() if auth_token
+                            else backend_token_from_env())
+        self.auth_token_configured = bool(self._auth_token)
+        self._httpd = ThreadingHTTPServer(
+            (host, port),
+            make_handler(self.backend, auth_token=self._auth_token))
         self.port = self._httpd.server_address[1]
         self._thread: Optional[threading.Thread] = None
 

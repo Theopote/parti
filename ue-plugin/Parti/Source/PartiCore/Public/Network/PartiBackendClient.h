@@ -35,6 +35,18 @@ class PARTICORE_API FPartiBackendClient
 public:
 	/** Create an HTTP request that bypasses system proxy (e.g. Clash/VPN) for 127.0.0.1/localhost. */
 	static TSharedRef<IHttpRequest, ESPMode::ThreadSafe> CreateLocalAwareRequest(const FString& Url);
+
+	/** Increment 182: per-launch backend token. The panel
+	 *  generates a random token when it launches the backend,
+	 *  passes it to the child via the PARTI_BACKEND_TOKEN
+	 *  environment variable (never the command line), and
+	 *  every loopback request then carries X-Parti-Token.
+	 *  Empty (backend started manually) sends no header --
+	 *  the backend names that state in /health instead of
+	 *  pretending to authenticate local processes. The
+	 *  token is never logged or shown in the panel. */
+	static void SetBackendToken(const FString& Token);
+	static bool HasBackendToken();
 	// Increment 158: ExternalAssetMappingText is the panel's
 	// WP-9 mapping text ("semantic = /Game/..." per line).
 	// Empty sends no mapping field (payload unchanged);

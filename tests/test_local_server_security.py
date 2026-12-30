@@ -155,3 +155,117 @@ class TestGuardOverHttp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBackendToken(unittest.TestCase):
+    """Increment 182: per-launch token auth."""
+
+    def test_token_rejection_unit(self):
+        from parti.server import token_rejection
+        self.assertIsNone(token_rejection({}, None))
+        self.assertIsNone(token_rejection({}, ""))
+        missing = token_rejection({}, "secret-token-xyz")
+        self.assertEqual(missing[0], 401)
+        self.assertIn("X-Parti-Token", missing[1])
+        wrong = token_rejection(
+            {"X-Parti-Token": "wrong"}, "secret-token-xyz")
+        self.assertEqual(wrong[0], 401)
+        self.assertNotIn("secret-token-xyz", wrong[1])
+        self.assertNotIn("wrong", wrong[1])
+        self.assertIsNone(token_rejection(
+            {"X-Parti-Token": "secret-token-xyz"},
+            "secret-token-xyz"))
+
+    def _get_health(self, base, headers=None):
+        req = urllib.request.Request(base + "/health",
+                                     headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as err:
+            return err.code, json.loads(err.read().decode("utf-8"))
+
+    def test_token_required_over_http(self):
+        server = PartiLocalServer(host="127.0.0.1", port=0,
+                                  auth_token="tok-182-test")
+        server.start_background()
+        try:
+            base = f"http://127.0.0.1:{server.port}"
+            code, body = self._get_health(base)
+            self.assertEqual(code, 401)
+            self.assertNotIn("tok-182-test", body["detail"])
+            code, body = self._get_health(
+                base, {"X-Parti-Token": "nope"})
+            self.assertEqual(code, 401)
+            code, body = self._get_health(
+                base, {"X-Parti-Token": "tok-182-test"})
+            self.assertEqual(code, 200)
+            self.assertEqual(body["backend_auth"], "token_required")
+            self.assertNotIn("tok-182-test", json.dumps(body))
+        finally:
+            server.stop()
+
+    def test_no_token_named_not_silent(self):
+        saved = os.environ.pop("PARTI_BACKEND_TOKEN", None)
+        try:
+            server = PartiLocalServer(host="127.0.0.1", port=0)
+            server.start_background()
+            try:
+                self.assertFalse(server.auth_token_configured)
+                code, body = self._get_health(
+                    f"http://127.0.0.1:{server.port}")
+                self.assertEqual(code, 200)
+                self.assertEqual(body["backend_auth"],
+                                 "not_configured_named")
+            finally:
+                server.stop()
+        finally:
+            if saved is not None:
+                os.environ["PARTI_BACKEND_TOKEN"] = saved
+
+    def test_env_token_picked_up(self):
+        saved = os.environ.get("PARTI_BACKEND_TOKEN")
+        os.environ["PARTI_BACKEND_TOKEN"] = "env-tok-182"
+        try:
+            server = PartiLocalServer(host="127.0.0.1", port=0)
+            server.start_background()
+            try:
+                self.assertTrue(server.auth_token_configured)
+                code, _ = self._get_health(
+                    f"http://127.0.0.1:{server.port}")
+                self.assertEqual(code, 401)
+                code, _ = self._get_health(
+                    f"http://127.0.0.1:{server.port}",
+                    {"X-Parti-Token": "env-tok-182"})
+                self.assertEqual(code, 200)
+            finally:
+                server.stop()
+        finally:
+            if saved is None:
+                os.environ.pop("PARTI_BACKEND_TOKEN", None)
+            else:
+                os.environ["PARTI_BACKEND_TOKEN"] = saved
+
+    def test_ue_client_and_panel_source_pins(self):
+        import pathlib
+        root = pathlib.Path(__file__).resolve().parent.parent
+        client = (root / "ue-plugin/Parti/Source/PartiCore/"
+                  "Private/Network/PartiBackendClient.cpp"
+                  ).read_text(encoding="utf-8")
+        # Token header only on loopback, single request factory.
+        self.assertIn('SetHeader(TEXT("X-Parti-Token")', client)
+        self.assertIn("if (bIsLoopback && HasBackendToken())",
+                      client)
+        self.assertEqual(client.count("Http.CreateRequest()"), 1)
+        panel = (root / "ue-plugin/Parti/Source/PartiEditor/"
+                 "Private/UI/SPartiArchitectPanel.cpp"
+                 ).read_text(encoding="utf-8")
+        self.assertIn("FGuid::NewGuid()", panel)
+        self.assertIn('TEXT("PARTI_BACKEND_TOKEN")', panel)
+        # Token never in the launch command line.
+        self.assertIn('TEXT("-m parti --serve 18765")', panel)
+        launch = panel[panel.index("FReply SPartiArchitectPanel::OnStartBackendClicked()"):]
+        launch = launch[:launch.index("FReply SPartiArchitectPanel::OnNextVariantClicked()")]
+        create_args = launch.split(
+            "FPlatformProcess::CreateProc(")[1].split(");")[0]
+        self.assertNotIn("BackendToken", create_args)

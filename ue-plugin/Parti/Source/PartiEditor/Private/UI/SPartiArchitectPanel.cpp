@@ -17,6 +17,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GeometryScript/CreateNewAssetUtilityFunctions.h"
+#include "HAL/PlatformMisc.h"
 #include "HAL/PlatformProcess.h"
 #include "LevelEditorViewport.h"
 #include "ScopedTransaction.h"
@@ -1328,6 +1329,16 @@ FReply SPartiArchitectPanel::OnCheckBackendClicked()
 
 FReply SPartiArchitectPanel::OnStartBackendClicked()
 {
+	// Increment 182: per-launch random backend token. It
+	// reaches the child through the environment (inherited
+	// by CreateProc), never the command line, and is kept
+	// only in FPartiBackendClient for the X-Parti-Token
+	// header -- not logged, not shown in the panel.
+	const FString BackendToken =
+		FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	FPartiBackendClient::SetBackendToken(BackendToken);
+	FPlatformMisc::SetEnvironmentVariable(
+		TEXT("PARTI_BACKEND_TOKEN"), *BackendToken);
 	FProcHandle Proc = FPlatformProcess::CreateProc(
 		TEXT("python"),
 		TEXT("-m parti --serve 18765"),
@@ -1337,11 +1348,14 @@ FReply SPartiArchitectPanel::OnStartBackendClicked()
 	if (Proc.IsValid())
 	{
 		StatusText = bUseChinese
-			? TEXT("已启动本地 Parti 后端（127.0.0.1:18765），1 秒后点击“检查连接”。")
-			: TEXT("Launched local Parti backend (127.0.0.1:18765). Click 'Check' in 1s.");
+			? TEXT("已启动本地 Parti 后端（127.0.0.1:18765，本次启动随机 token 鉴权已启用），1 秒后点击“检查连接”。")
+			: TEXT("Launched local Parti backend (127.0.0.1:18765, per-launch token auth on). Click 'Check' in 1s.");
 	}
 	else
 	{
+		// Launch failed: drop the token so requests to a
+		// manually started backend do not carry a stale one.
+		FPartiBackendClient::SetBackendToken(FString());
 		StatusText = bUseChinese
 			? TEXT("未能启动 'python -m parti --serve 18765'，请确认 Python 已加入 PATH。")
 			: TEXT("Could not launch 'python -m parti --serve 18765'. Ensure Python is on PATH.");

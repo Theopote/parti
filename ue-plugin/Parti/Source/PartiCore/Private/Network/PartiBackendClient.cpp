@@ -8,6 +8,25 @@
 #include "Serialization/JsonWriter.h"
 #include "Serialization/JsonSerializer.h"
 
+namespace
+{
+	FString& BackendTokenStorage()
+	{
+		static FString Token;
+		return Token;
+	}
+}
+
+void FPartiBackendClient::SetBackendToken(const FString& Token)
+{
+	BackendTokenStorage() = Token;
+}
+
+bool FPartiBackendClient::HasBackendToken()
+{
+	return !BackendTokenStorage().IsEmpty();
+}
+
 TSharedRef<IHttpRequest, ESPMode::ThreadSafe> FPartiBackendClient::CreateLocalAwareRequest(const FString& Url)
 {
 	FHttpModule& Http = FHttpModule::Get();
@@ -38,6 +57,13 @@ TSharedRef<IHttpRequest, ESPMode::ThreadSafe> FPartiBackendClient::CreateLocalAw
 		}
 	}
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = Http.CreateRequest();
+	// Increment 182: attach the per-launch token only to
+	// loopback requests -- a user-typed non-loopback
+	// BackendUrl must never receive it.
+	if (bIsLoopback && HasBackendToken())
+	{
+		Req->SetHeader(TEXT("X-Parti-Token"), BackendTokenStorage());
+	}
 	Req->SetURL(Url);
 	Req->SetTimeout(30.0f);
 	return Req;

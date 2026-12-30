@@ -447,6 +447,15 @@ def main(argv=None) -> None:
     if args.serve is not None:
         srv = PartiLocalServer(port=args.serve)
         print(f"Parti local backend listening on http://127.0.0.1:{srv.port}")
+        if srv.auth_token_configured:
+            print("Backend auth: per-launch token required "
+                  "(X-Parti-Token); token value not printed.")
+        else:
+            print("Backend auth: NOT configured -- any local "
+                  "process can call this backend. Start it "
+                  "from the UE panel for a per-launch token, "
+                  "or set PARTI_BACKEND_TOKEN in the "
+                  "environment of both backend and client.")
         try:
             srv.serve_forever()
         except KeyboardInterrupt:
