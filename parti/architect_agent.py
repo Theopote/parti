@@ -51,7 +51,8 @@ from .iteration_context import (iteration_brief,
 from .gene_expression import (gene_deepening_self_report_receipt,
                               partial_gene_expression_receipt,
                               self_report_scene_diff_receipt)
-from .style_genes import STYLE_GENE_SETS, genes_for_style
+from .style_genes import (STYLE_GENE_SETS, gene_index_line,
+                          genes_for_style)
 from .typology import TYPOLOGIES, solve_typology
 
 MAX_SNAPSHOTS = 50
@@ -929,11 +930,48 @@ def _parti_decision_context(decision) -> str:
     """Catalogue + prior for the LLM style/typology decision
     (increment 169). Style lines carry the gene-set name so the
     choice is informed by cultural knowledge on record, not a
-    bare id list; typologies are the solver's known set."""
+    bare id list; typologies are the solver's known set.
+
+    Increment 176: each style line also carries the compact
+    culture-gene index (gene names with dimension/engine
+    capability). Before this, a model that overruled the keyword
+    prior chose a style whose genes it had never seen in any
+    form -- only the prior style's full gene brief was in the
+    call. The index informs the choice (including which genes
+    are engine ``gap``s) without pretending to be the full
+    brief: principle/guidance/taboos for a newly chosen style
+    are still not in this call, and the receipt says so."""
     rec = decision.style_typology_decision or {}
-    lines = ["Styles (style_id: gene set):"]
+    lines = ["Styles (style_id: gene set; compact culture-gene "
+             "index name[dimension/capability] -- index only, "
+             "not the full gene brief; capability gap means the "
+             "engine cannot express that gene yet):"]
+    indexed_styles = []
     for sid in sorted(PRESETS):
-        lines.append(f"- {sid}: {STYLE_GENE_SETS.get(sid, 'no gene set yet')}")
+        index = gene_index_line(sid)
+        if index is None:
+            lines.append(f"- {sid}: no gene set yet")
+        else:
+            indexed_styles.append(sid)
+            lines.append(
+                f"- {sid}: {STYLE_GENE_SETS[sid]}; {index}")
+    if decision.style_typology_decision is not None:
+        # Receipt for what the chooser actually saw; the caller
+        # marks consumed_by_fallback=False if the call fails.
+        decision.style_typology_decision["gene_index"] = {
+            "supplied_to_llm_prompt": True,
+            "basis": "compact_gene_index_only_not_full_brief",
+            "styles_indexed": indexed_styles,
+            "styles_without_gene_set": [
+                sid for sid in sorted(PRESETS)
+                if sid not in indexed_styles],
+            "chars": sum(len(line) for line in lines),
+            "note": ("full gene brief supplied only for the "
+                     "prior style; a newly chosen style's "
+                     "principle/guidance/taboos were not in "
+                     "this call and gene self-reports for it "
+                     "are not credited"),
+        }
     lines.append("Typologies: " + ", ".join(sorted(TYPOLOGIES)))
     lines.append(
         "Keyword prior (check only, disagree by name in your "
@@ -1769,11 +1807,14 @@ class ArchitectSession:
                             decision.gene_selection[
                                 "consumed_for_final_style"] = False
                         _gap = (
-                            "style genes: context supplied was "
+                            "style genes: full brief supplied was "
                             f"for prior style {_prior_style_id!r}; "
                             "LLM chose style "
-                            f"{decision.style_id!r} whose genes "
-                            "were not supplied in this call -- "
+                            f"{decision.style_id!r} -- only its "
+                            "compact gene index (names/dimension/"
+                            "capability, increment 176) was in "
+                            "this call, its full genes were not "
+                            "supplied in this call -- "
                             "gene self-reports not credited, "
                             "next round supplies the chosen "
                             "style's genes")
@@ -1869,6 +1910,16 @@ class ArchitectSession:
                             "supplied to the attempted LLM call "
                             "only; the rule-planner fallback "
                             "did not consume it")
+                    _gene_index = (
+                        decision.style_typology_decision or {}
+                    ).get("gene_index")
+                    if _gene_index is not None:
+                        _gene_index["consumed_by_fallback"] = False
+                        decision.assumptions.append(
+                            "style gene index: supplied to the "
+                            "attempted LLM call only; the "
+                            "rule-planner fallback did not "
+                            "consume it")
 
             if prog is None:
                 prog = _example_program(decision)

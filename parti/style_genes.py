@@ -108,6 +108,25 @@ def gene_brief_for_style(style_id: str, max_chars: int = 6000):
         STYLE_GENE_SETS[style_id]
 
 
+def gene_index_line(style_id: str):
+    """Compact one-line index of a style's culture genes
+    (increment 176): every gene's name with its dimension and
+    engine capability, or None when the style has no gene set.
+
+    This is an index for choosing between styles, not the genes
+    themselves: principle/guidance/taboos stay in ``gene_brief``
+    for the one style actually supplied in full. A ``gap`` marker
+    here warns the chooser before it leans on knowledge the
+    engine cannot express; it never substitutes for the brief.
+    """
+    genes = genes_for_style(style_id)
+    if genes is None:
+        return None
+    return "; ".join(
+        f"{g.name_zh}[{g.dimension}/{g.capability}]"
+        for g in genes)
+
+
 
 def validate_genes(genes) -> list:
     """Structural honesty checks; returns error strings (empty=ok)."""

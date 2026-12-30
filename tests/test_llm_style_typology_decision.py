@@ -12,8 +12,10 @@ from unittest import mock
 
 from parti import architect_agent as agent
 from parti.architect_agent import ArchitectSession, DesignBrief
-from parti.llm import (PartiDecisionChoice, ProgramParseError,
-                       build_messages, parse_program_json)
+from parti.llm import (LlmTransportError, PartiDecisionChoice,
+                       ProgramParseError, build_messages,
+                       parse_program_json)
+from parti.style_genes import gene_index_line, genes_for_style
 
 PROGRAM = {
     "building_type": "small_office",
@@ -170,6 +172,71 @@ class LlmStyleTypologyDecisionTests(unittest.TestCase):
         self.assertTrue(rec["llm_decision_errors"])
         self.assertTrue(any("malformed" in a
                             for a in r.decision.assumptions))
+
+    def test_gene_index_supplied_for_all_styles_named(self):
+        # Increment 176: the chooser sees every style's compact
+        # gene index (name/dimension/capability), not only the
+        # prior style's full brief -- and the receipt names it
+        # index-only, never the full brief.
+        captured = {}
+
+        def _translate(prompt, **kw):
+            captured["ctx"] = kw["parti_decision_context"]
+            t = parse_program_json(json.dumps(PROGRAM))
+            return type(t)(
+                program=t.program,
+                capability_gaps=t.capability_gaps,
+                parti_decision=PartiDecisionChoice(
+                    "high_tech", "podium_tower", "理由"))
+
+        with mock.patch.object(agent, "translate_description",
+                               _translate):
+            r = ArchitectSession().design(
+                DesignBrief(prompt="高技派办公塔楼", use_llm=True))
+        ctx = captured["ctx"]
+        for gene in genes_for_style("high_tech"):
+            self.assertIn(
+                f"{gene.name_zh}[{gene.dimension}/"
+                f"{gene.capability}]", ctx)
+        self.assertIn("index only, not the full gene brief", ctx)
+        self.assertIn("- plain: no gene set yet", ctx)
+        rec = r.decision.style_typology_decision
+        index = rec["gene_index"]
+        self.assertTrue(index["supplied_to_llm_prompt"])
+        self.assertEqual(
+            index["basis"],
+            "compact_gene_index_only_not_full_brief")
+        self.assertEqual(len(index["styles_indexed"]), 12)
+        self.assertEqual(index["styles_without_gene_set"],
+                         ["plain"])
+        self.assertGreater(index["chars"], 0)
+        # Style changed: index seen, full genes still named as
+        # not supplied, self-reports still not credited.
+        self.assertTrue(any(
+            "compact gene index" in a
+            and "full genes were not supplied" in a
+            and "not credited" in a
+            for a in r.decision.assumptions))
+
+    def test_gene_index_line_none_without_gene_set(self):
+        self.assertIsNone(gene_index_line("plain"))
+        self.assertIsNone(gene_index_line("no_such_style"))
+        line = gene_index_line("neo_chinese")
+        self.assertEqual(line.count(";"), 11)
+
+    def test_gene_index_receipt_not_consumed_by_fallback(self):
+        def _translate(prompt, **kw):
+            raise LlmTransportError("connection dropped")
+
+        with mock.patch.object(agent, "translate_description",
+                               _translate):
+            r = ArchitectSession().design(
+                DesignBrief(prompt="办公楼", use_llm=True))
+        index = r.decision.style_typology_decision["gene_index"]
+        self.assertFalse(index["consumed_by_fallback"])
+        self.assertTrue(any(
+            "style gene index: supplied to the attempted LLM "
+            "call only" in a for a in r.decision.assumptions))
 
 
 if __name__ == "__main__":
