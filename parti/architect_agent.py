@@ -1567,11 +1567,22 @@ class ArchitectSession:
                 for b in composition.buildings:
                     if b.style_id == decision.style_id:
                         b_context = style_context
+                        # Increment 180: the partial genes this
+                        # building's bespoke call actually saw
+                        # (empty when no gene brief was supplied,
+                        # never None-as-unknown: the caller knows).
+                        b_supplied_partial_ids = (
+                            list(_supplied_partial_ids or [])
+                            if b_context is not None else [])
                     else:
                         b_sel = select_genes_for_intent(
                             b.style_id, brief.prompt)
                         b_context = (b_sel.brief
                                      if b_sel is not None else None)
+                        b_supplied_partial_ids = (
+                            [g.id for g in b_sel.selected
+                             if g.capability == "partial"]
+                            if b_sel is not None else [])
                     try:
                         translation = translate_description(
                             bespoke_building_brief(
@@ -1613,6 +1624,120 @@ class ArchitectSession:
                             scope=b.name, text=detail)
                     reports = getattr(
                         translation, "gene_deepening_reports", ())
+                    # Increment 180: disposition of bespoke gene
+                    # self-reports. Until now only their count
+                    # survived (gene_deepening_reports_
+                    # uncredited): the claim text, which gene,
+                    # and whether it was even a supplied partial
+                    # gene were dropped, so a report naming a
+                    # gap gene or a gene this building's call
+                    # never saw vanished silently -- the same
+                    # burial increment 179 fixed for
+                    # parti_decision. Classify with the same
+                    # receipt the single-building/composition
+                    # channels use, against the partial set this
+                    # building's call was actually supplied and
+                    # the program it actually output; keep the
+                    # reports verbatim in the row, name invalid
+                    # ones per building in assumptions, and keep
+                    # them uncredited (the composition channel
+                    # remains the credited one -- a supplied-
+                    # partial claim here is presented, not
+                    # scored, and never upgrades capability).
+                    try:
+                        _gene_receipt = (
+                            gene_deepening_self_report_receipt(
+                                b.style_id, list(reports or ()),
+                                consulted=True,
+                                basis=(
+                                    "bespoke_gene_deepening_"
+                                    "reports_checked_against_"
+                                    "supplied_partial_genes_"
+                                    "uncredited"),
+                                supplied_partial_ids=(
+                                    b_supplied_partial_ids),
+                                program_room_ids=[
+                                    r.id for r in prog.rooms],
+                                program_adjacencies={
+                                    r.id: list(r.adjacent_to)
+                                    for r in prog.rooms},
+                                program_daylight={
+                                    r.id: r.needs_daylight
+                                    for r in prog.rooms},
+                                program_areas={
+                                    r.id: r.target_area_m2
+                                    for r in prog.rooms},
+                                program_floors={
+                                    r.id: r.floor
+                                    for r in prog.rooms},
+                                program_entrance_edge=(
+                                    prog.site.entrance_edge),
+                                program_site={
+                                    "width_m": prog.site.width_m,
+                                    "depth_m": prog.site.depth_m,
+                                    "max_floors":
+                                        prog.site.max_floors}))
+                        _gene_rows = []
+                        for _row in _gene_receipt["reports"]:
+                            _status = _row["status"]
+                            if _status == "self_reported":
+                                _status = (
+                                    "supplied_partial_uncredited")
+                            _gene_rows.append({
+                                "gene_id": _row["gene_id"],
+                                "status": _status,
+                                "deepening": _row["deepening"],
+                                "program_evidence":
+                                    _row["program_evidence"],
+                                "reason": _row["reason"],
+                                "evidence_check_statuses": {
+                                    _k: _row[_k]["status"]
+                                    for _k in _row
+                                    if _k.startswith(
+                                        "evidence_")
+                                    and _k.endswith("_check")
+                                    and isinstance(
+                                        _row[_k], dict)},
+                            })
+                            if _status.startswith("invalid_"):
+                                decision.assumptions.append(
+                                    f"bespoke gene self-report: "
+                                    f"{b.name} reported gene "
+                                    f"{_row['gene_id']!r} "
+                                    f"({_status}: "
+                                    f"{_row['reason']}); claim "
+                                    f"recorded in decision."
+                                    f"masterplan_building_"
+                                    f"programs, not credited")
+                        _gene_disposition = {
+                            "basis": _gene_receipt["basis"],
+                            "style_id": b.style_id,
+                            "supplied_partial_ids":
+                                b_supplied_partial_ids,
+                            "reports": _gene_rows,
+                        }
+                    except ValueError as _gene_exc:
+                        # Duplicate/malformed reports from a
+                        # transport that bypassed the strict
+                        # parser: name, never crash the design
+                        # or silently drop the channel.
+                        _gene_disposition = {
+                            "basis": (
+                                "bespoke_gene_deepening_"
+                                "reports_malformed_named_"
+                                "uncredited"),
+                            "style_id": b.style_id,
+                            "supplied_partial_ids":
+                                b_supplied_partial_ids,
+                            "reports": [],
+                            "error": str(_gene_exc),
+                        }
+                        decision.assumptions.append(
+                            f"bespoke gene self-report: {b.name} "
+                            f"returned malformed "
+                            f"gene_deepening_reports "
+                            f"({_gene_exc}); bespoke program "
+                            f"kept, no report credited")
                     # Increment 179: disposition of a bespoke
                     # parti_decision against the composition
                     # decision. Until now the choice/errors sat
@@ -1705,6 +1830,12 @@ class ArchitectSession:
                         # 139, is the credited one).
                         "gene_deepening_reports_uncredited":
                             len(reports),
+                        # Increment 180: verbatim reports with
+                        # per-report disposition (see above);
+                        # the count field above stays for
+                        # receipt readers that only tally.
+                        "gene_report_disposition":
+                            _gene_disposition,
                         # Increment 169: composition already
                         # decided this building's style/typology;
                         # a bespoke parti_decision is recorded
@@ -1732,6 +1863,25 @@ class ArchitectSession:
                         _disp_counts[_disp["status"]] = (
                             _disp_counts.get(_disp["status"], 0)
                             + 1)
+                # Increment 180: gene-report disposition counts
+                # across landed bespoke rows (template-fallback
+                # rows excluded, same reasoning as above);
+                # malformed channels count once per building.
+                _gene_counts = {}
+                for _row in program_rows:
+                    _gdisp = _row.get("gene_report_disposition")
+                    if _gdisp is None:
+                        continue
+                    if "error" in _gdisp:
+                        _gene_counts[
+                            "malformed_named_uncredited"] = (
+                            _gene_counts.get(
+                                "malformed_named_uncredited",
+                                0) + 1)
+                    for _grep in _gdisp["reports"]:
+                        _gene_counts[_grep["status"]] = (
+                            _gene_counts.get(
+                                _grep["status"], 0) + 1)
                 decision.masterplan_building_programs = {
                     "schema":
                         "parti-masterplan-building-programs-v1",
@@ -1751,6 +1901,20 @@ class ArchitectSession:
                         "agreement and instructed omission "
                         "counted here only; template-fallback "
                         "rows excluded"),
+                    "gene_report_disposition_counts":
+                        _gene_counts,
+                    "gene_report_disposition_basis": (
+                        "bespoke gene_deepening_reports "
+                        "classified per building against the "
+                        "partial genes that building's call was "
+                        "supplied and the program it output; "
+                        "supplied-partial claims presented "
+                        "uncredited (composition channel is the "
+                        "credited one), invalid reports named "
+                        "per building in assumptions, verbatim "
+                        "claims in each row's "
+                        "gene_report_disposition; "
+                        "template-fallback rows excluded"),
                     "buildings": program_rows,
                 }
                 _agreed = _disp_counts.get(
@@ -1763,6 +1927,17 @@ class ArchitectSession:
                         f"style/typology; recorded not applied "
                         f"in decision."
                         f"masterplan_building_programs")
+                _gene_ok = _gene_counts.get(
+                    "supplied_partial_uncredited", 0)
+                if _gene_ok:
+                    decision.assumptions.append(
+                        f"bespoke gene self-report: {_gene_ok} "
+                        f"report(s) named a partial gene "
+                        f"supplied to that building's call; "
+                        f"claims presented uncredited in "
+                        f"decision.masterplan_building_"
+                        f"programs (composition channel remains "
+                        f"the credited one)")
                 decision.assumptions.append(
                     f"masterplan composition: LLM-planned "
                     f"{len(composition.buildings)} building(s) "

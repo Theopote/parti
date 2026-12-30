@@ -11,7 +11,8 @@ from unittest import mock
 
 import parti.architect_agent as agent
 from parti.architect_agent import ArchitectSession, DesignBrief
-from parti.llm import (LlmConfig, LlmConfigError, LlmTransportError,
+from parti.llm import (GeneDeepeningReport, LlmConfig,
+                       LlmConfigError, LlmTransportError,
                        PartiDecisionChoice, ProgramTranslation)
 from parti.site import NeighborBuilding, Setbacks, SiteContext
 from parti.masterplan import solve_masterplan
@@ -705,6 +706,103 @@ class BespokePartiDecisionDispositionTests(unittest.TestCase):
             {"not_returned": 3})
         joined = "\n".join(r.decision.assumptions)
         self.assertNotIn("bespoke parti_decision", joined)
+
+
+class BespokeGeneReportDispositionTests(unittest.TestCase):
+    """Increment 180: bespoke gene self-reports were counted
+    only -- claim text and validity dropped. Now classified per
+    building against the supplied partial set, verbatim in the
+    row, invalid named in assumptions, still uncredited."""
+
+    def _run(self, translations):
+        comp = parse_masterplan_json(json.dumps(_GOOD))
+        seq = iter(translations)
+        with mock.patch.object(
+                agent, "translate_masterplan_description",
+                return_value=comp), \
+                mock.patch.object(
+                    agent, "translate_description",
+                    side_effect=lambda *a, **k: next(seq)):
+            return ArchitectSession("mp-gene-disp").design(
+                DesignBrief(
+                    prompt="新中式建筑群", use_llm=True,
+                    site_width_m=48.0, site_depth_m=42.0))
+
+    def test_supplied_gap_and_not_supplied_named(self):
+        # neo_chinese supplied partial subset for this brief
+        # includes roof_hierarchy; painting_caisson is gap;
+        # axis_courtyard is partial but not in the subset.
+        r = self._run([
+            ProgramTranslation(house(), [], gene_deepening_reports=(
+                GeneDeepeningReport(
+                    "roof_hierarchy", "stepped roof tiers",
+                    "room:living carries the main tier"),)),
+            ProgramTranslation(house(), [], gene_deepening_reports=(
+                GeneDeepeningReport(
+                    "painting_caisson", "painted ceiling",
+                    "room:living"),)),
+            ProgramTranslation(house(), [], gene_deepening_reports=(
+                GeneDeepeningReport(
+                    "axis_courtyard", "axial court",
+                    "room:entry"),)),
+        ])
+        receipt = r.decision.masterplan_building_programs
+        rows = {row["name"]: row for row in receipt["buildings"]}
+        main = rows["Main Hall"]["gene_report_disposition"]
+        self.assertIn("roof_hierarchy",
+                      main["supplied_partial_ids"])
+        self.assertEqual(main["reports"][0]["status"],
+                         "supplied_partial_uncredited")
+        self.assertEqual(main["reports"][0]["deepening"],
+                         "stepped roof tiers")
+        self.assertIn(
+            "evidence_room_check",
+            main["reports"][0]["evidence_check_statuses"])
+        self.assertEqual(
+            rows["West Pavilion"]["gene_report_disposition"]
+            ["reports"][0]["status"], "invalid_not_partial")
+        self.assertEqual(
+            rows["South Gatehouse"]["gene_report_disposition"]
+            ["reports"][0]["status"], "invalid_not_supplied")
+        self.assertEqual(
+            receipt["gene_report_disposition_counts"], {
+                "supplied_partial_uncredited": 1,
+                "invalid_not_partial": 1,
+                "invalid_not_supplied": 1})
+        joined = "\n".join(r.decision.assumptions)
+        self.assertIn("West Pavilion reported gene "
+                      "'painting_caisson'", joined)
+        self.assertIn("South Gatehouse reported gene "
+                      "'axis_courtyard'", joined)
+        self.assertIn("1 report(s) named a partial gene "
+                      "supplied", joined)
+        # Count field retained for tally-only readers.
+        self.assertEqual(
+            rows["Main Hall"]
+            ["gene_deepening_reports_uncredited"], 1)
+
+    def test_duplicate_reports_malformed_named_not_crash(self):
+        dup = GeneDeepeningReport(
+            "roof_hierarchy", "tiers", "room:living")
+        r = self._run([
+            ProgramTranslation(
+                house(), [], gene_deepening_reports=(dup, dup)),
+            (house(), []), (house(), []),
+        ])
+        receipt = r.decision.masterplan_building_programs
+        rows = {row["name"]: row for row in receipt["buildings"]}
+        main = rows["Main Hall"]["gene_report_disposition"]
+        self.assertIn("duplicate", main["error"])
+        self.assertEqual(main["reports"], [])
+        self.assertEqual(
+            receipt["gene_report_disposition_counts"],
+            {"malformed_named_uncredited": 1})
+        joined = "\n".join(r.decision.assumptions)
+        self.assertIn("Main Hall returned malformed "
+                      "gene_deepening_reports", joined)
+        # Bespoke program kept despite the malformed channel.
+        self.assertEqual(rows["Main Hall"]["source"],
+                         "llm_bespoke")
 
 
 if __name__ == "__main__":
