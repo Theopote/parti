@@ -24,7 +24,9 @@ skeleton.md, twelfth concept):
 from __future__ import annotations
 
 import copy
+import threading
 from dataclasses import dataclass, field
+from functools import wraps
 
 from .tools import (PATCHABLE_PATHS, PROTOCOL_VERSION, ToolSession,
                     _dna_to_dict, execute_tool)
@@ -52,6 +54,18 @@ class _SessionState:
     evicted_versions: list = field(default_factory=list)
 
 
+def _serialized_by_instance_lock(fn):
+    """Increment 184: /v1/command handler threads share one
+    Backend; serialize register/handle so session creation and
+    tool-call state transitions cannot interleave. RLock because
+    handle() may register a session internally."""
+    @wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return fn(self, *args, **kwargs)
+    return wrapper
+
+
 class Backend:
     """Envelope-in, envelope-out state machine. Transport (HTTP
     first, WebSocket signalling later) is a wrapper, not the design."""
@@ -59,7 +73,9 @@ class Backend:
     def __init__(self, allow_mock_agent: bool = False):
         self.sessions = {}
         self.allow_mock_agent = allow_mock_agent
+        self._lock = threading.RLock()
 
+    @_serialized_by_instance_lock
     def register_session(self, session_id: str,
                          tool_session: ToolSession) -> None:
         if not isinstance(session_id, str) or not session_id.strip():
@@ -88,6 +104,7 @@ class Backend:
         "critique_views_ready": {"session_id", "paths"},
     }
 
+    @_serialized_by_instance_lock
     def handle(self, msg: dict) -> dict:
         if not isinstance(msg, dict):
             return {"msg_id": "", "type": "RESPONSE", "action": "",

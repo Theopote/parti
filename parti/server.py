@@ -1702,11 +1702,22 @@ def handle_drawing_pack_request(body: dict) -> dict:
 def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None,
                  auth_token: Optional[str] = None):
     sessions = architect_sessions if architect_sessions is not None else {}
+    # Increment 184 (architecture queue P1-1): handler threads
+    # race on first use of a session id; without this lock two
+    # threads could each create a session for the same id and
+    # one would silently overwrite the other's locks/history.
+    # The lock guards only the table lookup/creation — session
+    # work itself serializes on the session's own RLock, so
+    # /health and other sessions are never blocked by a design.
+    sessions_lock = threading.Lock()
 
     def _get_session(sid: str) -> ArchitectSession:
-        if sid not in sessions:
-            sessions[sid] = ArchitectSession(session_id=sid)
-        return sessions[sid]
+        with sessions_lock:
+            sess = sessions.get(sid)
+            if sess is None:
+                sess = ArchitectSession(session_id=sid)
+                sessions[sid] = sess
+            return sess
 
     class PartiHandler(BaseHTTPRequestHandler):
         def _send_json(self, code: int, payload: Any) -> None:

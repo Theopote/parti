@@ -22,6 +22,8 @@ import copy
 import math
 import os
 import re
+import threading
+from functools import wraps
 from dataclasses import asdict, dataclass, field, replace
 from typing import Optional
 
@@ -58,6 +60,23 @@ from .typology import (TYPOLOGIES, solve_typology,
                        typology_catalogue)
 
 MAX_SNAPSHOTS = 50
+
+
+def _serialized_by_instance_lock(fn):
+    """Run a session method under the instance RLock (increment 184).
+
+    The local backend is a ThreadingHTTPServer: WP-6 live drag,
+    a panel design click and a critique-apply can hit the same
+    ArchitectSession concurrently, and version/snapshot/lock
+    mutation was unsynchronized. RLock (not Lock) because
+    design_candidates() and rollback() call design() internally.
+    Per-instance, so different sessions never block each other.
+    """
+    @wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return fn(self, *args, **kwargs)
+    return wrapper
 
 
 _PROVIDER_DEFAULTS = {
@@ -175,6 +194,14 @@ def configure_llm_settings(
                 f"{provider} {resolved_url}) without a new key; "
                 "the old key is never sent to a new endpoint")
 
+    # Increment 184: settings live in os.environ and a design on
+    # another handler thread reads them mid-flight. When a new
+    # key is supplied, drop the old key BEFORE switching
+    # provider/base_url, so no reader can pair the old key with
+    # the new endpoint; the brief keyless window falls back by
+    # name instead of sending a key to the wrong endpoint.
+    if api_key is not None:
+        os.environ.pop("PARTI_LLM_API_KEY", None)
     os.environ["PARTI_LLM_PROVIDER"] = provider
     os.environ["PARTI_LLM_BASE_URL"] = resolved_url
     os.environ["PARTI_LLM_MODEL"] = resolved_model
@@ -182,8 +209,6 @@ def configure_llm_settings(
         cleaned = api_key.strip()
         if cleaned:
             os.environ["PARTI_LLM_API_KEY"] = cleaned
-        else:
-            os.environ.pop("PARTI_LLM_API_KEY", None)
     return {**get_llm_settings_status(),
             "api_key_cleared_reason": cleared_reason}
 
@@ -1166,7 +1191,12 @@ class ArchitectSession:
         # selected round's decision record).
         self._last_candidate_comparison: Optional[dict] = None
         self._last_candidate_source_version: Optional[int] = None
+        # Increment 184 (architecture queue P1-1): serializes the
+        # public session methods below against concurrent HTTP
+        # handler threads sharing this session.
+        self._lock = threading.RLock()
 
+    @_serialized_by_instance_lock
     def lock(self, element_id: str, kind: str, pinned_value: str,
              reason: str = "user_locked") -> LockedElement:
         previous = self.locks.get(element_id)
@@ -1183,12 +1213,14 @@ class ArchitectSession:
         })
         return item
 
+    @_serialized_by_instance_lock
     def unlock(self, element_id: str) -> bool:
         removed = self.locks.pop(element_id, None) is not None
         if removed:
             self.design_log.append({"event": "unlock", "element_id": element_id})
         return removed
 
+    @_serialized_by_instance_lock
     def design(self, brief: DesignBrief,
                _rollback_of: Optional[DesignSnapshot] = None,
                _candidate_comparison: Optional[dict] = None,
@@ -3111,6 +3143,7 @@ class ArchitectSession:
             degradations=degs,
         )
 
+    @_serialized_by_instance_lock
     def design_candidates(self, brief: DesignBrief, count: int = 3,
                           selected_candidate_id: Optional[str] = None,
                           selection_reason: str = "") -> dict:
@@ -3375,6 +3408,7 @@ class ArchitectSession:
         return {"status": "selected", "comparison": comparison,
                 "result": result}
 
+    @_serialized_by_instance_lock
     def version_status(self, target_version: int) -> str:
         """'available' | 'evicted' | 'unknown' — a failed rollback must
         be able to say which, not just 'not found'."""
@@ -3384,6 +3418,7 @@ class ArchitectSession:
             return "evicted"
         return "unknown"
 
+    @_serialized_by_instance_lock
     def rollback(self, target_version: int) -> Optional[DesignResult]:
         for snap in self.snapshots:
             if snap.version == target_version:
