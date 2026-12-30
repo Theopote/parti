@@ -36,7 +36,7 @@ complex level, evidence citing the composition itself as
 checks them against the genes actually supplied and the
 composition actually output. Per-building bespoke reports
 remain counted, uncredited -- they answer a different prompt
-with a different supplied set. Increment 177: the composition
+with a different supplied set. Increment 178: the per-building typology choice likewise carries the typology catalogue (spatial idea, volumes, open space, engine limits from typology.py) instead of bare ids. Increment 177: the composition
 call chooses a style per building, but its prompt carried only
 the bare style-id list plus the resolved style's gene brief --
 the same blind spot increment 176 closed for the
@@ -61,7 +61,7 @@ from .llm import (CapabilityGap, LlmConfig, LlmTransportError,
 from .masterplan import MASTERPLAN_LAYOUTS, MasterplanSpec
 from .style import PRESETS
 from .style_genes import STYLE_GENE_SETS, gene_index_line
-from .typology import TYPOLOGIES
+from .typology import TYPOLOGIES, typology_catalogue
 
 # Interior program templates the LLM may assign per building in
 # step 1. Named stand-ins, not bespoke programs (see module doc).
@@ -303,7 +303,7 @@ buildings west to east behind it, shared rear garden.
 - hillside_cluster (1-8): contour terraces filled bottom row to \
 top row, two per row; the top row reads as principal.
 
-Typologies: __TYPOLOGIES__
+__TYPOLOGIES__
 __STYLES__
 Program templates (interior program stand-ins, not bespoke \
 programs -- if the brief needs a program none of these carries, \
@@ -402,7 +402,7 @@ def build_masterplan_messages(description: str, site_width_m: float,
     _checked_context("site_strategy_context", site_strategy_context)
     _checked_context("iteration_context", iteration_context)
     system = (MASTERPLAN_SYSTEM_PROMPT
-              .replace("__TYPOLOGIES__", ", ".join(TYPOLOGIES))
+              .replace("__TYPOLOGIES__", typology_catalogue()[0])
               .replace("__STYLES__", masterplan_style_catalogue()[0]))
     if style_context:
         system += ("\n\nStyle culture genes for the resolved style "

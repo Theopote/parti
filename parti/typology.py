@@ -42,6 +42,111 @@ TYPOLOGIES = (
     "stepped_terrace",
 )
 
+# Increment 178: catalogue knowledge for the LLM typology choice.
+# Until now both LLM calls that choose a typology (single-building
+# parti_decision, increment 169; masterplan composition) carried
+# only the bare id list, so the model chose a spatial parti from
+# the name alone -- the same blind spot increments 176/177 closed
+# for styles. Each entry states the spatial idea, the volumes and
+# open space the solver actually builds, and the engine limits
+# _generate_typology_massing enforces or names (tight-site
+# capability_gaps, forced extra storeys). Proportions are fixed
+# solver fractions, not LLM-controlled; the catalogue informs the
+# choice, it does not widen what the solver can build.
+TYPOLOGY_CATALOGUE = {
+    "bar": {
+        "spatial_idea": "single rectangular volume filling the site",
+        "volumes": "one main volume, all floors",
+        "open_space": "none -- no courtyard or terrace",
+        "engine_limits": "none named; the plain default parti",
+    },
+    "l_wing": {
+        "spatial_idea": "two perpendicular wings framing a corner "
+                        "courtyard",
+        "volumes": "north main bar (52% of depth) + west private "
+                   "wing (44% of width)",
+        "open_space": "south-east corner court",
+        "engine_limits": "court under 2.8m in either dimension is "
+                         "named too tight (capability_gap); wing "
+                         "proportions are fixed fractions",
+    },
+    "u_courtyard": {
+        "spatial_idea": "three wings embracing an open south "
+                        "courtyard",
+        "volumes": "north main hall + west private wing + east "
+                   "service wing (each 28% of width)",
+        "open_space": "south forecourt open to the street side",
+        "engine_limits": "courtyard under 3.0m wide or wings under "
+                         "2.8m deep named narrow and wings clamped "
+                         "(capability_gap)",
+    },
+    "o_courtyard": {
+        "spatial_idea": "four wings around an enclosed interior "
+                        "courtyard (siheyuan / perimeter block)",
+        "volumes": "north main + south entry wing (1 floor only) + "
+                   "west private / east service wings (one floor "
+                   "below the main cap)",
+        "open_space": "enclosed central courtyard, footprint has a "
+                      "real hole",
+        "engine_limits": "courtyard under 3.0x3.0m named small "
+                         "(capability_gap); needs a site large "
+                         "enough for four wings plus court",
+    },
+    "podium_tower": {
+        "spatial_idea": "wide lower podium with a setback upper "
+                        "tower and terrace",
+        "volumes": "1-floor podium over the full site + tower inset "
+                   "16% of width / 18% of depth above it",
+        "open_space": "south podium terrace at first-floor level",
+        "engine_limits": "needs >= 2 storeys; a 1-storey brief gets "
+                         "an added upper storey, named "
+                         "(capability_gap)",
+    },
+    "stepped_terrace": {
+        "spatial_idea": "volumes stepping back per storey for "
+                        "views and daylight",
+        "volumes": "one full-width tier per floor, each set back "
+                   "from the south edge",
+        "open_space": "a south terrace strip on every upper floor",
+        "engine_limits": "needs >= 2 storeys; a 1-storey brief is "
+                         "built as 2 tiers, named (capability_gap)",
+    },
+}
+
+
+def typology_catalogue():
+    """(catalogue_text, receipt) for an LLM typology choice
+    (increment 178): every typology with its spatial idea, the
+    volumes/open space the solver builds, and the engine limits
+    it enforces or names. Single source for the single-building
+    parti_decision context and the masterplan composition prompt,
+    so the two choosers cannot drift apart. The receipt names the
+    basis; proportions stay fixed solver fractions and tight-site
+    degradations stay solver-named after the choice."""
+    lines = ["Typologies (typology: spatial idea; volumes; open "
+             "space; engine limits -- proportions are fixed solver "
+             "fractions, not yours to set; a limit hit is named "
+             "as a capability_gap, never silently absorbed):"]
+    for tid in TYPOLOGIES:
+        entry = TYPOLOGY_CATALOGUE[tid]
+        lines.append(
+            f"- {tid}: {entry['spatial_idea']}; "
+            f"{entry['volumes']}; open space: "
+            f"{entry['open_space']}; limits: "
+            f"{entry['engine_limits']}")
+    text = "\n".join(lines)
+    receipt = {
+        "supplied_to_llm_prompt": True,
+        "basis": "spatial_idea_and_engine_limits_from_solver_code",
+        "typologies": list(TYPOLOGIES),
+        "chars": len(text),
+        "note": ("catalogue informs the choice only; wing "
+                 "proportions are fixed solver fractions and "
+                 "tight-site or forced-storey degradations are "
+                 "still named by the solver after the choice"),
+    }
+    return text, receipt
+
 _PUBLIC_USES = {
     RoomUse.ENTRY, RoomUse.LIVING, RoomUse.DINING,
     RoomUse.CAFE_SEATING, RoomUse.OFFICE, RoomUse.MEETING,

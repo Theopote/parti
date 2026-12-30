@@ -81,7 +81,8 @@ from .structure import (Bay, CantileverSpec, StructureColumn,
 from .typology import (TYPOLOGIES, CourtyardVoid, FootprintPolygon,
                        MassingVolume, TypologyMetrics, TypologyPlan,
                        generate_typology_massing, solve_typology,
-                       typology_candidates)
+                       typology_candidates,
+                       typology_catalogue)
 from .masterplan import (MASTERPLAN_LAYOUTS, BuildingSlot,
                          MasterplanMetrics, MasterplanResult,
                          MasterplanSpec, PublicSpace, TerrainGrid,

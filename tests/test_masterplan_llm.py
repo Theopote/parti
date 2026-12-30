@@ -14,6 +14,10 @@ from parti.architect_agent import ArchitectSession, DesignBrief
 from parti.llm import LlmConfig, LlmConfigError, LlmTransportError
 from parti.site import NeighborBuilding, Setbacks, SiteContext
 from parti.masterplan import solve_masterplan
+from parti.ir import Site
+from parti.typology import (TYPOLOGIES, TYPOLOGY_CATALOGUE,
+                            generate_typology_massing,
+                            typology_catalogue)
 from parti.examples import house
 from parti.masterplan_llm import (
     MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN, MasterplanParseError,
@@ -540,6 +544,74 @@ class StyleCatalogueTests(unittest.TestCase):
                       "\n".join(r2.decision.assumptions))
         # Fixed composition ran, named -- catalogue not credited.
         self.assertIsNone(r2.decision.masterplan_composition)
+
+
+class TypologyCatalogueTests(unittest.TestCase):
+    """Increment 178: per-building typology choice carried bare
+    ids only; the catalogue (spatial idea, volumes, open space,
+    engine limits) is one source shared with the single-building
+    decision, pinned against solver behaviour so it cannot drift
+    into claims the solver does not build."""
+
+    def setUp(self):
+        patcher = mock.patch.object(
+            agent, "translate_description",
+            return_value=(house(), []))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_catalogue_covers_every_typology(self):
+        self.assertEqual(set(TYPOLOGY_CATALOGUE), set(TYPOLOGIES))
+        text, receipt = typology_catalogue()
+        for tid in TYPOLOGIES:
+            self.assertIn(f"- {tid}:", text)
+        self.assertEqual(receipt["typologies"], list(TYPOLOGIES))
+        self.assertEqual(receipt["chars"], len(text))
+
+    def test_catalogue_limits_match_solver_behaviour(self):
+        # podium_tower / stepped_terrace claim >= 2 storeys: a
+        # 1-storey site must actually name that degradation.
+        for tid in ("podium_tower", "stepped_terrace"):
+            self.assertIn(">= 2 storeys",
+                          TYPOLOGY_CATALOGUE[tid]["engine_limits"])
+            _v, _c, _fp, degs = generate_typology_massing(
+                Site(30.0, 24.0, max_floors=1), tid)
+            self.assertTrue(any(
+                "needs >= 2 storeys" in d.detail for d in degs),
+                tid)
+        # o_courtyard claims a real footprint hole.
+        _v, courts, fp, _d = generate_typology_massing(
+            Site(36.0, 30.0, max_floors=2), "o_courtyard")
+        self.assertEqual(len(fp.holes_m), 1)
+        self.assertEqual(courts[0].kind, "interior_courtyard")
+
+    def test_prompt_and_receipt_and_fallback(self):
+        system = build_masterplan_messages(
+            "建筑群", 48.0, 42.0)[0]["content"]
+        self.assertIn("- u_courtyard: three wings embracing",
+                      system)
+        self.assertNotIn("Typologies: bar,", system)
+        comp = parse_masterplan_json(json.dumps(_GOOD))
+        with mock.patch.object(
+                agent, "translate_masterplan_description",
+                return_value=comp):
+            r = ArchitectSession("mp-typo-cat").design(DesignBrief(
+                prompt="新中式建筑群", use_llm=True,
+                site_width_m=48.0, site_depth_m=42.0))
+        cat = r.decision.masterplan_typology_catalogue
+        self.assertIsNotNone(cat)
+        self.assertNotIn("consumed_by_fallback", cat)
+        with mock.patch.object(
+                agent, "translate_masterplan_description",
+                side_effect=LlmTransportError("connection dropped")):
+            r2 = ArchitectSession("mp-typo-cat-fb").design(
+                DesignBrief(prompt="新中式建筑群", use_llm=True,
+                            site_width_m=48.0, site_depth_m=42.0))
+        cat2 = r2.decision.masterplan_typology_catalogue
+        self.assertIs(cat2["consumed_by_fallback"], False)
+        self.assertIn("typology catalogue: supplied to the "
+                      "attempted LLM masterplan call only",
+                      "\n".join(r2.decision.assumptions))
 
 
 if __name__ == "__main__":

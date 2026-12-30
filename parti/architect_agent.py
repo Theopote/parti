@@ -54,7 +54,8 @@ from .gene_expression import (gene_deepening_self_report_receipt,
                               self_report_scene_diff_receipt)
 from .style_genes import (STYLE_GENE_SETS, gene_index_line,
                           genes_for_style)
-from .typology import TYPOLOGIES, solve_typology
+from .typology import (TYPOLOGIES, solve_typology,
+                       typology_catalogue)
 
 MAX_SNAPSHOTS = 50
 
@@ -298,6 +299,12 @@ class PartiDecision:
     # no LLM composition was attempted; a fixed-composition
     # fallback marks consumed_by_fallback=False.
     masterplan_style_catalogue: Optional[dict] = None
+    # Increment 178: receipt for the typology catalogue put in
+    # the LLM composition prompt (spatial idea + engine limits
+    # per typology, see typology.typology_catalogue). None when
+    # no LLM composition was attempted; a fixed-composition
+    # fallback marks consumed_by_fallback=False.
+    masterplan_typology_catalogue: Optional[dict] = None
     # Increment 91: receipt for the site-strategy brief actually
     # put in the LLM prompt (strategy ids by status, chars,
     # entrance edge used and its source). None when the LLM was
@@ -979,7 +986,14 @@ def _parti_decision_context(decision) -> str:
                      "this call and gene self-reports for it "
                      "are not credited"),
         }
-    lines.append("Typologies: " + ", ".join(sorted(TYPOLOGIES)))
+    # Increment 178: typologies carry their spatial idea and
+    # engine limits, not bare ids (same catalogue the masterplan
+    # composition prompt uses).
+    _typology_text, _typology_receipt = typology_catalogue()
+    lines.append(_typology_text)
+    if decision.style_typology_decision is not None:
+        decision.style_typology_decision[
+            "typology_catalogue"] = _typology_receipt
     lines.append(
         "Keyword prior (check only, disagree by name in your "
         f"rationale when your judgement differs): style_id="
@@ -1441,6 +1455,18 @@ class ArchitectSession:
                     f"resolved style {decision.style_id!r}, "
                     "other assigned styles get their gene "
                     "subset in the bespoke call)")
+                # Increment 178: same for the typology
+                # catalogue in the composition prompt.
+                decision.masterplan_typology_catalogue = (
+                    typology_catalogue()[1])
+                decision.assumptions.append(
+                    "typology catalogue: spatial idea and "
+                    "engine limits for "
+                    f"{len(decision.masterplan_typology_catalogue['typologies'])} "
+                    "typologies supplied to the LLM masterplan "
+                    "prompt (proportions are fixed solver "
+                    "fractions; tight-site degradations stay "
+                    "solver-named)")
                 try:
                     composition = translate_masterplan_description(
                         brief.prompt, decision.site_width_m,
@@ -1489,6 +1515,14 @@ class ArchitectSession:
                             "LLM masterplan call only; the "
                             "fixed-composition fallback did not "
                             "consume it")
+                    if decision.masterplan_typology_catalogue is not None:
+                        decision.masterplan_typology_catalogue[
+                            "consumed_by_fallback"] = False
+                        decision.assumptions.append(
+                            "typology catalogue: supplied to the "
+                            "attempted LLM masterplan call only; "
+                            "the fixed-composition fallback did "
+                            "not consume it")
             if composition is not None:
                 _llm_consulted = True
                 # Increment 139: composition self-reports enter
@@ -1950,6 +1984,16 @@ class ArchitectSession:
                         _gene_index["consumed_by_fallback"] = False
                         decision.assumptions.append(
                             "style gene index: supplied to the "
+                            "attempted LLM call only; the "
+                            "rule-planner fallback did not "
+                            "consume it")
+                    _typology_cat = (
+                        decision.style_typology_decision or {}
+                    ).get("typology_catalogue")
+                    if _typology_cat is not None:
+                        _typology_cat["consumed_by_fallback"] = False
+                        decision.assumptions.append(
+                            "typology catalogue: supplied to the "
                             "attempted LLM call only; the "
                             "rule-planner fallback did not "
                             "consume it")

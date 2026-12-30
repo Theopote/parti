@@ -238,6 +238,51 @@ class LlmStyleTypologyDecisionTests(unittest.TestCase):
             "style gene index: supplied to the attempted LLM "
             "call only" in a for a in r.decision.assumptions))
 
+    def test_typology_catalogue_supplied_not_bare_ids(self):
+        # Increment 178: the typology choice carried only bare
+        # ids; now spatial idea + engine limits ride along, with
+        # a named receipt, and a failed call marks it not
+        # consumed by the fallback.
+        captured = {}
+
+        def _translate(prompt, **kw):
+            captured["ctx"] = kw["parti_decision_context"]
+            t = parse_program_json(json.dumps(PROGRAM))
+            return type(t)(
+                program=t.program,
+                capability_gaps=t.capability_gaps,
+                parti_decision=PartiDecisionChoice(
+                    "high_tech", "podium_tower", "理由"))
+
+        with mock.patch.object(agent, "translate_description",
+                               _translate):
+            r = ArchitectSession().design(
+                DesignBrief(prompt="高技派办公塔楼", use_llm=True))
+        ctx = captured["ctx"]
+        self.assertIn("- o_courtyard: four wings around an "
+                      "enclosed interior courtyard", ctx)
+        self.assertIn("needs >= 2 storeys", ctx)
+        self.assertIn("fixed solver fractions", ctx)
+        self.assertNotIn("Typologies: bar,", ctx)
+        cat = r.decision.style_typology_decision[
+            "typology_catalogue"]
+        self.assertEqual(
+            cat["basis"],
+            "spatial_idea_and_engine_limits_from_solver_code")
+        self.assertEqual(len(cat["typologies"]), 6)
+        self.assertNotIn("consumed_by_fallback", cat)
+        with mock.patch.object(
+                agent, "translate_description",
+                side_effect=LlmTransportError("connection dropped")):
+            r2 = ArchitectSession().design(
+                DesignBrief(prompt="高技派办公塔楼", use_llm=True))
+        cat2 = r2.decision.style_typology_decision[
+            "typology_catalogue"]
+        self.assertIs(cat2["consumed_by_fallback"], False)
+        self.assertTrue(any(
+            "typology catalogue: supplied to the attempted LLM "
+            "call only" in a for a in r2.decision.assumptions))
+
 
 if __name__ == "__main__":
     unittest.main()
