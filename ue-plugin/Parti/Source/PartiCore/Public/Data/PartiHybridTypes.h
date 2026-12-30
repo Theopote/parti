@@ -255,7 +255,7 @@ struct PARTICORE_API FPartiHybridScene
 	// Increment 120: style_id -> declared TectonicKit bindings.
 	// Empty for scenes from an older backend; the compiler then
 	// uses its semantic-name heuristic and names that fallback.
-	UPROPERTY(BlueprintReadOnly, Category = "Parti")
+	// Note: kept as C++-only field because UHT forbids nested containers (TMap<K, TArray<V>>).
 	TMap<FString, TArray<FPartiTectonicBinding>> TectonicKits;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Parti")

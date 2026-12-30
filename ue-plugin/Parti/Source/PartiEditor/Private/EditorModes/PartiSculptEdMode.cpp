@@ -95,7 +95,7 @@ void FPartiSculptEdMode::Render(const FSceneView* /*View*/,
 		Node->TryGetBoolField(TEXT("is_void"), bVoid);
 		const FLinearColor Color = bLocked
 			? FLinearColor::Red
-			: (bVoid ? FLinearColor::Magenta : FLinearColor::Cyan);
+			: (bVoid ? FLinearColor(1.0f, 0.0f, 1.0f) : FLinearColor(0.0f, 1.0f, 1.0f));
 		const TArray<TSharedPtr<FJsonValue>>* Handles = nullptr;
 		if (!Node->TryGetArrayField(TEXT("handles"), Handles)
 			|| !Handles)
@@ -189,7 +189,7 @@ void FPartiSculptEdMode::DrawGhostBox(APartiBuildingActor* Actor,
 		{6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
 	const FLinearColor Color = bCollapse
 		? FLinearColor::Red
-		: (bDragVoid ? FLinearColor::Magenta : FLinearColor::Yellow);
+		: (bDragVoid ? FLinearColor(1.0f, 0.0f, 1.0f) : FLinearColor::Yellow);
 	for (const auto& Edge : Edges)
 	{
 		PDI->DrawLine(Corner[Edge[0]], Corner[Edge[1]], Color,
@@ -205,12 +205,16 @@ bool FPartiSculptEdMode::DeprojectMouse(
 	{
 		return false;
 	}
-	const FSceneView* View = ViewportClient->GetSceneView();
+	FSceneViewFamilyContext ViewFamily(FSceneViewFamily::ConstructionValues(
+		Viewport,
+		ViewportClient->GetScene(),
+		ViewportClient->EngineShowFlags));
+	const FSceneView* View = ViewportClient->CalcSceneView(&ViewFamily);
 	if (!View)
 	{
 		return false;
 	}
-	View->DeprojectScreenToWorld(
+	View->DeprojectFVector2D(
 		FVector2D(Viewport->GetMouseX(), Viewport->GetMouseY()),
 		OutOrigin, OutDirection);
 	return !OutDirection.IsNearlyZero();

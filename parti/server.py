@@ -1803,6 +1803,15 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
             rejection = (request_guard_rejection("POST", self.headers)
                          or token_rejection(self.headers, auth_token))
             if rejection is not None:
+                # Drain small unread POST bodies before closing so Windows
+                # TCP does not send RST (WinError 10053) before the client
+                # reads our 401/403/415 JSON receipt.
+                try:
+                    cl = int(self.headers.get("Content-Length", "0") or "0")
+                except ValueError:
+                    cl = 0
+                if 0 < cl <= 65536:
+                    self.rfile.read(cl)
                 self._send_json(rejection[0], {
                     "status": "rejected", "detail": rejection[1]})
                 return

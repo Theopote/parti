@@ -1,0 +1,31 @@
+Running AutomationTool...
+Using bundled DotNet SDK version: 10.0 win-x64
+Starting AutomationTool...
+Parsing command line: BuildPlugin -Plugin=D:\development\parti\ue-plugin\Parti\Parti.uplugin -Package=D:\development\parti\Saved\PartiPluginBuild -TargetPlatforms=Win64 -Rocket
+Initializing script modules...
+Total script module initialization time: 0.45 s.
+Using C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe
+Executing commands...
+Copying 34 file(s) using max 64 thread(s)
+Reading plugin from D:\development\parti\Saved\PartiPluginBuild\HostProject\Plugins\Parti\Parti.uplugin...
+Building plugin for host platforms: Win64
+Running: C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\ThirdParty\DotNet\10.0\win-x64\dotnet.exe "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" UnrealEditor Win64 Development -Project="D:\development\parti\Saved\PartiPluginBuild\HostProject\HostProject.uproject" -plugin="D:\development\parti\Saved\PartiPluginBuild\HostProject\Plugins\Parti\Parti.uplugin" -noubtmakefiles -manifest="D:\development\parti\Saved\PartiPluginBuild\HostProject\Saved\Manifest-UnrealEditor-Win64-Development.xml" -nohotreload -log="C:\Users\navib\AppData\Roaming\Unreal Engine\AutomationTool\Logs\C+Program+Files+Epic+Games+UE_5.8\UBA-UnrealEditor-Win64-Development.txt"
+Log file: C:\Users\navib\AppData\Roaming\Unreal Engine\AutomationTool\Logs\C+Program+Files+Epic+Games+UE_5.8\UBA-UnrealEditor-Win64-Development.txt
+Determining max actions to execute in parallel (16 physical cores, 24 logical cores)
+  Executing up to 16 processes, one per physical core
+UbaServer - Listening on 0.0.0.0:1345
+Creating makefile for UnrealEditor (no existing makefile)
+UHT compiled-in object format Default
+D:\development\parti\Saved\PartiPluginBuild\HostProject\Plugins\Parti\Source\PartiCore\Public\Data\PartiHybridTypes.h(259): Error: The type 'TArray<FPartiTectonicBinding>' can not be used as a value in a TMap
+Writing manifest to D:\development\parti\Saved\PartiPluginBuild\HostProject\Saved\Manifest-UnrealEditor-Win64-Development.xml
+Unhandled 1 aggregate exceptions
+
+Result: Failed (OtherCompilationError)
+Total execution time: 20.06 seconds
+Trace written to file C:\Users\navib\AppData\Local\UnrealBuildTool\Trace.uba with size 3.6kb
+Took 20.36s to run dotnet.exe, ExitCode=6
+UnrealBuildTool failed. See log for more details. (C:\Users\navib\AppData\Roaming\Unreal Engine\AutomationTool\Logs\C+Program+Files+Epic+Games+UE_5.8\UBA-UnrealEditor-Win64-Development.txt)
+AutomationTool executed for 0h 0m 21s
+AutomationTool exiting with ExitCode=6 (6)
+BUILD FAILED
+Running: C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\RunUAT.bat BuildPlugin -Plugin=D:\development\parti\ue-plugin\Parti\Parti.uplugin -Package=D:\development\parti\Saved\PartiPluginBuild -TargetPlatforms=Win64 -Rocket

@@ -19,6 +19,7 @@ public class PartiEditor : ModuleRules
 			"Slate",
 			"SlateCore",
 			"InputCore",
+			"EditorFramework",
 			"UnrealEd",
 			"LevelEditor",
 			"WorkspaceMenuStructure",

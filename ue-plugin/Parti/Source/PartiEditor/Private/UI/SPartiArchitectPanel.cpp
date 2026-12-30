@@ -20,6 +20,7 @@
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformProcess.h"
 #include "LevelEditorViewport.h"
+#include "Misc/Guid.h"
 #include "ScopedTransaction.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -1405,7 +1406,7 @@ FReply SPartiArchitectPanel::OnStartBackendClicked()
 	const FString BackendToken =
 		FGuid::NewGuid().ToString(EGuidFormats::Digits);
 	FPartiBackendClient::SetBackendToken(BackendToken);
-	FPlatformMisc::SetEnvironmentVariable(
+	FPlatformMisc::SetEnvironmentVar(
 		TEXT("PARTI_BACKEND_TOKEN"), *BackendToken);
 	FProcHandle Proc = FPlatformProcess::CreateProc(
 		TEXT("python"),
