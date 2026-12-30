@@ -79,6 +79,7 @@
 ### P2-2：合并 `parti/server.py` 路由分发与字段注册表
 - **现状核实**：`server.py` 目前维护长串 `if/elif` 分发链 + 独立的 `ENDPOINT_SCHEMAS` 字典，两处容易漂移。
 - **目标**：合并为纯标准库声明式路由表（`(method, path) -> RouteSpec(allowed_fields, compiles_scene, mapping_policy, handler)`），消除重复定义。
+- **进展（增量 195）**：第一步已落地——13 条纯 body 处理 POST 路由收进 `POST_BODY_ROUTES` 声明式表，`do_POST` 先查表；机检钉住表内路由与字段注册表一致、不得与 if/elif 双重分发。余项：需实例状态的路由（command/会话/LLM 设置/critique/plot polygon）与 GET 路由仍在 if/elif，待第二步收进同一 RouteSpec 形态。
 
 ### P2-3：统一 `Backend` 与 `ArchitectSession` 会话管理
 - **现状核实**：`Backend` 与 `ArchitectSession` 各自维护一套会话状态。

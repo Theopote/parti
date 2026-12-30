@@ -1699,6 +1699,34 @@ def handle_drawing_pack_request(body: dict) -> dict:
     return {"status": "ok", "drawing_pack": pack.to_dict()}
 
 
+# Declarative POST route table (increment 195, architecture
+# queue P2-2 step 1): routes whose whole dispatch is
+# "handler(body) -> JSON payload" live here, next to the
+# field registry above, instead of as if/elif branches in
+# do_POST -- adding such a route is now one table row plus
+# one registry row, and the test suite pins that the two
+# agree and that no route is dispatched both ways. Routes
+# that need handler-instance state (backend command,
+# architect sessions, LLM settings, critique confirmation
+# gate, plot polygon) stay in do_POST for now and are the
+# named remainder of P2-2, not silently half-migrated.
+POST_BODY_ROUTES = {
+    "/v1/compile": handle_compile_request,
+    "/v1/candidates": handle_candidates_request,
+    "/v1/masterplan": handle_masterplan_request,
+    "/v1/form/compile": handle_form_compile_request,
+    "/v1/form/sculpt": handle_form_sculpt_request,
+    "/v1/form/interior-fitout": handle_interior_fitout_request,
+    "/v1/cameras/plan": handle_camera_plan_request,
+    "/v1/import/external": handle_external_import_request,
+    "/v1/export/obj": handle_scene_export_request,
+    "/v1/export/drawings": handle_drawing_pack_request,
+    "/v1/eval/run": handle_eval_request,
+    "/v1/genes/select": handle_gene_select_request,
+    "/v1/site/strategy": handle_site_strategy_request,
+}
+
+
 def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None,
                  auth_token: Optional[str] = None):
     sessions = architect_sessions if architect_sessions is not None else {}
@@ -1859,40 +1887,11 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
             from urllib.parse import urlparse
             route = urlparse(self.path).path
             try:
-                if route == "/v1/compile":
-                    self._send_json(200, handle_compile_request(body))
-                elif route == "/v1/candidates":
-                    self._send_json(200, handle_candidates_request(body))
-                elif route == "/v1/masterplan":
-                    self._send_json(200, handle_masterplan_request(body))
-                elif route == "/v1/form/compile":
-                    self._send_json(200, handle_form_compile_request(body))
-                elif route == "/v1/form/sculpt":
-                    self._send_json(200, handle_form_sculpt_request(body))
-                elif route == "/v1/form/interior-fitout":
-                    self._send_json(
-                        200, handle_interior_fitout_request(body))
-                elif route == "/v1/cameras/plan":
-                    self._send_json(200, handle_camera_plan_request(body))
-                elif route == "/v1/import/external":
-                    self._send_json(
-                        200, handle_external_import_request(body))
-                elif route == "/v1/export/obj":
-                    self._send_json(
-                        200, handle_scene_export_request(body))
-                elif route == "/v1/export/drawings":
-                    self._send_json(
-                        200, handle_drawing_pack_request(body))
+                body_handler = POST_BODY_ROUTES.get(route)
+                if body_handler is not None:
+                    self._send_json(200, body_handler(body))
                 elif route == "/v1/command":
                     self._send_json(200, backend.handle(body))
-                elif route == "/v1/eval/run":
-                    self._send_json(200, handle_eval_request(body))
-                elif route == "/v1/genes/select":
-                    self._send_json(
-                        200, handle_gene_select_request(body))
-                elif route == "/v1/site/strategy":
-                    self._send_json(
-                        200, handle_site_strategy_request(body))
                 elif route == "/v1/design":
                     _reject_unknown_for(body, "/v1/design")
                     sess = _get_session(_session_id(body))

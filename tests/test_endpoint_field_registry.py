@@ -20,6 +20,7 @@ from pathlib import Path
 
 from parti.backend import Backend
 from parti.server import (ENDPOINT_FIELD_REGISTRY,
+                          POST_BODY_ROUTES,
                           NESTED_FIELD_REGISTRY,
                           PartiLocalServer,
                           endpoint_field_registry,
@@ -51,6 +52,9 @@ def _dispatch_routes():
                     and isinstance(sub.comparators[0],
                                    ast.Constant)):
                 routes.add((method, sub.comparators[0].value))
+    # Increment 195 (P2-2 step 1): pure body-handler POST
+    # routes dispatch through POST_BODY_ROUTES, not if/elif.
+    routes.update(("POST", route) for route in POST_BODY_ROUTES)
     return routes
 
 
@@ -60,6 +64,33 @@ class EndpointFieldRegistryTests(unittest.TestCase):
         self.assertTrue(dispatched)
         self.assertEqual(dispatched,
                          set(ENDPOINT_FIELD_REGISTRY))
+
+    def test_post_body_route_table_agrees_with_registry(self):
+        # Increment 195: table routes are registered POST
+        # routes with callable handlers, and none is also
+        # dispatched by an if/elif branch in do_POST (which
+        # would make one of the two definitions dead).
+        tree = ast.parse(SERVER_SRC.read_text(encoding="utf-8"))
+        branch_routes = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) \
+                    and node.name == "do_POST":
+                for sub in ast.walk(node):
+                    if (isinstance(sub, ast.Compare)
+                            and isinstance(sub.left, ast.Name)
+                            and sub.left.id == "route"
+                            and len(sub.comparators) == 1
+                            and isinstance(sub.comparators[0],
+                                           ast.Constant)):
+                        branch_routes.add(
+                            sub.comparators[0].value)
+        self.assertEqual(len(POST_BODY_ROUTES), 13)
+        self.assertFalse(set(POST_BODY_ROUTES) & branch_routes)
+        for route, handler in POST_BODY_ROUTES.items():
+            with self.subTest(route=route):
+                self.assertIn(("POST", route),
+                              ENDPOINT_FIELD_REGISTRY)
+                self.assertTrue(callable(handler))
 
     def test_no_handler_keeps_its_own_top_level_field_list(self):
         # Top-level body validation must go through the
