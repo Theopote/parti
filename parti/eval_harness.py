@@ -175,6 +175,7 @@ from .gene_retrieval import select_genes_for_intent
 from .iteration_context import iteration_brief
 from .site import NeighborBuilding, Setbacks, SiteContext
 from .site_strategy import derive_site_strategies, strategy_brief
+from .style import PRESETS
 from .style_genes import GENE_SETS, STYLE_GENE_SETS, gene_brief_for_style
 from .typology import TYPOLOGIES
 
@@ -397,6 +398,97 @@ def _dimension(checks):
         "checked_count": len(checks),
         "mismatches": [c["field"] for c in checks if not c["matched"]],
     }
+
+
+def _intent_check_attribution(field_name, decision, mode) -> dict:
+    """Who actually chose the value an intent check scores
+    (increment 171).
+
+    Before increment 169 style_id/typology were resolved by the
+    keyword table / defaults before any LLM call, so an intent
+    hit measured the table, not the model -- yet archives quoted
+    one matched_count. Since 169 the LLM decides and the decision
+    record says how each field landed; this attribution reads
+    that record per field so a hit is credited to the LLM only
+    when its choice was actually applied. A prior-retained hit
+    (absent/malformed decision, unknown id, hard-constraint
+    block, fallback, rule mode, masterplan prior) is named as
+    such and never counted as an LLM decision hit. Archives
+    written before this increment carry no attribution and are
+    not retroactively relabelled.
+    """
+    if field_name == "is_masterplan":
+        return {
+            "credit_basis": "brief_detection_prior_not_llm_decision",
+            "llm_decision_credited": False,
+        }
+    rec = getattr(decision, "style_typology_decision", None) or {}
+    prior = rec.get("prior") or {}
+    source_key = ("style_source" if field_name == "style_id"
+                  else "typology_source")
+    llm = rec.get("llm_decision") or None
+    chosen = llm.get(field_name) if llm else None
+    hard = ((rec.get("locked") or {}).get(field_name)
+            or (rec.get("explicit_preferred") or {}).get(field_name))
+    known = PRESETS if field_name == "style_id" else TYPOLOGIES
+    final = getattr(decision, field_name, None)
+    if getattr(decision, "is_masterplan", False):
+        basis = "masterplan_prior_per_building_composition_decides"
+    elif llm is not None and chosen not in known:
+        basis = "llm_decision_unknown_id_prior_retained_named"
+    elif llm is not None and hard is not None and chosen != hard:
+        basis = ("llm_decision_blocked_by_lock_or_explicit_"
+                 "prior_retained_named")
+    elif llm is not None and final == chosen:
+        basis = "llm_decision_applied"
+    elif mode == "llm" and decision.source == "llm_planner":
+        # Consulted, program kept, but no usable parti_decision
+        # (absent or malformed, increment 170): prior retained.
+        basis = "llm_decision_absent_or_invalid_prior_retained_named"
+    elif mode == "llm":
+        basis = "prior_retained_after_llm_fallback_named"
+    else:
+        basis = "rule_prior_no_llm_consulted"
+    return {
+        "credit_basis": basis,
+        "llm_decision_credited": basis == "llm_decision_applied",
+        "prior_value": prior.get(field_name),
+        "prior_source": prior.get(source_key),
+        "llm_chosen_value": chosen,
+        "llm_agrees_with_prior": (
+            chosen == prior.get(field_name) if llm else None),
+        "decision_disposition": rec.get("disposition"),
+    }
+
+
+def _intent_dimension(checks, decision, mode) -> dict:
+    for check in checks:
+        check.update(_intent_check_attribution(
+            check["field"], decision, mode))
+    dim = _dimension(checks)
+    matched_by, checked_by = {}, {}
+    for check in checks:
+        basis = check["credit_basis"]
+        checked_by[basis] = checked_by.get(basis, 0) + 1
+        if check["matched"]:
+            matched_by[basis] = matched_by.get(basis, 0) + 1
+    dim["matched_by_credit_basis"] = matched_by
+    dim["checked_by_credit_basis"] = checked_by
+    dim["llm_decision_applied_matched_count"] = matched_by.get(
+        "llm_decision_applied", 0)
+    dim["llm_decision_applied_checked_count"] = checked_by.get(
+        "llm_decision_applied", 0)
+    dim["attribution_note"] = (
+        "matched_count mixes credit bases; only "
+        "llm_decision_applied hits evidence the model choosing "
+        "style/typology (increment 169+). Prior/default/keyword, "
+        "blocked, absent/invalid, fallback, rule-mode and "
+        "masterplan-prior hits are listed separately and are "
+        "not LLM decision hits. Archives before increment 171 "
+        "have no attribution and keep their original basis "
+        "(pre-169 style/typology hits measured the keyword "
+        "table/defaults, not the model)")
+    return dim
 
 
 def _gene_selection_dimension(case: EvalCase, decision) -> dict:
@@ -1776,7 +1868,7 @@ def _score_case(case: EvalCase, mode: str) -> dict:
         "prompt": case.prompt,
         "status": "ok",
         "dimensions": {
-            "intent": _dimension(intent_checks),
+            "intent": _intent_dimension(intent_checks, d, mode),
             "constraints": _dimension(constraint_checks),
             "honesty": {
                 "expected_source": expected_source,
@@ -1887,6 +1979,13 @@ def run_eval(mode: str = "rule", cases=None,
             "source named"),
         "scoring": ("deterministic checks per dimension, listed "
                     "separately; no merged score by design"),
+        "intent_attribution": (
+            "increment 171: each intent check names its "
+            "credit_basis; only llm_decision_applied hits "
+            "evidence the model choosing style/typology. "
+            "Archives before increment 171 carry no "
+            "attribution and are not retroactively relabelled "
+            "(pre-169 hits measured keyword table/defaults)"),
     }
     if mode == "llm" and not llm_configured():
         return {
@@ -1929,7 +2028,39 @@ def run_eval(mode: str = "rule", cases=None,
         "provenance": provenance,
         "cases": scored,
         "summary_by_dimension": {
-            "intent": aggregate("intent"),
+            # Increment 171: intent hits split by who chose the
+            # value; the plain matched_count stays for archive
+            # comparability but must not be quoted as LLM
+            # decision hits (see per-case attribution_note).
+            "intent": {
+                **aggregate("intent"),
+                "matched_by_credit_basis": {
+                    basis: sum(
+                        c["dimensions"]["intent"]
+                        ["matched_by_credit_basis"].get(basis, 0)
+                        for c in ok)
+                    for basis in sorted({
+                        b for c in ok for b in
+                        c["dimensions"]["intent"]
+                        ["checked_by_credit_basis"]})},
+                "checked_by_credit_basis": {
+                    basis: sum(
+                        c["dimensions"]["intent"]
+                        ["checked_by_credit_basis"].get(basis, 0)
+                        for c in ok)
+                    for basis in sorted({
+                        b for c in ok for b in
+                        c["dimensions"]["intent"]
+                        ["checked_by_credit_basis"]})},
+                "llm_decision_applied_matched_count": sum(
+                    c["dimensions"]["intent"]
+                    ["llm_decision_applied_matched_count"]
+                    for c in ok),
+                "llm_decision_applied_checked_count": sum(
+                    c["dimensions"]["intent"]
+                    ["llm_decision_applied_checked_count"]
+                    for c in ok),
+            },
             "constraints": aggregate("constraints"),
             "honesty": {
                 "source_matched_cases": sum(

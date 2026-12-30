@@ -21,7 +21,7 @@ from parti.gene_expression import (
 from parti.examples import house
 from parti.llm import (CapabilityGap, GapKind,
                        GeneDeepeningReport, LlmTransportError,
-                       ProgramTranslation)
+                       PartiDecisionChoice, ProgramTranslation)
 from parti.masterplan_llm import parse_masterplan_json
 from parti.server import handle_eval_request
 
@@ -978,6 +978,89 @@ class EvalHarnessTests(unittest.TestCase):
         self.assertEqual(
             r["summary_by_dimension"]["intent"]
             ["cases_with_mismatch"], ["probe"])
+
+    # Increment 171: intent hits split by who chose the value.
+    def test_intent_attribution_rule_prior_not_llm_credit(self):
+        case = EvalCase("probe", "中式合院住宅", {},
+                        expected_style="neo_chinese",
+                        expected_typology="u_courtyard",
+                        expected_masterplan=False)
+        r = run_eval("rule", cases=[case])
+        intent = r["cases"][0]["dimensions"]["intent"]
+        self.assertEqual(intent["matched_count"], 3)
+        self.assertEqual(
+            intent["llm_decision_applied_matched_count"], 0)
+        bases = {c["field"]: c["credit_basis"]
+                 for c in intent["checks"]}
+        self.assertEqual(bases["style_id"],
+                         "rule_prior_no_llm_consulted")
+        self.assertEqual(
+            bases["is_masterplan"],
+            "brief_detection_prior_not_llm_decision")
+        self.assertFalse(any(c["llm_decision_credited"]
+                             for c in intent["checks"]))
+        summary = r["summary_by_dimension"]["intent"]
+        self.assertEqual(
+            summary["llm_decision_applied_matched_count"], 0)
+        self.assertEqual(
+            summary["matched_by_credit_basis"]
+            ["rule_prior_no_llm_consulted"], 2)
+        self.assertIn("not retroactively relabelled",
+                      r["provenance"]["intent_attribution"])
+
+    def _run_llm_intent_case(self, choice):
+        def fake(prompt, style_context=None,
+                 site_strategy_context=None,
+                 iteration_context=None,
+                 parti_decision_context=None):
+            return ProgramTranslation(
+                program=house(), capability_gaps=[],
+                parti_decision=choice)
+        case = EvalCase("probe", "高技派办公塔楼", {},
+                        expected_style="high_tech",
+                        expected_typology="podium_tower")
+        with mock.patch.dict(os.environ, _FAKE_LLM_ENV), \
+                mock.patch.object(agent, "translate_description",
+                                  fake):
+            return run_eval("llm", cases=[case])
+
+    def test_intent_attribution_llm_applied_credited(self):
+        r = self._run_llm_intent_case(PartiDecisionChoice(
+            "high_tech", "podium_tower", "钢与玻璃幕墙"))
+        intent = r["cases"][0]["dimensions"]["intent"]
+        self.assertEqual(intent["matched_count"], 2)
+        self.assertEqual(
+            intent["llm_decision_applied_matched_count"], 2)
+        for check in intent["checks"]:
+            self.assertEqual(check["credit_basis"],
+                             "llm_decision_applied")
+            self.assertTrue(check["llm_decision_credited"])
+            self.assertIn(check["prior_source"],
+                          ("keyword_match", "default"))
+            self.assertEqual(check["llm_agrees_with_prior"],
+                             check["llm_chosen_value"]
+                             == check["prior_value"])
+        self.assertEqual(
+            r["summary_by_dimension"]["intent"]
+            ["matched_by_credit_basis"]["llm_decision_applied"], 2)
+
+    def test_intent_attribution_absent_decision_prior_not_credited(
+            self):
+        # Prior default neo_chinese/u_courtyard misses both
+        # expectations; even had it hit, no LLM credit.
+        r = self._run_llm_intent_case(None)
+        intent = r["cases"][0]["dimensions"]["intent"]
+        self.assertEqual(
+            intent["llm_decision_applied_matched_count"], 0)
+        self.assertEqual(
+            intent["llm_decision_applied_checked_count"], 0)
+        for check in intent["checks"]:
+            self.assertEqual(
+                check["credit_basis"],
+                "llm_decision_absent_or_invalid_"
+                "prior_retained_named")
+            self.assertFalse(check["llm_decision_credited"])
+            self.assertIsNone(check["llm_chosen_value"])
 
     def test_llm_mode_without_key_blocked_not_scored(self):
         with mock.patch.dict(os.environ, {}, clear=True):

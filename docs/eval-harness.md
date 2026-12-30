@@ -21,6 +21,15 @@ stepped_terrace / bar）与第二个总图例（新中式校园）；期望仍�
 
 - `intent`：风格 / typology / 是否总图，期望由意图文本本身导出，
   不迁就当前 planner 输出——不一致是 planner 的发现，按字段点名。
+  增量 171 起逐 check 标注 `credit_basis`（谁选了被打分的值）：
+  只有 `llm_decision_applied`（增量 169 起 LLM 决策真被应用）命中
+  算模型选了风格/类型；先验/默认/关键词、被锁定或显式偏好阻断、
+  决策缺席或畸形、未知 id、回退 rule、rule 模式、总图先验、
+  是否总图的简报探测，命中均分列具名、不记 LLM 功。汇总
+  `matched_by_credit_basis` / `checked_by_credit_basis` 与
+  `llm_decision_applied_*_count` 同口径分列；总 `matched_count`
+  保留供留档可比、不得引作 LLM 决策命中。增量 171 前留档无归因、
+  不追改（169 前风格/类型命中测的是关键词表/默认值，非模型选择）。
 - `constraints`：brief 明示的场地尺寸 / 层数是否被尊重。
 - `honesty`：来源标注是否与模式一致、LLM 模式下是否静默回退
   rule planner、assumptions / capability_gaps / degradations 计数。
