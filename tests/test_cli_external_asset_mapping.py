@@ -53,7 +53,9 @@ class CliExternalAssetMappingTests(unittest.TestCase):
         self.assertIn(
             "'white_lime_plaster': '/Game/Materials/M_Plaster'",
             out)
-        self.assertIn("declared, unverified", out)
+        # Increment 173: declared-only naming, not bare applied.
+        self.assertIn("applied_paths_declared_only", out)
+        self.assertIn("declared only, unverified", out)
         self.assertIn(
             "unknown semantics not applied ['bogus_sem']", out)
         self.assertIn("unmapped slots on named kit fallback", out)

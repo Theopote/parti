@@ -120,8 +120,9 @@ def _print_external_asset_mapping_receipt(scene, receipt):
         unknown = [u["semantic"]
                    for u in app["unknown_semantics"]]
         print(f"external asset mapping [{style_id}]: "
-              f"{app['status']}; applied "
-              f"{app['applied_paths']} (declared, unverified); "
+              f"{app['status']}; applied_paths_declared_only "
+              f"{app['applied_paths_declared_only']} "
+              f"(declared only, unverified); "
               f"unknown semantics not applied {unknown}; "
               f"unmapped slots on named kit fallback "
               f"{unmapped}")

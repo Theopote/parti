@@ -311,3 +311,21 @@ UE 仍无路径可加载。本轮补消费一半：
   起始参数。
 - 边界不变：已应用只证声明进入载荷，资产存在/授权/
   Lumen 待 Navi 真机与自有库（清单第 7 项），真跑待 key。
+
+## 增量 173：declared_only 后缀（2026-12-30）
+
+Mlin 2026-12-29 审核建议：映射「已应用」只是用户声明，
+资产存在/授权/加载/Lumen 观感均未验证，字段名须带
+`declared_only` 后缀防误读。本轮改名：回执字段
+`applied_paths` → `applied_paths_declared_only`（回执
+schema `parti-external-asset-application-v1` → `v2`）、
+候选选定状态 `declared_applied_on_selection` →
+`declared_applied_on_selection_declared_only`（空映射同法）、
+零槽位状态 `no_external_applied_named_fallback` →
+`no_external_path_declared_named_fallback`；CLI 打印与
+degradation/not_claimed 文案同步。机检
+（`tests/test_declared_only_naming.py`）：回执三状态与
+源码字面量中裸 `applied`（无 `declared_only`/`not_applied`）
+即红。UE 侧不读该回执字段，无 C++ 改动。边界不变：
+改名只防误读，不产生验证；真实映射待 Navi 真机与自有库
+（清单第 7 项），真跑待 key。

@@ -71,7 +71,7 @@ class TestExternalAssetPlumbing(unittest.TestCase):
         self.assertTrue(kits_of(out))
         for entry in kits_of(out).values():
             receipt = entry["external_asset_application"]
-            self.assertEqual(receipt["applied_paths"], {})
+            self.assertEqual(receipt["applied_paths_declared_only"], {})
             for slot in entry["ue_mid_application"]["slots"]:
                 self.assertEqual(
                     slot["material_source"],

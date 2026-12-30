@@ -82,9 +82,9 @@ class TestExternalAssetApplication(unittest.TestCase):
         declared["oak"] = "C:/assets/oak"
         receipt, degs = external_asset_application_receipt(
             kit, declared)
-        self.assertNotIn("glass", receipt["applied_paths"])
+        self.assertNotIn("glass", receipt["applied_paths_declared_only"])
         self.assertNotIn("white_lime_plaster",
-                         receipt["applied_paths"])
+                         receipt["applied_paths_declared_only"])
         self.assertEqual(len(receipt["variant_conflicts"]), 1)
         self.assertEqual(
             [u["semantic"] for u in receipt["unknown_semantics"]],

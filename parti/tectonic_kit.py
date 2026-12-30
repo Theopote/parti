@@ -507,7 +507,7 @@ def tectonic_kits_for_dnas(dnas, external_asset_mapping=None
             receipt, ext_degs = \
                 external_asset_application_receipt(
                     kit, external_asset_mapping)
-            applied = receipt["applied_paths"]
+            applied = receipt["applied_paths_declared_only"]
             for binding in entry["bindings"]:
                 binding["external_asset_path"] = applied.get(
                     binding["semantic"])
@@ -955,7 +955,10 @@ def validate_external_asset_mapping(declared,
 # only well-formed, known, non-conflicting declared paths are
 # applied; everything else keeps the kit starting parameters
 # and is named per slot, never silently substituted. Applied
-# still means declared-unverified: existence, licence and Lumen
+# still means declared-unverified (increment 173 renames the
+# receipt field to applied_paths_declared_only, schema v2, so
+# the name itself cannot be read as verified): existence,
+# licence and Lumen
 # look are UE-machine facts (checklist section 7), and a UE
 # load failure must name its fallback there too.
 
@@ -1026,7 +1029,7 @@ def external_asset_application_receipt(kit, declared) -> tuple:
                 "capability_gap",
                 f"tectonic_kit:{kit.style_id}:{b.semantic}",
                 f"slot {b.slot} ({b.slot_name}, semantic "
-                f"{b.semantic!r}) has no applied external "
+                f"{b.semantic!r}) has no declared-only external "
                 "asset path; kit starting parameters travel "
                 "named as fallback, not as a mapped external "
                 "material"))
@@ -1060,12 +1063,12 @@ def external_asset_application_receipt(kit, declared) -> tuple:
     elif applied_slots:
         status = "partial_external_declared_named_fallback"
     else:
-        status = "no_external_applied_named_fallback"
+        status = "no_external_path_declared_named_fallback"
     receipt = {
-        "schema": "parti-external-asset-application-v1",
+        "schema": "parti-external-asset-application-v2",
         "kit_id": kit.kit_id, "style_id": kit.style_id,
         "status": status,
-        "applied_paths": applied,
+        "applied_paths_declared_only": applied,
         "slots": slots,
         "unknown_semantics": unknown,
         "malformed_paths": malformed,
@@ -1073,7 +1076,8 @@ def external_asset_application_receipt(kit, declared) -> tuple:
         "shared_path_reuse": reuse,
         "extra_declared_semantics_not_in_kit": extra,
         "not_claimed": (
-            "an applied path is user-declared and unverified: "
+            "a path in applied_paths_declared_only is "
+            "user-declared and unverified: "
             "it does not prove the asset exists in the UE "
             "project, is licensed, loads as a material, or "
             "looks right under Lumen; UE must name any load "

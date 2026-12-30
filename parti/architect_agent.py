@@ -2849,10 +2849,12 @@ class ArchitectSession:
             or "balanced")
         if _mapping is not None:
             mapping_receipt["status"] = (
-                "declared_applied_on_selection" if _mapping
-                else "declared_empty_applied_on_selection")
+                "declared_applied_on_selection_declared_only"
+                if _mapping
+                else "declared_empty_applied_on_selection_declared_only")
             mapping_receipt["note"] = (
-                "mapping applied to the selected build only; "
+                "mapping declared-only applied to the selected "
+                "build only; "
                 "per-slot outcome in the scene "
                 "external_asset_application receipt, assets "
                 "declared unverified")

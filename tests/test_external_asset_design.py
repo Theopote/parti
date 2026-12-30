@@ -160,7 +160,7 @@ class TestComparisonMappingReceipt(unittest.TestCase):
             selection_reason="test")
         receipt = out["comparison"]["external_asset_mapping"]
         self.assertEqual(receipt["status"],
-                         "declared_applied_on_selection")
+                         "declared_applied_on_selection_declared_only")
         recorded = out["result"].decision.candidate_comparison[
             "external_asset_mapping"]
         self.assertEqual(recorded, receipt)
@@ -182,7 +182,7 @@ class TestComparisonMappingReceipt(unittest.TestCase):
             selection_reason="test")
         self.assertEqual(
             out["comparison"]["external_asset_mapping"]["status"],
-            "declared_empty_applied_on_selection")
+            "declared_empty_applied_on_selection_declared_only")
 
 
 class TestCritiqueApplyMapping(unittest.TestCase):
