@@ -114,10 +114,10 @@ class CandidateSummaryTests(unittest.TestCase):
                 ValueError, "external_asset_mapping must be a dict"):
             build_deliberation_trace(d)
         bad = copy.deepcopy(comp)
-        bad["site_strategies"] = {"entries": "oops"}
+        bad["site_strategies"] = {"strategies": "oops"}
         d["candidate_comparison"] = bad
         with self.assertRaisesRegex(
-                ValueError, "site_strategies.entries must be a list"):
+                ValueError, r"site_strategies\.strategies must be a list"):
             build_deliberation_trace(d)
 
 

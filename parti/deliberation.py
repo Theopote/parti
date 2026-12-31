@@ -261,6 +261,80 @@ def _sketch_stage(d, prompt):
     })
 
 
+def _site_strategy_rows(receipt, field):
+    """Increment 211: validated strategy rows from a receipt.
+
+    Both site-strategy receipts on the record (the decision's
+    and the candidates' shared one) are
+    ``SiteStrategyResult.to_dict()`` dicts whose entries live
+    under ``strategies``. The trace read ``entries`` instead,
+    so its counts were always empty and a round with real
+    strategies presented as 无条目. Rows are validated and
+    returned verbatim; a missing/non-list ``strategies``, a
+    row without id/category/status/action, an unknown status,
+    a duplicate id, or a ``strategy_count`` that disagrees
+    with the rows is refused by name, never counted around.
+    """
+    rows = receipt.get("strategies")
+    if not isinstance(rows, list):
+        raise ValueError(
+            f"{field}.strategies must be a list, "
+            f"got {type(rows).__name__}")
+    seen = set()
+    out = []
+    for row in rows:
+        if not isinstance(row, dict) or not all(
+                isinstance(row.get(k), str) and row.get(k)
+                for k in ("id", "category", "status", "action")):
+            raise ValueError(
+                f"{field}.strategies row without "
+                f"id/category/status/action: {row!r}")
+        if row["status"] not in ("proposed", "conflict",
+                                 "blocked"):
+            raise ValueError(
+                f"{field}.strategies row {row['id']!r} has "
+                f"unknown status {row['status']!r}; "
+                f"disposition not guessed")
+        if row["id"] in seen:
+            raise ValueError(
+                f"{field}.strategies duplicate strategy id "
+                f"{row['id']!r}")
+        seen.add(row["id"])
+        for key in ("target_edges", "target_compass",
+                    "not_claimed"):
+            value = row.get(key)
+            if value is not None and not isinstance(value, list):
+                raise ValueError(
+                    f"{field}.strategies row {row['id']!r}."
+                    f"{key} must be a list, "
+                    f"got {type(value).__name__}")
+        basis = row.get("basis")
+        if basis is not None:
+            if not isinstance(basis, list) or not all(
+                    isinstance(b, dict)
+                    and isinstance(b.get("source"), str)
+                    and isinstance(b.get("detail"), str)
+                    for b in basis):
+                raise ValueError(
+                    f"{field}.strategies row {row['id']!r}."
+                    f"basis must be a list of "
+                    f"{{source, detail}} dicts")
+        out.append(copy.deepcopy(row))
+    declared = receipt.get("strategy_count")
+    if declared is not None and declared != len(out):
+        raise ValueError(
+            f"{field}.strategy_count {declared!r} disagrees "
+            f"with {len(out)} strategy rows on the record")
+    return out
+
+
+def _site_strategy_counts(rows):
+    counts = {}
+    for row in rows:
+        counts[row["status"]] = counts.get(row["status"], 0) + 1
+    return dict(sorted(counts.items()))
+
+
 def _candidate_summary(comp, cands, selected):
     """Increment 210: candidate channels on the same screen.
 
@@ -345,25 +419,27 @@ def _candidate_summary(comp, cands, selected):
     strategies = comp.get("site_strategies")
     if strategies is None:
         strategy_summary = {"channel": "absent_named",
-                            "status_counts": None}
+                            "status_counts": None,
+                            "strategy_ids_by_status": None}
     elif not isinstance(strategies, dict):
         raise ValueError(
             f"candidate_comparison.site_strategies must be a "
             f"dict or None, got {type(strategies).__name__}")
     else:
-        entries = strategies.get("entries")
-        if entries is not None and not isinstance(entries, list):
-            raise ValueError(
-                "candidate_comparison.site_strategies.entries "
-                f"must be a list, got {type(entries).__name__}")
-        counts = {}
-        for entry in entries or []:
-            if isinstance(entry, dict):
-                status = entry.get("status", "unknown")
-                counts[status] = counts.get(status, 0) + 1
+        # Increment 211: the receipt's entries live under
+        # "strategies" (SiteStrategyResult.to_dict); reading
+        # "entries" counted zero every time.
+        strategy_rows = _site_strategy_rows(
+            strategies, "candidate_comparison.site_strategies")
+        by_status = {}
+        for row in strategy_rows:
+            by_status.setdefault(row["status"], []).append(
+                row["id"])
         strategy_summary = {
             "channel": "recorded",
-            "status_counts": dict(sorted(counts.items())),
+            "status_counts": _site_strategy_counts(strategy_rows),
+            "strategy_ids_by_status": {
+                k: by_status[k] for k in sorted(by_status)},
         }
     return {
         "candidate_count": len(rows),
@@ -702,6 +778,182 @@ def _masterplan_reason(summary):
     return "；" + "；".join(parts)
 
 
+def _site_strategy_summary(d):
+    """Increment 211: site-strategy channels on the same screen.
+
+    The site_massing stage counted ``site_strategies.entries``
+    -- a key the receipt never had (its entries live under
+    ``strategies``) -- so every round with real strategies
+    presented as 无条目, and neither the entries themselves
+    (action, basis, not_claimed) nor the two sibling channels
+    (``site_strategy_disposition``, increment 99: were
+    conflict/blocked entries faced by name;
+    ``site_strategy_prompt``, increment 91: what was supplied
+    to the LLM) ever reached the trace. This summary derives
+    only from those three recorded fields: rows verbatim,
+    counts recomputed from rows and checked against the
+    recorded counts, absent channels named instead of read
+    as empty, malformed records refused by name. Strategies
+    stay proposals: nothing here ranks or auto-applies them,
+    and an unresolved disposition means no evidence the entry
+    was faced, not proof it was ignored.
+    """
+    receipt = d.get("site_strategies")
+    if receipt is None:
+        summary = {"channel": "absent_named", "rows": None,
+                   "status_counts": None,
+                   "category_counts": None,
+                   "degradations": None,
+                   "neighbor_context": "absent_named",
+                   "inputs": None, "method": None}
+    elif not isinstance(receipt, dict):
+        raise ValueError(
+            f"site_strategies must be a dict or None, "
+            f"got {type(receipt).__name__}")
+    else:
+        rows = _site_strategy_rows(receipt, "site_strategies")
+        categories = {}
+        for row in rows:
+            categories[row["category"]] = (
+                categories.get(row["category"], 0) + 1)
+        degradations = receipt.get("degradations")
+        if degradations is not None and (
+                not isinstance(degradations, list)
+                or not all(isinstance(x, dict)
+                           for x in degradations)):
+            raise ValueError(
+                "site_strategies.degradations must be a list "
+                "of dicts")
+        summary = {
+            "channel": "recorded",
+            "rows": rows,
+            "status_counts": _site_strategy_counts(rows),
+            "category_counts": dict(sorted(categories.items())),
+            "degradations": copy.deepcopy(degradations),
+            "neighbor_context": (
+                "recorded"
+                if receipt.get("neighbor_context") is not None
+                else "not_scanned_named"),
+            "inputs": copy.deepcopy(receipt.get("inputs")),
+            "method": receipt.get("method"),
+        }
+    disposition = d.get("site_strategy_disposition")
+    if disposition is None:
+        summary["disposition"] = {"channel": "absent_named"}
+    elif not isinstance(disposition, dict):
+        raise ValueError(
+            f"site_strategy_disposition must be a dict or "
+            f"None, got {type(disposition).__name__}")
+    else:
+        rows = disposition.get("entries")
+        if not isinstance(rows, list) or not all(
+                isinstance(r, dict) and r.get("strategy_id")
+                and r.get("disposition") in (
+                    "addressed_by_name",
+                    "unresolved_not_addressed",
+                    "not_consulted")
+                for r in rows):
+            raise ValueError(
+                "site_strategy_disposition.entries must be a "
+                "list of rows with strategy_id and a known "
+                "disposition")
+        ids = [r["strategy_id"] for r in rows]
+        if len(set(ids)) != len(ids):
+            raise ValueError(
+                "site_strategy_disposition.entries duplicate "
+                "strategy ids")
+        recomputed = {}
+        for r in rows:
+            recomputed[r["disposition"]] = (
+                recomputed.get(r["disposition"], 0) + 1)
+        recorded = _counts_or_refuse(
+            disposition.get("counts"),
+            "site_strategy_disposition.counts")
+        for key in set(recorded) | set(recomputed):
+            if recorded.get(key, 0) != recomputed.get(key, 0):
+                raise ValueError(
+                    f"site_strategy_disposition.counts "
+                    f"{recorded!r} disagrees with its entries "
+                    f"{recomputed!r}")
+        summary["disposition"] = {
+            "channel": "recorded",
+            "planner_consulted": disposition.get(
+                "planner_consulted"),
+            "basis": disposition.get("basis"),
+            "counts": recorded,
+            "rows": copy.deepcopy(rows),
+            "proposed_ids_not_required_to_name": copy.deepcopy(
+                disposition.get(
+                    "proposed_ids_not_required_to_name")),
+            "note": disposition.get("note"),
+        }
+    prompt = d.get("site_strategy_prompt")
+    if prompt is None:
+        summary["prompt"] = {"channel": "absent_named"}
+    elif not isinstance(prompt, dict):
+        raise ValueError(
+            f"site_strategy_prompt must be a dict or None, "
+            f"got {type(prompt).__name__}")
+    else:
+        by_status = prompt.get("strategy_ids_by_status")
+        if by_status is not None and (
+                not isinstance(by_status, dict)
+                or not all(isinstance(v, list)
+                           for v in by_status.values())):
+            raise ValueError(
+                "site_strategy_prompt.strategy_ids_by_status "
+                "must be a dict of status -> id list")
+        summary["prompt"] = {
+            "channel": "recorded",
+            "supplied_to_llm_prompt": prompt.get(
+                "supplied_to_llm_prompt"),
+            "chars": prompt.get("chars"),
+            "strategy_ids_by_status": copy.deepcopy(by_status),
+            "entrance_edge_used": prompt.get(
+                "entrance_edge_used"),
+            "entrance_source": prompt.get("entrance_source"),
+            "note": prompt.get("note"),
+        }
+    summary["basis"] = (
+        "presentation summary derived from "
+        "decision.site_strategies, "
+        "decision.site_strategy_disposition and "
+        "decision.site_strategy_prompt only; strategies are "
+        "proposals citing their basis, not regulations, not "
+        "ranked and not auto-applied; unresolved disposition "
+        "means no evidence the entry was faced, not proof "
+        "it was ignored")
+    return summary
+
+
+def _site_strategy_reason(summary):
+    parts = []
+    disposition = summary["disposition"]
+    if disposition["channel"] == "absent_named":
+        parts.append("场地策略处置回执缺席具名（不读作已面对）")
+    else:
+        counts = disposition["counts"]
+        if counts and sum(counts.values()):
+            parts.append(
+                "conflict/blocked 处置 " + "、".join(
+                    f"{k} {v}" for k, v in sorted(counts.items()))
+                + f"（{disposition['basis']}；未具名只表示无"
+                "面对证据、不证明被忽略）")
+        else:
+            parts.append(
+                f"无 conflict/blocked 条目待处置"
+                f"（{disposition['basis']}）")
+    prompt = summary["prompt"]
+    if prompt["channel"] == "absent_named":
+        parts.append("场地策略未供给 LLM prompt（具名缺席）")
+    else:
+        parts.append(
+            f"场地策略已供给 LLM prompt（{prompt['chars']} "
+            f"字、入口边 {prompt['entrance_edge_used']!r}"
+            f"（{prompt['entrance_source']}））")
+    return "；" + "；".join(parts)
+
+
 def _site_massing_stage(d):
     strategies = d.get("site_strategies")
     base = {
@@ -718,6 +970,12 @@ def _site_massing_stage(d):
     # carry None and their reason text is untouched.
     summary = _masterplan_summary(d)
     base["masterplan_summary"] = summary
+    # Increment 211: strategy rows + disposition + prompt
+    # channels ride this stage too, in both branches -- a
+    # no-SiteContext round still has a disposition basis on
+    # record, and it is named rather than dropped.
+    site_summary = _site_strategy_summary(d)
+    base["site_strategy_summary"] = site_summary
     if strategies is None:
         return _stage(
             "site_massing", "absent_named",
@@ -725,28 +983,21 @@ def _site_massing_stage(d):
             f"至多 {d['max_floors']} 层、类型 {d['typology']} 落位；"
             f"本轮未提供 SiteContext，无场地策略推导可呈现，"
             f"不从空场地发明借景/避让"
+            f"{_site_strategy_reason(site_summary)}"
             f"{_masterplan_reason(summary)}。",
             {**base, "site_strategies": None})
-    if not isinstance(strategies, dict):
-        raise ValueError(
-            f"site_strategies must be a dict or None, "
-            f"got {type(strategies).__name__}")
-    entries = strategies.get("entries")
-    counts = {}
-    if isinstance(entries, list):
-        for entry in entries:
-            if isinstance(entry, dict):
-                status = entry.get("status", "unknown")
-                counts[status] = counts.get(status, 0) + 1
+    counts = site_summary["status_counts"]
     count_text = (
-        "、".join(f"{k} {v}" for k, v in sorted(counts.items()))
+        "、".join(f"{k} {v}" for k, v in counts.items())
         if counts else "无条目")
     return _stage(
         "site_massing", "recorded",
         f"场地策略 {count_text}（proposed/conflict/blocked 分列、"
-        f"不排名不自动应用）；体量 {d['site_width_m']}x"
-        f"{d['site_depth_m']}m、至多 {d['max_floors']} 层、"
-        f"类型 {d['typology']}{_masterplan_reason(summary)}。",
+        f"不排名不自动应用，条目原文与依据随附）；体量 "
+        f"{d['site_width_m']}x{d['site_depth_m']}m、至多 "
+        f"{d['max_floors']} 层、类型 {d['typology']}"
+        f"{_site_strategy_reason(site_summary)}"
+        f"{_masterplan_reason(summary)}。",
         {**base, "site_strategies": copy.deepcopy(strategies),
          "strategy_status_counts": counts})
 
@@ -1252,6 +1503,45 @@ def render_deliberation_trace(trace) -> str:
                     f"   候选评估口径："
                     f"{summary['evaluation_basis']}")
         if stage["stage_id"] == "site_massing":
+            # Increment 211: every strategy verbatim behind
+            # the counts -- action, targets, basis,
+            # not_claimed -- plus disposition rows that were
+            # not faced by name. A trace built before
+            # site_strategy_summary existed has no such lines;
+            # nothing is invented for it here.
+            site_summary = stage["detail"].get(
+                "site_strategy_summary")
+            if site_summary:
+                for row in site_summary.get("rows") or []:
+                    targets = ""
+                    if row.get("target_edges"):
+                        targets += f" edges={row['target_edges']}"
+                    if row.get("target_compass"):
+                        targets += (
+                            f" compass={row['target_compass']}")
+                    lines.append(
+                        f"   场地策略 [{row['status']}/"
+                        f"{row['category']}] {row['id']}"
+                        f"{targets}：{row['action']}")
+                    for basis in row.get("basis") or []:
+                        lines.append(
+                            f"   场地策略依据 {row['id']} "
+                            f"({basis['source']})："
+                            f"{basis['detail']}")
+                    for claim in row.get("not_claimed") or []:
+                        lines.append(
+                            f"   场地策略不声称 {row['id']}："
+                            f"{claim}")
+                disposition = site_summary.get(
+                    "disposition") or {}
+                for row in disposition.get("rows") or []:
+                    if row["disposition"] != "addressed_by_name":
+                        lines.append(
+                            f"   场地策略未具名面对："
+                            f"{row['strategy_id']}"
+                            f"（{row['status']}，"
+                            f"{row['disposition']}；无面对证据、"
+                            f"不证明被忽略、不自动仲裁）")
             # Increment 201: named buildings behind the
             # summary counts, same screen as the reason.
             summary = stage["detail"].get("masterplan_summary")

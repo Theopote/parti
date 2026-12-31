@@ -57,3 +57,7 @@ lock_notices 与 critique 提案分列进 eval honesty（205 队列候选审计�
 ## 增量 210（2026-12-31）
 
 候选阶段通道进推敲链：此前 candidates 阶段渲染只显示落选 id/策略/落选理由，候选 rationale/axes/偏离 brief/锁定遵守/相同结果提示/分列评估从不上屏，comparison 的外部资产映射与共享场地策略两张回执更被整段丢弃——选中候选偏离 brief、两候选实测相同、声明映射待选未应用的轮次与干净选择无从区分。现 detail 带 candidate_summary（逐候选处置/理由/axes/偏离/锁定/提示/评估分列、偏离与锁定与提示计数、评估口径、映射状态与声明语义、共享场地策略状态分列，缺席具名不读作空、畸形具名拒绝），理由与渲染同步具名，旧 trace 无 candidate_summary 不发明行。只改呈现通道，不产生新设计能力、不合成排名。
+
+## 增量 211（2026-12-31）
+
+场地策略通道进推敲链并修错键（210 队列候选审计实证）：site_massing 阶段此前数 `site_strategies.entries`——回执条目实际在 `strategies` 键下（SiteStrategyResult.to_dict），计数恒空、有真实策略的轮次也呈现「无条目」（实测 2 条 proposed 报无条目），candidates 共享回执同错；条目原文（action/targets/basis/not_claimed）、site_strategy_disposition（conflict/blocked 面对与否）与 site_strategy_prompt（供给 LLM 与否）更从不上屏。现 detail 带 site_strategy_summary（条目逐条原文、状态/类别分列、回执降级与邻建扫描状态、disposition 与 prompt 两通道分列、缺席具名不读作空、计数与条目复算对账、畸形具名拒绝），候选共享回执改读真键并带逐状态 id，理由与渲染同步具名（未具名面对逐条上屏、明说无面对证据不证明被忽略），旧 trace 无 site_strategy_summary 不发明行。旧钉翻转归因：210 畸形夹具的 entries 键即错键本身、改真键 strategies；README 增量号与测试计数即本增量。只改呈现通道，不产生新设计能力、不排名不自动应用；真跑待 key、UE 欠账待真机。
