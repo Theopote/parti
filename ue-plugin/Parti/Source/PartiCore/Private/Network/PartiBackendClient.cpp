@@ -779,6 +779,150 @@ void FPartiBackendClient::RequestUnlockElement(
 	Req->ProcessRequest();
 }
 
+void FPartiBackendClient::RequestSessionExport(
+	const FString& BackendUrl,
+	const FString& SessionId,
+	FOnPartiSessionStateReceived OnComplete)
+{
+	// Increment 220: an empty id would export nothing
+	// meaningful; fail by name, send nothing.
+	if (SessionId.IsEmpty())
+	{
+		OnComplete.ExecuteIfBound(false, FString(),
+			TEXT("Session export refused: empty session id; nothing sent."));
+		return;
+	}
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetStringField(TEXT("session_id"), SessionId);
+	FString Payload;
+	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/v1/session/export"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(Payload);
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		{
+			if (!bOk || !Resp.IsValid())
+			{
+				Callback.ExecuteIfBound(false, FString(),
+					TEXT("Session export failed: backend unreachable; nothing saved."));
+				return;
+			}
+			TSharedPtr<FJsonObject> Root;
+			const bool bParsed = FJsonSerializer::Deserialize(
+				TJsonReaderFactory<>::Create(Resp->GetContentAsString()), Root)
+				&& Root.IsValid();
+			if (Resp->GetResponseCode() >= 300)
+			{
+				// Backend detail verbatim (e.g. unknown session
+				// 404): named, never an empty saved document.
+				FString Detail;
+				if (bParsed) Root->TryGetStringField(TEXT("detail"), Detail);
+				Callback.ExecuteIfBound(false, FString(),
+					FString::Printf(TEXT("Session export rejected (HTTP %d): %s"),
+						Resp->GetResponseCode(),
+						Detail.IsEmpty() ? *Resp->GetContentAsString() : *Detail));
+				return;
+			}
+			const TSharedPtr<FJsonObject>* StateObj = nullptr;
+			if (!bParsed || !Root->TryGetObjectField(TEXT("state"), StateObj)
+				|| !StateObj || !StateObj->IsValid())
+			{
+				Callback.ExecuteIfBound(false, FString(),
+					TEXT("Session export failed: response carries no state document; nothing saved."));
+				return;
+			}
+			FString StateJson;
+			FJsonSerializer::Serialize(StateObj->ToSharedRef(),
+				TJsonWriterFactory<>::Create(&StateJson));
+			Callback.ExecuteIfBound(true, StateJson, FString());
+		});
+	Req->ProcessRequest();
+}
+
+void FPartiBackendClient::RequestSessionRestore(
+	const FString& BackendUrl,
+	const FString& StateJson,
+	bool bReplaceExisting,
+	FOnPartiSessionRestoreReceived OnComplete)
+{
+	// Increment 220: malformed document fails by name and
+	// sends nothing; schema validation stays backend-side.
+	TSharedPtr<FJsonObject> StateObj;
+	if (!FJsonSerializer::Deserialize(
+			TJsonReaderFactory<>::Create(StateJson), StateObj)
+		|| !StateObj.IsValid())
+	{
+		OnComplete.ExecuteIfBound(false, false, 0,
+			TEXT("Session restore refused: state document is not a JSON object; nothing sent."));
+		return;
+	}
+	TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
+	Body->SetObjectField(TEXT("state"), StateObj.ToSharedRef());
+	Body->SetBoolField(TEXT("replace_existing"), bReplaceExisting);
+	FString Payload;
+	FJsonSerializer::Serialize(Body, TJsonWriterFactory<>::Create(&Payload));
+
+	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Req = CreateLocalAwareRequest(BackendUrl + TEXT("/v1/session/restore"));
+	Req->SetVerb(TEXT("POST"));
+	Req->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+	Req->SetContentAsString(Payload);
+	Req->OnProcessRequestComplete().BindLambda(
+		[Callback = MoveTemp(OnComplete)](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		{
+			if (!bOk || !Resp.IsValid())
+			{
+				Callback.ExecuteIfBound(false, false, 0,
+					TEXT("Session restore failed: backend unreachable; live session untouched."));
+				return;
+			}
+			TSharedPtr<FJsonObject> Root;
+			const bool bParsed = FJsonSerializer::Deserialize(
+				TJsonReaderFactory<>::Create(Resp->GetContentAsString()), Root)
+				&& Root.IsValid();
+			if (Resp->GetResponseCode() >= 300)
+			{
+				FString Detail;
+				if (bParsed) Root->TryGetStringField(TEXT("detail"), Detail);
+				// 409 = same id already live and untouched;
+				// surfaced as a conflict so the panel can ask
+				// the architect before any replace_existing.
+				Callback.ExecuteIfBound(false,
+					Resp->GetResponseCode() == 409, 0,
+					FString::Printf(TEXT("Session restore rejected (HTTP %d): %s"),
+						Resp->GetResponseCode(),
+						Detail.IsEmpty() ? *Resp->GetContentAsString() : *Detail));
+				return;
+			}
+			FString SessionId;
+			double Version = 0.0;
+			double Snapshots = 0.0;
+			double Locks = 0.0;
+			bool bReplaced = false;
+			FString Note;
+			if (bParsed)
+			{
+				Root->TryGetStringField(TEXT("session_id"), SessionId);
+				Root->TryGetNumberField(TEXT("version"), Version);
+				Root->TryGetNumberField(TEXT("snapshot_count"), Snapshots);
+				Root->TryGetNumberField(TEXT("lock_count"), Locks);
+				Root->TryGetBoolField(TEXT("replaced_existing"), bReplaced);
+				Root->TryGetStringField(TEXT("restore_note"), Note);
+			}
+			Callback.ExecuteIfBound(true, false, static_cast<int32>(Version),
+				FString::Printf(
+					TEXT("Session '%s' restored at v%d (%d snapshots, %d locks%s). %s"),
+					*SessionId, static_cast<int32>(Version),
+					static_cast<int32>(Snapshots),
+					static_cast<int32>(Locks),
+					bReplaced ? TEXT(", replaced live session") : TEXT(""),
+					*Note));
+		});
+	Req->ProcessRequest();
+}
+
 void FPartiBackendClient::RequestDesignCandidates(
 	const FString& BackendUrl,
 	const FString& SessionId,

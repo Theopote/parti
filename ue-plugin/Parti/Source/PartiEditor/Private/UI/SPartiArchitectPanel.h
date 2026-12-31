@@ -67,6 +67,8 @@ private:
 	FReply OnOpenSvgPlanClicked();
 	FReply OnUndoLocalClicked();
 	FReply OnRollbackClicked();
+	FReply OnSaveSessionClicked();
+	FReply OnRestoreSessionClicked();
 	FReply OnApplyLlmSettingsClicked(bool bClear);
 	FReply OnTestLlmConnectionClicked();
 	FReply OnFetchLiveModelsClicked();
@@ -185,6 +187,13 @@ private:
 	// LastStatusMessage prefix guess; a changed generation
 	// means a later operation superseded the request and Tick
 	// names that instead of mirroring the wrong result.
+	// Increment 220: a restore that hit the backend's named
+	// 409 (same id already live) is parked here verbatim;
+	// only a second explicit restore click sends it with
+	// replace_existing=true. Cleared on any restore outcome
+	// other than that first conflict.
+	FString PendingRestoreStateJson;
+	bool bRestoreReplaceArmed = false;
 	TWeakObjectPtr<APartiBuildingActor> AsyncStatusActor;
 	int64 AwaitingAsyncGeneration = 0;
 	bool bAwaitingAsyncStatus = false;

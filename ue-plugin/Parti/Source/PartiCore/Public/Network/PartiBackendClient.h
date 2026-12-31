@@ -7,6 +7,19 @@
 
 DECLARE_DELEGATE_ThreeParams(FOnPartiSceneReceived, bool /*bSuccess*/, const FPartiHybridScene& /*Scene*/, const FString& /*ErrorMessage*/);
 DECLARE_DELEGATE_TwoParams(FOnPartiTextReceived, bool /*bSuccess*/, const FString& /*SummaryText*/);
+/** Increment 220: session state export. StateJson is the
+ *  backend's state document serialized verbatim (empty on
+ *  failure, with the backend detail named in Message --
+ *  an unknown session is a named 404, never an empty
+ *  document presented as a saved session). */
+DECLARE_DELEGATE_ThreeParams(FOnPartiSessionStateReceived, bool /*bSuccess*/, const FString& /*StateJson*/, const FString& /*Message*/);
+/** Increment 220: session state restore. bLiveSessionConflict
+ *  is true only for the backend's named 409 (same id already
+ *  live, untouched); overwriting it requires a second,
+ *  explicit architect confirmation with
+ *  bReplaceExisting=true -- this client never retries a
+ *  conflict on its own. */
+DECLARE_DELEGATE_FourParams(FOnPartiSessionRestoreReceived, bool /*bSuccess*/, bool /*bLiveSessionConflict*/, int32 /*RestoredVersion*/, const FString& /*Message*/);
 /** Increment 183: panel dropdown options served by /health
  *  from the backend registries (single source; the panel no
  *  longer hardcodes these lists). An empty array means the
@@ -173,6 +186,28 @@ public:
 		const FString& SessionId,
 		const FString& ElementId,
 		FOnPartiTextReceived OnComplete);
+
+	/** Increment 220: export the session state document via
+	 *  POST /v1/session/export so the panel can persist it
+	 *  across a backend restart. Empty SessionId fails by
+	 *  name and sends nothing. */
+	static void RequestSessionExport(
+		const FString& BackendUrl,
+		const FString& SessionId,
+		FOnPartiSessionStateReceived OnComplete);
+
+	/** Increment 220: restore an exported state document via
+	 *  POST /v1/session/restore. StateJson must parse as a
+	 *  JSON object client-side or the call fails by name and
+	 *  sends nothing; schema validation stays with the
+	 *  backend. bReplaceExisting is sent verbatim -- the
+	 *  panel sets it only after the architect explicitly
+	 *  confirms overwriting the live session. */
+	static void RequestSessionRestore(
+		const FString& BackendUrl,
+		const FString& StateJson,
+		bool bReplaceExisting,
+		FOnPartiSessionRestoreReceived OnComplete);
 
 	static void RequestDesignCandidates(
 		const FString& BackendUrl,

@@ -25,13 +25,14 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
             "## 7. WP-9 外部资产映射",
             "## 8. critique 提案呈现与逐条确认应用",
             "## 9. UI v3 三页工作流与面板状态枚举",
+            "## 10. 会话保存/恢复",
         ):
             self.assertIn(heading, DOC)
         # Each item carries steps / pass criteria / evidence / failure record.
-        self.assertEqual(DOC.count("**操作步骤**"), 9)  # +1: section 9 UI v3 panel state (increment 216)
-        self.assertEqual(DOC.count("**通过判据**"), 9)
-        self.assertEqual(DOC.count("**证据留存**"), 9)
-        self.assertEqual(DOC.count("**失败时记录**"), 9)
+        self.assertEqual(DOC.count("**操作步骤**"), 10)  # +1: section 10 session save/restore (increment 220)
+        self.assertEqual(DOC.count("**通过判据**"), 10)
+        self.assertEqual(DOC.count("**证据留存**"), 10)
+        self.assertEqual(DOC.count("**失败时记录**"), 10)
 
     def test_golden_numbers_match_manifest(self):
         manifest = json.loads(

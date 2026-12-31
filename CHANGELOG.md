@@ -93,3 +93,7 @@ ArchitectSession 状态容器抽取（Mlin 2026-12-31 队列第三项，先抽�
 ## 增量 219（2026-12-31）
 
 会话状态导出/恢复（增量 218 状态容器就位后的下一步）：此前 ArchitectSession 的锁定、快照、设计日志与跨轮携带记忆只活在后端进程内存里，后端一重启共创会话全部丢失，面板无从恢复。现状态容器有版本化 JSON 文档形态（schema `parti-architect-session-state/v1`，`ArchitectSessionState.to_dict/from_dict` 与 `ArchitectSession.export_state_dict/from_state_dict`，导出持实例锁防并发撕裂、深拷贝隔离），并接两个端点 `/v1/session/export`（未知 id 具名 404、不 get-or-create 伪造空会话）与 `/v1/session/restore`（同 id 活会话默认具名 409 不覆盖，`replace_existing=true` 才显式替换，检查与插入同持会话表锁）。恢复严格校验：未知/缺失字段、错误 schema、锁定键与 element_id 不符、快照版本非严格递增或超过会话版本、evicted 与活快照重叠、快照数超存储上限（具名拒绝不截断）、非 JSON 平面值逐项具名拒绝；文档不含任何凭据，注入的 key 字段即未知字段被拒。边界：快照只存决策记录不存 LLM 程序，恢复后回滚与活会话同口径确定性重推、LLM 规划版本具名降级；面板尚未接线保存/恢复文档，落盘位置由调用方决定；同一 session_id 是否合并仍待定夺，清单第 5–9 项待真机逐项 verdict。
+
+## 增量 220（2026-12-31）
+
+面板会话保存/恢复接线（增量 219 端点的呈现端）：回执与交付页版本行下新增「保存会话」/「恢复会话」两钮，UE 客户端新增 RequestSessionExport/RequestSessionRestore——空 session id、畸形状态文档具名拒绝不发送，未知会话 404 与活会话冲突 409 的后端 detail 原文进状态行，客户端从不自动重试冲突；面板先以 replace_existing=false 恢复，撞 409 时把文档原样暂存、钮文案变「替换活会话」，只有建筑师第二次显式点击才以 replace_existing=true 替换，取消保存/恢复均具名且不写文件/不动活会话，恢复成功版本行按回执同步。验收清单补第 10 项真机判定步。边界：C++ 未进 UE 编译（源码钉契约+清单同步，待真机 verdict，清单第 5–10 项）；快照只存决策记录不存 LLM 程序、恢复后回滚确定性重推具名降级；面板锁定开关镜像不从恢复文档重同步（回执只报锁定条数）；同一 session_id 是否合并仍待定夺。

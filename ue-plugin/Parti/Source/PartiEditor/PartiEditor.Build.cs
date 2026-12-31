@@ -27,6 +27,7 @@ public class PartiEditor : ModuleRules
 			"GeometryFramework",
 			"GeometryScriptingCore",
 			"GeometryScriptingEditor",
+			"DesktopPlatform",
 			"HTTP",
 			"Json"
 		});

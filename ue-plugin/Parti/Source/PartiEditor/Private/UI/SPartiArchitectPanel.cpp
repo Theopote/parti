@@ -13,7 +13,11 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "DesktopPlatformModule.h"
 #include "Editor.h"
+#include "IDesktopPlatform.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "EditorModeManager.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
@@ -1292,6 +1296,30 @@ TSharedRef<SWidget> SPartiArchitectPanel::BuildDeliveryTab()
 						.OnClicked_Raw(this, &SPartiArchitectPanel::OnRollbackClicked)
 						[
 							SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Rollback v1"), TEXT("回退 v1")); })
+						]
+					]
+				]
+
+				// ---- Session Save/Restore (increment 220) ----
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 4, 0)
+					[
+						SNew(SButton)
+						.HAlign(HAlign_Center)
+						.OnClicked_Raw(this, &SPartiArchitectPanel::OnSaveSessionClicked)
+						[
+							SNew(STextBlock).Text_Lambda([this]() { return L(TEXT("Save Session"), TEXT("保存会话")); })
+						]
+					]
+					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(4, 0, 0, 0)
+					[
+						SNew(SButton)
+						.HAlign(HAlign_Center)
+						.OnClicked_Raw(this, &SPartiArchitectPanel::OnRestoreSessionClicked)
+						[
+							SNew(STextBlock).Text_Lambda([this]() { return bRestoreReplaceArmed ? L(TEXT("Replace Live Session"), TEXT("替换活会话")) : L(TEXT("Restore Session"), TEXT("恢复会话")); })
 						]
 					]
 				]
@@ -2722,6 +2750,152 @@ FReply SPartiArchitectPanel::OnRollbackClicked()
 				}
 			}
 		}));
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnSaveSessionClicked()
+{
+	// Increment 220: export first, then let the architect
+	// choose where the document lives. A failed export or a
+	// cancelled dialog writes nothing and says so by name.
+	StatusText = bUseChinese
+		? TEXT("正在导出当前会话状态…")
+		: TEXT("Exporting current session state...");
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	const bool bZh = bUseChinese;
+	FPartiBackendClient::RequestSessionExport(
+		BackendUrl, TEXT("ue_editor"),
+		FOnPartiSessionStateReceived::CreateLambda(
+			[WeakSelf, bZh](bool bOk, const FString& StateJson, const FString& Message)
+			{
+				TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin();
+				if (!Self) return;
+				if (!bOk)
+				{
+					Self->StatusText = Message;
+					return;
+				}
+				IDesktopPlatform* Desktop = FDesktopPlatformModule::Get();
+				if (!Desktop)
+				{
+					Self->StatusText = bZh
+						? TEXT("会话已导出但文件对话框不可用，未保存任何文件。")
+						: TEXT("Session exported but no file dialog available; nothing saved.");
+					return;
+				}
+				TArray<FString> OutFiles;
+				const bool bChosen = Desktop->SaveFileDialog(
+					nullptr,
+					bZh ? TEXT("保存 Parti 会话状态") : TEXT("Save Parti Session State"),
+					FPaths::ProjectSavedDir(),
+					TEXT("parti-session-ue_editor.json"),
+					TEXT("Parti session state (*.json)|*.json"),
+					EFileDialogFlags::None, OutFiles);
+				if (!bChosen || OutFiles.IsEmpty())
+				{
+					Self->StatusText = bZh
+						? TEXT("已取消保存会话，未写入任何文件。")
+						: TEXT("Session save cancelled; nothing written.");
+					return;
+				}
+				if (!FFileHelper::SaveStringToFile(StateJson, *OutFiles[0],
+						FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+				{
+					Self->StatusText = FString::Printf(
+						TEXT("Session save failed: could not write %s"), *OutFiles[0]);
+					return;
+				}
+				Self->StatusText = FString::Printf(
+					TEXT("Session 'ue_editor' saved to %s (locks/snapshots/design log; no credentials in the document)."),
+					*OutFiles[0]);
+			}));
+	return FReply::Handled();
+}
+
+FReply SPartiArchitectPanel::OnRestoreSessionClicked()
+{
+	// Increment 220: second click after a named 409 is the
+	// explicit confirmation to replace the live session;
+	// the first attempt always sends replace_existing=false.
+	if (bRestoreReplaceArmed && !PendingRestoreStateJson.IsEmpty())
+	{
+		const FString ArmedState = PendingRestoreStateJson;
+		PendingRestoreStateJson.Empty();
+		bRestoreReplaceArmed = false;
+		StatusText = bUseChinese
+			? TEXT("正在显式替换当前活会话…")
+			: TEXT("Replacing live session explicitly...");
+		TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+		FPartiBackendClient::RequestSessionRestore(
+			BackendUrl, ArmedState, /*bReplaceExisting=*/true,
+			FOnPartiSessionRestoreReceived::CreateLambda(
+				[WeakSelf](bool bOk, bool /*bConflict*/, int32 RestoredVersion, const FString& Message)
+				{
+					if (TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin())
+					{
+						Self->StatusText = Message;
+						if (bOk && RestoredVersion > 0) Self->SessionVersion = RestoredVersion;
+					}
+				}));
+		return FReply::Handled();
+	}
+	IDesktopPlatform* Desktop = FDesktopPlatformModule::Get();
+	if (!Desktop)
+	{
+		StatusText = bUseChinese
+			? TEXT("文件对话框不可用，未恢复任何会话。")
+			: TEXT("No file dialog available; nothing restored.");
+		return FReply::Handled();
+	}
+	TArray<FString> OutFiles;
+	const bool bChosen = Desktop->OpenFileDialog(
+		nullptr,
+		bUseChinese ? TEXT("恢复 Parti 会话状态") : TEXT("Restore Parti Session State"),
+		FPaths::ProjectSavedDir(), TEXT(""),
+		TEXT("Parti session state (*.json)|*.json"),
+		EFileDialogFlags::None, OutFiles);
+	if (!bChosen || OutFiles.IsEmpty())
+	{
+		StatusText = bUseChinese
+			? TEXT("已取消恢复会话，当前活会话未动。")
+			: TEXT("Session restore cancelled; live session untouched.");
+		return FReply::Handled();
+	}
+	FString StateJson;
+	if (!FFileHelper::LoadFileToString(StateJson, *OutFiles[0]))
+	{
+		StatusText = FString::Printf(
+			TEXT("Session restore failed: could not read %s"), *OutFiles[0]);
+		return FReply::Handled();
+	}
+	StatusText = bUseChinese
+		? TEXT("正在恢复会话状态（不覆盖活会话）…")
+		: TEXT("Restoring session state (live session not overwritten)...");
+	TWeakPtr<SPartiArchitectPanel> WeakSelf = SharedThis(this);
+	const bool bZh = bUseChinese;
+	FPartiBackendClient::RequestSessionRestore(
+		BackendUrl, StateJson, /*bReplaceExisting=*/false,
+		FOnPartiSessionRestoreReceived::CreateLambda(
+			[WeakSelf, StateJson, bZh](bool bOk, bool bConflict, int32 RestoredVersion, const FString& Message)
+			{
+				TSharedPtr<SPartiArchitectPanel> Self = WeakSelf.Pin();
+				if (!Self) return;
+				if (bConflict)
+				{
+					// Park verbatim; only a second explicit
+					// click replaces the live session.
+					Self->PendingRestoreStateJson = StateJson;
+					Self->bRestoreReplaceArmed = true;
+					Self->StatusText = Message + (bZh
+						? TEXT(" 再次点击「恢复会话」将显式替换当前活会话。")
+						: TEXT(" Click Restore Session again to explicitly replace the live session."));
+					return;
+				}
+				Self->PendingRestoreStateJson.Empty();
+				Self->bRestoreReplaceArmed = false;
+				Self->StatusText = Message;
+				if (bOk && RestoredVersion > 0) Self->SessionVersion = RestoredVersion;
+			}));
 	return FReply::Handled();
 }
 
