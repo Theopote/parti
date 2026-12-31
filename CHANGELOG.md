@@ -69,3 +69,7 @@ lock_notices 与 critique 提案分列进 eval honesty（205 队列候选审计�
 ## 增量 213（2026-12-31）
 
 capability_gap 按码去重进推敲链（212 队列候选审计实证）：增量 174 已记录结构化 capability_gap_records 并在设计响应里按 (code, detail) 去重（总图真跑 60 条系同一不可表达意图逐栋重复），但 UE 面板逐字呈现的推敲链 gaps 阶段仍只报原始文本条数，膨胀数字在同屏未消。现 detail 带 capability_gap_summary（原始/去重/重复/distinct code/code 分列/分组含 scope 列表、分组 occurrences 和与总数对账、与响应汇总同口径由 parity 测试钉住防漂移、文本与记录条数不一致具名不调和、记录缺席具名且原始条数不冒充去重数、畸形具名拒绝），理由与渲染同步具名（重复组逐条带 scope 上屏），原文列表不动，旧 trace 无 summary 不发明行。只改呈现通道，不产生新设计能力；真跑待 key、UE 欠账待真机。
+
+## 增量 214（2026-12-31）
+
+总图目录供给回执进推敲链（213 队列候选审计实证）：增量 177/178 已把 composition 调用供给的风格紧凑基因索引（仅索引非全文）与 typology 目录记入 decision.masterplan_style_catalogue / masterplan_typology_catalogue、回退固定 composition 时标 consumed_by_fallback=False，但推敲链（UE 面板逐字呈现的同屏文本）从不读这两字段——LLM 调用失败回退的轮次与从未咨询的轮次同屏呈现完全一致（都只说无 LLM composition 记录），成功轮次也不显示逐栋风格选择依据的是索引而非基因全文。现 site_massing 阶段 detail 带 masterplan_catalogue_summary（仅由两份回执派生：索引/无基因集风格分列、typology 列表、basis/chars/note 原文、consumed_by_fallback 三态——缺字段具名 not_recorded 不发明已消费；回执缺席具名不证明未供给；目录标记与 composition 记录不一致逐条具名不调和；畸形回执具名拒绝），理由与渲染同步具名，旧 trace 无 summary 不发明行，单体轮 summary 为 None 理由不变。供给不证明模型采用目录。只改呈现通道，不产生新设计能力；真跑待 key。

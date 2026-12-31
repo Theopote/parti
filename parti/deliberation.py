@@ -1123,6 +1123,185 @@ def _masterplan_reason(summary):
     return "；" + "；".join(parts)
 
 
+def _catalogue_receipt_summary(receipt, field, list_fields):
+    """One catalogue receipt, validated, or named absent."""
+    if receipt is None:
+        return {"channel": "absent_named",
+                "supplied_to_llm_prompt": None, "basis": None,
+                "chars": None, "note": None,
+                "consumed_by_fallback": None,
+                **{name: None for name in list_fields}}
+    if not isinstance(receipt, dict):
+        raise ValueError(
+            f"{field} must be a dict or None, got "
+            f"{type(receipt).__name__}")
+    supplied = receipt.get("supplied_to_llm_prompt")
+    if not isinstance(supplied, bool):
+        raise ValueError(
+            f"{field}.supplied_to_llm_prompt must be a bool, "
+            f"got {supplied!r}")
+    for key in ("basis", "note"):
+        value = receipt.get(key)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(
+                f"{field}.{key} must be a string or None, "
+                f"got {value!r}")
+    chars = receipt.get("chars")
+    if (isinstance(chars, bool) or not isinstance(chars, int)
+            or chars < 0):
+        raise ValueError(
+            f"{field}.chars must be a non-negative int, "
+            f"got {chars!r}")
+    consumed = receipt.get("consumed_by_fallback")
+    if "consumed_by_fallback" in receipt and not isinstance(
+            consumed, bool):
+        raise ValueError(
+            f"{field}.consumed_by_fallback must be a bool, "
+            f"got {consumed!r}")
+    lists = {}
+    for name in list_fields:
+        value = receipt.get(name)
+        if (not isinstance(value, list)
+                or any(not isinstance(v, str) or not v
+                       for v in value)):
+            raise ValueError(
+                f"{field}.{name} must be a list of non-empty "
+                f"strings, got {value!r}")
+        if len(set(value)) != len(value):
+            raise ValueError(
+                f"{field}.{name} has duplicate entries: "
+                f"{value!r}")
+        lists[name] = list(value)
+    return {"channel": "recorded",
+            "supplied_to_llm_prompt": supplied,
+            "basis": receipt.get("basis"), "chars": chars,
+            "note": receipt.get("note"),
+            "consumed_by_fallback": consumed, **lists}
+
+
+def _masterplan_catalogue_summary(d):
+    """Increment 214: catalogue supply receipts on the trace.
+
+    Increments 177/178 recorded what knowledge the composition
+    call was given -- the compact style gene index (index only,
+    not the full brief) and the typology catalogue -- and mark
+    ``consumed_by_fallback=False`` when the call fails and the
+    fixed composition runs. The trace never read either field:
+    a failed-and-fell-back round and a never-consulted round
+    presented identically ("no LLM composition record"), and a
+    successful round never showed that per-building style
+    choices were made from an index, not full gene briefs.
+    This summary derives ONLY from the two receipts (plus the
+    composition record's presence, to name inconsistencies
+    between them rather than reconcile them): supply does not
+    prove the model used the catalogue, an absent receipt does
+    not prove nothing was supplied, and a missing
+    consumed_by_fallback is not_recorded, never invented as
+    consumed. None for a single-building round (its catalogue
+    receipts ride style_typology_decision, increment 205);
+    malformed receipts are refused by name.
+    """
+    if not d["is_masterplan"]:
+        return None
+    style = _catalogue_receipt_summary(
+        d.get("masterplan_style_catalogue"),
+        "masterplan_style_catalogue",
+        ("styles_indexed", "styles_without_gene_set"))
+    overlap = sorted(
+        set(style["styles_indexed"] or [])
+        & set(style["styles_without_gene_set"] or []))
+    if overlap:
+        raise ValueError(
+            "masterplan_style_catalogue lists styles as both "
+            f"indexed and without a gene set: {overlap}")
+    typology = _catalogue_receipt_summary(
+        d.get("masterplan_typology_catalogue"),
+        "masterplan_typology_catalogue", ("typologies",))
+    composition_recorded = (
+        d.get("masterplan_composition") is not None)
+    inconsistencies = []
+    for label, cat in (("style", style),
+                       ("typology", typology)):
+        if cat["channel"] != "recorded":
+            continue
+        if cat["consumed_by_fallback"] is False and \
+                composition_recorded:
+            inconsistencies.append(
+                f"{label} catalogue marked "
+                "consumed_by_fallback=False yet an LLM "
+                "composition is recorded")
+        if cat["consumed_by_fallback"] is None and \
+                not composition_recorded:
+            inconsistencies.append(
+                f"{label} catalogue supplied with no "
+                "consumed_by_fallback mark and no LLM "
+                "composition recorded (attempt outcome "
+                "unrecorded, not read as consumed or as "
+                "never attempted)")
+    recorded = [c["channel"] == "recorded"
+                for c in (style, typology)]
+    return {
+        "channel": ("recorded" if all(recorded) else
+                    "partial_named" if any(recorded) else
+                    "absent_named"),
+        "style_catalogue": style,
+        "typology_catalogue": typology,
+        "composition_recorded": composition_recorded,
+        "inconsistencies": inconsistencies,
+        "basis": (
+            "presentation summary derived from "
+            "decision.masterplan_style_catalogue and "
+            "decision.masterplan_typology_catalogue only; "
+            "supply does not prove the model used the "
+            "catalogues, the style index is not the full "
+            "gene brief, and an absent receipt does not "
+            "prove nothing was supplied"),
+    }
+
+
+def _consumed_text(consumed):
+    if consumed is False:
+        return ("回退未消费（consumed_by_fallback=False，"
+                "固定 composition 未消费该目录）")
+    if consumed is True:
+        return "consumed_by_fallback=True（回退消费在案）"
+    return ("consumed_by_fallback 未记录（not_recorded，"
+            "不发明已消费）")
+
+
+def _masterplan_catalogue_reason(summary):
+    if summary is None:
+        return ""
+    style = summary["style_catalogue"]
+    typology = summary["typology_catalogue"]
+    parts = []
+    if style["channel"] == "recorded":
+        parts.append(
+            f"总图风格目录供给 {len(style['styles_indexed'])} "
+            f"个风格紧凑基因索引（basis={style['basis']}、"
+            f"{style['chars']} 字、仅索引非全文；无基因集 "
+            f"{len(style['styles_without_gene_set'])} 个具名随附；"
+            f"{_consumed_text(style['consumed_by_fallback'])}）")
+    else:
+        parts.append(
+            "总图风格目录回执缺席具名（不证明未供给）")
+    if typology["channel"] == "recorded":
+        parts.append(
+            f"总图类型目录供给 {len(typology['typologies'])} "
+            f"个 typology（basis={typology['basis']}、"
+            f"{typology['chars']} 字；"
+            f"{_consumed_text(typology['consumed_by_fallback'])}）")
+    else:
+        parts.append(
+            "总图类型目录回执缺席具名（不证明未供给）")
+    if summary["inconsistencies"]:
+        parts.append(
+            "目录回执与 composition 记录不一致 "
+            f"{len(summary['inconsistencies'])} 条具名随附、"
+            "不调和")
+    return "；" + "；".join(parts)
+
+
 def _site_strategy_summary(d):
     """Increment 211: site-strategy channels on the same screen.
 
@@ -1321,6 +1500,11 @@ def _site_massing_stage(d):
     # record, and it is named rather than dropped.
     site_summary = _site_strategy_summary(d)
     base["site_strategy_summary"] = site_summary
+    # Increment 214: catalogue supply receipts ride this stage
+    # too -- a fell-back round must not present like a
+    # never-consulted one.
+    catalogue_summary = _masterplan_catalogue_summary(d)
+    base["masterplan_catalogue_summary"] = catalogue_summary
     if strategies is None:
         return _stage(
             "site_massing", "absent_named",
@@ -1329,7 +1513,8 @@ def _site_massing_stage(d):
             f"本轮未提供 SiteContext，无场地策略推导可呈现，"
             f"不从空场地发明借景/避让"
             f"{_site_strategy_reason(site_summary)}"
-            f"{_masterplan_reason(summary)}。",
+            f"{_masterplan_reason(summary)}"
+            f"{_masterplan_catalogue_reason(catalogue_summary)}。",
             {**base, "site_strategies": None})
     counts = site_summary["status_counts"]
     count_text = (
@@ -1342,7 +1527,8 @@ def _site_massing_stage(d):
         f"{d['site_width_m']}x{d['site_depth_m']}m、至多 "
         f"{d['max_floors']} 层、类型 {d['typology']}"
         f"{_site_strategy_reason(site_summary)}"
-        f"{_masterplan_reason(summary)}。",
+        f"{_masterplan_reason(summary)}"
+        f"{_masterplan_catalogue_reason(catalogue_summary)}。",
         {**base, "site_strategies": copy.deepcopy(strategies),
          "strategy_status_counts": counts})
 
@@ -2124,6 +2310,50 @@ def render_deliberation_trace(trace) -> str:
                     lines.append(
                         f"   总图自报：{name} 基因自报无效/畸形、"
                         f"不记功")
+            # Increment 214: catalogue supply behind the
+            # reason -- indexed/without-gene-set styles and
+            # typologies verbatim, notes verbatim, absent
+            # receipts and inconsistencies named. A trace
+            # built before the summary existed invents no line.
+            catalogue = stage["detail"].get(
+                "masterplan_catalogue_summary")
+            if catalogue:
+                style_cat = catalogue["style_catalogue"]
+                if style_cat["channel"] == "recorded":
+                    lines.append(
+                        "   总图风格目录索引："
+                        + ("、".join(style_cat["styles_indexed"])
+                           or "无"))
+                    lines.append(
+                        "   总图风格目录无基因集："
+                        + ("、".join(
+                            style_cat["styles_without_gene_set"])
+                           or "无")
+                        + f"；{_consumed_text(style_cat['consumed_by_fallback'])}")
+                    if style_cat["note"]:
+                        lines.append(
+                            f"   总图风格目录注：{style_cat['note']}")
+                else:
+                    lines.append(
+                        "   总图风格目录：回执缺席具名"
+                        "（不证明未供给）")
+                typo_cat = catalogue["typology_catalogue"]
+                if typo_cat["channel"] == "recorded":
+                    lines.append(
+                        "   总图类型目录："
+                        + ("、".join(typo_cat["typologies"])
+                           or "无")
+                        + f"；{_consumed_text(typo_cat['consumed_by_fallback'])}")
+                    if typo_cat["note"]:
+                        lines.append(
+                            f"   总图类型目录注：{typo_cat['note']}")
+                else:
+                    lines.append(
+                        "   总图类型目录：回执缺席具名"
+                        "（不证明未供给）")
+                for inconsistency in catalogue["inconsistencies"]:
+                    lines.append(
+                        f"   总图目录不一致：{inconsistency}")
         if stage["stage_id"] == "facade_genes":
             # Increment 209: named facade lines behind the
             # summary -- proposals verbatim, withheld genes,
