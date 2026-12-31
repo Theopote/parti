@@ -1062,6 +1062,79 @@ class EvalHarnessTests(unittest.TestCase):
             self.assertFalse(check["llm_decision_credited"])
             self.assertIsNone(check["llm_chosen_value"])
 
+    # Increment 199: hits split by catalogue knowledge supplied.
+    def test_intent_knowledge_basis_applied_index_only_and_catalogue(
+            self):
+        r = self._run_llm_intent_case(PartiDecisionChoice(
+            "high_tech", "podium_tower", "钢与玻璃幕墙"))
+        intent = r["cases"][0]["dimensions"]["intent"]
+        kb = {c["field"]: c["knowledge_basis"]
+              for c in intent["checks"]}
+        # The keyword prior for this prompt is not high_tech
+        # (the table has 高科技, not 高技派 -- the increment-169
+        # miss), so the model switched style on the compact
+        # index alone; typology was chosen from the
+        # spatial-idea/engine-limits catalogue.
+        self.assertEqual(
+            kb["style_id"],
+            "compact_gene_index_only_for_chosen_style_"
+            "full_brief_not_supplied")
+        self.assertEqual(
+            kb["typology"],
+            "typology_catalogue_spatial_idea_and_engine_limits")
+        self.assertEqual(
+            sum(intent["matched_by_knowledge_basis"].values()), 2)
+        summary = r["summary_by_dimension"]["intent"]
+        self.assertEqual(
+            summary["matched_by_knowledge_basis"]
+            ["typology_catalogue_spatial_idea_and_engine_limits"],
+            1)
+        self.assertIn("index completeness",
+                      intent["attribution_note"])
+        self.assertIn("knowledge_basis",
+                      r["provenance"]["intent_attribution"])
+
+    def test_intent_knowledge_basis_prior_style_full_brief(self):
+        # Choosing the prior style itself: its full gene
+        # brief was in the call, plus the compact index.
+        r = self._run_llm_intent_case(PartiDecisionChoice(
+            "neo_chinese", "podium_tower", "维持先验风格"))
+        intent = r["cases"][0]["dimensions"]["intent"]
+        style = [c for c in intent["checks"]
+                 if c["field"] == "style_id"][0]
+        self.assertEqual(style["prior_value"], "neo_chinese")
+        self.assertEqual(style["credit_basis"],
+                         "llm_decision_applied")
+        self.assertEqual(
+            style["knowledge_basis"],
+            "full_gene_brief_for_prior_style_plus_"
+            "compact_index_all_styles")
+
+    def test_intent_knowledge_basis_rule_and_absent_named(self):
+        case = EvalCase("probe", "中式合院住宅", {},
+                        expected_style="neo_chinese",
+                        expected_masterplan=False)
+        r = run_eval("rule", cases=[case])
+        kb = {c["field"]: c["knowledge_basis"] for c in
+              r["cases"][0]["dimensions"]["intent"]["checks"]}
+        self.assertEqual(kb["style_id"],
+                         "no_knowledge_supplied_no_llm_consulted")
+        self.assertEqual(
+            kb["is_masterplan"],
+            "no_catalogue_knowledge_brief_detection_only")
+        # LLM consulted but no usable decision: knowledge was
+        # supplied, decision absent -- named, not blank.
+        r2 = self._run_llm_intent_case(None)
+        kb2 = {c["field"]: c["knowledge_basis"] for c in
+               r2["cases"][0]["dimensions"]["intent"]["checks"]}
+        self.assertEqual(
+            kb2["style_id"],
+            "compact_gene_index_supplied_decision_"
+            "absent_or_unknown_id")
+        self.assertEqual(
+            kb2["typology"],
+            "typology_catalogue_spatial_idea_and_engine_limits")
+
     def test_llm_mode_without_key_blocked_not_scored(self):
         with mock.patch.dict(os.environ, {}, clear=True):
             r = run_eval("llm")

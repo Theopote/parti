@@ -400,6 +400,60 @@ def _dimension(checks):
     }
 
 
+def _knowledge_basis(field_name, decision, rec, mode, chosen,
+                     prior_value) -> str:
+    """What catalogue knowledge the chooser actually saw
+    (increment 199, Mlin 2026-12-30 review).
+
+    credit_basis (171) says who chose; it does not say on what
+    knowledge. Since 176/178 an llm_decision_applied hit was
+    chosen with a compact gene index / typology catalogue in
+    the prompt, so the hit measures model judgement plus index
+    completeness, not unaided judgement -- and a style switched
+    away from the prior was chosen on the index alone, its
+    full gene brief never in the call. Naming the basis per
+    check keeps that distinction in the archive instead of
+    letting llm_decision_applied read as pure model ability.
+    A missing receipt is named not-recorded, never read as
+    no knowledge supplied (pre-176/178 archives)."""
+    if getattr(decision, "is_masterplan", False):
+        if (getattr(decision, "masterplan_style_catalogue", None)
+                or getattr(decision,
+                           "masterplan_typology_catalogue", None)):
+            return ("masterplan_catalogues_supplied_to_"
+                    "composition_not_scored_by_this_check")
+        return "masterplan_catalogue_receipt_absent_not_recorded"
+    if mode != "llm":
+        return "no_knowledge_supplied_no_llm_consulted"
+    receipt = rec.get("gene_index" if field_name == "style_id"
+                      else "typology_catalogue")
+    if not receipt:
+        return "knowledge_receipt_absent_not_recorded"
+    if receipt.get("consumed_by_fallback") is False:
+        return ("catalogue_supplied_but_not_consumed_"
+                "fallback_named")
+    if field_name == "typology":
+        return ("typology_catalogue_spatial_idea_and_"
+                "engine_limits")
+    indexed = receipt.get("styles_indexed") or []
+    without = receipt.get("styles_without_gene_set") or []
+    if chosen is None or chosen not in PRESETS:
+        return ("compact_gene_index_supplied_decision_"
+                "absent_or_unknown_id")
+    if chosen == prior_value:
+        if chosen in without:
+            return ("no_gene_set_for_prior_style_named_"
+                    "compact_index_all_styles")
+        return ("full_gene_brief_for_prior_style_plus_"
+                "compact_index_all_styles")
+    if chosen in without:
+        return "no_gene_set_for_chosen_style_named_in_index"
+    if chosen in indexed:
+        return ("compact_gene_index_only_for_chosen_style_"
+                "full_brief_not_supplied")
+    return "knowledge_receipt_incomplete_not_recorded"
+
+
 def _intent_check_attribution(field_name, decision, mode) -> dict:
     """Who actually chose the value an intent check scores
     (increment 171).
@@ -421,6 +475,11 @@ def _intent_check_attribution(field_name, decision, mode) -> dict:
         return {
             "credit_basis": "brief_detection_prior_not_llm_decision",
             "llm_decision_credited": False,
+            # Increment 199: no catalogue knowledge decides
+            # brief detection; name that instead of leaving the
+            # knowledge basis blank.
+            "knowledge_basis": (
+                "no_catalogue_knowledge_brief_detection_only"),
         }
     rec = getattr(decision, "style_typology_decision", None) or {}
     prior = rec.get("prior") or {}
@@ -452,6 +511,9 @@ def _intent_check_attribution(field_name, decision, mode) -> dict:
     return {
         "credit_basis": basis,
         "llm_decision_credited": basis == "llm_decision_applied",
+        "knowledge_basis": _knowledge_basis(
+            field_name, decision, rec, mode, chosen,
+            prior.get(field_name)),
         "prior_value": prior.get(field_name),
         "prior_source": prior.get(source_key),
         "llm_chosen_value": chosen,
@@ -467,13 +529,21 @@ def _intent_dimension(checks, decision, mode) -> dict:
             check["field"], decision, mode))
     dim = _dimension(checks)
     matched_by, checked_by = {}, {}
+    matched_kb, checked_kb = {}, {}
     for check in checks:
         basis = check["credit_basis"]
         checked_by[basis] = checked_by.get(basis, 0) + 1
+        kb = check["knowledge_basis"]
+        checked_kb[kb] = checked_kb.get(kb, 0) + 1
         if check["matched"]:
             matched_by[basis] = matched_by.get(basis, 0) + 1
+            matched_kb[kb] = matched_kb.get(kb, 0) + 1
     dim["matched_by_credit_basis"] = matched_by
     dim["checked_by_credit_basis"] = checked_by
+    # Increment 199: hits also split by the catalogue
+    # knowledge supplied to the chooser (see _knowledge_basis).
+    dim["matched_by_knowledge_basis"] = matched_kb
+    dim["checked_by_knowledge_basis"] = checked_kb
     dim["llm_decision_applied_matched_count"] = matched_by.get(
         "llm_decision_applied", 0)
     dim["llm_decision_applied_checked_count"] = checked_by.get(
@@ -487,7 +557,14 @@ def _intent_dimension(checks, decision, mode) -> dict:
         "not LLM decision hits. Archives before increment 171 "
         "have no attribution and keep their original basis "
         "(pre-169 style/typology hits measured the keyword "
-        "table/defaults, not the model)")
+        "table/defaults, not the model). Increment 199: each "
+        "check also names knowledge_basis -- an "
+        "llm_decision_applied hit chosen on the compact gene "
+        "index / typology catalogue measures model judgement "
+        "plus index completeness, and a style switched from "
+        "the prior was chosen index-only, its full gene brief "
+        "not in the call; do not quote such hits as unaided "
+        "model judgement")
     return dim
 
 
@@ -1992,7 +2069,15 @@ def run_eval(mode: str = "rule", cases=None,
             "evidence the model choosing style/typology. "
             "Archives before increment 171 carry no "
             "attribution and are not retroactively relabelled "
-            "(pre-169 hits measured keyword table/defaults)"),
+            "(pre-169 hits measured keyword table/defaults). "
+            "Increment 199: each check also names "
+            "knowledge_basis (full brief for the prior style / "
+            "compact gene index only / typology catalogue / "
+            "not supplied / receipt absent); an applied hit "
+            "measures model judgement plus index completeness, "
+            "not unaided judgement, and pre-199 archives carry "
+            "no knowledge_basis and are not retroactively "
+            "relabelled"),
     }
     if mode == "llm" and not llm_configured():
         return {
@@ -2067,6 +2152,26 @@ def run_eval(mode: str = "rule", cases=None,
                     c["dimensions"]["intent"]
                     ["llm_decision_applied_checked_count"]
                     for c in ok),
+                # Increment 199: same split by knowledge
+                # supplied to the chooser.
+                "matched_by_knowledge_basis": {
+                    basis: sum(
+                        c["dimensions"]["intent"]
+                        ["matched_by_knowledge_basis"].get(basis, 0)
+                        for c in ok)
+                    for basis in sorted({
+                        b for c in ok for b in
+                        c["dimensions"]["intent"]
+                        ["checked_by_knowledge_basis"]})},
+                "checked_by_knowledge_basis": {
+                    basis: sum(
+                        c["dimensions"]["intent"]
+                        ["checked_by_knowledge_basis"].get(basis, 0)
+                        for c in ok)
+                    for basis in sorted({
+                        b for c in ok for b in
+                        c["dimensions"]["intent"]
+                        ["checked_by_knowledge_basis"]})},
             },
             "constraints": aggregate("constraints"),
             "honesty": {
