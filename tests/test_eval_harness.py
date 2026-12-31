@@ -1074,11 +1074,16 @@ class EvalHarnessTests(unittest.TestCase):
         # (the table has 高科技, not 高技派 -- the increment-169
         # miss), so the model switched style on the compact
         # index alone; typology was chosen from the
-        # spatial-idea/engine-limits catalogue.
+        # spatial-idea/engine-limits catalogue. Increment 202
+        # flip: the fake repeats its decision on the
+        # increment-200 re-supply call, so the kept program
+        # WAS rebuilt under the chosen style's full brief --
+        # the pre-200 label claiming it was never supplied is
+        # replaced by the at-choice/resupplied split.
         self.assertEqual(
             kb["style_id"],
             "compact_gene_index_only_for_chosen_style_"
-            "full_brief_not_supplied")
+            "at_choice_full_brief_resupplied_for_program")
         self.assertEqual(
             kb["typology"],
             "typology_catalogue_spatial_idea_and_engine_limits")
@@ -1093,6 +1098,95 @@ class EvalHarnessTests(unittest.TestCase):
                       intent["attribution_note"])
         self.assertIn("knowledge_basis",
                       r["provenance"]["intent_attribution"])
+
+    def _run_llm_resupply_case(self, first_choice, second):
+        calls = {"n": 0}
+
+        def fake(prompt, **kw):
+            calls["n"] += 1
+            # The re-supply call is the one told the decision
+            # was already made; later eval probe rounds call
+            # again as fresh first calls.
+            if "already decided" in (
+                    kw.get("parti_decision_context") or ""):
+                return second()
+            return ProgramTranslation(
+                program=house(), capability_gaps=[],
+                parti_decision=first_choice)
+        case = EvalCase("probe", "高技派办公塔楼", {},
+                        expected_style=first_choice.style_id,
+                        expected_typology="podium_tower")
+        with mock.patch.dict(os.environ, _FAKE_LLM_ENV), \
+                mock.patch.object(agent, "translate_description",
+                                  fake):
+            return run_eval("llm", cases=[case])
+
+    def test_resupply_failed_basis_no_false_mismatch(self):
+        # Increment 202: re-supply failure keeps the first
+        # program with supplied=[] recorded by design; the
+        # eval recomputation must not flag that honest record,
+        # and knowledge_basis must name the failure instead of
+        # sharing the applied label.
+        def second():
+            raise LlmTransportError("connection dropped")
+        r = self._run_llm_resupply_case(
+            PartiDecisionChoice("high_tech", "podium_tower", "x"),
+            second)
+        case = r["cases"][0]
+        kb = {c["field"]: c["knowledge_basis"] for c in
+              case["dimensions"]["intent"]["checks"]}
+        self.assertEqual(
+            kb["style_id"],
+            "compact_gene_index_only_for_chosen_style_"
+            "at_choice_resupply_failed_full_brief_"
+            "not_supplied_to_kept_program")
+        gene = case["dimensions"]["gene_expression"]
+        self.assertEqual(
+            gene["self_report_supplied_partial_ids_recomputed"],
+            [])
+        self.assertEqual(gene["self_report_mismatches"], [])
+
+    def test_resupply_rejected_knowledge_basis_named(self):
+        def second():
+            return ProgramTranslation(
+                program=house(), capability_gaps=[],
+                parti_decision=PartiDecisionChoice(
+                    "classical", "bar", "changed"))
+        r = self._run_llm_resupply_case(
+            PartiDecisionChoice("high_tech", "podium_tower", "x"),
+            second)
+        case = r["cases"][0]
+        kb = {c["field"]: c["knowledge_basis"] for c in
+              case["dimensions"]["intent"]["checks"]}
+        self.assertEqual(
+            kb["style_id"],
+            "compact_gene_index_only_for_chosen_style_"
+            "at_choice_resupply_rejected_full_brief_"
+            "not_supplied_to_kept_program")
+        self.assertEqual(
+            case["dimensions"]["gene_expression"]
+            ["self_report_mismatches"], [])
+
+    def test_chosen_no_gene_set_no_false_mismatch(self):
+        # Increment 202: switching to plain (no gene set)
+        # records supplied=[]; recomputing None from the
+        # absent gene set flagged a false mismatch.
+        def second():  # never called: no gene set to re-supply
+            raise AssertionError("second call spent")
+        r = self._run_llm_resupply_case(
+            PartiDecisionChoice("plain", "podium_tower", "x"),
+            second)
+        case = r["cases"][0]
+        kb = {c["field"]: c["knowledge_basis"] for c in
+              case["dimensions"]["intent"]["checks"]}
+        self.assertEqual(
+            kb["style_id"],
+            "no_gene_set_for_chosen_style_named_in_index")
+        gene = case["dimensions"]["gene_expression"]
+        self.assertEqual(
+            gene["self_report_supplied_partial_ids_recomputed"],
+            [])
+        self.assertEqual(gene["self_report_mismatches"], [])
 
     def test_intent_knowledge_basis_prior_style_full_brief(self):
         # Choosing the prior style itself: its full gene

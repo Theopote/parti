@@ -452,8 +452,37 @@ def _knowledge_basis(field_name, decision, rec, mode, chosen,
     if chosen in without:
         return "no_gene_set_for_chosen_style_named_in_index"
     if chosen in indexed:
+        # Increment 202: since increment 200 a switched style's
+        # full gene subset is re-supplied to a second call that
+        # rebuilds the program. The choice itself was still made
+        # on the compact index alone, so the basis keeps saying
+        # so -- but it must also name whether the kept program
+        # was built under the re-supplied brief or not, instead
+        # of the pre-200 label claiming the full brief was
+        # never supplied even when the re-supply applied. A
+        # record without gene_resupply (pre-200) keeps the old
+        # label verbatim; an unrecognised status is named, not
+        # read as either outcome.
+        resupply = rec.get("gene_resupply")
+        if not isinstance(resupply, dict):
+            return ("compact_gene_index_only_for_chosen_style_"
+                    "full_brief_not_supplied")
+        status = resupply.get("status") or ""
+        if status.startswith("applied"):
+            return ("compact_gene_index_only_for_chosen_style_"
+                    "at_choice_full_brief_resupplied_for_"
+                    "program")
+        if status.startswith("failed"):
+            return ("compact_gene_index_only_for_chosen_style_"
+                    "at_choice_resupply_failed_full_brief_"
+                    "not_supplied_to_kept_program")
+        if status.startswith("rejected"):
+            return ("compact_gene_index_only_for_chosen_style_"
+                    "at_choice_resupply_rejected_full_brief_"
+                    "not_supplied_to_kept_program")
         return ("compact_gene_index_only_for_chosen_style_"
-                "full_brief_not_supplied")
+                "at_choice_gene_resupply_status_"
+                "unrecognised_named")
     return "knowledge_receipt_incomplete_not_recorded"
 
 
@@ -1168,7 +1197,30 @@ def _self_report_eval_fields(d) -> dict:
     selected_ids = (selection.get("selected_ids")
                     if isinstance(selection, dict) else None)
     mismatches = []
-    if expected_consulted and gene_set:
+    # Increment 202: a style switch whose gene re-supply did
+    # not apply (increment 200 failed/rejected, or the chosen
+    # style has no gene set) keeps the first program and
+    # records supplied_partial_ids=[] by design -- the prior
+    # style's selection stays on the record marked
+    # consumed_for_final_style=False. Recomputing from that
+    # stale selection (or from the absent gene set) flagged a
+    # false supplied mismatch / unrecorded set on an honest
+    # record. The disposition record is read the same way
+    # credit_basis reads it; a recorded non-empty supplied
+    # list still mismatches the recomputed empty set.
+    _rec = getattr(d, "style_typology_decision", None) or {}
+    _resupply = _rec.get("gene_resupply") \
+        if isinstance(_rec, dict) else None
+    _resupply_status = (_resupply.get("status") or "") \
+        if isinstance(_resupply, dict) else ""
+    _kept_first = _resupply_status.startswith(
+        ("failed", "rejected", "not_attempted"))
+    _consumed_false = (
+        isinstance(selection, dict)
+        and selection.get("consumed_for_final_style") is False)
+    if expected_consulted and (_kept_first or _consumed_false):
+        supplied_recomputed = []
+    elif expected_consulted and gene_set:
         if selected_ids is None:
             supplied_recomputed = []
             mismatches.append(
@@ -2082,7 +2134,12 @@ def run_eval(mode: str = "rule", cases=None,
             "measures model judgement plus index completeness, "
             "not unaided judgement, and pre-199 archives carry "
             "no knowledge_basis and are not retroactively "
-            "relabelled"),
+            "relabelled. Increment 202: a switched style's "
+            "knowledge_basis also names the increment-200 gene "
+            "re-supply outcome (choice made on the index alone; "
+            "full brief re-supplied for the program, or "
+            "re-supply failed/rejected and the kept program "
+            "never saw it); pre-200 records keep the old label"),
     }
     if mode == "llm" and not llm_configured():
         return {

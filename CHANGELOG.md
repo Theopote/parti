@@ -21,3 +21,7 @@ eval intent 归因新增 knowledge_basis（Mlin 2026-12-30 每日审核建议）
 ## 增量 201（2026-12-31）
 
 总图 composition 自报与逐栋 disposition 呈现汇总进推敲链：增量 139/179/180 已把 composition 基因自报（记功通道）与 bespoke 逐栋 parti_decision/gene 自报处置记入决策记录，但推敲链（UE 面板逐字呈现的同屏文本）从不提及——某栋与 composition 不一致、基因自报无效或模板回退时，同屏呈现仍是干净五阶段，证据埋在 assumptions 列表里。现 site_massing 阶段 detail 带 masterplan_summary（仅由 masterplan_composition/masterplan_building_programs/gene_deepening_self_report 记录派生：composition 来源与栋名、LLM 调用数、室内程序来源逐栋、两类 disposition 计数分列、不一致/畸形/模板回退/无效自报逐栋具名、composition 自报计数），一句话理由与渲染文本同步具名；bespoke 决定仍不应用、自报仍不记功，不合成总分。单体轮 summary 为 None、理由文本不变；总图无 LLM composition 记录时具名不冒充已规划；畸形记录（有逐栋回执无 composition、计数非整数、行缺 name/source）具名拒绝呈现。只改呈现汇总，不产生新设计能力。
+
+## 增量 202（2026-12-31）
+
+eval 口径跟上增量 200 二次供给（单体 gene_resupply 后自报记功口径复核）：审计发现两处记账与新路径不一致——其一，knowledge_basis（增量 199）对换风格仍报「仅索引、全文未供给」，二次供给成功时该标签对保留程序已不成立，且成功/失败/拒绝三态同名不可分；现标签分列「决定时仅索引、全文已二次供给程序 / 二次供给失败 / 被拒、保留程序未见全文」，无 gene_resupply 记录的旧记录保留旧标签、未知状态具名。其二，自报 supplied 复算不读处置记录：换风格选 plain（无基因集）时记录 supplied=[] 为有意设计，复算却得 None 并误报 supplied mismatch；二次供给失败/拒绝时靠基因 id 不重叠才偶然不误报。现复算读 gene_resupply 处置与 consumed_for_final_style 标记、保留首轮时 supplied 复算为空集，记录非空仍 mismatch 不放行。只改记账口径，不产生新设计能力；真跑待 key。
