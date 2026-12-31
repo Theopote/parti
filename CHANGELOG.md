@@ -73,3 +73,7 @@ capability_gap 按码去重进推敲链（212 队列候选审计实证）：增�
 ## 增量 214（2026-12-31）
 
 总图目录供给回执进推敲链（213 队列候选审计实证）：增量 177/178 已把 composition 调用供给的风格紧凑基因索引（仅索引非全文）与 typology 目录记入 decision.masterplan_style_catalogue / masterplan_typology_catalogue、回退固定 composition 时标 consumed_by_fallback=False，但推敲链（UE 面板逐字呈现的同屏文本）从不读这两字段——LLM 调用失败回退的轮次与从未咨询的轮次同屏呈现完全一致（都只说无 LLM composition 记录），成功轮次也不显示逐栋风格选择依据的是索引而非基因全文。现 site_massing 阶段 detail 带 masterplan_catalogue_summary（仅由两份回执派生：索引/无基因集风格分列、typology 列表、basis/chars/note 原文、consumed_by_fallback 三态——缺字段具名 not_recorded 不发明已消费；回执缺席具名不证明未供给；目录标记与 composition 记录不一致逐条具名不调和；畸形回执具名拒绝），理由与渲染同步具名，旧 trace 无 summary 不发明行，单体轮 summary 为 None 理由不变。供给不证明模型采用目录。只改呈现通道，不产生新设计能力；真跑待 key。
+
+## 增量 215（2026-12-31）
+
+总图 composition 来源分列进 eval（214 队列候选「系统审计 decision 记录字段 vs 推敲链/eval 读取面」审计实证）：推敲链自增量 201 已呈现 composition 来源/布局/栋名/调用数，增量 203/204 又把逐栋 bespoke 两通道分列进 eval 留档，但 composition 本身从不进 eval——总图例留档只有 is_masterplan intent 命中与 bespoke 处置，无从读出本轮是 LLM composition 还是固定 composition 回退、选了什么布局、组了几栋、花了多少次 BYOK 调用，两种轮次在留档里同形。现 intent 维度逐例带 masterplan_composition_* 字段（通道状态具名四态：非总图无此通道/LLM composition 已记录/总图无 LLM composition 记录/畸形具名；布局与 decision 布局交叉核对、rationale 原文、栋名与按 style/typology/program_template 分列计数、llm_calls_spent 按 1+栋数复算对记录值、逐栋程序行名与 composition 栋名对账，分歧逐条具名 mismatch；有逐栋回执无 composition、单体带 composition 回执等孤儿记录具名），汇总按通道分列并报 composition 总栋数、记录调用总数与 mismatch 例，永不并入 intent matched/checked 计数、调用数是成本记账不作质量等级；provenance 注明 215 前留档无此字段、其 is_masterplan 命中不说明 composition 是模型还是固定回退、也不说明成本。只改记账口径，不产生新设计能力；真跑待 key、UE 欠账待真机。

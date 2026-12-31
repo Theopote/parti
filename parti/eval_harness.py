@@ -718,6 +718,167 @@ def _bespoke_parti_decision_eval_fields(d) -> dict:
     return fields
 
 
+_MASTERPLAN_COMPOSITION_CHANNELS = (
+    "not_masterplan_no_composition_channel",
+    "llm_composition_recorded_split_from_intent_counts",
+    "masterplan_no_llm_composition_recorded_named",
+    "masterplan_composition_malformed_named")
+
+
+def _masterplan_composition_eval_fields(d) -> dict:
+    """Increment 215: composition provenance split in eval.
+
+    Audit (queue candidate: decision-record fields vs the
+    trace/eval reading surfaces): the deliberation trace has
+    carried composition source/layout/buildings/llm_calls
+    since increment 201, and increments 203/204 split the
+    per-building bespoke channels into this archive -- but
+    the composition itself never entered eval. A masterplan
+    case archived its is_masterplan intent hit and bespoke
+    dispositions with no record of whether an LLM
+    composition actually ran or the fixed composition fell
+    back, which layout was chosen, how many buildings it
+    composed, or how many BYOK calls the round spent; a
+    fixed-fallback round and an LLM-composition round read
+    identically in the archive. These fields name the
+    channel per case, carry layout/rationale/building rows
+    split by style/typology/template, recompute
+    llm_calls_spent as 1 + buildings against the recorded
+    receipt, and cross-check composition building names
+    against the per-building program rows and the decision
+    layout, naming every divergence. Counts stay beside --
+    never merged into -- the intent matched/checked counts:
+    composing more buildings is not an intent hit, and the
+    call count is cost bookkeeping, not a quality grade.
+    """
+    composition = getattr(d, "masterplan_composition", None)
+    programs = getattr(d, "masterplan_building_programs", None)
+    fields = {
+        "masterplan_composition_channel": None,
+        "masterplan_composition_layout": None,
+        "masterplan_decision_layout": None,
+        "masterplan_composition_rationale": None,
+        "masterplan_composition_building_names": [],
+        "masterplan_composition_building_count": 0,
+        "masterplan_composition_counts_by_style": {},
+        "masterplan_composition_counts_by_typology": {},
+        "masterplan_composition_counts_by_program_template":
+            {},
+        "masterplan_llm_calls_spent_recorded": None,
+        "masterplan_llm_calls_spent_recomputed": None,
+        "masterplan_llm_calls_spent_match_recomputed": None,
+        "masterplan_composition_mismatches": [],
+    }
+    mismatches = fields["masterplan_composition_mismatches"]
+    if not getattr(d, "is_masterplan", False):
+        fields["masterplan_composition_channel"] = (
+            "not_masterplan_no_composition_channel")
+        if composition is not None:
+            mismatches.append(
+                "composition_receipt_on_single_building_round")
+        return fields
+    fields["masterplan_decision_layout"] = getattr(
+        d, "masterplan_layout", None)
+    if composition is None:
+        fields["masterplan_composition_channel"] = (
+            "masterplan_no_llm_composition_recorded_named")
+        if programs is not None:
+            mismatches.append(
+                "building_programs_without_composition")
+        return fields
+    if not isinstance(composition, dict):
+        fields["masterplan_composition_channel"] = (
+            "masterplan_composition_malformed_named")
+        mismatches.append(
+            "masterplan_composition_malformed_not_a_dict")
+        return fields
+    fields["masterplan_composition_channel"] = (
+        "llm_composition_recorded_split_from_intent_counts")
+    layout = composition.get("layout")
+    if not isinstance(layout, str) or not layout:
+        mismatches.append(
+            "masterplan_composition_layout_absent_named")
+    else:
+        fields["masterplan_composition_layout"] = layout
+        if layout != fields["masterplan_decision_layout"]:
+            mismatches.append(
+                "masterplan_composition_layout_mismatch:"
+                f"composition={layout}:decision="
+                f"{fields['masterplan_decision_layout']}")
+    rationale = composition.get("rationale")
+    if not isinstance(rationale, str):
+        mismatches.append(
+            "masterplan_composition_rationale_absent_named")
+    else:
+        fields["masterplan_composition_rationale"] = rationale
+    rows = composition.get("buildings")
+    if not isinstance(rows, list) or not rows:
+        mismatches.append(
+            "masterplan_composition_buildings_absent_or_empty")
+        rows = []
+    names = []
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("name"):
+            mismatches.append(
+                "masterplan_composition_row_without_name")
+            continue
+        name = row["name"]
+        if name in names:
+            mismatches.append(
+                "masterplan_composition_duplicate_building:"
+                f"{name}")
+        names.append(name)
+        for key, field in (
+                ("style_id",
+                 "masterplan_composition_counts_by_style"),
+                ("typology",
+                 "masterplan_composition_counts_by_typology"),
+                ("program_template",
+                 "masterplan_composition_counts_by_"
+                 "program_template")):
+            value = row.get(key)
+            if not isinstance(value, str) or not value:
+                mismatches.append(
+                    "masterplan_composition_row_without_"
+                    f"{key}:{name}")
+            else:
+                counts = fields[field]
+                counts[value] = counts.get(value, 0) + 1
+    fields["masterplan_composition_building_names"] = names
+    fields["masterplan_composition_building_count"] = len(names)
+    fields["masterplan_llm_calls_spent_recomputed"] = (
+        1 + len(names))
+    if not isinstance(programs, dict):
+        mismatches.append(
+            "building_programs_absent_with_composition"
+            if programs is None else
+            "building_programs_malformed_not_a_dict")
+        return fields
+    recorded_calls = programs.get("llm_calls_spent")
+    fields["masterplan_llm_calls_spent_recorded"] = (
+        recorded_calls)
+    fields["masterplan_llm_calls_spent_match_recomputed"] = (
+        recorded_calls
+        == fields["masterplan_llm_calls_spent_recomputed"])
+    if not fields["masterplan_llm_calls_spent_match_recomputed"]:
+        mismatches.append(
+            "masterplan_llm_calls_spent_mismatch:"
+            f"recorded={recorded_calls}:recomputed="
+            f"{fields['masterplan_llm_calls_spent_recomputed']}")
+    program_rows = programs.get("buildings")
+    if not isinstance(program_rows, list):
+        mismatches.append("building_programs_buildings_not_a_list")
+    else:
+        program_names = [
+            row.get("name") for row in program_rows
+            if isinstance(row, dict)]
+        if program_names != names:
+            mismatches.append(
+                "building_program_names_mismatch:"
+                f"programs={program_names}:composition={names}")
+    return fields
+
+
 def _intent_dimension(checks, decision, mode) -> dict:
     for check in checks:
         check.update(_intent_check_attribution(
@@ -746,6 +907,9 @@ def _intent_dimension(checks, decision, mode) -> dict:
     # Increment 204: bespoke parti_decision dispositions
     # beside (never merged into) the intent counts.
     dim.update(_bespoke_parti_decision_eval_fields(decision))
+    # Increment 215: composition provenance beside (never
+    # merged into) the intent counts.
+    dim.update(_masterplan_composition_eval_fields(decision))
     dim["attribution_note"] = (
         "matched_count mixes credit bases; only "
         "llm_decision_applied hits evidence the model choosing "
@@ -2588,6 +2752,24 @@ def run_eval(mode: str = "rule", cases=None,
             "full brief re-supplied for the program, or "
             "re-supply failed/rejected and the kept program "
             "never saw it); pre-200 records keep the old label"),
+        "masterplan_composition_channel": (
+            "increment 215: masterplan cases also carry "
+            "masterplan_composition_* fields in the intent "
+            "dimension -- whether an LLM composition ran or "
+            "no LLM composition was recorded (fixed "
+            "composition / rule round), the chosen layout "
+            "cross-checked against the decision layout, "
+            "rationale verbatim, building names and counts "
+            "split by style/typology/program template, and "
+            "llm_calls_spent recomputed as 1 + buildings "
+            "against the recorded receipt, divergences named "
+            "as mismatches; never merged into the intent "
+            "matched/checked counts and the call count is "
+            "cost bookkeeping, not a quality grade. Pre-215 "
+            "archives carry no such fields and their "
+            "is_masterplan hits say nothing about whether "
+            "the composition was the model's or the fixed "
+            "fallback's, nor what it cost"),
         "bespoke_parti_decision_channel": (
             "increment 204: masterplan cases also carry "
             "bespoke_parti_decision_* fields in the intent "
@@ -2739,11 +2921,41 @@ def run_eval(mode: str = "rule", cases=None,
                         ["bespoke_parti_decision_channel"] ==
                         "bespoke_per_building_not_applied_"
                         "split_from_composition_decision"),
-                "cases_with_bespoke_parti_decision_mismatch":
+                "cases_with_bespoke_parti_decision_mismatch": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["intent"]
+                    ["bespoke_parti_decision_mismatches"]],
+                # Increment 215 composition provenance,
+                # split from the intent counts above: a
+                # fixed-fallback masterplan case contributes
+                # to its named channel, never to the LLM
+                # composition totals.
+                "masterplan_composition_channel_counts": {
+                    channel: sum(
+                        1 for c in ok
+                        if c["dimensions"]["intent"]
+                        ["masterplan_composition_channel"]
+                        == channel)
+                    for channel
+                    in _MASTERPLAN_COMPOSITION_CHANNELS},
+                "total_masterplan_composition_buildings": sum(
+                    c["dimensions"]["intent"]
+                    ["masterplan_composition_building_count"]
+                    for c in ok),
+                "total_masterplan_llm_calls_spent_recorded":
+                    sum(
+                        c["dimensions"]["intent"]
+                        ["masterplan_llm_calls_spent_recorded"]
+                        for c in ok
+                        if isinstance(
+                            c["dimensions"]["intent"]
+                            ["masterplan_llm_calls_spent_"
+                             "recorded"], int)),
+                "cases_with_masterplan_composition_mismatch":
                     [
                         c["case_id"] for c in ok
                         if c["dimensions"]["intent"]
-                        ["bespoke_parti_decision_mismatches"]],
+                        ["masterplan_composition_mismatches"]],
             },
             "constraints": aggregate("constraints"),
             "honesty": {

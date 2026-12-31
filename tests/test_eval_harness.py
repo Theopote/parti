@@ -18,6 +18,7 @@ from parti.eval_harness import (FIXED_INTENT_SET, EvalCase,
                                 _critique_proposal_eval_fields,
                                 _gene_expression_dimension,
                                 _lock_notice_eval_fields,
+                                _masterplan_composition_eval_fields,
                                 _site_strategy_dimension, run_eval)
 from parti.gene_expression import (
     gene_deepening_self_report_receipt,
@@ -1834,6 +1835,174 @@ class BespokePartiDecisionEvalTests(unittest.TestCase):
         self.assertIn(
             "pre-204 archives",
             r["provenance"]["bespoke_parti_decision_channel"])
+
+
+
+class MasterplanCompositionEvalTests(unittest.TestCase):
+    """Increment 215: composition provenance split in eval.
+
+    The trace carried composition source/layout/buildings/
+    calls since increment 201 and 203/204 split the bespoke
+    channels into the archive, but the composition itself
+    never entered eval: a fixed-composition fallback round
+    and an LLM-composition round archived identically."""
+
+    def _decision(self, composition=None, programs=None,
+                  is_masterplan=True,
+                  layout="street_block"):
+        return types.SimpleNamespace(
+            is_masterplan=is_masterplan,
+            masterplan_layout=layout,
+            masterplan_composition=composition,
+            masterplan_building_programs=programs)
+
+    def _composition(self):
+        return {
+            "schema": "parti-masterplan-composition-v1",
+            "layout": "street_block",
+            "rationale": "axis holds the street edge",
+            "buildings": [
+                {"name": "Main Hall",
+                 "style_id": "neo_chinese",
+                 "typology": "u_courtyard",
+                 "program_template": "house",
+                 "rationale": "courtyard core"},
+                {"name": "West Wing", "style_id": "plain",
+                 "typology": "bar",
+                 "program_template": "office",
+                 "rationale": "quiet bar"}]}
+
+    def _programs(self, calls=3):
+        return {"llm_calls_spent": calls,
+                "buildings": [{"name": "Main Hall"},
+                              {"name": "West Wing"}]}
+
+    def test_channel_states_named(self):
+        single = _masterplan_composition_eval_fields(
+            self._decision(is_masterplan=False))
+        self.assertEqual(
+            single["masterplan_composition_channel"],
+            "not_masterplan_no_composition_channel")
+        self.assertEqual(
+            single["masterplan_composition_mismatches"], [])
+        bare = _masterplan_composition_eval_fields(
+            self._decision())
+        self.assertEqual(
+            bare["masterplan_composition_channel"],
+            "masterplan_no_llm_composition_recorded_named")
+        self.assertEqual(
+            bare["masterplan_decision_layout"], "street_block")
+        self.assertIsNone(
+            bare["masterplan_llm_calls_spent_recorded"])
+        self.assertEqual(
+            bare["masterplan_composition_mismatches"], [])
+
+    def test_composition_split_and_calls_recomputed(self):
+        fields = _masterplan_composition_eval_fields(
+            self._decision(self._composition(),
+                           self._programs()))
+        self.assertEqual(
+            fields["masterplan_composition_channel"],
+            "llm_composition_recorded_split_from_intent_counts")
+        self.assertEqual(
+            fields["masterplan_composition_layout"],
+            "street_block")
+        self.assertEqual(
+            fields["masterplan_composition_rationale"],
+            "axis holds the street edge")
+        self.assertEqual(
+            fields["masterplan_composition_building_names"],
+            ["Main Hall", "West Wing"])
+        self.assertEqual(
+            fields["masterplan_composition_building_count"], 2)
+        self.assertEqual(
+            fields["masterplan_composition_counts_by_style"],
+            {"neo_chinese": 1, "plain": 1})
+        self.assertEqual(
+            fields["masterplan_composition_counts_by_typology"],
+            {"u_courtyard": 1, "bar": 1})
+        self.assertEqual(
+            fields["masterplan_composition_counts_by_"
+                   "program_template"],
+            {"house": 1, "office": 1})
+        self.assertEqual(
+            fields["masterplan_llm_calls_spent_recorded"], 3)
+        self.assertEqual(
+            fields["masterplan_llm_calls_spent_recomputed"], 3)
+        self.assertTrue(fields[
+            "masterplan_llm_calls_spent_match_recomputed"])
+        self.assertEqual(
+            fields["masterplan_composition_mismatches"], [])
+
+    def test_divergences_named_not_implied_matching(self):
+        comp = self._composition()
+        comp["layout"] = "courtyard_complex"
+        comp["buildings"].append(dict(comp["buildings"][0]))
+        comp["buildings"][1].pop("style_id")
+        fields = _masterplan_composition_eval_fields(
+            self._decision(comp, self._programs(calls=9)))
+        self.assertFalse(fields[
+            "masterplan_llm_calls_spent_match_recomputed"])
+        joined = " ".join(
+            fields["masterplan_composition_mismatches"])
+        for needle in (
+                "masterplan_composition_layout_mismatch",
+                "masterplan_composition_duplicate_building:"
+                "Main Hall",
+                "masterplan_composition_row_without_style_id:"
+                "West Wing",
+                "masterplan_llm_calls_spent_mismatch",
+                "building_program_names_mismatch"):
+            self.assertIn(needle, joined)
+
+    def test_orphan_and_malformed_receipts_named(self):
+        orphan = _masterplan_composition_eval_fields(
+            self._decision(programs=self._programs()))
+        self.assertIn(
+            "building_programs_without_composition",
+            orphan["masterplan_composition_mismatches"])
+        no_programs = _masterplan_composition_eval_fields(
+            self._decision(self._composition()))
+        self.assertIn(
+            "building_programs_absent_with_composition",
+            no_programs["masterplan_composition_mismatches"])
+        self.assertIsNone(no_programs[
+            "masterplan_llm_calls_spent_match_recomputed"])
+        malformed = _masterplan_composition_eval_fields(
+            self._decision(composition="street_block"))
+        self.assertEqual(
+            malformed["masterplan_composition_channel"],
+            "masterplan_composition_malformed_named")
+        single = _masterplan_composition_eval_fields(
+            self._decision(self._composition(),
+                           is_masterplan=False))
+        self.assertIn(
+            "composition_receipt_on_single_building_round",
+            single["masterplan_composition_mismatches"])
+
+    def test_summary_split_from_intent_counts(self):
+        r = run_eval("rule", cases=FIXED_INTENT_SET[:1])
+        agg = r["summary_by_dimension"]["intent"]
+        counts = agg["masterplan_composition_channel_counts"]
+        self.assertEqual(
+            counts["not_masterplan_no_composition_channel"], 1)
+        self.assertEqual(
+            counts["llm_composition_recorded_split_from_"
+                   "intent_counts"], 0)
+        self.assertEqual(
+            agg["total_masterplan_composition_buildings"], 0)
+        self.assertEqual(
+            agg["total_masterplan_llm_calls_spent_recorded"], 0)
+        self.assertEqual(
+            agg["cases_with_masterplan_composition_mismatch"],
+            [])
+        i = r["cases"][0]["dimensions"]["intent"]
+        self.assertEqual(
+            i["masterplan_composition_channel"],
+            "not_masterplan_no_composition_channel")
+        self.assertIn(
+            "Pre-215 archives",
+            r["provenance"]["masterplan_composition_channel"])
 
 
 class LockNoticeCritiqueProposalEvalTests(unittest.TestCase):
