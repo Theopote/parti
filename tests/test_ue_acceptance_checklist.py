@@ -24,13 +24,14 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
             "## 6. WP-9 母材质",
             "## 7. WP-9 外部资产映射",
             "## 8. critique 提案呈现与逐条确认应用",
+            "## 9. UI v3 三页工作流与面板状态枚举",
         ):
             self.assertIn(heading, DOC)
         # Each item carries steps / pass criteria / evidence / failure record.
-        self.assertEqual(DOC.count("**操作步骤**"), 8)  # +1: section 8 critique apply (increment 168)
-        self.assertEqual(DOC.count("**通过判据**"), 8)
-        self.assertEqual(DOC.count("**证据留存**"), 8)
-        self.assertEqual(DOC.count("**失败时记录**"), 8)
+        self.assertEqual(DOC.count("**操作步骤**"), 9)  # +1: section 9 UI v3 panel state (increment 216)
+        self.assertEqual(DOC.count("**通过判据**"), 9)
+        self.assertEqual(DOC.count("**证据留存**"), 9)
+        self.assertEqual(DOC.count("**失败时记录**"), 9)
 
     def test_golden_numbers_match_manifest(self):
         manifest = json.loads(
@@ -263,6 +264,52 @@ class TestUeAcceptanceChecklist(unittest.TestCase):
         for proposal in report.proposals:
             self.assertIn(proposal.id, DOC, proposal.id)
             self.assertTrue(proposal.requires_confirmation)
+
+    def test_ui_v3_section_pins_panel_strings(self):
+        # Increment 216: section 9 is the real-machine check for UI v3
+        # three-page workflow plus increments 182/183/190 (token auth,
+        # backend panel_options, async state enum + generation). The
+        # labels/status strings it tells Navi to expect must be the
+        # strings the panel/client actually emit.
+        panel = (
+            ROOT
+            / "ue-plugin/Parti/Source/PartiEditor/Private/UI/SPartiArchitectPanel.cpp"
+        ).read_text(encoding="utf-8")
+        client = (
+            ROOT
+            / "ue-plugin/Parti/Source/PartiCore/Private/Network/PartiBackendClient.cpp"
+        ).read_text(encoding="utf-8")
+        actor = (
+            ROOT
+            / "ue-plugin/Parti/Source/PartiCore/Private/Actors/PartiBuildingActor.cpp"
+        ).read_text(encoding="utf-8")
+        for needle in (
+            "已启动本地 Parti 后端（127.0.0.1:18765，本次启动随机 token 鉴权已启用）",
+            "常规设置与本地后端",
+            "AI 按描述设计",
+            "先比选 3 个方案",
+            "生成 3 个比选方案",
+            "尚未生成比选方案",
+            "Awaited generation superseded by a later operation",
+        ):
+            self.assertIn(needle, panel, needle)
+            self.assertIn(needle, DOC, needle)
+        self.assertIn(
+            "Panel options not provided by backend: panel_options "
+            "(offline defaults kept, named)",
+            client,
+        )
+        self.assertIn("Parti async response discarded: generation", actor)
+        for token in (
+            "09-ui-v3-panel-state.md",
+            "panel_options",
+            # Honesty: presentation pass does not close items 5-8, and
+            # a stale response swapping the scene is a failure.
+            "三页呈现通过不替代第 5–8 项",
+            "旧响应回来后不得换场景",
+            "不合成总分",
+        ):
+            self.assertIn(token, DOC, token)
 
 
 if __name__ == "__main__":

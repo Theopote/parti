@@ -18,7 +18,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 class ReadmeStatusTests(unittest.TestCase):
     def test_status_date_and_increment_are_current(self):
-        self.assertIn("当前状态（2026-12-31，增量 215）", README)  # inc.215
+        self.assertIn("当前状态（2026-12-31，增量 216）", README)  # inc.216
         self.assertNotIn("当前状态（2026-12-26）", README)
 
     def test_stale_claims_removed(self):
@@ -30,6 +30,16 @@ class ReadmeStatusTests(unittest.TestCase):
             "烘焙实操待验收",
             "8套风格",
         ):
+            self.assertNotIn(stale, README)
+
+    def test_deepseek_rerun_closed_not_pending(self):
+        # Increment 216: the 2026-12-31 DeepSeek extended-set rerun
+        # closed the five-fallback question (16/16 consulted, silent
+        # fallback 0); README must not drift back to asking for a
+        # recharge/key for a rerun that already happened.
+        self.assertIn("DeepSeek 同集重跑已于 2026-12-31 定论关闭", README)
+        self.assertIn("silent_fallback 0", README)
+        for stale in ("同集重跑待充值", "5 例回退待再验"):
             self.assertNotIn(stale, README)
 
     def test_verified_milestones_named(self):

@@ -77,3 +77,7 @@ capability_gap 按码去重进推敲链（212 队列候选审计实证）：增�
 ## 增量 215（2026-12-31）
 
 总图 composition 来源分列进 eval（214 队列候选「系统审计 decision 记录字段 vs 推敲链/eval 读取面」审计实证）：推敲链自增量 201 已呈现 composition 来源/布局/栋名/调用数，增量 203/204 又把逐栋 bespoke 两通道分列进 eval 留档，但 composition 本身从不进 eval——总图例留档只有 is_masterplan intent 命中与 bespoke 处置，无从读出本轮是 LLM composition 还是固定 composition 回退、选了什么布局、组了几栋、花了多少次 BYOK 调用，两种轮次在留档里同形。现 intent 维度逐例带 masterplan_composition_* 字段（通道状态具名四态：非总图无此通道/LLM composition 已记录/总图无 LLM composition 记录/畸形具名；布局与 decision 布局交叉核对、rationale 原文、栋名与按 style/typology/program_template 分列计数、llm_calls_spent 按 1+栋数复算对记录值、逐栋程序行名与 composition 栋名对账，分歧逐条具名 mismatch；有逐栋回执无 composition、单体带 composition 回执等孤儿记录具名），汇总按通道分列并报 composition 总栋数、记录调用总数与 mismatch 例，永不并入 intent matched/checked 计数、调用数是成本记账不作质量等级；provenance 注明 215 前留档无此字段、其 is_masterplan 命中不说明 composition 是模型还是固定回退、也不说明成本。只改记账口径，不产生新设计能力；真跑待 key、UE 欠账待真机。
+
+## 增量 216（2026-12-31）
+
+UE 真机欠账可独立准备步（Mlin 2026-12-31 队列第一项）：验收清单补第 9 项 UI v3 三页工作流与面板状态枚举——Navi 2026-12-30 本人验收推送 UI v3（三页+设置页，自报 UE 5.8.4 三目标编译与 Gemini 实测），但清单此前无这一面的逐项 verdict 步，增量 182 每次启动随机 token 鉴权、183 面板选项从后端读、190 面板状态枚举+代次同样只有源码与宿主机契约。现第 9 项逐条给出操作步骤/通过判据/证据/失败记录（token 状态行与六组下拉后端完整列表或缺席具名、三页+设置页 420 宽截断逐处记、三条派发回镜像终局、等待中被取代具名停等且旧响应不换场景、比选分项无合成总分、回执页降级/决策链/gap 可见），证据文件 09-ui-v3-panel-state.md 与 verdict 模板第 9 行同步，机检把清单引用的面板/客户端/Actor 原文钉回源码防漂移；明说三页呈现通过不替代第 5–8 项。README 同步修正过期声称：DeepSeek 扩展集同集重跑已于 2026-12-31 定论关闭（16/16 consulted、silent_fallback 0、原 5 例 fallback_reasons 逐例为空、intent 38/39，单次真跑边界），不再写待充值/key，机检钉住防回潮；验收清单待 verdict 范围更新为第 5–9 项。只改验收准备与声称对齐，不产生新设计能力；清单第 5–9 项仍待 Navi 真机逐项 verdict。
