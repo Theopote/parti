@@ -37,3 +37,7 @@ bespoke parti_decision 处置同法分列进 eval（203 队列候选）：增量
 ## 增量 205（2026-12-31）
 
 风格/类型决策呈现汇总进推敲链（队列候选「再审计推敲链其余未分列通道」）：增量 169 把先验/LLM 决定/冲突/锁定记入 decision.style_typology_decision、增量 200 追加基因二次供给回执，但推敲链（UE 面板逐字呈现的同屏文本）从不提及——模型推翻关键词先验、被锁定阻断、返回畸形决定或二次供给失败时，同屏仍是干净的 parti 草图，证据埋在 assumptions 里。现 parti_sketch 阶段 detail 带 style_typology_summary（仅由该记录派生：处置 disposition、先验与 LLM 决定分列不合并、冲突与畸形 errors 原文、锁定/显式偏好硬约束、二次供给状态与追加调用数、选择时知识口径 gene_index/typology_catalogue basis），一句话理由与渲染文本同步具名，锁定提示同屏逐条；记录缺席具名不冒充 LLM 决策，记录 final 与实际建成不一致具名字段，畸形记录具名拒绝呈现。只改呈现汇总，不产生新设计能力；真跑待 key。
+
+## 增量 206（2026-12-31）
+
+lock_notices 与 critique 提案分列进 eval honesty（205 队列候选审计）：honesty 维度已有 assumptions/capability_gap/degradation 计数与 fallback_reasons 原文，但从不提及 lock_notices（锁定保留/忽略/无法兑现）与 critique_proposals（增量 84 每轮审查的确认门提案）——锁定被忽略的例、审查找到可行动提案的例，在留档里与无锁定无提案的例无从区分，被 gap 基因守卫扣下的提案只埋在 degradation 总数里。现逐例带 lock_notice_*（原文随附、按 kept/ignored/not-applied/其他措辞分列复算、未知措辞具名不丢弃、畸形记录具名 mismatch）与 critique_proposal_*（id 列表、按 dimension 与 action 分列计数、扣下理由原文、确认门与「gap 基因无提案」不变量复算、重复 id/缺字段具名），汇总分列并报带通道例与 mismatch 例，永不并入任何总分、提案计数不作质量等级；provenance 注明 206 前留档无此字段。只改记账口径，不产生新设计能力；真跑待 key。

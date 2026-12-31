@@ -15,7 +15,9 @@ import parti.architect_agent as agent
 from parti.eval_harness import (FIXED_INTENT_SET, EvalCase,
                                 _bespoke_gene_report_eval_fields,
                                 _bespoke_parti_decision_eval_fields,
+                                _critique_proposal_eval_fields,
                                 _gene_expression_dimension,
+                                _lock_notice_eval_fields,
                                 _site_strategy_dimension, run_eval)
 from parti.gene_expression import (
     gene_deepening_self_report_receipt,
@@ -1832,6 +1834,125 @@ class BespokePartiDecisionEvalTests(unittest.TestCase):
         self.assertIn(
             "pre-204 archives",
             r["provenance"]["bespoke_parti_decision_channel"])
+
+
+class LockNoticeCritiqueProposalEvalTests(unittest.TestCase):
+    """Increment 206: lock/critique channels split in eval."""
+
+    def test_lock_notice_kinds_recomputed_verbatim(self):
+        d = types.SimpleNamespace(lock_notices=[
+            "kept locked style 'plain' instead of "
+            "'neo_chinese' (user_locked)",
+            "ignored locked typology 'castle': not a known "
+            "typology",
+            "lock 'roof' (kind='x') not applied: rule "
+            "planner only honours scope locks "
+            "(capability gap)",
+            "some future lock wording",
+        ])
+        f = _lock_notice_eval_fields(d)
+        self.assertEqual(f["lock_notice_count"], 4)
+        self.assertEqual(f["lock_notices"], d.lock_notices)
+        self.assertEqual(f["lock_notice_kind_counts"], {
+            "kept_locked": 1, "ignored_locked": 1,
+            "not_applied_capability_gap": 1,
+            "other_named_wording": 1})
+        self.assertEqual(f["lock_notice_mismatches"], [])
+
+    def test_lock_notice_malformed_named_not_dropped(self):
+        absent = _lock_notice_eval_fields(
+            types.SimpleNamespace())
+        self.assertEqual(absent["lock_notice_mismatches"],
+                         ["lock_notices_absent_from_decision"])
+        bad = _lock_notice_eval_fields(
+            types.SimpleNamespace(lock_notices=[42, ""]))
+        self.assertEqual(bad["lock_notice_count"], 0)
+        self.assertEqual(len(bad["lock_notice_mismatches"]), 2)
+        not_list = _lock_notice_eval_fields(
+            types.SimpleNamespace(lock_notices="kept locked"))
+        self.assertEqual(
+            not_list["lock_notice_mismatches"],
+            ["lock_notices_malformed_not_a_list"])
+
+    def test_critique_proposals_split_and_withheld(self):
+        d = types.SimpleNamespace(
+            gene_audit={"gap": [{"id": "gap_gene_x"}]},
+            critique_proposals=[
+                {"id": "p1", "dimension": "circulation_logic",
+                 "action": "adjust_seed", "summary": "s",
+                 "args": {}, "requires_confirmation": True},
+                {"id": "p2", "dimension": "circulation_logic",
+                 "action": "switch_style", "summary": "s",
+                 "args": {}, "requires_confirmation": True},
+            ])
+        degs = [types.SimpleNamespace(detail=(
+            "critique proposal 'p9' named gap gene(s) "
+            "['gap_gene_x'] and was withheld: gap genes "
+            "get no proposal"))]
+        f = _critique_proposal_eval_fields(d, degs)
+        self.assertEqual(f["critique_proposal_count"], 2)
+        self.assertEqual(f["critique_proposal_ids"],
+                         ["p1", "p2"])
+        self.assertEqual(
+            f["critique_proposal_counts_by_dimension"],
+            {"circulation_logic": 2})
+        self.assertEqual(
+            f["critique_proposal_counts_by_action"],
+            {"adjust_seed": 1, "switch_style": 1})
+        self.assertEqual(
+            len(f["critique_proposal_withheld_reasons"]), 1)
+        self.assertEqual(f["critique_proposal_mismatches"], [])
+
+    def test_critique_proposal_invariant_divergences_named(self):
+        d = types.SimpleNamespace(
+            gene_audit={"gap": [{"id": "gap_gene_x"}]},
+            critique_proposals=[
+                {"id": "p1", "dimension": "d", "action": "a",
+                 "summary": "fix gap_gene_x", "args": {},
+                 "requires_confirmation": False},
+                {"id": "p1", "summary": "s", "args": {},
+                 "requires_confirmation": True},
+                {"summary": "no id"},
+                "not-a-record",
+            ])
+        f = _critique_proposal_eval_fields(d, [])
+        m = f["critique_proposal_mismatches"]
+        self.assertTrue(any(
+            x.startswith(
+                "critique_proposal_names_gap_gene:p1:")
+            for x in m), m)
+        self.assertIn(
+            "critique_proposal_not_confirmation_gated:p1", m)
+        self.assertIn(
+            "critique_proposal_duplicate_id:p1", m)
+        self.assertTrue(any(
+            x.startswith(
+                "critique_proposal_without_dimension")
+            for x in m), m)
+        self.assertTrue(any(
+            x.startswith("critique_proposal_without_id")
+            for x in m), m)
+        self.assertTrue(any(
+            x.startswith("critique_proposal_not_a_record")
+            for x in m), m)
+
+    def test_summary_split_from_honesty_counts(self):
+        r = run_eval("rule", cases=FIXED_INTENT_SET[:1])
+        agg = r["summary_by_dimension"]["honesty"]
+        h = r["cases"][0]["dimensions"]["honesty"]
+        self.assertEqual(agg["total_lock_notices"],
+                         h["lock_notice_count"])
+        self.assertEqual(agg["total_critique_proposals"],
+                         h["critique_proposal_count"])
+        self.assertEqual(
+            agg["cases_with_lock_notice_mismatch"], [])
+        self.assertEqual(
+            agg["cases_with_critique_proposal_mismatch"], [])
+        self.assertIn(
+            "Pre-206 archives",
+            r["provenance"][
+                "lock_notice_and_critique_proposal_"
+                "channels"])
 
 
 if __name__ == "__main__":

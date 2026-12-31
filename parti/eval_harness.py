@@ -2232,6 +2232,157 @@ def _gene_expression_dimension(result, second=None) -> dict:
     return dim
 
 
+_LOCK_NOTICE_KINDS = (
+    "kept_locked",
+    "ignored_locked",
+    "not_applied_capability_gap",
+    "other_named_wording",
+)
+
+
+def _lock_notice_eval_fields(d) -> dict:
+    """Increment 206: lock notices split in eval honesty.
+
+    The honesty dimension carried assumptions/capability-gap/
+    degradation counts and fallback reasons verbatim, but never
+    mentioned ``lock_notices``: a case whose locked style was
+    kept over the planner's choice, whose lock was ignored as
+    unknown, or whose lock kind the planner cannot honour
+    archived exactly like a case with no locks at all -- the
+    deliberation trace names lock notices (increment 205), the
+    eval archive dropped them. Notices now travel verbatim
+    (like fallback_reasons) with counts split by kind,
+    recomputed from the wording; wording that matches no known
+    kind is counted as ``other_named_wording``, never dropped,
+    and malformed records are named mismatches.
+    """
+    fields = {
+        "lock_notice_count": 0,
+        "lock_notices": [],
+        "lock_notice_kind_counts": {
+            kind: 0 for kind in _LOCK_NOTICE_KINDS},
+        "lock_notice_mismatches": [],
+    }
+    notices = getattr(d, "lock_notices", None)
+    if notices is None:
+        fields["lock_notice_mismatches"].append(
+            "lock_notices_absent_from_decision")
+        return fields
+    if not isinstance(notices, list):
+        fields["lock_notice_mismatches"].append(
+            "lock_notices_malformed_not_a_list")
+        return fields
+    for i, notice in enumerate(notices):
+        if not isinstance(notice, str) or not notice:
+            fields["lock_notice_mismatches"].append(
+                f"lock_notice_not_named_text_at_{i}")
+            continue
+        fields["lock_notices"].append(notice)
+        if notice.startswith("kept locked "):
+            kind = "kept_locked"
+        elif notice.startswith("ignored locked "):
+            kind = "ignored_locked"
+        elif notice.startswith("lock '") and \
+                "not applied:" in notice:
+            kind = "not_applied_capability_gap"
+        else:
+            kind = "other_named_wording"
+        fields["lock_notice_kind_counts"][kind] += 1
+    fields["lock_notice_count"] = len(fields["lock_notices"])
+    return fields
+
+
+def _critique_proposal_eval_fields(d, degradations) -> dict:
+    """Increment 206: critique proposals split in eval honesty.
+
+    Every design is critiqued (increment 84) and the kept,
+    confirmation-gated proposals land in
+    ``decision.critique_proposals``, but the eval archive never
+    mentioned them: a design the audit found actionable
+    partial-gene fixes for archived the same as one with no
+    proposals, and proposals the gap-gene guard withheld were
+    visible only inside the raw degradation count. Proposals
+    now travel as ids with counts split by dimension and by
+    action (never a merged score, and a proposal count is not
+    a quality grade), withheld reasons travel verbatim, and
+    the guard's invariants are recomputed: a kept proposal
+    must require confirmation, carry id/dimension/action, not
+    duplicate an id, and not name a gap gene (gap genes get
+    no proposal -- offering one would be a fake fix).
+    """
+    fields = {
+        "critique_proposal_count": 0,
+        "critique_proposal_ids": [],
+        "critique_proposal_counts_by_dimension": {},
+        "critique_proposal_counts_by_action": {},
+        "critique_proposal_withheld_reasons": [
+            deg.detail for deg in (degradations or [])
+            if "critique proposal" in deg.detail
+            and "was withheld" in deg.detail],
+        "critique_proposal_mismatches": [],
+    }
+    mismatches = fields["critique_proposal_mismatches"]
+    proposals = getattr(d, "critique_proposals", None)
+    if proposals is None:
+        mismatches.append(
+            "critique_proposals_absent_from_decision")
+        return fields
+    if not isinstance(proposals, list):
+        mismatches.append(
+            "critique_proposals_malformed_not_a_list")
+        return fields
+    audit = getattr(d, "gene_audit", None)
+    gap_ids = []
+    if isinstance(audit, dict):
+        gap_ids = [g.get("id") for g in audit.get("gap", [])
+                   if isinstance(g, dict)]
+    elif proposals:
+        mismatches.append(
+            "critique_proposals_without_gene_audit_named")
+    seen_ids = set()
+    for i, prop in enumerate(proposals):
+        if not isinstance(prop, dict):
+            mismatches.append(
+                f"critique_proposal_not_a_record_at_{i}")
+            continue
+        pid = prop.get("id")
+        if not pid:
+            mismatches.append(
+                f"critique_proposal_without_id_at_{i}")
+            continue
+        if pid in seen_ids:
+            mismatches.append(
+                f"critique_proposal_duplicate_id:{pid}")
+        seen_ids.add(pid)
+        fields["critique_proposal_ids"].append(pid)
+        for key, bucket in (
+                ("dimension",
+                 "critique_proposal_counts_by_dimension"),
+                ("action",
+                 "critique_proposal_counts_by_action")):
+            value = prop.get(key)
+            if not value:
+                mismatches.append(
+                    f"critique_proposal_without_{key}:{pid}")
+            else:
+                fields[bucket][value] = \
+                    fields[bucket].get(value, 0) + 1
+        if prop.get("requires_confirmation") is not True:
+            mismatches.append(
+                "critique_proposal_not_confirmation_gated:"
+                f"{pid}")
+        named_gap = [gid for gid in gap_ids if gid and (
+            gid in str(prop.get("summary", ""))
+            or gid in str(prop.get("args", "")))]
+        if named_gap:
+            mismatches.append(
+                "critique_proposal_names_gap_gene:"
+                f"{pid}:{','.join(named_gap)}")
+    fields["critique_proposal_count"] = len(
+        fields["critique_proposal_ids"])
+    return fields
+
+
 def _score_case(case: EvalCase, mode: str) -> dict:
     brief = DesignBrief(prompt=case.prompt, use_llm=(mode == "llm"),
                         **case.brief_kwargs)
@@ -2321,6 +2472,13 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                 "capability_gap_summary": (
                     d.capability_gap_summary()),
                 "degradation_count": len(result.degradations),
+                # Increment 206: lock notices and critique
+                # proposals, split beside the counts above --
+                # neither is merged into any score, and a
+                # proposal count is not a quality grade.
+                **_lock_notice_eval_fields(d),
+                **_critique_proposal_eval_fields(
+                    d, result.degradations),
             },
             "gene_expression": _gene_expression_dimension(
                 result, second),
@@ -2453,6 +2611,19 @@ def run_eval(mode: str = "rule", cases=None,
             "pre-203 archives carry no bespoke fields and "
             "their composition counts say nothing about "
             "bespoke invalid volume"),
+        "lock_notice_and_critique_proposal_channels": (
+            "increment 206: each case's honesty dimension "
+            "also carries lock_notice_* (notices verbatim, "
+            "counts split kept/ignored/not-applied/other "
+            "wording) and critique_proposal_* (ids, counts "
+            "split by dimension and by action, withheld "
+            "reasons verbatim, confirmation-gate and "
+            "gap-gene invariants recomputed) fields; "
+            "neither merges into any score and a proposal "
+            "count is not a quality grade. Pre-206 archives "
+            "carry no such fields and their honesty counts "
+            "say nothing about lock or critique-proposal "
+            "volume"),
     }
     if mode == "llm" and not llm_configured():
         return {
@@ -2611,6 +2782,61 @@ def run_eval(mode: str = "rule", cases=None,
                         c["dimensions"]["honesty"]
                         ["capability_gap_summary"]
                         ["code_counts"]})},
+                # Increment 206: lock notices and critique
+                # proposals summed split by kind/dimension/
+                # action; cases carrying them named, never
+                # merged into the counts above.
+                "total_lock_notices": sum(
+                    c["dimensions"]["honesty"]
+                    ["lock_notice_count"] for c in ok),
+                "lock_notice_kind_counts": {
+                    kind: sum(
+                        c["dimensions"]["honesty"]
+                        ["lock_notice_kind_counts"].get(kind, 0)
+                        for c in ok)
+                    for kind in _LOCK_NOTICE_KINDS},
+                "cases_with_lock_notices": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["honesty"]
+                    ["lock_notice_count"]],
+                "cases_with_lock_notice_mismatch": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["honesty"]
+                    ["lock_notice_mismatches"]],
+                "total_critique_proposals": sum(
+                    c["dimensions"]["honesty"]
+                    ["critique_proposal_count"] for c in ok),
+                "critique_proposal_counts_by_dimension": {
+                    dim: sum(
+                        c["dimensions"]["honesty"]
+                        ["critique_proposal_counts_by_"
+                         "dimension"].get(dim, 0) for c in ok)
+                    for dim in sorted({
+                        dim for c in ok for dim in
+                        c["dimensions"]["honesty"]
+                        ["critique_proposal_counts_by_"
+                         "dimension"]})},
+                "critique_proposal_counts_by_action": {
+                    act: sum(
+                        c["dimensions"]["honesty"]
+                        ["critique_proposal_counts_by_action"]
+                        .get(act, 0) for c in ok)
+                    for act in sorted({
+                        act for c in ok for act in
+                        c["dimensions"]["honesty"]
+                        ["critique_proposal_counts_by_action"]})},
+                "cases_with_critique_proposals": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["honesty"]
+                    ["critique_proposal_count"]],
+                "total_critique_proposals_withheld": sum(
+                    len(c["dimensions"]["honesty"]
+                        ["critique_proposal_withheld_reasons"])
+                    for c in ok),
+                "cases_with_critique_proposal_mismatch": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["honesty"]
+                    ["critique_proposal_mismatches"]],
             },
             "gene_expression": {
                 "expressed_count": sum(
