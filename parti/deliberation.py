@@ -188,6 +188,203 @@ def _candidates_stage(d):
     })
 
 
+def _counts_or_refuse(value, field):
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or not all(
+            isinstance(k, str) and isinstance(v, int)
+            and not isinstance(v, bool) and v >= 0
+            for k, v in value.items()):
+        raise ValueError(
+            f"{field} must be a dict of status -> count, "
+            f"got {value!r}")
+    return dict(value)
+
+
+def _masterplan_summary(d):
+    """Increment 201: composition + per-building disposition
+    summary for the same screen.
+
+    Increments 139/179/180 put the composition self-report
+    channel and the bespoke parti_decision / gene-report
+    dispositions on the record, but the deliberation trace --
+    the text the UE panel presents verbatim -- never mentioned
+    them: a masterplan round whose buildings argued against
+    the composition or filed invalid gene claims presented as
+    a clean five stages, with the evidence buried in the
+    assumptions list. This summary derives ONLY from recorded
+    fields (composition record, building-program receipt,
+    composition self-report receipt): counts stay split by
+    status, disagreeing / malformed / template-fallback /
+    invalid-report buildings are named, bespoke claims stay
+    uncredited, and no merged score is computed. None for a
+    single-building round; a masterplan with no LLM
+    composition record says so by name instead of implying
+    one ran. Malformed records are refused by name, like the
+    rest of this module.
+    """
+    if not d["is_masterplan"]:
+        return None
+    composition = d.get("masterplan_composition")
+    programs = d.get("masterplan_building_programs")
+    self_report = d.get("gene_deepening_self_report")
+    if composition is not None and not isinstance(composition, dict):
+        raise ValueError(
+            f"masterplan_composition must be a dict or None, "
+            f"got {type(composition).__name__}")
+    if programs is not None and not isinstance(programs, dict):
+        raise ValueError(
+            f"masterplan_building_programs must be a dict or "
+            f"None, got {type(programs).__name__}")
+    if composition is None and programs is not None:
+        raise ValueError(
+            "masterplan_building_programs recorded without a "
+            "masterplan_composition; refusing to present "
+            "bespoke dispositions with no composition they "
+            "were checked against")
+    comp_buildings = []
+    if composition is not None:
+        rows = composition.get("buildings")
+        if not isinstance(rows, list) or not rows:
+            raise ValueError(
+                "masterplan_composition.buildings must be a "
+                "non-empty list when a composition is recorded")
+        for row in rows:
+            if not isinstance(row, dict) or not row.get("name"):
+                raise ValueError(
+                    f"composition building row without name: "
+                    f"{row!r}")
+            comp_buildings.append(row["name"])
+    program_rows = []
+    if programs is not None:
+        rows = programs.get("buildings")
+        if not isinstance(rows, list):
+            raise ValueError(
+                "masterplan_building_programs.buildings must "
+                "be a list when the receipt is recorded")
+        for row in rows:
+            if (not isinstance(row, dict) or not row.get("name")
+                    or not row.get("source")):
+                raise ValueError(
+                    f"building program row without name/source: "
+                    f"{row!r}")
+            program_rows.append(row)
+    by_source = {}
+    for row in program_rows:
+        by_source.setdefault(row["source"], []).append(row["name"])
+
+    def _named(status_key, status):
+        return [row["name"] for row in program_rows
+                if isinstance(row.get(status_key), dict)
+                and row[status_key].get("status") == status]
+
+    invalid_gene_buildings = []
+    for row in program_rows:
+        gd = row.get("gene_report_disposition")
+        if not isinstance(gd, dict):
+            continue
+        reports = gd.get("reports") or []
+        if "error" in gd or any(
+                isinstance(r, dict)
+                and str(r.get("status", "")).startswith("invalid_")
+                for r in reports):
+            invalid_gene_buildings.append(row["name"])
+    sr_counts = {}
+    sr_basis = None
+    if isinstance(self_report, dict):
+        sr_counts = _counts_or_refuse(
+            self_report.get("counts"),
+            "gene_deepening_self_report.counts")
+        sr_basis = self_report.get("basis")
+    elif self_report is not None:
+        raise ValueError(
+            f"gene_deepening_self_report must be a dict or "
+            f"None, got {type(self_report).__name__}")
+    return {
+        "composition_source": (
+            "llm_composition" if composition is not None
+            else "no_llm_composition_recorded"),
+        "layout": (composition.get("layout")
+                   if composition is not None
+                   else d.get("masterplan_layout")),
+        "composition_buildings": comp_buildings,
+        "llm_calls_spent": (programs.get("llm_calls_spent")
+                            if programs is not None else None),
+        "building_program_sources": {
+            source: names for source, names
+            in sorted(by_source.items())},
+        "parti_decision_disposition_counts": _counts_or_refuse(
+            programs.get("parti_decision_disposition_counts")
+            if programs is not None else None,
+            "parti_decision_disposition_counts"),
+        "disagreeing_buildings": _named(
+            "parti_decision_disposition",
+            "disagrees_with_composition_not_applied"),
+        "malformed_decision_buildings": _named(
+            "parti_decision_disposition",
+            "malformed_named_not_applied"),
+        "gene_report_disposition_counts": _counts_or_refuse(
+            programs.get("gene_report_disposition_counts")
+            if programs is not None else None,
+            "gene_report_disposition_counts"),
+        "invalid_gene_report_buildings": invalid_gene_buildings,
+        "composition_self_report": {
+            "basis": sr_basis, "counts": sr_counts},
+        "basis": (
+            "presentation summary derived from "
+            "decision.masterplan_composition, "
+            "decision.masterplan_building_programs and "
+            "decision.gene_deepening_self_report only; "
+            "bespoke parti_decision/gene claims stay "
+            "unapplied/uncredited, composition channel is "
+            "the credited self-report one; counts split by "
+            "status, no merged score"),
+    }
+
+
+def _masterplan_reason(summary):
+    if summary is None:
+        return ""
+    if summary["composition_source"] != "llm_composition":
+        return ("；总图无 LLM composition 记录（固定 composition "
+                "或未咨询，逐栋 disposition 无从呈现，不冒充"
+                "已规划）")
+    parts = [
+        f"LLM composition {len(summary['composition_buildings'])} "
+        f"栋（{summary['layout']}）"]
+    sources = summary["building_program_sources"]
+    if sources:
+        parts.append("室内程序来源 " + "、".join(
+            f"{source} {len(names)} 栋"
+            for source, names in sources.items()))
+    disp = summary["parti_decision_disposition_counts"]
+    if disp:
+        parts.append("逐栋 parti_decision 处置 " + "、".join(
+            f"{k} {v}" for k, v in sorted(disp.items()))
+            + "（composition 决定保留、bespoke 不应用）")
+    if summary["disagreeing_buildings"]:
+        parts.append("与 composition 不一致的栋："
+                     + "、".join(summary["disagreeing_buildings"]))
+    if summary["malformed_decision_buildings"]:
+        parts.append("parti_decision 畸形的栋："
+                     + "、".join(
+                         summary["malformed_decision_buildings"]))
+    gene = summary["gene_report_disposition_counts"]
+    if gene:
+        parts.append("逐栋基因自报处置 " + "、".join(
+            f"{k} {v}" for k, v in sorted(gene.items()))
+            + "（bespoke 自报不记功）")
+    if summary["invalid_gene_report_buildings"]:
+        parts.append("基因自报无效/畸形的栋："
+                     + "、".join(
+                         summary["invalid_gene_report_buildings"]))
+    sr = summary["composition_self_report"]["counts"]
+    if sr:
+        parts.append("composition 基因自报（记功通道）" + "、".join(
+            f"{k} {v}" for k, v in sorted(sr.items())))
+    return "；" + "；".join(parts)
+
+
 def _site_massing_stage(d):
     strategies = d.get("site_strategies")
     base = {
@@ -198,13 +395,20 @@ def _site_massing_stage(d):
         "masterplan_layout": d.get("masterplan_layout"),
         "typology": d["typology"],
     }
+    # Increment 201: masterplan composition/disposition
+    # summary rides this stage (status still names the site-
+    # strategy presence, unchanged); single-building rounds
+    # carry None and their reason text is untouched.
+    summary = _masterplan_summary(d)
+    base["masterplan_summary"] = summary
     if strategies is None:
         return _stage(
             "site_massing", "absent_named",
             f"体量按场地 {d['site_width_m']}x{d['site_depth_m']}m、"
             f"至多 {d['max_floors']} 层、类型 {d['typology']} 落位；"
             f"本轮未提供 SiteContext，无场地策略推导可呈现，"
-            f"不从空场地发明借景/避让。",
+            f"不从空场地发明借景/避让"
+            f"{_masterplan_reason(summary)}。",
             {**base, "site_strategies": None})
     if not isinstance(strategies, dict):
         raise ValueError(
@@ -225,7 +429,7 @@ def _site_massing_stage(d):
         f"场地策略 {count_text}（proposed/conflict/blocked 分列、"
         f"不排名不自动应用）；体量 {d['site_width_m']}x"
         f"{d['site_depth_m']}m、至多 {d['max_floors']} 层、"
-        f"类型 {d['typology']}。",
+        f"类型 {d['typology']}{_masterplan_reason(summary)}。",
         {**base, "site_strategies": copy.deepcopy(strategies),
          "strategy_status_counts": counts})
 
@@ -361,6 +565,30 @@ def render_deliberation_trace(trace) -> str:
                     f"   落选 {loser['candidate_id']}"
                     f"（{loser.get('strategy')}）："
                     f"{loser.get('non_selection_reason')}")
+        if stage["stage_id"] == "site_massing":
+            # Increment 201: named buildings behind the
+            # summary counts, same screen as the reason.
+            summary = stage["detail"].get("masterplan_summary")
+            if summary:
+                for name in summary["disagreeing_buildings"]:
+                    lines.append(
+                        f"   总图不一致：{name} 的 bespoke "
+                        f"parti_decision 与 composition 不一致、"
+                        f"未应用（composition 决定保留）")
+                for name in summary["malformed_decision_buildings"]:
+                    lines.append(
+                        f"   总图畸形：{name} 的 bespoke "
+                        f"parti_decision 畸形、未应用")
+                for name in summary["building_program_sources"].get(
+                        "template_fallback_named", []):
+                    lines.append(
+                        f"   总图回退：{name} 室内程序为具名"
+                        f"模板回退（bespoke 翻译未落地）")
+                for name in summary[
+                        "invalid_gene_report_buildings"]:
+                    lines.append(
+                        f"   总图自报：{name} 基因自报无效/畸形、"
+                        f"不记功")
         if stage["stage_id"] == "gaps_assumptions":
             for gap in stage["detail"].get("capability_gaps") or []:
                 lines.append(f"   缺口：{gap}")
