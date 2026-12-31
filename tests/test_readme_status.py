@@ -18,7 +18,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 class ReadmeStatusTests(unittest.TestCase):
     def test_status_date_and_increment_are_current(self):
-        self.assertIn("当前状态（2026-12-31，增量 207）", README)  # inc.207
+        self.assertIn("当前状态（2026-12-31，增量 208）", README)  # inc.208
         self.assertNotIn("当前状态（2026-12-26）", README)
 
     def test_stale_claims_removed(self):

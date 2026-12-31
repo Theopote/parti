@@ -700,11 +700,55 @@ def _degradation_summary(degradations):
     }
 
 
+def _assumption_summary(assumptions):
+    """Increment 208: the round's assumptions, same screen.
+
+    The gaps stage is titled 降级与假设 and, since increment
+    207, its degradations render verbatim -- but the
+    assumptions themselves (every value defaulted, clamped or
+    substituted because the brief did not state it) only ever
+    appeared as a count in the one-line reason. The verbatim
+    list rode in detail, yet the rendered text the UE panel
+    presents never showed what was actually assumed, so a
+    round that defaulted the site, floors and style read on
+    screen like one the brief fully determined apart from the
+    number. Identical entries group with an occurrence count
+    for rendering (the verbatim list is untouched and group
+    occurrences sum to the count), like degradations.
+    Malformed entries are refused by name.
+    """
+    if not isinstance(assumptions, list):
+        raise ValueError(
+            f"assumptions must be a list, got "
+            f"{type(assumptions).__name__}")
+    groups = []
+    seen = {}
+    for i, entry in enumerate(assumptions):
+        if not isinstance(entry, str):
+            raise ValueError(
+                f"assumptions[{i}] must be a string, got "
+                f"{type(entry).__name__}")
+        if entry in seen:
+            groups[seen[entry]]["occurrences"] += 1
+        else:
+            seen[entry] = len(groups)
+            groups.append({"text": entry, "occurrences": 1})
+    return {
+        "assumption_count": len(assumptions),
+        "assumption_groups": groups,
+        "assumption_note": (
+            "assumptions carried verbatim, grouped only for "
+            "rendering with occurrence counts; a count alone "
+            "never stands in for what was assumed"),
+    }
+
+
 def _gaps_stage(d, degradations=None):
     gaps = d.get("capability_gaps") or []
     assumptions = d.get("assumptions") or []
-    if not isinstance(gaps, list) or not isinstance(assumptions, list):
-        raise ValueError("capability_gaps/assumptions must be lists")
+    if not isinstance(gaps, list):
+        raise ValueError("capability_gaps must be a list")
+    assumption_summary = _assumption_summary(assumptions)
     summary = _degradation_summary(degradations)
     if summary["degradation_channel"] == "not_supplied_named":
         degradation_text = ("降级通道未供给、具名缺席"
@@ -727,11 +771,13 @@ def _gaps_stage(d, degradations=None):
     else:
         reason = (
             f"能力缺口 {len(gaps)} 条、默认/钳制假设 "
-            f"{len(assumptions)} 条、{degradation_text}，"
-            f"不静默降级。")
+            f"{len(assumptions)} 条"
+            + ("逐条具名随附" if assumptions else "")
+            + f"、{degradation_text}，不静默降级。")
     return _stage("gaps_assumptions", "recorded", reason, {
         "capability_gaps": copy.deepcopy(gaps),
         "assumptions": copy.deepcopy(assumptions),
+        **assumption_summary,
         **summary,
     })
 
@@ -855,6 +901,20 @@ def render_deliberation_trace(trace) -> str:
         if stage["stage_id"] == "gaps_assumptions":
             for gap in stage["detail"].get("capability_gaps") or []:
                 lines.append(f"   缺口：{gap}")
+            # Increment 208: assumptions verbatim on the same
+            # screen, not just their count in the reason. A
+            # trace built before assumption_groups existed
+            # falls back to its verbatim assumptions list.
+            groups = stage["detail"].get("assumption_groups")
+            if groups is None:
+                groups = [{"text": text, "occurrences": 1}
+                          for text in stage["detail"].get(
+                              "assumptions") or []]
+            for group in groups:
+                times = (f"（×{group['occurrences']}）"
+                         if group["occurrences"] > 1 else "")
+                lines.append(
+                    f"   假设：{group['text']}{times}")
             # Increment 207: degradations on the same screen;
             # a trace built before the channel existed names
             # the absence instead of reading as zero.
