@@ -58,10 +58,13 @@ what the probe explicitly states), recomputing the strategy
 brief and checking proposed/conflict/blocked stay separate with
 basis and not_claimed, blocked entries are not auto-resolved,
 and the entrance-edge source is named. Extra rounds mean llm
-mode makes up to five design rounds per case; a masterplan
-round costs 1 composition call + 1 bespoke-program call per
-building (at most 9, increment 137), so a masterplan case's
-worst case is 45 calls, declared in the BYOK plan.
+mode makes up to five design rounds per case; a
+single-building round costs 1 call plus at most 1 gene
+re-supply call when the LLM changes style (increment 200),
+a masterplan round costs 1 composition call + 1
+bespoke-program call per building (at most 9, increment
+137), so a masterplan case's worst case is 45 calls and a
+single-building case's is 10, declared in the BYOK plan.
 The gene_expression dimension also consumes the increment-103
 self-report receipt (increment 104): self_reported split by
 scene-signal class, not_reported, not_consulted and invalid
@@ -2051,7 +2054,9 @@ def run_eval(mode: str = "rule", cases=None,
             "costs 1 composition call + 1 bespoke-program call "
             "per building, at most 9, so a masterplan case's "
             "worst case is 45 BYOK calls; single-building cases "
-            "stay at five)"),
+            "are at most ten -- five rounds x (1 call + at most "
+            "1 gene re-supply call on a style change, "
+            "increment 200))"),
         "site_probe_per_case": (
             "own probe session with harness-declared probe site "
             "facts (not the user's site; stated S view/preference "

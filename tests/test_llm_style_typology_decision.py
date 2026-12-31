@@ -29,12 +29,23 @@ PROGRAM = {
 def fake(choice):
     def _translate(prompt, **kw):
         assert kw.get("parti_decision_context"), kw
-        assert "high_tech" in kw["parti_decision_context"]
-        assert "podium_tower" in kw["parti_decision_context"]
+        ctx = kw["parti_decision_context"]
+        assert "high_tech" in ctx
+        assert "podium_tower" in ctx or "bar" in ctx
+        decided = choice
+        if "already decided" in ctx:
+            # Increment 200 re-supply call: a compliant model
+            # repeats the decided values named in the context.
+            import re
+            m = re.search(r"style_id='([^']+)', "
+                          r"typology='([^']+)'", ctx)
+            assert m, ctx
+            decided = PartiDecisionChoice(m.group(1), m.group(2),
+                                         "repeat decided")
         t = parse_program_json(json.dumps(PROGRAM))
         t = type(t)(program=t.program,
                     capability_gaps=t.capability_gaps,
-                    parti_decision=choice)
+                    parti_decision=decided)
         return t
     return _translate
 
@@ -62,8 +73,15 @@ class LlmStyleTypologyDecisionTests(unittest.TestCase):
                          "llm_decision_applied_conflicts_with_prior_named")
         self.assertTrue(any("disagrees with keyword prior" in c
                             for c in rec["conflicts"]))
-        self.assertTrue(any("genes were not supplied" in a
+        # Increment 200 flips the increment-169 pin: the
+        # chosen style's gene subset is re-supplied in one
+        # extra call instead of only naming the gap.
+        self.assertTrue(any("re-supplied in one extra call" in a
                             for a in d.assumptions))
+        resupply = rec["gene_resupply"]
+        self.assertEqual(resupply["extra_calls"], 1)
+        self.assertTrue(resupply["status"].startswith("applied"))
+        self.assertEqual(d.gene_selection["style_id"], "high_tech")
 
     def test_modern_office_typology_choice_applied(self):
         r = self.design(
@@ -181,7 +199,10 @@ class LlmStyleTypologyDecisionTests(unittest.TestCase):
         captured = {}
 
         def _translate(prompt, **kw):
-            captured["ctx"] = kw["parti_decision_context"]
+            # First (deciding) call only; increment 200 adds a
+            # re-supply call whose context is not the catalogue.
+            captured.setdefault("ctx",
+                                kw["parti_decision_context"])
             t = parse_program_json(json.dumps(PROGRAM))
             return type(t)(
                 program=t.program,
@@ -210,12 +231,12 @@ class LlmStyleTypologyDecisionTests(unittest.TestCase):
         self.assertEqual(index["styles_without_gene_set"],
                          ["plain"])
         self.assertGreater(index["chars"], 0)
-        # Style changed: index seen, full genes still named as
-        # not supplied, self-reports still not credited.
+        # Increment 200 flips the increment-176 pin: style
+        # changed, so the full subset is re-supplied in one
+        # extra call and the program rebuilt under it.
         self.assertTrue(any(
             "compact gene index" in a
-            and "full genes were not supplied" in a
-            and "not credited" in a
+            and "re-supplied in one extra call" in a
             for a in r.decision.assumptions))
 
     def test_gene_index_line_none_without_gene_set(self):
@@ -246,7 +267,8 @@ class LlmStyleTypologyDecisionTests(unittest.TestCase):
         captured = {}
 
         def _translate(prompt, **kw):
-            captured["ctx"] = kw["parti_decision_context"]
+            captured.setdefault("ctx",
+                                kw["parti_decision_context"])
             t = parse_program_json(json.dumps(PROGRAM))
             return type(t)(
                 program=t.program,
@@ -282,6 +304,137 @@ class LlmStyleTypologyDecisionTests(unittest.TestCase):
         self.assertTrue(any(
             "typology catalogue: supplied to the attempted LLM "
             "call only" in a for a in r2.decision.assumptions))
+
+
+class GeneResupplyTests(unittest.TestCase):
+    """Increment 200: one bounded re-supply call on style change."""
+
+    def _run(self, second):
+        calls = []
+
+        def _translate(prompt, **kw):
+            calls.append(kw)
+            if len(calls) == 1:
+                t = parse_program_json(json.dumps(PROGRAM))
+                return type(t)(
+                    program=t.program,
+                    capability_gaps=t.capability_gaps,
+                    parti_decision=PartiDecisionChoice(
+                        "high_tech", "podium_tower", "理由"))
+            return second(prompt, **kw)
+
+        with mock.patch.object(agent, "translate_description",
+                               _translate):
+            r = ArchitectSession().design(
+                DesignBrief(prompt="高技派办公塔楼", use_llm=True))
+        return r, calls
+
+    def test_second_program_replaces_first_under_chosen_genes(self):
+        second_program = dict(
+            PROGRAM, rooms=[{"id": "lab", "use": "office",
+                             "target_area_m2": 120}])
+
+        def second(prompt, **kw):
+            self.assertIn("already decided",
+                          kw["parti_decision_context"])
+            self.assertIn("high_tech", kw["style_context"])
+            t = parse_program_json(json.dumps(second_program))
+            return type(t)(
+                program=t.program,
+                capability_gaps=t.capability_gaps,
+                parti_decision=PartiDecisionChoice(
+                    "high_tech", "podium_tower", "repeat"))
+
+        r, calls = self._run(second)
+        self.assertEqual(len(calls), 2)
+        rec = r.decision.style_typology_decision["gene_resupply"]
+        self.assertEqual(rec["extra_calls"], 1)
+        self.assertTrue(rec["status"].startswith("applied"))
+        self.assertEqual(r.decision.gene_selection["style_id"],
+                         "high_tech")
+        self.assertFalse(any(
+            g["code"] == "style_genes_not_supplied_for_"
+            "llm_chosen_style"
+            for g in r.decision.capability_gap_records))
+
+    def test_resupply_failure_keeps_first_program_named(self):
+        def second(prompt, **kw):
+            raise LlmTransportError("connection dropped")
+
+        r, calls = self._run(second)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(r.decision.source, "llm_planner")
+        self.assertEqual(r.decision.style_id, "high_tech")
+        rec = r.decision.style_typology_decision["gene_resupply"]
+        self.assertEqual(
+            rec["status"],
+            "failed_first_program_kept_named")
+        self.assertTrue(any(
+            "re-supply call failed" in a
+            and "not credited" in a
+            for a in r.decision.assumptions))
+
+    def test_second_call_changing_decision_rejected_whole(self):
+        def second(prompt, **kw):
+            t = parse_program_json(json.dumps(PROGRAM))
+            return type(t)(
+                program=t.program,
+                capability_gaps=t.capability_gaps,
+                parti_decision=PartiDecisionChoice(
+                    "classical", "bar", "changed my mind"))
+
+        r, calls = self._run(second)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(r.decision.style_id, "high_tech")
+        rec = r.decision.style_typology_decision["gene_resupply"]
+        self.assertTrue(rec["status"].startswith("rejected"))
+        self.assertEqual(rec["second_decision"]["style_id"],
+                         "classical")
+
+    def test_no_gene_set_no_extra_call(self):
+        calls = []
+
+        def _translate(prompt, **kw):
+            calls.append(kw)
+            t = parse_program_json(json.dumps(PROGRAM))
+            return type(t)(
+                program=t.program,
+                capability_gaps=t.capability_gaps,
+                parti_decision=PartiDecisionChoice(
+                    "plain", "bar", "plain"))
+
+        with mock.patch.object(agent, "translate_description",
+                               _translate):
+            r = ArchitectSession().design(
+                DesignBrief(prompt="办公楼", use_llm=True))
+        self.assertEqual(len(calls), 1)
+        rec = r.decision.style_typology_decision["gene_resupply"]
+        self.assertEqual(
+            rec["status"],
+            "not_attempted_no_gene_set_for_chosen_style")
+        self.assertEqual(rec["extra_calls"], 0)
+
+    def test_style_unchanged_no_extra_call(self):
+        calls = []
+
+        def _translate(prompt, **kw):
+            calls.append(kw)
+            t = parse_program_json(json.dumps(PROGRAM))
+            return type(t)(
+                program=t.program,
+                capability_gaps=t.capability_gaps,
+                parti_decision=PartiDecisionChoice(
+                    "neo_chinese", "u_courtyard", "agree"))
+
+        with mock.patch.object(agent, "translate_description",
+                               _translate):
+            r = ArchitectSession().design(
+                DesignBrief(prompt="中式庭院住宅", use_llm=True))
+        self.assertEqual(len(calls), 1)
+        rec = r.decision.style_typology_decision["gene_resupply"]
+        self.assertEqual(rec["status"],
+                         "not_needed_style_unchanged")
+        self.assertEqual(rec["extra_calls"], 0)
 
 
 if __name__ == "__main__":

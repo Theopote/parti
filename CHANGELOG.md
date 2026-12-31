@@ -13,3 +13,7 @@
 ## 增量 199（2026-12-31）
 
 eval intent 归因新增 knowledge_basis（Mlin 2026-12-30 每日审核建议）：credit_basis（增量 171）只说谁选了值，不说凭什么知识选；增量 176/178 后 llm_decision_applied 命中是在紧凑基因索引/typology 目录供给下选的，测的是模型判断加索引完整性，且换风格时新风格只有索引、全文未供给。现逐 check 具名 knowledge_basis（先验风格全文+全风格索引 / 换风格仅索引 / 无基因集具名 / typology 目录 / 总图目录供 composition 不由本 check 计分 / 回退未消费 / 未咨询 / 回执缺席不读作未供给），维度与汇总 matched/checked 按 knowledge_basis 分列，provenance 与 attribution_note 同步口径；199 前留档无此字段、不追改。只改记账口径，不产生新设计能力。
+
+## 增量 200（2026-12-31）
+
+单体换风格基因全文二次供给：此前 LLM 推翻关键词先验换风格时，新风格只有紧凑基因索引（增量 176）进入决定调用、全文未供给、程序在先验风格基因下生成且自报不记功。现换风格且新风格有基因集时，至多追加一次调用——带新风格 intent 检索基因子集重译程序、决定值须原样重复；二次调用失败或改口（返回不同 style/typology）则整份拒绝、保留首轮程序并具名 capability_gap，自报仍不记功；新风格无基因集（如 plain）不花追加调用具名；风格未变不追加。回执 style_typology_decision.gene_resupply 逐状态具名（applied/failed/rejected/not_attempted/not_needed 与 extra_calls）。调用封顶口径同步：单体例最坏 5 轮×2=10 次，固定集全集 115 次、扩展集 230 次，runbook/CLI/eval provenance 同步，旧封顶声明（80/160）不再覆盖新路径。假 provider 契约已验；真跑待 key，二次供给是否改善设计质量未证。

@@ -2338,31 +2338,234 @@ class ArchitectSession:
                                 ()) or ()):
                     decision.assumptions.append(_note)
                 if decision.style_id != _prior_style_id:
-                    # Gene/iteration context supplied was for
-                    # the prior style; the chosen style's
-                    # genes were not in this call, so
-                    # self-reports cannot be credited and
-                    # the gap is named, not papered over.
-                    _supplied_partial_ids = []
-                    if decision.gene_selection is not None:
-                        decision.gene_selection[
-                            "consumed_for_final_style"] = False
-                    _gap = (
-                        "style genes: full brief supplied was "
-                        f"for prior style {_prior_style_id!r}; "
-                        "LLM chose style "
-                        f"{decision.style_id!r} -- only its "
-                        "compact gene index (names/dimension/"
-                        "capability, increment 176) was in "
-                        "this call, its full genes were not "
-                        "supplied in this call -- "
-                        "gene self-reports not credited, "
-                        "next round supplies the chosen "
-                        "style's genes")
-                    decision.assumptions.append(_gap)
-                    decision.add_capability_gap(
-                        "style_genes_not_supplied_for_"
-                        "llm_chosen_style", _gap)
+                    # Increment 200: the gene brief supplied
+                    # was for the prior style; the chosen
+                    # style had only its compact index
+                    # (increment 176) in the deciding call.
+                    # Re-supply the chosen style's intent-
+                    # retrieved gene subset in exactly one
+                    # extra call and rebuild the program
+                    # under it, so the design -- not just
+                    # the choice -- is informed by the
+                    # chosen style's principle/guidance/
+                    # taboos. Bounded: at most one extra
+                    # call per single-building design, and
+                    # the BYOK cap counts it (byok_eval).
+                    # Any failure keeps the first program
+                    # and names the gap; self-reports are
+                    # credited only against genes actually
+                    # supplied to the call that produced
+                    # the kept program.
+                    _resupply = {
+                        "prior_style_id": _prior_style_id,
+                        "chosen_style_id": decision.style_id,
+                        "extra_calls": 0,
+                        "max_extra_calls": 1,
+                    }
+                    decision.style_typology_decision[
+                        "gene_resupply"] = _resupply
+                    _reselection = select_genes_for_intent(
+                        decision.style_id, brief.prompt)
+                    _kept_first = None
+                    if _reselection is None:
+                        _resupply["status"] = (
+                            "not_attempted_no_gene_set_for_"
+                            "chosen_style")
+                        _kept_first = (
+                            f"chosen style "
+                            f"{decision.style_id!r} has no "
+                            "gene set yet, so there is no "
+                            "full brief to re-supply and no "
+                            "extra call was spent")
+                    else:
+                        _resupply["extra_calls"] = 1
+                        try:
+                            _second = translate_description(
+                                brief.prompt,
+                                style_context=(
+                                    _reselection.brief),
+                                site_strategy_context=(
+                                    site_strategy_context),
+                                iteration_context=None,
+                                parti_decision_context=(
+                                    "Style/typology already "
+                                    "decided in the previous "
+                                    "call under the compact "
+                                    "gene index; this call "
+                                    "re-supplies the chosen "
+                                    "style's full gene subset. "
+                                    "Repeat exactly: "
+                                    f"style_id="
+                                    f"{decision.style_id!r}, "
+                                    f"typology="
+                                    f"{decision.typology!r}. "
+                                    "Do not choose a "
+                                    "different style or "
+                                    "typology."))
+                        except (LlmConfigError,
+                                LlmTransportError,
+                                ProgramParseError) as _exc:
+                            _resupply["status"] = (
+                                "failed_first_program_kept_"
+                                "named")
+                            _resupply["error"] = str(_exc)
+                            _kept_first = (
+                                "the re-supply call failed "
+                                f"({_exc})")
+                        else:
+                            _second_choice = getattr(
+                                _second, "parti_decision",
+                                None)
+                            _second_errors = list(getattr(
+                                _second,
+                                "parti_decision_errors",
+                                ()) or ())
+                            if _second_errors:
+                                _resupply[
+                                    "second_decision_errors"
+                                ] = _second_errors
+                            if (_second_choice is not None
+                                    and (_second_choice
+                                         .style_id
+                                         != decision.style_id
+                                         or _second_choice
+                                         .typology
+                                         != decision
+                                         .typology)):
+                                _resupply["status"] = (
+                                    "rejected_second_call_"
+                                    "changed_decision_first_"
+                                    "program_kept_named")
+                                _resupply[
+                                    "second_decision"] = {
+                                        "style_id": (
+                                            _second_choice
+                                            .style_id),
+                                        "typology": (
+                                            _second_choice
+                                            .typology),
+                                    }
+                                _kept_first = (
+                                    "the re-supply call "
+                                    "returned a different "
+                                    "decision (style_id="
+                                    f"{_second_choice.style_id!r}"
+                                    ", typology="
+                                    f"{_second_choice.typology!r}"
+                                    ") instead of repeating "
+                                    "the decided values, so "
+                                    "its program was rejected "
+                                    "whole, not partially "
+                                    "adopted")
+                            else:
+                                _resupply["status"] = (
+                                    "applied_second_program_"
+                                    "under_chosen_style_"
+                                    "genes")
+                                _resupply["gene_set"] = (
+                                    _reselection.gene_set)
+                                _resupply[
+                                    "selected_gene_ids"] = [
+                                        g.id for g in
+                                        _reselection.selected]
+                                _resupply["chars"] = len(
+                                    _reselection.brief)
+                                _resupply[
+                                    "second_decision"] = (
+                                        "repeated_decided_"
+                                        "values"
+                                        if _second_choice
+                                        is not None else
+                                        "absent_named_program_"
+                                        "kept")
+                                _resupply[
+                                    "iteration_context"] = (
+                                        "withheld_prior_"
+                                        "style_context_not_"
+                                        "carried_into_resupply")
+                                llm_prog, gaps = _second
+                                prog = llm_prog
+                                _llm_gene_reports = list(
+                                    getattr(
+                                        _second,
+                                        "gene_deepening_"
+                                        "reports", ())
+                                    or ())
+                                _supplied_partial_ids = [
+                                    g.id for g in
+                                    _reselection.selected
+                                    if g.capability
+                                    == "partial"]
+                                decision.gene_selection = (
+                                    _reselection.to_dict())
+                                decision.gene_selection[
+                                    "supplied_via"] = (
+                                        "gene_resupply_"
+                                        "second_call")
+                                decision.assumptions.append(
+                                    "style genes: LLM chose "
+                                    f"style "
+                                    f"{decision.style_id!r} "
+                                    "over prior "
+                                    f"{_prior_style_id!r} on "
+                                    "the compact gene index; "
+                                    "the chosen style's "
+                                    f"{_reselection.gene_set} "
+                                    "intent-retrieved subset "
+                                    f"({len(_reselection.selected)}"
+                                    " genes, "
+                                    f"{len(_reselection.brief)}"
+                                    " chars) was re-supplied "
+                                    "in one extra call and "
+                                    "the program was rebuilt "
+                                    "under it (increment "
+                                    "200); the first program "
+                                    "was superseded, gene "
+                                    "self-reports are checked "
+                                    "against the re-supplied "
+                                    "subset")
+                    if _kept_first is not None:
+                        _supplied_partial_ids = []
+                        if decision.gene_selection is not None:
+                            decision.gene_selection[
+                                "consumed_for_final_style"
+                            ] = False
+                        _gap = (
+                            "style genes: full brief "
+                            "supplied was for prior style "
+                            f"{_prior_style_id!r}; LLM "
+                            "chose style "
+                            f"{decision.style_id!r} -- "
+                            "only its compact gene index "
+                            "(names/dimension/capability, "
+                            "increment 176) was in the "
+                            "deciding call and its full "
+                            "genes were not supplied to "
+                            "the kept program because "
+                            + _kept_first
+                            + " -- gene self-reports not "
+                            "credited, next round "
+                            "supplies the chosen style's "
+                            "genes")
+                        decision.assumptions.append(_gap)
+                        decision.add_capability_gap(
+                            "style_genes_not_supplied_for_"
+                            "llm_chosen_style", _gap)
+                elif decision.style_typology_decision:
+                    # Cap accounting evidence: no style
+                    # change, no extra call spent.
+                    decision.style_typology_decision[
+                        "gene_resupply"] = {
+                            "prior_style_id":
+                                _prior_style_id,
+                            "chosen_style_id":
+                                decision.style_id,
+                            "extra_calls": 0,
+                            "max_extra_calls": 1,
+                            "status": (
+                                "not_needed_style_"
+                                "unchanged"),
+                        }
                 _llm_program_room_ids = [r.id for r in
                                          llm_prog.rooms]
                 _llm_program_adjacencies = {

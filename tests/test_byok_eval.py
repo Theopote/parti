@@ -107,46 +107,49 @@ class TestBudgetPlan(unittest.TestCase):
                       plan["blocked_reasons"][0])
 
     def test_cap_below_worst_case_blocks_no_truncation(self):
-        plan = plan_byok_eval(8, max_calls=39)
+        plan = plan_byok_eval(8, max_calls=79)
         self.assertEqual(plan["status"], "blocked")
         self.assertIn("never", plan["blocked_reasons"][0])
         self.assertIn("truncated silently", plan["blocked_reasons"][0])
 
     def test_cap_covering_worst_case_ready(self):
-        plan = plan_byok_eval(8, max_calls=40)
+        # Increment 200: single case worst is 5 rounds x
+        # (1 + at most 1 gene re-supply) = 10, so 8 cases = 80.
+        plan = plan_byok_eval(8, max_calls=80)
         self.assertEqual(plan["status"], "ready")
         self.assertEqual(plan["cost_status"], "not_declared")
 
     def test_cost_cap_without_pricing_unverifiable(self):
-        plan = plan_byok_eval(8, max_calls=40, max_cost=5.0)
+        plan = plan_byok_eval(8, max_calls=80, max_cost=5.0)
         self.assertEqual(plan["status"], "blocked")
         self.assertEqual(plan["cost_status"], "unverifiable")
 
     def test_cost_cap_with_declared_pricing(self):
-        over = plan_byok_eval(8, max_calls=40, max_cost=1.0,
+        over = plan_byok_eval(8, max_calls=80, max_cost=1.0,
                               declared_cost_per_call=0.1,
                               currency="USD")
         self.assertEqual(over["status"], "blocked")
-        self.assertAlmostEqual(over["worst_case_cost"], 4.0)
-        under = plan_byok_eval(8, max_calls=40, max_cost=5.0,
+        self.assertAlmostEqual(over["worst_case_cost"], 8.0)
+        under = plan_byok_eval(8, max_calls=80, max_cost=9.0,
                                declared_cost_per_call=0.1,
                                currency="USD")
         self.assertEqual(under["status"], "ready")
 
     def test_masterplan_case_costed_separately(self):
         # Increment 137: 5 rounds x (1 composition + up to 8
-        # bespoke) = 45 for a masterplan case; the fixed set's
-        # one masterplan case lifts the full-set worst to 80.
+        # bespoke) = 45 for a masterplan case; increment 200
+        # lifts a single case to 10, so the fixed set's one
+        # masterplan case lifts the full-set worst to 115.
         from parti.masterplan_llm import (
             MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN)
         self.assertEqual(MAX_CALLS_PER_MASTERPLAN_DESIGN,
                          MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN)
         self.assertEqual(MAX_CALLS_PER_MASTERPLAN_CASE, 45)
-        plan = plan_byok_eval(8, max_calls=79,
+        plan = plan_byok_eval(8, max_calls=114,
                               masterplan_case_count=1)
-        self.assertEqual(plan["worst_case_calls"], 80)
+        self.assertEqual(plan["worst_case_calls"], 115)
         self.assertEqual(plan["status"], "blocked")
-        ready = plan_byok_eval(8, max_calls=80,
+        ready = plan_byok_eval(8, max_calls=115,
                                masterplan_case_count=1)
         self.assertEqual(ready["status"], "ready")
         with self.assertRaises(ValueError):
@@ -236,12 +239,12 @@ class TestCaseSubset(unittest.TestCase):
                          ["neo-chinese-courtyard-house",
                           "kyoto-machiya-cafe"])
         plan = plan_byok_eval(
-            len(selected), max_calls=10, max_cost=1.0,
+            len(selected), max_calls=20, max_cost=1.0,
             declared_cost_per_call=0.05, currency="USD",
             case_ids=receipt["selected_case_ids"])
         self.assertEqual(plan["status"], "ready")
-        self.assertEqual(plan["worst_case_calls"], 10)
-        self.assertAlmostEqual(plan["worst_case_cost"], 0.5)
+        self.assertEqual(plan["worst_case_calls"], 20)
+        self.assertAlmostEqual(plan["worst_case_cost"], 1.0)
         self.assertEqual(plan["case_ids"],
                          receipt["selected_case_ids"])
 
@@ -288,7 +291,7 @@ class TestBlockedArchive(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_blocked_byok_archive(
                 byok_readiness(dict(READY_ENV)),
-                plan_byok_eval(8, max_calls=40),
+                plan_byok_eval(8, max_calls=80),
                 env=dict(READY_ENV))
 
 
@@ -306,11 +309,11 @@ class TestCliSubsetAndArchiveOut(unittest.TestCase):
             "--byok-eval-plan",
             "--byok-case-ids",
             "kyoto-machiya-cafe,neo-chinese-courtyard-house",
-            "--byok-max-calls", "10", "--byok-max-cost", "1",
+            "--byok-max-calls", "20", "--byok-max-cost", "1",
             "--byok-cost-per-call", "0.05",
             "--byok-currency", "USD"])
         self.assertEqual(payload["plan"]["status"], "ready")
-        self.assertEqual(payload["plan"]["worst_case_calls"], 10)
+        self.assertEqual(payload["plan"]["worst_case_calls"], 20)
         self.assertEqual(payload["case_selection"]["selection"],
                          "explicit_subset")
         self.assertEqual(payload["readiness"]["status"], "blocked")

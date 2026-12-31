@@ -202,16 +202,16 @@ def main(argv=None) -> None:
                         choices=["fixed", "extended"],
                         help="eval intent set for --byok-eval-plan/"
                              "--byok-eval-run: fixed = intent-set-v1 "
-                             "(8 cases, worst case 80 calls, the "
+                             "(8 cases, worst case 115 calls, the "
                              "default so archived runs stay "
                              "comparable); extended = "
                              "intent-set-v2-extended (16 cases, "
-                             "2 masterplan, worst case 160 calls; "
+                             "2 masterplan, worst case 230 calls; "
                              "increment 142, no LLM run yet)")
     parser.add_argument("--byok-max-calls", type=int, default=None,
                         metavar="N",
                         help="declared call cap for --byok-eval-plan/"
-                             "--byok-eval-run (worst case is 5 calls "
+                             "--byok-eval-run (worst case is 10 calls "
                              "per fixed intent-set case)")
     parser.add_argument("--byok-case-ids", default=None,
                         metavar="ID,ID",

@@ -20,7 +20,9 @@ instead of improvised:
 - :func:`plan_byok_eval` -- call-count and cost caps declared
   *before* the run. The harness makes up to five design rounds
   per case (eval_harness provenance); a single-building round is
-  one call, a masterplan round is 1 composition call + 1 bespoke
+  one call plus at most one gene re-supply call when the LLM
+  changes style (increment 200), a masterplan round is 1
+  composition call + 1 bespoke
   call per building (at most 9, increment 137), so masterplan
   cases must be declared and costed separately -- a cap below
   the worst case blocks the plan by name --
@@ -57,13 +59,18 @@ REQUIRED_ENV = ("PARTI_LLM_BASE_URL", "PARTI_LLM_API_KEY",
 # eval_harness provenance: llm mode makes up to five design
 # rounds per case (first round, iteration round, candidate probe
 # round + following round, site probe round). A single-building
-# round is one BYOK call; a masterplan round since increment 137
+# round is one BYOK call plus at most one gene re-supply call
+# when the LLM changes style (increment 200: the chosen style's
+# full gene subset re-supplied, program rebuilt, never more);
+# a masterplan round since increment 137
 # is 1 composition call + 1 bespoke-program call per building
 # (composition bound 8), so a masterplan case's worst case is
 # 5 rounds x 9 calls. Masterplan cases are declared explicitly
 # to plan_byok_eval -- never assumed away.
 MAX_DESIGN_ROUNDS_PER_CASE = 5
-MAX_CALLS_PER_CASE = MAX_DESIGN_ROUNDS_PER_CASE
+MAX_CALLS_PER_SINGLE_DESIGN = 2
+MAX_CALLS_PER_CASE = (MAX_DESIGN_ROUNDS_PER_CASE
+                      * MAX_CALLS_PER_SINGLE_DESIGN)
 MAX_CALLS_PER_MASTERPLAN_DESIGN = 9
 MAX_CALLS_PER_MASTERPLAN_CASE = (
     MAX_DESIGN_ROUNDS_PER_CASE * MAX_CALLS_PER_MASTERPLAN_DESIGN)
@@ -344,6 +351,9 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
         "status": "blocked",
         "blocked_reasons": [],
         "note": ("worst case assumes every round consults the LLM; "
+                 "single-building rounds cost 1 call plus at "
+                 "most 1 gene re-supply call when the LLM "
+                 "changes style (increment 200), "
                  "masterplan rounds cost 1 composition call + 1 "
                  "bespoke call per building (at most "
                  f"{MAX_CALLS_PER_MASTERPLAN_DESIGN} per design, "

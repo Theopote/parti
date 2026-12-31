@@ -38,7 +38,7 @@
   llm_bespoke/template_fallback_named 与本轮实际花费调用数。
   调用封顶先算清：一次总图设计 = 1 composition + 每栋 1 次
   （栋数界 ≤8），至多 9 次；eval 每例 5 轮，总图例最坏
-  45 次、固定集全集最坏 80 次，BYOK 计划按
+  45 次、固定集全集最坏 115 次（单体例含增量 200 二次供给最坏 10 次），BYOK 计划按
   `masterplan_case_count` 单独声明计价（CLI 自动从所选例
   统计），封顶不足整单 blocked 不截断。
 - composition 基因自报通道（增量 139）：composition 可带
@@ -71,6 +71,6 @@
 
 ## 下一步候选
 
-1. BYOK 真跑扩例含总图例（等 key 插队；全集封顶按 80 次
+1. BYOK 真跑扩例含总图例（等 key 插队；全集封顶按 115 次
    声明，见 runbook）。
 2. WP-9 .uasset 契约余项 / UE 欠账可独立落地步。

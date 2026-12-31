@@ -4,7 +4,8 @@ Pins: v1 fixed set untouched (archives stay comparable), the
 extended set is additive and opt-in, its intent-derived
 expectations cover every gene style and typology v1 never
 exercised, malformed sets are refused by name, and the BYOK cap
-for the extended set is 160 worst-case calls -- an 80-call cap
+for the extended set is 230 worst-case calls since increment
+200 (single case 10 with gene re-supply) -- a 115-call cap
 (the v1 full-set cap) blocks by name instead of truncating.
 No LLM has run the extended set; rule-mode checks here prove the
 cases execute, not LLM quality.
@@ -78,16 +79,17 @@ class ExtendedSetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown typology"):
             intent_set_coverage(bad_typ, "x")
 
-    def test_extended_worst_case_cap_160(self):
-        plan80 = plan_byok_eval(16, max_calls=80,
-                                masterplan_case_count=2)
-        self.assertEqual(plan80["worst_case_calls"], 160)
-        self.assertEqual(plan80["status"], "blocked")
-        self.assertIn("never truncated silently",
-                      plan80["blocked_reasons"][0])
-        plan160 = plan_byok_eval(16, max_calls=160,
+    def test_extended_worst_case_cap_230(self):
+        # Increment 200: 14 single x 10 + 2 masterplan x 45.
+        plan115 = plan_byok_eval(16, max_calls=115,
                                  masterplan_case_count=2)
-        self.assertEqual(plan160["status"], "ready")
+        self.assertEqual(plan115["worst_case_calls"], 230)
+        self.assertEqual(plan115["status"], "blocked")
+        self.assertIn("never truncated silently",
+                      plan115["blocked_reasons"][0])
+        plan230 = plan_byok_eval(16, max_calls=230,
+                                 masterplan_case_count=2)
+        self.assertEqual(plan230["status"], "ready")
 
     def test_selection_label_names_actual_set(self):
         _, receipt = select_byok_cases(
@@ -113,9 +115,9 @@ class ExtendedSetTests(unittest.TestCase):
         buf = io.StringIO()
         with redirect_stdout(buf):
             main(["--byok-eval-plan", "--byok-eval-set",
-                  "extended", "--byok-max-calls", "160"])
+                  "extended", "--byok-max-calls", "230"])
         payload = json.loads(buf.getvalue())
-        self.assertEqual(payload["plan"]["worst_case_calls"], 160)
+        self.assertEqual(payload["plan"]["worst_case_calls"], 230)
         self.assertEqual(payload["plan"]["status"], "ready")
         selection = payload["case_selection"]
         self.assertEqual(selection["case_set"], "extended")
