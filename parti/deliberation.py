@@ -223,6 +223,344 @@ def _style_typology_reason(summary):
     return "；" + "；".join(parts)
 
 
+def _iteration_id_list(value, field):
+    if (not isinstance(value, list)
+            or not all(isinstance(v, str) and v for v in value)):
+        raise ValueError(
+            f"iteration_context_prompt.{field} must be a list "
+            f"of non-empty id strings, got {value!r}")
+    if len(set(value)) != len(value):
+        raise ValueError(
+            f"iteration_context_prompt.{field} has duplicate "
+            f"ids {value!r}")
+    return list(value)
+
+
+def _iteration_optional_str(value, field):
+    if value is not None and not isinstance(value, str):
+        raise ValueError(
+            f"iteration_context_prompt.{field} must be a "
+            f"string or None, got {type(value).__name__}")
+    return value
+
+
+def _iteration_optional_version(value, field):
+    if value is not None and (isinstance(value, bool)
+                              or not isinstance(value, int)):
+        raise ValueError(
+            f"iteration_context_prompt.{field} must be an "
+            f"int or None, got {value!r}")
+    return value
+
+
+def _iteration_context_summary(d):
+    """Increment 212: previous-round memory supply, on screen.
+
+    Increment 92 recorded in ``decision.iteration_context_prompt``
+    what previous-round memory (gene-audit proposal context,
+    candidate selection) was supplied to this round's LLM prompt
+    and what was trimmed/withheld, and a failed call appends
+    ``consumed_by_fallback=False`` -- but the parti_sketch stage
+    of the trace the UE panel presents never mentioned any of
+    it: a round whose audit was carried unapplied for a style
+    mismatch, whose partial genes were mostly withheld, or
+    whose supplied brief the fallback never consumed presented
+    exactly like a round with no previous memory at all. This
+    summary derives ONLY from that receipt: sources, supplied
+    flag, fallback consumption (absent field named
+    ``not_recorded``, never invented as consumed), chars and
+    note verbatim, and the proposal / candidate sections split
+    field by field. An absent receipt is named absent -- it
+    proves only that this record carries no receipt, not that
+    there was no previous round and not that nothing was
+    supplied. Supply does not prove the model adopted anything.
+    Malformed receipts are refused by name.
+    """
+    receipt = d.get("iteration_context_prompt")
+    if receipt is None:
+        return {
+            "channel": "absent_named",
+            "sources": None,
+            "supplied_to_llm_prompt": None,
+            "consumed_by_fallback": None,
+            "chars": None,
+            "note": None,
+            "proposal_context": None,
+            "candidate_comparison": None,
+            "basis": (
+                "no iteration_context_prompt receipt on this "
+                "decision; absence proves only that this record "
+                "carries no receipt, not that there was no "
+                "previous round and not that nothing was "
+                "supplied to an LLM prompt"),
+        }
+    if not isinstance(receipt, dict):
+        raise ValueError(
+            f"iteration_context_prompt must be a dict or None, "
+            f"got {type(receipt).__name__}")
+    sections = {}
+    for name in ("proposal_context", "candidate_comparison"):
+        section = receipt.get(name)
+        if section is not None and not isinstance(section, dict):
+            raise ValueError(
+                f"iteration_context_prompt.{name} must be a "
+                f"dict or None, got {type(section).__name__}")
+        sections[name] = section
+    sources = receipt.get("sources")
+    if (not isinstance(sources, list)
+            or not all(isinstance(s, str) for s in sources)):
+        raise ValueError(
+            f"iteration_context_prompt.sources must be a list "
+            f"of source name strings, got {sources!r}")
+    if len(set(sources)) != len(sources):
+        raise ValueError(
+            f"iteration_context_prompt.sources has duplicate "
+            f"entries {sources!r}")
+    present = [name for name, section in sections.items()
+               if section is not None]
+    if set(sources) != set(present):
+        raise ValueError(
+            f"iteration_context_prompt.sources {sources!r} "
+            f"disagrees with its non-empty sections "
+            f"{present!r}")
+    supplied = receipt.get("supplied_to_llm_prompt")
+    if not isinstance(supplied, bool):
+        raise ValueError(
+            f"iteration_context_prompt.supplied_to_llm_prompt "
+            f"must be a bool, got {supplied!r}")
+    if "consumed_by_fallback" in receipt:
+        consumed = receipt["consumed_by_fallback"]
+        if not isinstance(consumed, bool):
+            raise ValueError(
+                f"iteration_context_prompt."
+                f"consumed_by_fallback must be a bool, got "
+                f"{consumed!r}")
+    else:
+        # Only a failed call appends the field (False); its
+        # absence is not evidence the brief was consumed.
+        consumed = "not_recorded"
+    chars = receipt.get("chars")
+    if (isinstance(chars, bool) or not isinstance(chars, int)
+            or chars < 0):
+        raise ValueError(
+            f"iteration_context_prompt.chars must be a "
+            f"non-negative int, got {chars!r}")
+    note = _iteration_optional_str(receipt.get("note"), "note")
+
+    proposal = None
+    ctx = sections["proposal_context"]
+    if ctx is not None:
+        applied = ctx.get("applied")
+        if not isinstance(applied, bool):
+            raise ValueError(
+                f"iteration_context_prompt.proposal_context."
+                f"applied must be a bool, got {applied!r}")
+        focus = _iteration_id_list(
+            ctx.get("partial_focus_ids"),
+            "proposal_context.partial_focus_ids")
+        withheld = _iteration_id_list(
+            ctx.get("partial_withheld_ids"),
+            "proposal_context.partial_withheld_ids")
+        overlap = sorted(set(focus) & set(withheld))
+        if overlap:
+            raise ValueError(
+                f"iteration_context_prompt.proposal_context "
+                f"partial focus and withheld overlap on "
+                f"{overlap!r}; a gene cannot be both supplied "
+                f"as focus and withheld")
+        gap = _iteration_id_list(
+            ctx.get("gap_ids"), "proposal_context.gap_ids")
+        expressed_withheld = _iteration_id_list(
+            ctx.get("expressed_ids_withheld_from_prompt"),
+            "proposal_context."
+            "expressed_ids_withheld_from_prompt")
+        expressed_count = ctx.get("expressed_count")
+        if (isinstance(expressed_count, bool)
+                or not isinstance(expressed_count, int)
+                or expressed_count < 0):
+            raise ValueError(
+                f"iteration_context_prompt.proposal_context."
+                f"expressed_count must be a non-negative int, "
+                f"got {expressed_count!r}")
+        if expressed_count != len(expressed_withheld):
+            raise ValueError(
+                f"iteration_context_prompt.proposal_context."
+                f"expressed_count {expressed_count} disagrees "
+                f"with expressed_ids_withheld_from_prompt "
+                f"length {len(expressed_withheld)}")
+        proposals = _iteration_id_list(
+            ctx.get("proposal_ids"),
+            "proposal_context.proposal_ids")
+        proposal = {
+            "source_version": _iteration_optional_version(
+                ctx.get("source_version"),
+                "proposal_context.source_version"),
+            "audit_style_id": _iteration_optional_str(
+                ctx.get("audit_style_id"),
+                "proposal_context.audit_style_id"),
+            "current_style_id": _iteration_optional_str(
+                ctx.get("current_style_id"),
+                "proposal_context.current_style_id"),
+            "applied": applied,
+            "partial_focus_ids": focus,
+            "partial_withheld_ids": withheld,
+            "gap_ids": gap,
+            "expressed_count": expressed_count,
+            "expressed_ids_withheld_from_prompt":
+                expressed_withheld,
+            "proposal_ids": proposals,
+            "trim_basis": _iteration_optional_str(
+                ctx.get("trim_basis"),
+                "proposal_context.trim_basis"),
+            "counts": {
+                "partial_focus": len(focus),
+                "partial_withheld": len(withheld),
+                "gap": len(gap),
+                "expressed": expressed_count,
+                "proposals": len(proposals),
+            },
+        }
+
+    candidate = None
+    comp = sections["candidate_comparison"]
+    if comp is not None:
+        selected = comp.get("selected_candidate_id")
+        if not isinstance(selected, str) or not selected:
+            raise ValueError(
+                f"iteration_context_prompt."
+                f"candidate_comparison.selected_candidate_id "
+                f"must be a non-empty string, got "
+                f"{selected!r}")
+        non_selected = _iteration_id_list(
+            comp.get("non_selected_ids"),
+            "candidate_comparison.non_selected_ids")
+        if selected in non_selected:
+            raise ValueError(
+                f"iteration_context_prompt."
+                f"candidate_comparison selected candidate "
+                f"{selected!r} also appears in "
+                f"non_selected_ids")
+        if "evaluation_metrics_withheld_from_prompt" in comp:
+            metrics_withheld = comp[
+                "evaluation_metrics_withheld_from_prompt"]
+            if not isinstance(metrics_withheld, bool):
+                raise ValueError(
+                    f"iteration_context_prompt."
+                    f"candidate_comparison."
+                    f"evaluation_metrics_withheld_from_prompt "
+                    f"must be a bool, got {metrics_withheld!r}")
+        else:
+            metrics_withheld = "not_recorded"
+        candidate = {
+            "selected_candidate_id": selected,
+            "selected_strategy": _iteration_optional_str(
+                comp.get("selected_strategy"),
+                "candidate_comparison.selected_strategy"),
+            "non_selected_ids": non_selected,
+            "selection_reason_source":
+                _iteration_optional_str(
+                    comp.get("selection_reason_source"),
+                    "candidate_comparison."
+                    "selection_reason_source"),
+            "origin": _iteration_optional_str(
+                comp.get("origin"),
+                "candidate_comparison.origin"),
+            "source_version": _iteration_optional_version(
+                comp.get("source_version"),
+                "candidate_comparison.source_version"),
+            "evaluation_metrics_withheld_from_prompt":
+                metrics_withheld,
+            "counts": {"non_selected": len(non_selected)},
+        }
+
+    return {
+        "channel": "recorded",
+        "sources": list(sources),
+        "supplied_to_llm_prompt": supplied,
+        "consumed_by_fallback": consumed,
+        "chars": chars,
+        "note": note,
+        "proposal_context": proposal,
+        "candidate_comparison": candidate,
+        "basis": (
+            "presentation summary derived from "
+            "decision.iteration_context_prompt only; supply "
+            "to the prompt does not prove the model adopted "
+            "the previous-round memory, an unapplied audit "
+            "was carried for the record only, and "
+            "consumed_by_fallback=False means the brief "
+            "reached only the attempted call and the fallback "
+            "did not consume it"),
+    }
+
+
+def _iteration_context_reason(summary):
+    if summary["channel"] != "recorded":
+        return ("；上一轮迭代上下文回执缺席具名（仅说明本记录"
+                "无此回执，不证明无上一轮、也不证明未供给）")
+    parts = []
+    sources = "+".join(summary["sources"]) or "无来源"
+    if summary["supplied_to_llm_prompt"]:
+        parts.append(
+            f"上一轮迭代上下文已供给 LLM prompt"
+            f"（来源 {sources}，{summary['chars']} 字；"
+            f"供给不证明模型采用）")
+    else:
+        parts.append(
+            f"上一轮迭代上下文未供给 LLM prompt"
+            f"（来源 {sources}，{summary['chars']} 字，"
+            f"supplied_to_llm_prompt=False）")
+    consumed = summary["consumed_by_fallback"]
+    if consumed is False:
+        parts.append(
+            "回退未消费（consumed_by_fallback=False：供给仅"
+            "到尝试调用，不读作已消费）")
+    elif consumed is True:
+        parts.append("consumed_by_fallback=True（回退消费在案）")
+    else:
+        parts.append(
+            "consumed_by_fallback 未记录（not_recorded，"
+            "不发明已消费）")
+    proposal = summary["proposal_context"]
+    if proposal is not None:
+        counts = proposal["counts"]
+        mismatch = (
+            proposal["audit_style_id"]
+            != proposal["current_style_id"])
+        if proposal["applied"]:
+            applied_text = "已应用"
+        elif mismatch:
+            applied_text = "未应用（风格不符）"
+        else:
+            applied_text = "未应用（applied=False）"
+        parts.append(
+            f"基因审计{applied_text}（来源版本 "
+            f"{proposal['source_version']}，审计风格 "
+            f"{proposal['audit_style_id']}、当前风格 "
+            f"{proposal['current_style_id']}）：partial focus "
+            f"{counts['partial_focus']}、withheld "
+            f"{counts['partial_withheld']}、gap "
+            f"{counts['gap']}、expressed "
+            f"{counts['expressed']}（ids 扣下未供给）、提案 "
+            f"{counts['proposals']}")
+    candidate = summary["candidate_comparison"]
+    if candidate is not None:
+        origin = candidate["origin"]
+        parts.append(
+            f"候选选择供给（已选 "
+            f"{candidate['selected_candidate_id']}、策略 "
+            f"{candidate['selected_strategy']}，来源 origin="
+            f"{origin if origin is not None else '未记录'}、"
+            f"来源版本 {candidate['source_version']}，落选 "
+            f"{candidate['counts']['non_selected']} 条，"
+            f"selection_reason_source="
+            f"{candidate['selection_reason_source']}，评估指标"
+            f"扣下="
+            f"{candidate['evaluation_metrics_withheld_from_prompt']}"
+            f"）")
+    return "；" + "；".join(parts)
+
+
 def _sketch_stage(d, prompt):
     source = d["source"]
     planner = ("LLM 规划者" if source == "llm_planner"
@@ -234,6 +572,11 @@ def _sketch_stage(d, prompt):
     # decision, conflicts, locks, gene re-supply) rides this
     # stage; see _style_typology_summary.
     summary = _style_typology_summary(d)
+    # Increment 212: what previous-round memory was supplied
+    # to this round's LLM prompt (and whether a fallback ever
+    # consumed it) rides this stage too; see
+    # _iteration_context_summary.
+    iteration_summary = _iteration_context_summary(d)
     lock_notices = d.get("lock_notices") or []
     reason = (
         f"{planner}把 brief 解析为 {scope}、类型 {d['typology']}、"
@@ -241,6 +584,7 @@ def _sketch_stage(d, prompt):
         f"{d['site_depth_m']}m、至多 {d['max_floors']} 层；"
         f"记录理由：{d['rationale']}"
         f"{_style_typology_reason(summary)}"
+        f"{_iteration_context_reason(iteration_summary)}"
         + (f"；锁定提示 {len(lock_notices)} 条具名随附"
            if lock_notices else "")
         + "。")
@@ -258,6 +602,7 @@ def _sketch_stage(d, prompt):
         "max_floors": d["max_floors"],
         "lock_notices": copy.deepcopy(lock_notices),
         "style_typology_summary": summary,
+        "iteration_context_summary": iteration_summary,
     })
 
 
@@ -1452,6 +1797,95 @@ def render_deliberation_trace(trace) -> str:
             for notice in stage["detail"].get(
                     "lock_notices") or []:
                 lines.append(f"   锁定提示：{notice}")
+            # Increment 212: previous-round memory supply
+            # behind the summary -- focus/withheld/gap/proposal
+            # ids, trim basis, candidate selection and losers,
+            # note verbatim. A trace built before
+            # iteration_context_summary existed has no such
+            # lines; nothing is invented for it here.
+            iteration = stage["detail"].get(
+                "iteration_context_summary")
+            if iteration:
+                if iteration["channel"] != "recorded":
+                    lines.append(
+                        "   上一轮迭代上下文：回执缺席具名"
+                        "（不证明无上一轮、也不证明未供给）")
+                else:
+                    consumed = iteration["consumed_by_fallback"]
+                    consumed_text = (
+                        "回退未消费（consumed_by_fallback="
+                        "False，不读作已消费）"
+                        if consumed is False else
+                        "consumed_by_fallback=True"
+                        if consumed is True else
+                        "consumed_by_fallback 未记录"
+                        "（not_recorded，不发明已消费）")
+                    lines.append(
+                        f"   上一轮迭代上下文：来源 "
+                        f"{'+'.join(iteration['sources'])}，"
+                        f"supplied_to_llm_prompt="
+                        f"{iteration['supplied_to_llm_prompt']}，"
+                        f"{iteration['chars']} 字，"
+                        f"{consumed_text}；供给不证明模型采用")
+                    proposal = iteration["proposal_context"]
+                    if proposal is not None:
+                        lines.append(
+                            f"   迭代上下文基因审计：applied="
+                            f"{proposal['applied']}（审计风格 "
+                            f"{proposal['audit_style_id']}、当前"
+                            f"风格 "
+                            f"{proposal['current_style_id']}、"
+                            f"来源版本 "
+                            f"{proposal['source_version']}）；"
+                            f"trim_basis："
+                            f"{proposal['trim_basis']}")
+                        for label, ids in (
+                                ("partial focus",
+                                 proposal["partial_focus_ids"]),
+                                ("partial withheld",
+                                 proposal[
+                                     "partial_withheld_ids"]),
+                                ("gap", proposal["gap_ids"]),
+                                ("提案",
+                                 proposal["proposal_ids"])):
+                            lines.append(
+                                f"   迭代上下文 {label}："
+                                + ("、".join(ids)
+                                   if ids else "无"))
+                        lines.append(
+                            f"   迭代上下文 expressed "
+                            f"{proposal['expressed_count']} 条"
+                            f"（ids 扣下未供给："
+                            + ("、".join(proposal[
+                                "expressed_ids_withheld_"
+                                "from_prompt"]) or "无")
+                            + "）")
+                    candidate = iteration["candidate_comparison"]
+                    if candidate is not None:
+                        origin = candidate["origin"]
+                        lines.append(
+                            f"   迭代上下文候选选择：已选 "
+                            f"{candidate['selected_candidate_id']}"
+                            f"（策略 "
+                            f"{candidate['selected_strategy']}，"
+                            f"origin="
+                            f"{origin if origin is not None else '未记录'}"
+                            f"，来源版本 "
+                            f"{candidate['source_version']}，"
+                            f"selection_reason_source="
+                            f"{candidate['selection_reason_source']}"
+                            f"，评估指标扣下="
+                            f"{candidate['evaluation_metrics_withheld_from_prompt']}"
+                            f"）")
+                        lines.append(
+                            "   迭代上下文候选落选："
+                            + ("、".join(
+                                candidate["non_selected_ids"])
+                               or "无"))
+                    if iteration["note"]:
+                        lines.append(
+                            f"   迭代上下文 note："
+                            f"{iteration['note']}")
         if stage["stage_id"] == "candidates":
             detail = stage["detail"]
             for loser in detail.get("non_selected") or []:

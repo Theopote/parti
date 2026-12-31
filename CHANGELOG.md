@@ -61,3 +61,7 @@ lock_notices 与 critique 提案分列进 eval honesty（205 队列候选审计�
 ## 增量 211（2026-12-31）
 
 场地策略通道进推敲链并修错键（210 队列候选审计实证）：site_massing 阶段此前数 `site_strategies.entries`——回执条目实际在 `strategies` 键下（SiteStrategyResult.to_dict），计数恒空、有真实策略的轮次也呈现「无条目」（实测 2 条 proposed 报无条目），candidates 共享回执同错；条目原文（action/targets/basis/not_claimed）、site_strategy_disposition（conflict/blocked 面对与否）与 site_strategy_prompt（供给 LLM 与否）更从不上屏。现 detail 带 site_strategy_summary（条目逐条原文、状态/类别分列、回执降级与邻建扫描状态、disposition 与 prompt 两通道分列、缺席具名不读作空、计数与条目复算对账、畸形具名拒绝），候选共享回执改读真键并带逐状态 id，理由与渲染同步具名（未具名面对逐条上屏、明说无面对证据不证明被忽略），旧 trace 无 site_strategy_summary 不发明行。旧钉翻转归因：210 畸形夹具的 entries 键即错键本身、改真键 strategies；README 增量号与测试计数即本增量。只改呈现通道，不产生新设计能力、不排名不自动应用；真跑待 key、UE 欠账待真机。
+
+## 增量 212（2026-12-31）
+
+上一轮迭代上下文回执进推敲链（211 队列候选「再审计推敲链 parti_sketch 阶段其余未分列通道」审计实证）：增量 92 把上一轮基因审计/候选选择供给本轮 LLM prompt 的回执记入 decision.iteration_context_prompt（sources、applied/风格不符未应用、partial focus/withheld、gap、expressed 扣下、提案、候选携带 origin 与落选、评估指标扣下、chars/note，失败回退追加 consumed_by_fallback=False），但推敲链 parti_sketch 阶段从不呈现——审计未应用、partial 多数被扣下、候选系携带旧选择、供给了但回退未消费的轮次，与无上一轮记忆的轮次在 UE 面板同屏无从区分。现 detail 带 iteration_context_summary（仅由该回执派生：来源/供给标志/回退消费分列、缺 consumed 字段具名 not_recorded 不发明已消费、False 明示供给仅到尝试调用、proposal 与 candidate 两 section 逐字段分列含 id 列表与 trim_basis、回执缺席具名且只说明本记录无回执不证明无上一轮/未供给、畸形具名拒绝含 sources 与非空 section 对账/focus 与 withheld 重叠/expressed_count 对账），理由与渲染同步具名（供给来源、applied/未应用、focus/withheld/gap 计数、候选 origin、回退未消费、缺席具名；id 逐条、trim_basis、落选 ids、note 原文上屏），旧 trace 无 iteration_context_summary 时渲染不发明行。只改呈现通道，不产生新设计能力；供给不证明模型采用，真跑待 key、UE 欠账待真机。
