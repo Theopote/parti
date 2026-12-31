@@ -73,6 +73,156 @@ def _stage(stage_id, status, one_line_reason, detail):
     }
 
 
+def _style_typology_summary(d):
+    """Increment 205: who chose style/typology, on the same
+    screen as the reasoning chain.
+
+    Increment 169 recorded the prior / LLM decision / conflicts
+    / locks in decision.style_typology_decision and increment
+    200 added the gene re-supply receipt, but the trace the UE
+    panel presents verbatim never mentioned any of it: a round
+    where the model overruled the keyword prior, was blocked
+    by a lock, returned a malformed decision, or had its gene
+    re-supply fail presented as a clean parti sketch, with the
+    evidence buried in assumptions. This summary derives ONLY
+    from that record: prior and LLM values stay split (a prior
+    hit is never dressed as an LLM choice), conflicts and
+    malformed-decision errors are carried verbatim, the
+    re-supply outcome is named, and a recorded final that
+    disagrees with the built style/typology is named as a
+    mismatch instead of being presented as coherent. An absent
+    record (pre-169 or hand-built) is named absent. Malformed
+    records are refused by name, like the rest of this module.
+    """
+    rec = d.get("style_typology_decision")
+    built = {"style_id": d["style_id"], "typology": d["typology"]}
+    if rec is None:
+        return {
+            "record_status": "absent_no_record_named",
+            "disposition": None,
+            "prior": None,
+            "llm_decision": None,
+            "llm_decision_errors": [],
+            "final": None,
+            "built": built,
+            "final_mismatched_fields": [],
+            "locked": {},
+            "explicit_preferred": {},
+            "conflicts": [],
+            "gene_resupply": None,
+            "choice_knowledge": None,
+            "basis": (
+                "no style_typology_decision record on this "
+                "decision; who chose style/typology cannot be "
+                "presented and is not credited to the LLM"),
+        }
+    if not isinstance(rec, dict):
+        raise ValueError(
+            f"style_typology_decision must be a dict or None, "
+            f"got {type(rec).__name__}")
+    for key in ("prior", "final", "llm_decision", "locked",
+                "explicit_preferred", "gene_resupply",
+                "gene_index", "typology_catalogue"):
+        value = rec.get(key)
+        if value is not None and not isinstance(value, dict):
+            raise ValueError(
+                f"style_typology_decision.{key} must be a dict "
+                f"or None, got {type(value).__name__}")
+    for key in ("conflicts", "llm_decision_errors"):
+        value = rec.get(key) or []
+        if not isinstance(value, list):
+            raise ValueError(
+                f"style_typology_decision.{key} must be a list, "
+                f"got {type(value).__name__}")
+    final = rec.get("final") or {}
+    mismatched = [f for f in ("style_id", "typology")
+                  if final.get(f) is not None
+                  and final.get(f) != built[f]]
+    gene_index = rec.get("gene_index") or {}
+    typology_catalogue = rec.get("typology_catalogue") or {}
+    resupply = rec.get("gene_resupply")
+    return {
+        "record_status": "recorded",
+        "disposition": rec.get("disposition"),
+        "prior": copy.deepcopy(rec.get("prior")),
+        "llm_decision": copy.deepcopy(rec.get("llm_decision")),
+        "llm_decision_errors": list(
+            rec.get("llm_decision_errors") or []),
+        "final": copy.deepcopy(rec.get("final")),
+        "built": built,
+        "final_mismatched_fields": mismatched,
+        "locked": dict(rec.get("locked") or {}),
+        "explicit_preferred": {
+            k: v for k, v in
+            (rec.get("explicit_preferred") or {}).items() if v},
+        "conflicts": list(rec.get("conflicts") or []),
+        "gene_resupply": (
+            {"status": resupply.get("status"),
+             "extra_calls": resupply.get("extra_calls"),
+             "prior_style_id": resupply.get("prior_style_id"),
+             "chosen_style_id": resupply.get("chosen_style_id")}
+            if resupply is not None else None),
+        "choice_knowledge": {
+            "gene_index_basis": gene_index.get("basis"),
+            "gene_index_supplied": gene_index.get(
+                "supplied_to_llm_prompt"),
+            "typology_catalogue_basis":
+                typology_catalogue.get("basis"),
+        },
+        "basis": (
+            "presentation summary derived from "
+            "decision.style_typology_decision only; prior and "
+            "LLM decision stay split, only a recorded "
+            "llm_decision evidences the model choosing "
+            "style/typology, conflicts/errors carried verbatim, "
+            "no merged score"),
+    }
+
+
+def _style_typology_reason(summary):
+    if summary["record_status"] != "recorded":
+        return ("；风格/类型决策记录缺席（具名），谁选的无从"
+                "呈现、不冒充 LLM 决策")
+    parts = [f"风格/类型处置 {summary['disposition']}"]
+    prior = summary["prior"] or {}
+    if prior:
+        parts.append(
+            f"先验 {prior.get('style_id')}"
+            f"（{prior.get('style_source')}）/"
+            f"{prior.get('typology')}"
+            f"（{prior.get('typology_source')}）")
+    llm = summary["llm_decision"]
+    if llm:
+        parts.append(
+            f"LLM 决定 {llm.get('style_id')}/"
+            f"{llm.get('typology')}（理由：{llm.get('rationale')}）")
+    else:
+        parts.append("无 LLM 决定记录（不记作 LLM 选择）")
+    if summary["llm_decision_errors"]:
+        parts.append(
+            f"LLM 决定畸形 {len(summary['llm_decision_errors'])} "
+            "条具名、先验保留")
+    if summary["conflicts"]:
+        parts.append(
+            f"先验/锁定冲突 {len(summary['conflicts'])} 条具名随附")
+    if summary["locked"]:
+        parts.append(f"锁定硬约束 {summary['locked']}")
+    if summary["explicit_preferred"]:
+        parts.append(
+            f"显式偏好硬约束 {summary['explicit_preferred']}")
+    resupply = summary["gene_resupply"]
+    if resupply:
+        parts.append(
+            f"换风格基因二次供给 {resupply['status']}"
+            f"（追加调用 {resupply['extra_calls']} 次）")
+    if summary["final_mismatched_fields"]:
+        parts.append(
+            "警告：记录 final 与实际建成不一致字段 "
+            + "、".join(summary["final_mismatched_fields"])
+            + "（记录不一致具名、不呈现为连贯）")
+    return "；" + "；".join(parts)
+
+
 def _sketch_stage(d, prompt):
     source = d["source"]
     planner = ("LLM 规划者" if source == "llm_planner"
@@ -80,11 +230,20 @@ def _sketch_stage(d, prompt):
                if source == "rule_planner" else f"来源 {source!r}")
     scope = ("总图 " + str(d.get("masterplan_layout"))
              if d["is_masterplan"] else "单体")
+    # Increment 205: who chose style/typology (prior vs LLM
+    # decision, conflicts, locks, gene re-supply) rides this
+    # stage; see _style_typology_summary.
+    summary = _style_typology_summary(d)
+    lock_notices = d.get("lock_notices") or []
     reason = (
         f"{planner}把 brief 解析为 {scope}、类型 {d['typology']}、"
         f"风格 {d['style_id']}，场地 {d['site_width_m']}x"
         f"{d['site_depth_m']}m、至多 {d['max_floors']} 层；"
-        f"记录理由：{d['rationale']}")
+        f"记录理由：{d['rationale']}"
+        f"{_style_typology_reason(summary)}"
+        + (f"；锁定提示 {len(lock_notices)} 条具名随附"
+           if lock_notices else "")
+        + "。")
     return _stage("parti_sketch", "recorded", reason, {
         "prompt": prompt,
         "source": source,
@@ -97,7 +256,8 @@ def _sketch_stage(d, prompt):
         "site_width_m": d["site_width_m"],
         "site_depth_m": d["site_depth_m"],
         "max_floors": d["max_floors"],
-        "lock_notices": copy.deepcopy(d.get("lock_notices") or []),
+        "lock_notices": copy.deepcopy(lock_notices),
+        "style_typology_summary": summary,
     })
 
 
@@ -558,6 +718,18 @@ def render_deliberation_trace(trace) -> str:
         lines.append(
             f"{i}. {stage['title_zh']}{mark}："
             f"{stage['one_line_reason']}")
+        if stage["stage_id"] == "parti_sketch":
+            # Increment 205: named lines behind the summary.
+            summary = stage["detail"].get(
+                "style_typology_summary") or {}
+            for conflict in summary.get("conflicts") or []:
+                lines.append(f"   风格/类型冲突：{conflict}")
+            for error in summary.get(
+                    "llm_decision_errors") or []:
+                lines.append(f"   风格/类型畸形：{error}")
+            for notice in stage["detail"].get(
+                    "lock_notices") or []:
+                lines.append(f"   锁定提示：{notice}")
         if stage["stage_id"] == "candidates":
             detail = stage["detail"]
             for loser in detail.get("non_selected") or []:
