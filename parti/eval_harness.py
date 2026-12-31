@@ -1150,7 +1150,8 @@ def _iteration_context_dimension(case: EvalCase, first, second) -> dict:
 PROBE_CANDIDATE_ID = "cand_b_spatial_alternative"
 
 
-def _candidate_selection_dimension(case: EvalCase, mode: str) -> dict:
+def _candidate_selection_dimension(case: EvalCase, mode: str,
+                                   ledger_sink=None) -> dict:
     """Real selection flow in its own probe session (increment 95).
 
     design_candidates with the fixed probe candidate selected and
@@ -1169,6 +1170,11 @@ def _candidate_selection_dimension(case: EvalCase, mode: str) -> dict:
     second = session.design(DesignBrief(
         prompt=case.prompt, use_llm=(mode == "llm"),
         **case.brief_kwargs))
+    if ledger_sink is not None:
+        ledger_sink.append(_round_call_ledger(
+            "candidate_probe_selected", selected, mode))
+        ledger_sink.append(_round_call_ledger(
+            "candidate_probe_following", second, mode))
     d2 = second.decision
     comp2 = d2.candidate_comparison
     source = d2.candidate_comparison_source
@@ -1284,7 +1290,8 @@ def _candidate_selection_dimension(case: EvalCase, mode: str) -> dict:
     return dim
 
 
-def _site_strategy_dimension(case: EvalCase, mode: str) -> dict:
+def _site_strategy_dimension(case: EvalCase, mode: str,
+                             ledger_sink=None) -> dict:
     """Probe site round in its own session (increment 96).
 
     The site facts are harness-declared probe declarations, named
@@ -1320,6 +1327,9 @@ def _site_strategy_dimension(case: EvalCase, mode: str) -> dict:
     result = session.design(DesignBrief(
         prompt=case.prompt, use_llm=(mode == "llm"),
         **kwargs, **probe_kwargs))
+    if ledger_sink is not None:
+        ledger_sink.append(_round_call_ledger(
+            "site_probe", result, mode))
     d = result.decision
     recomputed = derive_site_strategies(ctx, neighbors=neighbors,
                                         entrance_edge="south",
@@ -2547,6 +2557,228 @@ def _critique_proposal_eval_fields(d, degradations) -> dict:
     return fields
 
 
+# Increment 217: actual-call accounting. Archives carried the
+# declared worst-case cap (budget_plan) and, since increment 215,
+# the first round's masterplan llm_calls_spent, but no actual
+# total across the five design rounds a case really runs, and no
+# gene_resupply trigger / changed-decision rejection rate -- so a
+# run's real cost and the increment-200 mechanism's firing rate
+# could not be read back. Counts are logical planner calls per
+# the decision receipts (1 single-building translation + at most
+# 1 gene re-supply; 1 masterplan composition + 1 bespoke per
+# building; 1 attempted call on a named fallback). Transport
+# retries inside providers are not counted here and a
+# config-error fallback may not have reached the network; the
+# basis says so instead of claiming billed HTTP attempts.
+_GENE_RESUPPLY_STATUSES = (
+    "not_needed_style_unchanged",
+    "not_attempted_no_gene_set_for_chosen_style",
+    "failed_first_program_kept_named",
+    "rejected_second_call_changed_decision_first_program_kept_named",
+    "applied_second_program_under_chosen_style_genes",
+)
+_RESUPPLY_ATTEMPTED_STATUSES = frozenset({
+    "failed_first_program_kept_named",
+    "rejected_second_call_changed_decision_first_program_kept_named",
+    "applied_second_program_under_chosen_style_genes",
+})
+_CALL_BASIS = (
+    "logical planner calls from decision receipts; transport "
+    "retries not counted; a config-error fallback attempt may "
+    "not have reached the network; cost bookkeeping, not a "
+    "quality grade")
+
+
+def _round_call_ledger(round_name, result, mode):
+    """One design round's actual logical LLM calls (inc. 217).
+
+    Unknown is None with a named mismatch, never a guessed zero:
+    a consulted round whose receipt cannot account for its calls
+    must not read as free.
+    """
+    d = result.decision
+    mismatches = []
+    resupply = None
+    rec = getattr(d, "style_typology_decision", None)
+    if isinstance(rec, dict) and isinstance(
+            rec.get("gene_resupply"), dict):
+        resupply = rec["gene_resupply"]
+    resupply_status = (resupply.get("status")
+                       if resupply else None)
+    extra = resupply.get("extra_calls") if resupply else None
+    if resupply is not None:
+        if resupply_status not in _GENE_RESUPPLY_STATUSES:
+            mismatches.append(
+                f"gene_resupply_status_unknown:"
+                f"{resupply_status!r}")
+        expected_extra = (1 if resupply_status
+                          in _RESUPPLY_ATTEMPTED_STATUSES else 0)
+        if extra != expected_extra:
+            mismatches.append(
+                f"gene_resupply_extra_calls_mismatch:"
+                f"status={resupply_status!r} "
+                f"extra_calls={extra!r} "
+                f"expected={expected_extra}")
+    fell_back = any("fell back" in deg.detail
+                    for deg in result.degradations)
+    programs = getattr(d, "masterplan_building_programs", None)
+    if mode != "llm":
+        channel = "rule_mode_no_llm_calls"
+        actual = 0
+        if d.source == "llm_planner":
+            mismatches.append(
+                "rule_mode_round_source_is_llm_planner")
+            actual = None
+    elif d.is_masterplan and isinstance(programs, dict):
+        channel = "masterplan_llm_composition_and_bespoke"
+        actual = programs.get("llm_calls_spent")
+        rows = programs.get("buildings")
+        if not isinstance(actual, int) or isinstance(
+                actual, bool):
+            mismatches.append(
+                f"masterplan_llm_calls_spent_not_int:"
+                f"{actual!r}")
+            actual = None
+        elif isinstance(rows, list) and actual != 1 + len(rows):
+            mismatches.append(
+                f"masterplan_llm_calls_spent_mismatch:"
+                f"recorded={actual} recomputed="
+                f"{1 + len(rows)}")
+    elif d.is_masterplan and fell_back:
+        channel = ("masterplan_composition_attempt_failed_"
+                   "fixed_fallback")
+        actual = 1
+    elif d.is_masterplan:
+        channel = "masterplan_no_llm_composition_unexplained"
+        actual = None
+        mismatches.append(
+            "masterplan_round_without_llm_composition_or_"
+            "named_fallback")
+    elif d.source == "llm_planner":
+        channel = "single_building_llm_translation"
+        if resupply is None:
+            mismatches.append(
+                "single_building_consulted_without_"
+                "gene_resupply_receipt")
+            actual = None
+        elif isinstance(extra, int) and not isinstance(
+                extra, bool):
+            actual = 1 + extra
+        else:
+            actual = None
+    elif fell_back:
+        channel = "single_building_attempt_failed_rule_fallback"
+        actual = 1
+    else:
+        channel = "single_building_not_consulted_unexplained"
+        actual = None
+        mismatches.append(
+            "single_building_round_without_llm_source_or_"
+            "named_fallback")
+    return {
+        "round": round_name,
+        "is_masterplan": bool(d.is_masterplan),
+        "source": d.source,
+        "channel": channel,
+        "actual_calls": actual,
+        "gene_resupply_status": resupply_status,
+        "gene_resupply_extra_calls": (
+            extra if isinstance(extra, int)
+            and not isinstance(extra, bool) else None),
+        "mismatches": mismatches,
+        "basis": _CALL_BASIS,
+    }
+
+
+def _rate(numerator, denominator):
+    return {
+        "numerator": numerator,
+        "denominator": denominator,
+        "rate": (numerator / denominator
+                 if denominator else None),
+    }
+
+
+def _call_accounting_fields(ledger):
+    """Per-case totals + resupply rates from round ledgers."""
+    known = [e["actual_calls"] for e in ledger
+             if isinstance(e["actual_calls"], int)]
+    complete = len(known) == len(ledger)
+    status_counts = {st: 0 for st in _GENE_RESUPPLY_STATUSES}
+    for e in ledger:
+        if e["gene_resupply_status"] in status_counts:
+            status_counts[e["gene_resupply_status"]] += 1
+    consulted_single = sum(
+        1 for e in ledger
+        if e["channel"] == "single_building_llm_translation")
+    attempted = sum(
+        status_counts[st]
+        for st in _RESUPPLY_ATTEMPTED_STATUSES)
+    style_changed = consulted_single - status_counts[
+        "not_needed_style_unchanged"]
+    return {
+        "llm_call_ledger": ledger,
+        "llm_actual_calls_total": (
+            sum(known) if complete else None),
+        "llm_actual_calls_known_minimum": sum(known),
+        "llm_actual_calls_complete": complete,
+        "llm_extra_calls_total": sum(
+            e["gene_resupply_extra_calls"] or 0
+            for e in ledger),
+        "gene_resupply_status_counts": status_counts,
+        "gene_resupply_trigger_rate": _rate(
+            attempted, consulted_single),
+        "gene_resupply_style_change_rate": _rate(
+            style_changed, consulted_single),
+        "gene_resupply_changed_decision_rejection_rate":
+            _rate(status_counts[
+                "rejected_second_call_changed_decision_"
+                "first_program_kept_named"], attempted),
+        "gene_resupply_failure_rate": _rate(
+            status_counts["failed_first_program_kept_named"],
+            attempted),
+        "call_accounting_mismatches": [
+            f"{e['round']}:{m}" for e in ledger
+            for m in e["mismatches"]],
+    }
+
+
+def _call_accounting_summary(ok):
+    """Run-level actual/extra totals and resupply rates."""
+    ledgers = [c["dimensions"]["honesty"]["llm_call_ledger"]
+               for c in ok]
+    flat = [e for ledger in ledgers for e in ledger]
+    fields = _call_accounting_fields(flat)
+    return {
+        "total_llm_actual_calls": (
+            fields["llm_actual_calls_total"]),
+        "total_llm_actual_calls_known_minimum": (
+            fields["llm_actual_calls_known_minimum"]),
+        "llm_actual_calls_complete": (
+            fields["llm_actual_calls_complete"]),
+        "total_llm_extra_calls": fields["llm_extra_calls_total"],
+        "llm_call_channel_counts": {
+            ch: sum(1 for e in flat if e["channel"] == ch)
+            for ch in sorted({e["channel"] for e in flat})},
+        "gene_resupply_status_counts": (
+            fields["gene_resupply_status_counts"]),
+        "gene_resupply_trigger_rate": (
+            fields["gene_resupply_trigger_rate"]),
+        "gene_resupply_style_change_rate": (
+            fields["gene_resupply_style_change_rate"]),
+        "gene_resupply_changed_decision_rejection_rate": (
+            fields["gene_resupply_changed_decision_"
+                   "rejection_rate"]),
+        "gene_resupply_failure_rate": (
+            fields["gene_resupply_failure_rate"]),
+        "cases_with_call_accounting_mismatch": [
+            c["case_id"] for c in ok
+            if c["dimensions"]["honesty"]
+            ["call_accounting_mismatches"]],
+        "call_accounting_basis": _CALL_BASIS,
+    }
+
+
 def _score_case(case: EvalCase, mode: str) -> dict:
     brief = DesignBrief(prompt=case.prompt, use_llm=(mode == "llm"),
                         **case.brief_kwargs)
@@ -2600,6 +2832,17 @@ def _score_case(case: EvalCase, mode: str) -> dict:
     else:
         llm_consultation = "not_applicable_rule_mode"
     scene = result.scene
+    # Increment 217: ledger every design round this case runs
+    # (main, second, candidate probe x2, site probe) so actual
+    # calls and resupply rates are read back, not just the cap.
+    ledger = [
+        _round_call_ledger("main", result, mode),
+        _round_call_ledger("second", second, mode),
+    ]
+    candidate_dim = _candidate_selection_dimension(
+        case, mode, ledger_sink=ledger)
+    site_dim = _site_strategy_dimension(
+        case, mode, ledger_sink=ledger)
     return {
         "case_id": case.case_id,
         "prompt": case.prompt,
@@ -2643,15 +2886,15 @@ def _score_case(case: EvalCase, mode: str) -> dict:
                 **_lock_notice_eval_fields(d),
                 **_critique_proposal_eval_fields(
                     d, result.degradations),
+                **_call_accounting_fields(ledger),
             },
             "gene_expression": _gene_expression_dimension(
                 result, second),
             "gene_selection": _gene_selection_dimension(case, d),
             "iteration_context": _iteration_context_dimension(
                 case, result, second),
-            "candidate_selection": _candidate_selection_dimension(
-                case, mode),
-            "site_strategy": _site_strategy_dimension(case, mode),
+            "candidate_selection": candidate_dim,
+            "site_strategy": site_dim,
             "compile": {
                 "shell_count": len(scene.shells),
                 "instance_count": len(scene.instances),
@@ -2793,6 +3036,27 @@ def run_eval(mode: str = "rule", cases=None,
             "pre-203 archives carry no bespoke fields and "
             "their composition counts say nothing about "
             "bespoke invalid volume"),
+        "call_accounting": (
+            "increment 217: each case's honesty dimension "
+            "carries llm_call_ledger over all five design "
+            "rounds (main/second/candidate probe selected+"
+            "following/site probe) with actual logical calls "
+            "per round, llm_actual_calls_total (None when any "
+            "round is unaccountable, known minimum beside it), "
+            "llm_extra_calls_total, gene_resupply status "
+            "counts and trigger / style-change / changed-"
+            "decision rejection / failure rates with explicit "
+            "numerator+denominator (rate None at denominator "
+            "0, never 0/0 as 0); the honesty summary totals "
+            "actual and extra calls across cases beside the "
+            "declared worst-case cap in budget_plan. Logical "
+            "calls from decision receipts -- transport retries "
+            "not counted, config-error fallback may not have "
+            "reached the network -- cost bookkeeping, not a "
+            "quality grade. Pre-217 archives carry no actual-"
+            "call total and their cap says nothing about what "
+            "a run actually spent or how often gene re-supply "
+            "fired"),
         "lock_notice_and_critique_proposal_channels": (
             "increment 206: each case's honesty dimension "
             "also carries lock_notice_* (notices verbatim, "
@@ -3049,6 +3313,9 @@ def run_eval(mode: str = "rule", cases=None,
                     c["case_id"] for c in ok
                     if c["dimensions"]["honesty"]
                     ["critique_proposal_mismatches"]],
+                # Increment 217 actual-call totals + resupply
+                # rates across every round of every case.
+                **_call_accounting_summary(ok),
             },
             "gene_expression": {
                 "expressed_count": sum(
