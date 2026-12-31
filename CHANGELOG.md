@@ -65,3 +65,7 @@ lock_notices 与 critique 提案分列进 eval honesty（205 队列候选审计�
 ## 增量 212（2026-12-31）
 
 上一轮迭代上下文回执进推敲链（211 队列候选「再审计推敲链 parti_sketch 阶段其余未分列通道」审计实证）：增量 92 把上一轮基因审计/候选选择供给本轮 LLM prompt 的回执记入 decision.iteration_context_prompt（sources、applied/风格不符未应用、partial focus/withheld、gap、expressed 扣下、提案、候选携带 origin 与落选、评估指标扣下、chars/note，失败回退追加 consumed_by_fallback=False），但推敲链 parti_sketch 阶段从不呈现——审计未应用、partial 多数被扣下、候选系携带旧选择、供给了但回退未消费的轮次，与无上一轮记忆的轮次在 UE 面板同屏无从区分。现 detail 带 iteration_context_summary（仅由该回执派生：来源/供给标志/回退消费分列、缺 consumed 字段具名 not_recorded 不发明已消费、False 明示供给仅到尝试调用、proposal 与 candidate 两 section 逐字段分列含 id 列表与 trim_basis、回执缺席具名且只说明本记录无回执不证明无上一轮/未供给、畸形具名拒绝含 sources 与非空 section 对账/focus 与 withheld 重叠/expressed_count 对账），理由与渲染同步具名（供给来源、applied/未应用、focus/withheld/gap 计数、候选 origin、回退未消费、缺席具名；id 逐条、trim_basis、落选 ids、note 原文上屏），旧 trace 无 iteration_context_summary 时渲染不发明行。只改呈现通道，不产生新设计能力；供给不证明模型采用，真跑待 key、UE 欠账待真机。
+
+## 增量 213（2026-12-31）
+
+capability_gap 按码去重进推敲链（212 队列候选审计实证）：增量 174 已记录结构化 capability_gap_records 并在设计响应里按 (code, detail) 去重（总图真跑 60 条系同一不可表达意图逐栋重复），但 UE 面板逐字呈现的推敲链 gaps 阶段仍只报原始文本条数，膨胀数字在同屏未消。现 detail 带 capability_gap_summary（原始/去重/重复/distinct code/code 分列/分组含 scope 列表、分组 occurrences 和与总数对账、与响应汇总同口径由 parity 测试钉住防漂移、文本与记录条数不一致具名不调和、记录缺席具名且原始条数不冒充去重数、畸形具名拒绝），理由与渲染同步具名（重复组逐条带 scope 上屏），原文列表不动，旧 trace 无 summary 不发明行。只改呈现通道，不产生新设计能力；真跑待 key、UE 欠账待真机。

@@ -1673,6 +1673,111 @@ def _assumption_summary(assumptions):
     }
 
 
+def _capability_gap_summary(d, gaps):
+    """Increment 213: capability gaps deduped by code, same screen.
+
+    Increment 174 recorded structured gap records and deduped
+    them by (code, detail) in the design response -- the
+    masterplan real run's 60 gaps were the same unexpressible
+    intent repeated per building -- but the trace the UE panel
+    presents verbatim still only ever said the raw text count,
+    so the inflated number 174 fixed elsewhere stayed on this
+    screen. This summary recomputes the same dedupe from the
+    records on the decision (scope is not part of the key, so a
+    gap repeated per building counts once in unique_count while
+    its scopes stay listed; a parity test pins this against
+    llm.summarize_capability_gap_records). The verbatim text
+    list is untouched. An absent records channel (pre-174 or
+    hand-built) is named absent and the raw count is never
+    dressed as deduped; a text/record count mismatch is named,
+    not reconciled away. Malformed records are refused.
+    """
+    records = d.get("capability_gap_records")
+    if records is None:
+        return {
+            "channel": "absent_named",
+            "text_count": len(gaps),
+            "total_count": None,
+            "unique_count": None,
+            "duplicate_count": None,
+            "distinct_code_count": None,
+            "code_counts": None,
+            "groups": None,
+            "count_mismatch": None,
+            "basis": (
+                "no capability_gap_records on this decision; "
+                "the raw text count is presented un-deduped "
+                "and is not a distinct-gap count"),
+        }, None
+    if not isinstance(records, list):
+        raise ValueError(
+            f"capability_gap_records must be a list or None, "
+            f"got {type(records).__name__}")
+    groups = []
+    seen = {}
+    code_counts = {}
+    for i, record in enumerate(records):
+        if not isinstance(record, dict):
+            raise ValueError(
+                f"capability_gap_records[{i}] must be a dict "
+                f"with code/detail, got "
+                f"{type(record).__name__}")
+        code = record.get("code")
+        detail = record.get("detail")
+        scope = record.get("scope")
+        if not isinstance(code, str) or not code.strip():
+            raise ValueError(
+                f"capability_gap_records[{i}].code must be a "
+                f"non-empty string, got {code!r}")
+        if not isinstance(detail, str) or not detail.strip():
+            raise ValueError(
+                f"capability_gap_records[{i}].detail must be "
+                f"a non-empty string, got {detail!r}")
+        if scope is not None and not isinstance(scope, str):
+            raise ValueError(
+                f"capability_gap_records[{i}].scope must be "
+                f"a string or absent, got "
+                f"{type(scope).__name__}")
+        code_counts[code] = code_counts.get(code, 0) + 1
+        key = (code, " ".join(detail.split()))
+        if key in seen:
+            group = groups[seen[key]]
+            group["occurrences"] += 1
+            if scope is not None and scope not in group["scopes"]:
+                group["scopes"].append(scope)
+        else:
+            seen[key] = len(groups)
+            groups.append({
+                "code": code,
+                "detail": detail,
+                "scopes": [scope] if scope is not None else [],
+                "occurrences": 1,
+            })
+    total = len(records)
+    mismatch = None
+    if len(gaps) != total:
+        mismatch = {"text_count": len(gaps),
+                    "record_count": total}
+    return {
+        "channel": "recorded",
+        "text_count": len(gaps),
+        "total_count": total,
+        "unique_count": len(groups),
+        "duplicate_count": total - len(groups),
+        "distinct_code_count": len(code_counts),
+        "code_counts": {code: code_counts[code]
+                        for code in sorted(code_counts)},
+        "groups": groups,
+        "count_mismatch": mismatch,
+        "basis": (
+            "dedupe key is (code, whitespace-normalized "
+            "detail); scope is not part of the key, so a gap "
+            "repeated per building counts once in unique_count "
+            "with its scopes listed; total_count is the raw "
+            "count, comparable with pre-174 archives"),
+    }, copy.deepcopy(records)
+
+
 def _gaps_stage(d, degradations=None):
     gaps = d.get("capability_gaps") or []
     assumptions = d.get("assumptions") or []
@@ -1680,6 +1785,22 @@ def _gaps_stage(d, degradations=None):
         raise ValueError("capability_gaps must be a list")
     assumption_summary = _assumption_summary(assumptions)
     summary = _degradation_summary(degradations)
+    gap_summary, gap_records = _capability_gap_summary(d, gaps)
+    if gap_summary["channel"] == "absent_named":
+        gap_text = (
+            f"能力缺口 {len(gaps)} 条（无结构化记录、"
+            f"未按码去重具名）")
+    else:
+        gap_text = (
+            f"能力缺口原始 {gap_summary['total_count']} 条、"
+            f"按码去重 {gap_summary['unique_count']} 类"
+            f"（重复 {gap_summary['duplicate_count']} 条、"
+            f"{gap_summary['distinct_code_count']} 个 code "
+            f"分列）")
+        if gap_summary["count_mismatch"] is not None:
+            gap_text += (
+                f"；文本条数 {len(gaps)} 与记录条数 "
+                f"{gap_summary['total_count']} 不一致具名")
     if summary["degradation_channel"] == "not_supplied_named":
         degradation_text = ("降级通道未供给、具名缺席"
                             "（不读作零降级）")
@@ -1694,18 +1815,22 @@ def _gaps_stage(d, degradations=None):
             f"降级 {summary['degradation_count']} 条"
             f"（按 kind 分列：{by_kind}）逐条具名随附")
     if (not gaps and not assumptions
-            and summary["degradation_count"] == 0):
+            and summary["degradation_count"] == 0
+            and gap_summary["count_mismatch"] is None
+            and not gap_summary["total_count"]):
         reason = ("本轮无能力缺口、无默认假设记录、降级 0 条："
                   "brief 完全决定了方案（或记录为空，呈现端"
                   "不替它补）。")
     else:
         reason = (
-            f"能力缺口 {len(gaps)} 条、默认/钳制假设 "
+            f"{gap_text}、默认/钳制假设 "
             f"{len(assumptions)} 条"
             + ("逐条具名随附" if assumptions else "")
             + f"、{degradation_text}，不静默降级。")
     return _stage("gaps_assumptions", "recorded", reason, {
         "capability_gaps": copy.deepcopy(gaps),
+        "capability_gap_records": gap_records,
+        "capability_gap_summary": gap_summary,
         "assumptions": copy.deepcopy(assumptions),
         **assumption_summary,
         **summary,
@@ -2032,6 +2157,45 @@ def render_deliberation_trace(trace) -> str:
         if stage["stage_id"] == "gaps_assumptions":
             for gap in stage["detail"].get("capability_gaps") or []:
                 lines.append(f"   缺口：{gap}")
+            # Increment 213: deduped-by-code gap summary on the
+            # same screen; a trace built before the summary
+            # existed invents no line.
+            gap_summary = stage["detail"].get(
+                "capability_gap_summary")
+            if gap_summary is not None:
+                if gap_summary["channel"] == "absent_named":
+                    lines.append(
+                        "   缺口汇总：无结构化记录、原始条数"
+                        "未按码去重具名（不读作不同缺口数）")
+                else:
+                    code_text = "、".join(
+                        f"{code} {count}" for code, count in
+                        gap_summary["code_counts"].items())
+                    lines.append(
+                        f"   缺口汇总：原始 "
+                        f"{gap_summary['total_count']} 条、按码"
+                        f"去重 {gap_summary['unique_count']} 类"
+                        f"（重复 "
+                        f"{gap_summary['duplicate_count']} 条；"
+                        f"code 分列：{code_text}）")
+                    for group in gap_summary["groups"]:
+                        if group["occurrences"] > 1:
+                            scopes = (
+                                "、".join(group["scopes"])
+                                if group["scopes"]
+                                else "未具名 scope")
+                            lines.append(
+                                f"   缺口重复 "
+                                f"[{group['code']}] "
+                                f"{group['detail']}"
+                                f"（×{group['occurrences']}，"
+                                f"scope：{scopes}）")
+                    if gap_summary["count_mismatch"] is not None:
+                        lines.append(
+                            f"   缺口计数不一致：文本 "
+                            f"{gap_summary['text_count']} 条 vs "
+                            f"记录 {gap_summary['total_count']} "
+                            f"条，具名不调和")
             # Increment 208: assumptions verbatim on the same
             # screen, not just their count in the reason. A
             # trace built before assumption_groups existed
