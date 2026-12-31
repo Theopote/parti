@@ -109,6 +109,8 @@ python scripts/sync_ue_plugin.py `
 | `/v1/design` | `POST` | 自然语言 Brief（中英文）→ AI 建筑师规划 + 锁定保护 + 版本快照 + 三通道编译 |
 | `/v1/session/lock` | `POST` | 锁定指定元素（如 `typology` 或 `style_id`），防止后续生成覆盖 |
 | `/v1/session/rollback` | `POST` | 回滚会话至指定历史版本 `version` |
+| `/v1/session/export` | `POST` | 导出会话状态文档（锁定/快照/设计日志，schema `parti-architect-session-state/v1`）；未知 session 具名 404 不新建 |
+| `/v1/session/restore` | `POST` | 恢复导出的会话状态文档；同 id 活会话默认具名 409 不覆盖，`replace_existing=true` 才显式替换 |
 | `/v1/command` | `POST` | 兼容信封协议（`docs/ws-protocol.md`）的状态机指令入口 |
 
 ---

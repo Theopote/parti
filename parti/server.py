@@ -348,6 +348,20 @@ ENDPOINT_FIELD_REGISTRY = {
                "declared at design time already travels "
                "inside the snapshot (increment 159), and "
                "rollback accepts no new declaration"),
+    ("POST", "/v1/session/export"): _endpoint(
+        ("session_id",),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="exports the session state document (locks, "
+               "snapshots, design log); snapshot-declared "
+               "mappings ride inside the document verbatim, "
+               "no new declaration is accepted here"),
+    ("POST", "/v1/session/restore"): _endpoint(
+        ("state", "replace_existing"),
+        compiles_scene=False, mapping=_NOT_APPLICABLE,
+        reason="restores an exported session state document; "
+               "snapshot-declared mappings ride inside the "
+               "document verbatim, no new declaration is "
+               "accepted here"),
     ("POST", "/v1/settings/llm"): _endpoint(
         ("provider", "base_url", "model", "api_key",
          "clear"),
@@ -523,6 +537,18 @@ NESTED_FIELD_REGISTRY = {
         ("session_id", "paths"), used_by="/v1/command"),
     "command.payload.user_directive.tool_calls[]": _nested(
         ("tool", "args", "reason"), used_by="/v1/command"),
+    # Increment 219: the exported session-state document.
+    # Top-level fields are fixed and enforced here; the deep
+    # structure (locks/snapshots/decision records) is validated
+    # field by field in ArchitectSessionState.from_dict, which
+    # rejects unknown/missing fields at every level by name.
+    "session_state": _nested(
+        ("schema", "session_id", "version", "locks",
+         "snapshots", "design_log", "evicted_versions",
+         "last_proposal_context", "last_candidate_comparison",
+         "last_candidate_source_version"),
+        used_by="/v1/session/restore (state) and "
+                "/v1/session/export (response)"),
     "external_asset_mapping": _open_nested(
         "keys are material semantic names, not a fixed "
         "field set; unknown or malformed semantics are "
@@ -1735,11 +1761,18 @@ class _RouteContext:
     locals, so every route can live in a declarative table.
     """
 
-    __slots__ = ("backend", "get_session", "auth_token")
+    # Increment 219: session_manager rides along so export /
+    # restore can look a session up WITHOUT get-or-create --
+    # exporting an unknown id must 404 by name, not fabricate
+    # an empty session and export that.
+    __slots__ = ("backend", "get_session", "auth_token",
+                 "session_manager")
 
-    def __init__(self, backend, get_session, auth_token):
+    def __init__(self, backend, get_session, auth_token,
+                 session_manager=None):
         self.backend = backend
         self.get_session = get_session
+        self.session_manager = session_manager
         self.auth_token = auth_token
 
 
@@ -1911,6 +1944,68 @@ def _post_v1_session_rollback(body, ctx, route):
         return (404, {"status": "rejected", "detail": detail, "version_status": status})
     else:
         return (200, {"status": "ok", **res.to_dict()})
+
+
+def _post_v1_session_export(body, ctx, route):
+    # Increment 219: export the session state document so the
+    # panel can persist it across a backend restart. Unknown id
+    # is a named 404 -- get-or-create here would fabricate an
+    # empty session and export it as if it were the saved one.
+    _reject_unknown_for(body, "/v1/session/export")
+    sid = _session_id(body)
+    sess = ctx.session_manager.get(sid)
+    if sess is None:
+        return (404, {
+            "status": "rejected",
+            "detail": f"session {sid!r} not found; nothing "
+                      "exported and no session created",
+            "session_status": "unknown"})
+    return (200, {"status": "ok", "session_id": sid,
+                  "state": sess.export_state_dict()})
+
+
+def _post_v1_session_restore(body, ctx, route):
+    # Increment 219: restore an exported state document. A live
+    # session with the same id is never overwritten unless the
+    # caller explicitly sends replace_existing=true; the
+    # conflict is a named 409 and the live session is untouched.
+    _reject_unknown_for(body, "/v1/session/restore")
+    state = _required(body, "state", route)
+    if not isinstance(state, dict):
+        raise ValueError(
+            f"state must be a session state object, got {state!r}")
+    _reject_unknown_nested(state, "session_state", "state")
+    replace_existing = body.get("replace_existing", False)
+    if not isinstance(replace_existing, bool):
+        raise ValueError(
+            "replace_existing must be a boolean, got "
+            f"{replace_existing!r}")
+    sess = ArchitectSession.from_state_dict(state)
+    outcome = ctx.session_manager.restore(
+        sess.session_id, sess,
+        replace_existing=replace_existing)
+    if outcome == "exists_rejected":
+        return (409, {
+            "status": "rejected",
+            "detail": f"session {sess.session_id!r} already "
+                      "exists; live session untouched -- send "
+                      "replace_existing=true to overwrite it "
+                      "explicitly",
+            "session_status": "exists"})
+    return (200, {
+        "status": "ok",
+        "session_id": sess.session_id,
+        "version": sess.version,
+        "snapshot_count": len(sess.snapshots),
+        "lock_count": len(sess.locks),
+        "replaced_existing": outcome == "replaced",
+        "restore_note": (
+            "decision records restored; LLM programs are not "
+            "stored in snapshots, so rollback re-derives "
+            "deterministically and names the gap for "
+            "LLM-planned versions, exactly as in a live "
+            "session"),
+    })
 
 
 def _post_v1_settings_llm(body, ctx, route):
@@ -2113,6 +2208,8 @@ POST_CONTEXT_ROUTES = {
     "/v1/session/lock": _post_v1_session_lock,
     "/v1/session/unlock": _post_v1_session_unlock,
     "/v1/session/rollback": _post_v1_session_rollback,
+    "/v1/session/export": _post_v1_session_export,
+    "/v1/session/restore": _post_v1_session_restore,
     "/v1/settings/llm": _post_v1_settings_llm,
     "/v1/settings/llm/test": _post_v1_settings_llm_test,
     "/v1/settings/llm/models": _post_v1_settings_llm_models,
@@ -2179,7 +2276,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
             if handler is None:
                 self._send_json(404, {"status": "error", "detail": f"unknown route {parsed.path!r}"})
                 return
-            ctx = _RouteContext(backend, _get_session, auth_token)
+            ctx = _RouteContext(backend, _get_session, auth_token,
+                                session_manager)
             code, content_type, payload = handler(ctx, parsed.query)
             if isinstance(payload, bytes):
                 self.send_response(code)
@@ -2235,7 +2333,8 @@ def make_handler(backend: Backend, architect_sessions: Optional[dict[str, Archit
                     self._send_json(200, body_handler(body))
                 elif route in POST_CONTEXT_ROUTES:
                     ctx = _RouteContext(backend, _get_session,
-                                        auth_token)
+                                        auth_token,
+                                        session_manager)
                     code, payload = POST_CONTEXT_ROUTES[route](
                         body, ctx, route)
                     self._send_json(code, payload)

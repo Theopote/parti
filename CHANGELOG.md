@@ -89,3 +89,7 @@ UE 真机欠账可独立准备步（Mlin 2026-12-31 队列第一项）：验收�
 ## 增量 218（2026-12-31）
 
 ArchitectSession 状态容器抽取（Mlin 2026-12-31 队列第三项，先抽状态容器、行为不变）：会话全部可变状态（session_id/version/locks/snapshots/design_log/evicted_versions 与三项跨轮携带记忆 last_proposal_context/last_candidate_comparison/last_candidate_source_version）抽入新 dataclass `ArchitectSessionState`（`session.state`，并从 `parti` 包导出），`ArchitectSession` 只保留行为（流水线阶段/锁定/回滚），九个状态属性经 property 委托同一容器——既有读写（含测试直接种 `session._last_candidate_comparison`）全部不变，旧断言未改。实例 RLock 刻意留在会话上：它守方法执行、不是设计状态。边界：只改状态归属、不产生新设计能力，两种会话状态未合并、同一 session_id 是否合并仍待定夺；清单第 5–9 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给待定夺。
+
+## 增量 219（2026-12-31）
+
+会话状态导出/恢复（增量 218 状态容器就位后的下一步）：此前 ArchitectSession 的锁定、快照、设计日志与跨轮携带记忆只活在后端进程内存里，后端一重启共创会话全部丢失，面板无从恢复。现状态容器有版本化 JSON 文档形态（schema `parti-architect-session-state/v1`，`ArchitectSessionState.to_dict/from_dict` 与 `ArchitectSession.export_state_dict/from_state_dict`，导出持实例锁防并发撕裂、深拷贝隔离），并接两个端点 `/v1/session/export`（未知 id 具名 404、不 get-or-create 伪造空会话）与 `/v1/session/restore`（同 id 活会话默认具名 409 不覆盖，`replace_existing=true` 才显式替换，检查与插入同持会话表锁）。恢复严格校验：未知/缺失字段、错误 schema、锁定键与 element_id 不符、快照版本非严格递增或超过会话版本、evicted 与活快照重叠、快照数超存储上限（具名拒绝不截断）、非 JSON 平面值逐项具名拒绝；文档不含任何凭据，注入的 key 字段即未知字段被拒。边界：快照只存决策记录不存 LLM 程序，恢复后回滚与活会话同口径确定性重推、LLM 规划版本具名降级；面板尚未接线保存/恢复文档，落盘位置由调用方决定；同一 session_id 是否合并仍待定夺，清单第 5–9 项待真机逐项 verdict。

@@ -24,7 +24,7 @@ import os
 import re
 import threading
 from functools import wraps
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from typing import Optional
 
 from .examples import cafe, house, office, office_two_floor
@@ -39,7 +39,7 @@ from .masterplan_llm import (bespoke_building_brief,
                              composition_to_spec,
                              masterplan_style_catalogue,
                              translate_masterplan_description)
-from .site import SiteContext
+from .site import Setbacks, SiteContext
 from .site_strategy import (derive_site_strategies,
                             site_strategy_disposition_receipt,
                             strategy_brief)
@@ -1174,6 +1174,267 @@ def _apply_llm_parti_decision(decision, choice,
     return notes
 
 
+
+# Increment 219: session state export / restore. The state
+# container (increment 218) gets a versioned JSON document form
+# so a co-design session -- locks, snapshots with their decision
+# records, design log, carried proposal/candidate memory --
+# survives a backend restart instead of living only in process
+# memory. Restore is strict: unknown or missing fields, a wrong
+# schema tag, inconsistent versions and non-JSON values are
+# rejected by name, never silently dropped or defaulted (the
+# same no-silent-loss rule the endpoint registries enforce).
+# The document carries no credentials: LLM settings live outside
+# session state, and an injected key field is an unknown field.
+# Boundary, stated plainly: snapshots store decision records,
+# not LLM programs, so a restored session rolls back exactly
+# like a live one -- re-derived deterministically, with the
+# existing named degradation when the original was LLM-planned.
+SESSION_STATE_SCHEMA = "parti-architect-session-state/v1"
+
+_STATE_FIELDS = (
+    "session_id", "version", "locks", "snapshots", "design_log",
+    "evicted_versions", "last_proposal_context",
+    "last_candidate_comparison", "last_candidate_source_version",
+)
+
+
+def _plain_json_copy(value, label):
+    """Deep copy restricted to JSON-plain values, or raise named.
+
+    Tuples become lists (JSON has no tuple); non-finite floats,
+    non-string dict keys and arbitrary objects are rejected by
+    name instead of being coerced into something the exporter
+    never wrote.
+    """
+    if value is None or isinstance(value, (str, bool)):
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(
+                f"{label} must be a finite number, got {value!r}")
+        return value
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise ValueError(
+                    f"{label} keys must be strings, got {key!r}")
+            out[key] = _plain_json_copy(item, f"{label}.{key}")
+        return out
+    if isinstance(value, (list, tuple)):
+        return [_plain_json_copy(item, f"{label}[{i}]")
+                for i, item in enumerate(value)]
+    raise ValueError(
+        f"{label} must be a JSON-plain value, got "
+        f"{type(value).__name__}")
+
+
+def _exact_state_keys(obj, expected, label):
+    if not isinstance(obj, dict):
+        raise ValueError(f"{label} must be an object, got {obj!r}")
+    unknown = sorted(set(obj) - set(expected))
+    missing = sorted(set(expected) - set(obj))
+    if unknown or missing:
+        raise ValueError(
+            f"{label}: unknown field(s) {unknown}, missing "
+            f"field(s) {missing}; expected exactly "
+            f"{sorted(expected)}")
+
+
+def _state_str(value, label, *, allow_empty=False):
+    if not isinstance(value, str) or (not allow_empty
+                                      and not value):
+        raise ValueError(
+            f"{label} must be a "
+            f"{'' if allow_empty else 'non-empty '}string, "
+            f"got {value!r}")
+    return value
+
+
+def _state_int(value, label, *, minimum=None):
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{label} must be an integer, got {value!r}")
+    if minimum is not None and value < minimum:
+        raise ValueError(f"{label} must be >= {minimum}, got {value}")
+    return value
+
+
+def _state_num(value, label):
+    if (isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)):
+        raise ValueError(
+            f"{label} must be a finite number, got {value!r}")
+    return float(value)
+
+
+def _state_opt_str(value, label):
+    return None if value is None else _state_str(
+        value, label, allow_empty=True)
+
+
+_DECISION_STR_FIELDS = (
+    "source", "rationale", "example_program", "typology",
+    "style_id", "masterplan_layout")
+_DECISION_LIST_FIELDS = (
+    "lock_notices", "capability_gaps", "capability_gap_records",
+    "assumptions", "critique_proposals")
+_DECISION_OPT_DICT_FIELDS = (
+    "gene_audit", "proposal_context", "candidate_comparison",
+    "candidate_comparison_source", "site_strategies",
+    "gene_selection", "masterplan_composition",
+    "masterplan_building_programs", "masterplan_style_catalogue",
+    "masterplan_typology_catalogue", "site_strategy_prompt",
+    "iteration_context_prompt", "conflict_disposition",
+    "site_strategy_disposition", "partial_focus_disposition",
+    "partial_gene_expression", "gene_deepening_self_report",
+    "gene_self_report_scene_diff", "deliberation_trace",
+    "style_typology_decision")
+
+
+def _decision_from_state_dict(raw, label):
+    names = tuple(f.name for f in fields(PartiDecision))
+    _exact_state_keys(raw, names, label)
+    categorized = (
+        set(_DECISION_STR_FIELDS) | set(_DECISION_LIST_FIELDS)
+        | set(_DECISION_OPT_DICT_FIELDS)
+        | {"is_masterplan", "site_width_m", "site_depth_m",
+           "max_floors"})
+    if categorized != set(names):
+        # A future PartiDecision field must be categorized here
+        # before it can ride the export; failing loudly beats
+        # restoring it unvalidated.
+        raise ValueError(
+            f"{label}: decision field(s) "
+            f"{sorted(set(names) - categorized)} are not "
+            "categorized for session-state restore")
+    kwargs = {}
+    for name in _DECISION_STR_FIELDS:
+        kwargs[name] = _state_str(
+            raw[name], f"{label}.{name}", allow_empty=True)
+    if not isinstance(raw["is_masterplan"], bool):
+        raise ValueError(
+            f"{label}.is_masterplan must be a boolean, got "
+            f"{raw['is_masterplan']!r}")
+    kwargs["is_masterplan"] = raw["is_masterplan"]
+    kwargs["site_width_m"] = _state_num(
+        raw["site_width_m"], f"{label}.site_width_m")
+    kwargs["site_depth_m"] = _state_num(
+        raw["site_depth_m"], f"{label}.site_depth_m")
+    kwargs["max_floors"] = _state_int(
+        raw["max_floors"], f"{label}.max_floors", minimum=1)
+    for name in _DECISION_LIST_FIELDS:
+        if not isinstance(raw[name], list):
+            raise ValueError(
+                f"{label}.{name} must be a list, got {raw[name]!r}")
+        kwargs[name] = _plain_json_copy(raw[name], f"{label}.{name}")
+    for name in _DECISION_OPT_DICT_FIELDS:
+        value = raw[name]
+        if value is not None and not isinstance(value, dict):
+            raise ValueError(
+                f"{label}.{name} must be an object or null, got "
+                f"{value!r}")
+        kwargs[name] = _plain_json_copy(value, f"{label}.{name}")
+    return PartiDecision(**kwargs)
+
+
+def _site_context_from_state_dict(raw, label):
+    if raw is None:
+        return None
+    names = tuple(f.name for f in fields(SiteContext))
+    _exact_state_keys(raw, names, label)
+    setbacks_raw = raw["setbacks"]
+    _exact_state_keys(
+        setbacks_raw, ("south", "north", "east", "west"),
+        f"{label}.setbacks")
+    edges = raw["street_edges"]
+    if (not isinstance(edges, list)
+            or not all(isinstance(e, str) for e in edges)):
+        raise ValueError(
+            f"{label}.street_edges must be a list of edge "
+            f"names, got {edges!r}")
+    try:
+        return SiteContext(
+            plot_width_m=_state_num(
+                raw["plot_width_m"], f"{label}.plot_width_m"),
+            plot_depth_m=_state_num(
+                raw["plot_depth_m"], f"{label}.plot_depth_m"),
+            setbacks=Setbacks(**{
+                edge: _state_num(
+                    setbacks_raw[edge],
+                    f"{label}.setbacks.{edge}")
+                for edge in ("south", "north", "east", "west")}),
+            street_edges=tuple(edges),
+            north_offset_deg=_state_num(
+                raw["north_offset_deg"],
+                f"{label}.north_offset_deg"),
+            preferred_main_orientation=_state_opt_str(
+                raw["preferred_main_orientation"],
+                f"{label}.preferred_main_orientation"),
+            max_coverage=(None if raw["max_coverage"] is None
+                          else _state_num(
+                              raw["max_coverage"],
+                              f"{label}.max_coverage")))
+    except ValueError as exc:
+        raise ValueError(f"{label}: {exc}") from exc
+
+
+def _snapshot_from_state_dict(raw, label):
+    names = tuple(f.name for f in fields(DesignSnapshot))
+    _exact_state_keys(raw, names, label)
+    if not isinstance(raw["metrics_summary"], dict):
+        raise ValueError(
+            f"{label}.metrics_summary must be an object, got "
+            f"{raw['metrics_summary']!r}")
+    neighbors = raw["site_neighbors"]
+    if neighbors is not None and not isinstance(neighbors, list):
+        raise ValueError(
+            f"{label}.site_neighbors must be a list or null, "
+            f"got {neighbors!r}")
+    mapping = raw["external_asset_mapping"]
+    if mapping is not None:
+        if not isinstance(mapping, dict) or not all(
+                isinstance(k, str) and k
+                and isinstance(v, str)
+                for k, v in mapping.items()):
+            raise ValueError(
+                f"{label}.external_asset_mapping must be an "
+                "object of semantic -> UE asset path strings or "
+                f"null, got {mapping!r}")
+        mapping = dict(mapping)
+    return DesignSnapshot(
+        version=_state_int(raw["version"], f"{label}.version",
+                           minimum=1),
+        prompt=_state_str(raw["prompt"], f"{label}.prompt",
+                          allow_empty=True),
+        decision=_decision_from_state_dict(
+            raw["decision"], f"{label}.decision"),
+        metrics_summary=_plain_json_copy(
+            raw["metrics_summary"], f"{label}.metrics_summary"),
+        degradation_count=_state_int(
+            raw["degradation_count"],
+            f"{label}.degradation_count", minimum=0),
+        seed=_state_int(raw["seed"], f"{label}.seed"),
+        site_context=_site_context_from_state_dict(
+            raw["site_context"], f"{label}.site_context"),
+        site_neighbors=_plain_json_copy(
+            neighbors, f"{label}.site_neighbors"),
+        entrance_edge=_state_opt_str(
+            raw["entrance_edge"], f"{label}.entrance_edge"),
+        view_compass=_state_opt_str(
+            raw["view_compass"], f"{label}.view_compass"),
+        terrain_drop_m=(None if raw["terrain_drop_m"] is None
+                        else _state_num(
+                            raw["terrain_drop_m"],
+                            f"{label}.terrain_drop_m")),
+        terrain_high_edge=_state_opt_str(
+            raw["terrain_high_edge"], f"{label}.terrain_high_edge"),
+        external_asset_mapping=mapping)
+
+
 @dataclass
 class ArchitectSessionState:
     """All mutable state of one co-design session (increment 218).
@@ -1202,6 +1463,143 @@ class ArchitectSessionState:
     # selected round's decision record).
     last_candidate_comparison: Optional[dict] = None
     last_candidate_source_version: Optional[int] = None
+
+    def to_dict(self) -> dict:
+        """Versioned JSON-plain export of this state (inc. 219).
+
+        Detached deep copy: mutating the document cannot reach
+        back into the live session. Raises by name if any part
+        of the state is not JSON-plain, rather than emitting a
+        document restore would have to guess at.
+        """
+        doc = {"schema": SESSION_STATE_SCHEMA, **asdict(self)}
+        return _plain_json_copy(doc, "session_state")
+
+    @classmethod
+    def from_dict(cls, raw) -> "ArchitectSessionState":
+        """Strict restore of a ``to_dict`` document (inc. 219).
+
+        Every field must be present and no other field may ride
+        along; version bookkeeping must be self-consistent
+        (snapshot versions strictly increasing and within the
+        session version, evicted versions disjoint from live
+        snapshots, snapshot count within the store cap --
+        an over-cap document is rejected by name, never
+        truncated to fit).
+        """
+        label = "session_state"
+        _exact_state_keys(raw, ("schema",) + _STATE_FIELDS, label)
+        if raw["schema"] != SESSION_STATE_SCHEMA:
+            raise ValueError(
+                f"{label}.schema must be "
+                f"{SESSION_STATE_SCHEMA!r}, got {raw['schema']!r}")
+        session_id = _state_str(
+            raw["session_id"], f"{label}.session_id")
+        version = _state_int(
+            raw["version"], f"{label}.version", minimum=0)
+        if not isinstance(raw["locks"], dict):
+            raise ValueError(
+                f"{label}.locks must be an object, got "
+                f"{raw['locks']!r}")
+        locks = {}
+        for element_id, item in raw["locks"].items():
+            item_label = f"{label}.locks[{element_id!r}]"
+            _exact_state_keys(
+                item,
+                tuple(f.name for f in fields(LockedElement)),
+                item_label)
+            if item["element_id"] != element_id:
+                raise ValueError(
+                    f"{item_label}.element_id "
+                    f"{item['element_id']!r} does not match its "
+                    f"lock key {element_id!r}")
+            locks[element_id] = LockedElement(
+                element_id=element_id,
+                kind=_state_str(item["kind"], f"{item_label}.kind"),
+                pinned_value=_state_str(
+                    item["pinned_value"],
+                    f"{item_label}.pinned_value", allow_empty=True),
+                reason=_state_str(
+                    item["reason"], f"{item_label}.reason",
+                    allow_empty=True),
+                replaced_pinned_value=_state_opt_str(
+                    item["replaced_pinned_value"],
+                    f"{item_label}.replaced_pinned_value"))
+        if not isinstance(raw["snapshots"], list):
+            raise ValueError(
+                f"{label}.snapshots must be a list, got "
+                f"{raw['snapshots']!r}")
+        if len(raw["snapshots"]) > MAX_SNAPSHOTS:
+            raise ValueError(
+                f"{label}.snapshots holds "
+                f"{len(raw['snapshots'])} snapshots, over the "
+                f"store cap {MAX_SNAPSHOTS}; refusing to "
+                "truncate silently")
+        snapshots = [
+            _snapshot_from_state_dict(
+                item, f"{label}.snapshots[{i}]")
+            for i, item in enumerate(raw["snapshots"])]
+        snap_versions = [snap.version for snap in snapshots]
+        if snap_versions != sorted(set(snap_versions)):
+            raise ValueError(
+                f"{label}.snapshots versions must be strictly "
+                f"increasing, got {snap_versions}")
+        if snap_versions and snap_versions[-1] > version:
+            raise ValueError(
+                f"{label}.snapshots newest version "
+                f"{snap_versions[-1]} exceeds session version "
+                f"{version}")
+        if not isinstance(raw["design_log"], list) or not all(
+                isinstance(entry, dict)
+                for entry in raw["design_log"]):
+            raise ValueError(
+                f"{label}.design_log must be a list of objects, "
+                f"got {raw['design_log']!r}")
+        if not isinstance(raw["evicted_versions"], list):
+            raise ValueError(
+                f"{label}.evicted_versions must be a list, got "
+                f"{raw['evicted_versions']!r}")
+        evicted = [
+            _state_int(v, f"{label}.evicted_versions[{i}]",
+                       minimum=1)
+            for i, v in enumerate(raw["evicted_versions"])]
+        if len(set(evicted)) != len(evicted):
+            raise ValueError(
+                f"{label}.evicted_versions has duplicates: "
+                f"{evicted}")
+        overlap = sorted(set(evicted) & set(snap_versions))
+        if overlap:
+            raise ValueError(
+                f"{label}: version(s) {overlap} are both live "
+                "snapshots and evicted")
+        for name in ("last_proposal_context",
+                     "last_candidate_comparison"):
+            if raw[name] is not None and not isinstance(
+                    raw[name], dict):
+                raise ValueError(
+                    f"{label}.{name} must be an object or null, "
+                    f"got {raw[name]!r}")
+        source_version = raw["last_candidate_source_version"]
+        if source_version is not None:
+            source_version = _state_int(
+                source_version,
+                f"{label}.last_candidate_source_version",
+                minimum=1)
+        return cls(
+            session_id=session_id,
+            version=version,
+            locks=locks,
+            snapshots=snapshots,
+            design_log=_plain_json_copy(
+                raw["design_log"], f"{label}.design_log"),
+            evicted_versions=evicted,
+            last_proposal_context=_plain_json_copy(
+                raw["last_proposal_context"],
+                f"{label}.last_proposal_context"),
+            last_candidate_comparison=_plain_json_copy(
+                raw["last_candidate_comparison"],
+                f"{label}.last_candidate_comparison"),
+            last_candidate_source_version=source_version)
 
 
 def _state_property(name: str):
@@ -1244,6 +1642,29 @@ class ArchitectSession:
         # public session methods below against concurrent HTTP
         # handler threads sharing this session.
         self._lock = threading.RLock()
+
+    @_serialized_by_instance_lock
+    def export_state_dict(self) -> dict:
+        """Consistent export of the session state (inc. 219).
+
+        Taken under the instance lock so a concurrent design
+        cannot tear the document (version from one round,
+        snapshots from the next).
+        """
+        return self.state.to_dict()
+
+    @classmethod
+    def from_state_dict(cls, raw) -> "ArchitectSession":
+        """Rebuild a session from an exported document.
+
+        Strict validation lives in
+        ``ArchitectSessionState.from_dict``; a malformed
+        document raises by name and no session is created.
+        """
+        state = ArchitectSessionState.from_dict(raw)
+        session = cls(session_id=state.session_id)
+        session.state = state
+        return session
 
     @_serialized_by_instance_lock
     def lock(self, element_id: str, kind: str, pinned_value: str,

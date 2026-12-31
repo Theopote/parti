@@ -108,7 +108,9 @@ class EndpointFieldRegistryTests(unittest.TestCase):
         # undispatched, and no route literal branch left in
         # _do_get/do_POST to drift from the tables.
         self.assertEqual(len(GET_ROUTES), 5)
-        self.assertEqual(len(POST_CONTEXT_ROUTES), 12)
+        # 14 since increment 219 added /v1/session/export and
+        # /v1/session/restore.
+        self.assertEqual(len(POST_CONTEXT_ROUTES), 14)
         self.assertFalse(
             set(POST_BODY_ROUTES) & set(POST_CONTEXT_ROUTES))
         tabled = ({("GET", r) for r in GET_ROUTES}

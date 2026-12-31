@@ -100,6 +100,28 @@ class SessionManager(Generic[T]):
             self._check_capacity_for_new(session_id)
             self.table[session_id] = value
 
+    def restore(self, session_id: str, value: T, *,
+                replace_existing: bool) -> str:
+        """Insert a restored session atomically (increment 219).
+
+        Returns ``"inserted"``, ``"replaced"`` or
+        ``"exists_rejected"``. An existing live session is
+        never overwritten unless the caller explicitly opted
+        into replacement -- restoring a saved document over a
+        session someone is still designing in would silently
+        drop its locks and history. The check and the insert
+        share the table lock, so two concurrent restores of
+        the same id cannot both report ``"inserted"``.
+        """
+        with self._lock:
+            exists = session_id in self.table
+            if exists and not replace_existing:
+                return "exists_rejected"
+            if not exists:
+                self._check_capacity_for_new(session_id)
+            self.table[session_id] = value
+            return "replaced" if exists else "inserted"
+
     def get(self, session_id: str) -> Optional[T]:
         with self._lock:
             return self.table.get(session_id)
