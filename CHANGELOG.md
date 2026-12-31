@@ -53,3 +53,7 @@ lock_notices 与 critique 提案分列进 eval honesty（205 队列候选审计�
 ## 增量 209（2026-12-31）
 
 立面阶段通道进推敲链（208 队列候选「再审计推敲链立面阶段未分列通道」审计实证）：立面与风格基因阶段此前只报基因审计计数与 critique 提案条数，渲染文本对该阶段毫无逐条行；规划者实际拿到什么知识、声称了什么的通道——gene_selection（供给/扣下基因）、conflict_disposition（冲突提案面对与否）、partial_focus_disposition、partial_gene_expression（发射/未发射/无信号）、gene_deepening_self_report 与场景差分记功——从不进 UE 面板逐字呈现的同屏文本，扣下半套基因、忽略冲突、自报无效的轮次与干净轮次同屏无从区分。现 facade 阶段 detail 带 facade_summary（提案按 dimension/action 分列+逐条原文、供给/扣下基因具名、各通道按自身状态分列计数、缺席通道具名不读作零、畸形记录具名拒绝），理由与渲染同步具名（提案逐条、扣下基因、未处置冲突、partial 未发射逐条上屏），209 前旧 trace 无 facade_summary 时渲染不发明行。只改呈现通道，不产生新设计能力；真跑待 key、UE 欠账待真机。
+
+## 增量 210（2026-12-31）
+
+候选阶段通道进推敲链：此前 candidates 阶段渲染只显示落选 id/策略/落选理由，候选 rationale/axes/偏离 brief/锁定遵守/相同结果提示/分列评估从不上屏，comparison 的外部资产映射与共享场地策略两张回执更被整段丢弃——选中候选偏离 brief、两候选实测相同、声明映射待选未应用的轮次与干净选择无从区分。现 detail 带 candidate_summary（逐候选处置/理由/axes/偏离/锁定/提示/评估分列、偏离与锁定与提示计数、评估口径、映射状态与声明语义、共享场地策略状态分列，缺席具名不读作空、畸形具名拒绝），理由与渲染同步具名，旧 trace 无 candidate_summary 不发明行。只改呈现通道，不产生新设计能力、不合成排名。

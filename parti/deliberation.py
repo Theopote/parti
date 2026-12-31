@@ -261,6 +261,159 @@ def _sketch_stage(d, prompt):
     })
 
 
+def _candidate_summary(comp, cands, selected):
+    """Increment 210: candidate channels on the same screen.
+
+    The candidates stage rendered only each loser's id, strategy
+    and non-selection reason. The comparison record also carries
+    every candidate's rationale, axes, departures from the brief,
+    lock compliance, identical-outcome notes and split evaluation
+    (metrics / degradations / gene summary), plus two shared
+    receipts the stage dropped entirely: the external-asset
+    mapping declaration and the shared site-strategy receipt.
+    A round where the chosen candidate departed from the brief,
+    two candidates measured identically, or a declared mapping
+    waited unapplied read on screen like a clean choice between
+    distinct faithful options. This summary derives only from
+    the record, keeps evaluations split (no merged ranking),
+    names absent channels instead of reading them as empty, and
+    refuses malformed rows by name.
+    """
+    rows = []
+    for cand in cands:
+        cid = cand["candidate_id"]
+        for field in ("departures_from_brief", "lock_compliance",
+                      "notes"):
+            value = cand.get(field)
+            if value is not None and not isinstance(value, list):
+                raise ValueError(
+                    f"candidate {cid!r}.{field} must be a list, "
+                    f"got {type(value).__name__}")
+        evaluation = cand.get("evaluation")
+        if evaluation is not None and not isinstance(
+                evaluation, dict):
+            raise ValueError(
+                f"candidate {cid!r}.evaluation must be a dict "
+                f"or None, got {type(evaluation).__name__}")
+        if evaluation is not None:
+            kinds = evaluation.get("degradation_kinds")
+            if kinds is not None and not isinstance(kinds, list):
+                raise ValueError(
+                    f"candidate {cid!r}.evaluation."
+                    f"degradation_kinds must be a list, got "
+                    f"{type(kinds).__name__}")
+        rows.append({
+            "candidate_id": cid,
+            "disposition": (
+                "awaiting_selection" if selected is None
+                else "selected" if cid == selected
+                else "non_selected"),
+            "strategy": cand.get("strategy"),
+            "rationale": cand.get("rationale"),
+            "axes": copy.deepcopy(cand.get("axes")),
+            "departures_from_brief": copy.deepcopy(
+                cand.get("departures_from_brief") or []),
+            "lock_compliance": copy.deepcopy(
+                cand.get("lock_compliance") or []),
+            "notes": copy.deepcopy(cand.get("notes") or []),
+            "evaluation": copy.deepcopy(evaluation),
+        })
+    mapping = comp.get("external_asset_mapping")
+    if mapping is None:
+        mapping_summary = {"channel": "absent_named",
+                           "status": None,
+                           "declared_semantics": None,
+                           "note": None}
+    elif not isinstance(mapping, dict):
+        raise ValueError(
+            f"candidate_comparison.external_asset_mapping must "
+            f"be a dict or None, got {type(mapping).__name__}")
+    else:
+        semantics = mapping.get("declared_semantics")
+        if semantics is not None and not isinstance(
+                semantics, list):
+            raise ValueError(
+                "candidate_comparison.external_asset_mapping."
+                "declared_semantics must be a list, got "
+                f"{type(semantics).__name__}")
+        mapping_summary = {
+            "channel": "recorded",
+            "status": mapping.get("status"),
+            "declared_semantics": copy.deepcopy(semantics),
+            "note": mapping.get("note"),
+        }
+    strategies = comp.get("site_strategies")
+    if strategies is None:
+        strategy_summary = {"channel": "absent_named",
+                            "status_counts": None}
+    elif not isinstance(strategies, dict):
+        raise ValueError(
+            f"candidate_comparison.site_strategies must be a "
+            f"dict or None, got {type(strategies).__name__}")
+    else:
+        entries = strategies.get("entries")
+        if entries is not None and not isinstance(entries, list):
+            raise ValueError(
+                "candidate_comparison.site_strategies.entries "
+                f"must be a list, got {type(entries).__name__}")
+        counts = {}
+        for entry in entries or []:
+            if isinstance(entry, dict):
+                status = entry.get("status", "unknown")
+                counts[status] = counts.get(status, 0) + 1
+        strategy_summary = {
+            "channel": "recorded",
+            "status_counts": dict(sorted(counts.items())),
+        }
+    return {
+        "candidate_count": len(rows),
+        "rows": rows,
+        "departure_count": sum(
+            len(r["departures_from_brief"]) for r in rows),
+        "lock_compliance_count": sum(
+            len(r["lock_compliance"]) for r in rows),
+        "note_count": sum(len(r["notes"]) for r in rows),
+        "evaluation_basis": comp.get("evaluation_basis"),
+        "selection_reason_source": comp.get(
+            "selection_reason_source"),
+        "external_asset_mapping": mapping_summary,
+        "site_strategies": strategy_summary,
+        "note": (
+            "candidate evaluations split per candidate, no "
+            "merged ranking; departures, lock compliance and "
+            "identical-outcome notes verbatim; absent shared "
+            "receipts named, never read as empty"),
+    }
+
+
+def _candidate_reason(summary):
+    mapping = summary["external_asset_mapping"]
+    if mapping["channel"] == "absent_named":
+        mapping_text = "外部资产映射回执缺席具名（不读作未声明）"
+    else:
+        semantics = mapping["declared_semantics"] or []
+        mapping_text = (
+            f"外部资产映射 {mapping['status']}"
+            + (f"（声明语义：{'、'.join(semantics)}）"
+               if semantics else ""))
+    strategies = summary["site_strategies"]
+    if strategies["channel"] == "absent_named":
+        strategy_text = "候选共享场地策略缺席具名（无 SiteContext）"
+    else:
+        counts = "、".join(
+            f"{k} {v}" for k, v in
+            strategies["status_counts"].items())
+        strategy_text = (
+            f"候选共享场地策略 {counts or '无条目'}"
+            "（共享上下文、非候选区分项）")
+    return (
+        f"；候选偏离 brief {summary['departure_count']} 条、"
+        f"锁定遵守记录 {summary['lock_compliance_count']} 条、"
+        f"候选提示 {summary['note_count']} 条均具名随附；"
+        f"{mapping_text}；{strategy_text}；"
+        f"评估口径：{summary['evaluation_basis']}")
+
+
 def _candidates_stage(d):
     comp = d.get("candidate_comparison")
     if comp is None:
@@ -268,7 +421,8 @@ def _candidates_stage(d):
             "candidates", "absent_named",
             "本轮单路径设计，未做候选比较；没有落选方案可同屏，"
             "不发明落选理由。",
-            {"candidate_comparison": None})
+            {"candidate_comparison": None,
+             "candidate_summary": None})
     if not isinstance(comp, dict):
         raise ValueError(
             f"candidate_comparison must be a dict or None, "
@@ -335,6 +489,8 @@ def _candidates_stage(d):
             f"从 {len(cands)} 个候选中选定 {selected}，"
             f"{len(losers)} 个落选方案与理由同屏；{reason_text}"
             f"{carried}。")
+    summary = _candidate_summary(comp, cands, selected)
+    reason = reason[:-1] + _candidate_reason(summary) + "。"
     return _stage("candidates", "recorded", reason, {
         "selected_candidate_id": selected,
         "selection_reason": comp.get("selection_reason"),
@@ -345,6 +501,7 @@ def _candidates_stage(d):
         "selected": copy.deepcopy(chosen),
         "non_selected": losers,
         "evaluation_basis": comp.get("evaluation_basis"),
+        "candidate_summary": summary,
     })
 
 
@@ -1051,6 +1208,49 @@ def render_deliberation_trace(trace) -> str:
                     f"   落选 {loser['candidate_id']}"
                     f"（{loser.get('strategy')}）："
                     f"{loser.get('non_selection_reason')}")
+            # Increment 210: every candidate verbatim behind
+            # the summary -- rationale, axes, split evaluation,
+            # departures, lock compliance, notes -- plus the
+            # shared mapping / site-strategy receipts. A trace
+            # built before candidate_summary existed has no
+            # such lines; nothing is invented for it here.
+            summary = detail.get("candidate_summary")
+            if summary:
+                labels = {"selected": "已选",
+                          "non_selected": "落选",
+                          "awaiting_selection": "待选"}
+                for row in summary["rows"]:
+                    evaluation = row.get("evaluation") or {}
+                    lines.append(
+                        f"   候选 {row['candidate_id']}"
+                        f"［{labels[row['disposition']]}］"
+                        f"（{row.get('strategy')}）："
+                        f"{row.get('rationale')}；"
+                        f"axes {row.get('axes')}；"
+                        f"降级 {evaluation.get('degradation_count')}"
+                        f" 条 {evaluation.get('degradation_kinds')}"
+                        f"（评估分列、无合成排名）")
+                    for departure in row[
+                            "departures_from_brief"]:
+                        lines.append(
+                            f"   候选偏离 {row['candidate_id']}："
+                            f"{departure}")
+                    for compliance in row["lock_compliance"]:
+                        lines.append(
+                            f"   候选锁定 {row['candidate_id']}："
+                            f"{compliance}")
+                    for note in row["notes"]:
+                        lines.append(
+                            f"   候选提示 {row['candidate_id']}："
+                            f"{note}")
+                mapping = summary["external_asset_mapping"]
+                if mapping["channel"] == "recorded":
+                    lines.append(
+                        f"   候选外部资产映射：{mapping['status']}"
+                        f"；{mapping['note']}")
+                lines.append(
+                    f"   候选评估口径："
+                    f"{summary['evaluation_basis']}")
         if stage["stage_id"] == "site_massing":
             # Increment 201: named buildings behind the
             # summary counts, same screen as the reason.
