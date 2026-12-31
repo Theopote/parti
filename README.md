@@ -3,7 +3,7 @@
 > *Parti*：建筑学中指“形式之前的空间组织母题（Organizing Idea）”。
 > Parti 不是市面上常见的“参数排列组合 PCG 插件”，而是一款面向 **Unreal Engine 5（Lumen + Nanite）** 的 AI 建筑设计插件：让 AI 像建筑师一样理解场地、规划体块原型与功能平面、运用全球建构风格语法，目标是输出可走入、可编辑、可烘焙为原生 Nanite 资产的单体建筑与建筑群（烘焙已扩至 ISM 构件纳入原生资产、灯光不进；2026-12-27 UE 5.8.4 真机二次复验 Nanite 烘焙成功，拔插件重开截图待补，见路线图证据表）。
 
-> **当前状态（2026-12-31，增量 206）**：纲领 WP-1 → WP-12 已走完（总图细分/天际线/邻建感知/形体配方/屋顶/推拉契约/立面语法/13 套风格/材质绑定/四机位/室内深化/外部互通），Python 侧 1540 测试分片全过。UE 5.8.4 真机二次复验（2026-12-27）多项通过：三目标构建、邻建采光、四机位、六栋细分总图、sculpt、15 步撤销、Nanite 烘焙成功；CompiledGeometry 维持冻结走 Hybrid（诉求关闭）。BYOK 真实 LLM 首跑已完成一次（DeepSeek，单体 7/7 无静默回退、总图 1 例当时按设计未咨询 LLM；其后总图已接入 LLM composition 与逐栋定制程序、单体 style_id/typology 改由 LLM 决策，扩展集真跑两例转中但 5 例回退待再验）——真跑只证管道与纪律，不构成「像建筑师」的结论，DeepSeek 同集重跑待充值并经安全入口提供 key、第二 provider 已同集真跑零回退。确定性美学检查只出具名警告、不合成总分。诚实边界：WP-6 拖拽、面板状态枚举、WP-9 材质绑定等 C++ 尚未编译进真机（宿主机差分契约已验），拔插件重开截图待补、验收清单第 5–8 项待逐项 verdict，M1 仍未完成；会话表已统一生命周期与数量上限，同一 session_id 是否合并待定夺；单体 LLM 换风格时新风格基因子集二次供给至多追加一次调用、失败具名保留首轮程序，BYOK 封顶固定集 115/扩展集 230 次。逐增量编年见 [CHANGELOG.md](CHANGELOG.md)，逐项声称与证据等级见 [路线图与里程碑控制](docs/roadmap-and-milestones.md)，未验收项不算完成。
+> **当前状态（2026-12-31，增量 207）**：纲领 WP-1 → WP-12 已走完（总图细分/天际线/邻建感知/形体配方/屋顶/推拉契约/立面语法/13 套风格/材质绑定/四机位/室内深化/外部互通），Python 侧 1544 测试分片全过。UE 5.8.4 真机二次复验（2026-12-27）多项通过：三目标构建、邻建采光、四机位、六栋细分总图、sculpt、15 步撤销、Nanite 烘焙成功；CompiledGeometry 维持冻结走 Hybrid（诉求关闭）。BYOK 真实 LLM 首跑已完成一次（DeepSeek，单体 7/7 无静默回退、总图 1 例当时按设计未咨询 LLM；其后总图已接入 LLM composition 与逐栋定制程序、单体 style_id/typology 改由 LLM 决策，扩展集真跑两例转中但 5 例回退待再验）——真跑只证管道与纪律，不构成「像建筑师」的结论，DeepSeek 同集重跑待充值并经安全入口提供 key、第二 provider 已同集真跑零回退。确定性美学检查只出具名警告、不合成总分。诚实边界：WP-6 拖拽、面板状态枚举、WP-9 材质绑定等 C++ 尚未编译进真机（宿主机差分契约已验），拔插件重开截图待补、验收清单第 5–8 项待逐项 verdict，M1 仍未完成；会话表已统一生命周期与数量上限，同一 session_id 是否合并待定夺；单体 LLM 换风格时新风格基因子集二次供给至多追加一次调用、失败具名保留首轮程序，BYOK 封顶固定集 115/扩展集 230 次。逐增量编年见 [CHANGELOG.md](CHANGELOG.md)，逐项声称与证据等级见 [路线图与里程碑控制](docs/roadmap-and-milestones.md)，未验收项不算完成。
 
 ---
 
@@ -61,7 +61,7 @@ python -m parti house --typology u_courtyard --style neo_chinese --hybrid
 # 终端快速体验多栋建筑群（总图）
 python -m parti --masterplan courtyard_complex --style mediterranean_villa
 
-# 运行自动化测试套件（全量，1540 测试；分片跑亦可）
+# 运行自动化测试套件（全量，1544 测试；分片跑亦可）
 python -m unittest discover -s tests
 ```
 

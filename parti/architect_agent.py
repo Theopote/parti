@@ -2086,7 +2086,11 @@ class ArchitectSession:
         # itself).
         decision.deliberation_trace = build_deliberation_trace(
             asdict(decision), prompt=brief.prompt,
-            version=self.version)
+            version=self.version,
+            # Increment 207: degradations live on the result,
+            # not the decision record; hand them over so the
+            # 降级与假设 stage actually shows them.
+            degradations=[asdict(deg) for deg in degs])
         snap = DesignSnapshot(
             version=self.version,
             prompt=brief.prompt,

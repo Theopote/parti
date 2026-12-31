@@ -628,26 +628,117 @@ def _facade_genes_stage(d):
         })
 
 
-def _gaps_stage(d):
+def _degradation_summary(degradations):
+    """Increment 207: the round's actual degradations, same screen.
+
+    The gaps stage is titled 降级与假设 and its reason claimed
+    不静默降级， but it only ever carried capability_gaps and
+    assumptions -- the Degradation list itself (room scaled down,
+    trait not emitted, fell back, ...) lives on the design result,
+    not the decision record, so it never reached the trace the UE
+    panel presents verbatim. A round with nineteen degradations
+    read on screen exactly like a clean one apart from the gap /
+    assumption counts. ``None`` means the caller did not supply
+    the channel (older callers / archived traces): named absent,
+    never read as zero degradations.
+    """
+    if degradations is None:
+        return {
+            "degradation_channel": "not_supplied_named",
+            "degradation_count": None,
+            "degradation_counts_by_kind": None,
+            "degradations": None,
+            "degradation_groups": None,
+            "degradation_note": (
+                "degradations were not supplied to the trace; "
+                "absence here is not zero degradations"),
+        }
+    if not isinstance(degradations, list):
+        raise ValueError(
+            f"degradations must be a list or None, got "
+            f"{type(degradations).__name__}")
+    entries = []
+    for i, entry in enumerate(degradations):
+        if not isinstance(entry, dict):
+            raise ValueError(
+                f"degradations[{i}] must be a dict with "
+                f"kind/element_id/detail, got "
+                f"{type(entry).__name__}")
+        for field in ("kind", "element_id", "detail"):
+            if not isinstance(entry.get(field), str):
+                raise ValueError(
+                    f"degradations[{i}].{field} must be a "
+                    f"string, got "
+                    f"{type(entry.get(field)).__name__}")
+        entries.append({field: entry[field] for field in
+                        ("kind", "element_id", "detail")})
+    by_kind = {}
+    groups = []
+    seen = {}
+    for entry in entries:
+        by_kind[entry["kind"]] = by_kind.get(entry["kind"], 0) + 1
+        key = (entry["kind"], entry["element_id"],
+               entry["detail"])
+        if key in seen:
+            groups[seen[key]]["occurrences"] += 1
+        else:
+            seen[key] = len(groups)
+            groups.append({**entry, "occurrences": 1})
+    return {
+        "degradation_channel": "supplied",
+        "degradation_count": len(entries),
+        "degradation_counts_by_kind": dict(sorted(by_kind.items())),
+        "degradations": entries,
+        # Identical entries grouped with an occurrence count for
+        # the same-screen rendering; the verbatim list above is
+        # untouched and group occurrences sum to the count.
+        "degradation_groups": groups,
+        "degradation_note": (
+            "degradations split by kind, never merged into a "
+            "score; grouped identical entries keep their "
+            "occurrence count"),
+    }
+
+
+def _gaps_stage(d, degradations=None):
     gaps = d.get("capability_gaps") or []
     assumptions = d.get("assumptions") or []
     if not isinstance(gaps, list) or not isinstance(assumptions, list):
         raise ValueError("capability_gaps/assumptions must be lists")
-    if not gaps and not assumptions:
-        reason = ("本轮无能力缺口、无默认假设记录：brief 完全决定了"
-                  "方案（或记录为空，呈现端不替它补）。")
+    summary = _degradation_summary(degradations)
+    if summary["degradation_channel"] == "not_supplied_named":
+        degradation_text = ("降级通道未供给、具名缺席"
+                            "（不读作零降级）")
+    elif summary["degradation_count"] == 0:
+        degradation_text = "降级 0 条（通道已供给）"
+    else:
+        by_kind = "、".join(
+            f"{kind} {count}"
+            for kind, count in
+            summary["degradation_counts_by_kind"].items())
+        degradation_text = (
+            f"降级 {summary['degradation_count']} 条"
+            f"（按 kind 分列：{by_kind}）逐条具名随附")
+    if (not gaps and not assumptions
+            and summary["degradation_count"] == 0):
+        reason = ("本轮无能力缺口、无默认假设记录、降级 0 条："
+                  "brief 完全决定了方案（或记录为空，呈现端"
+                  "不替它补）。")
     else:
         reason = (
             f"能力缺口 {len(gaps)} 条、默认/钳制假设 "
-            f"{len(assumptions)} 条逐条具名随附，不静默降级。")
+            f"{len(assumptions)} 条、{degradation_text}，"
+            f"不静默降级。")
     return _stage("gaps_assumptions", "recorded", reason, {
         "capability_gaps": copy.deepcopy(gaps),
         "assumptions": copy.deepcopy(assumptions),
+        **summary,
     })
 
 
 def build_deliberation_trace(decision, *, prompt=None,
-                             version=None) -> dict:
+                             version=None,
+                             degradations=None) -> dict:
     """Assemble the five-stage trace from a decision record dict.
 
     ``decision`` is the PartiDecision as a plain dict (dataclasses
@@ -670,7 +761,7 @@ def build_deliberation_trace(decision, *, prompt=None,
         _candidates_stage(decision),
         _site_massing_stage(decision),
         _facade_genes_stage(decision),
-        _gaps_stage(decision),
+        _gaps_stage(decision, degradations),
     ]
     return {
         "schema": SCHEMA,
@@ -764,5 +855,23 @@ def render_deliberation_trace(trace) -> str:
         if stage["stage_id"] == "gaps_assumptions":
             for gap in stage["detail"].get("capability_gaps") or []:
                 lines.append(f"   缺口：{gap}")
+            # Increment 207: degradations on the same screen;
+            # a trace built before the channel existed names
+            # the absence instead of reading as zero.
+            detail = stage["detail"]
+            if detail.get("degradation_channel") != "supplied":
+                lines.append(
+                    "   降级：通道未供给、具名缺席"
+                    "（不读作零降级）")
+            else:
+                for group in detail.get(
+                        "degradation_groups") or []:
+                    times = (f"（×{group['occurrences']}）"
+                             if group["occurrences"] > 1
+                             else "")
+                    lines.append(
+                        f"   降级 [{group['kind']}/"
+                        f"{group['element_id']}] "
+                        f"{group['detail']}{times}")
     lines.append("（评估分列呈现，无合成总分/排名）")
     return "\n".join(lines)

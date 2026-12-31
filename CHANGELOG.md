@@ -41,3 +41,7 @@ bespoke parti_decision 处置同法分列进 eval（203 队列候选）：增量
 ## 增量 206（2026-12-31）
 
 lock_notices 与 critique 提案分列进 eval honesty（205 队列候选审计）：honesty 维度已有 assumptions/capability_gap/degradation 计数与 fallback_reasons 原文，但从不提及 lock_notices（锁定保留/忽略/无法兑现）与 critique_proposals（增量 84 每轮审查的确认门提案）——锁定被忽略的例、审查找到可行动提案的例，在留档里与无锁定无提案的例无从区分，被 gap 基因守卫扣下的提案只埋在 degradation 总数里。现逐例带 lock_notice_*（原文随附、按 kept/ignored/not-applied/其他措辞分列复算、未知措辞具名不丢弃、畸形记录具名 mismatch）与 critique_proposal_*（id 列表、按 dimension 与 action 分列计数、扣下理由原文、确认门与「gap 基因无提案」不变量复算、重复 id/缺字段具名），汇总分列并报带通道例与 mismatch 例，永不并入任何总分、提案计数不作质量等级；provenance 注明 206 前留档无此字段。只改记账口径，不产生新设计能力；真跑待 key。
+
+## 增量 207（2026-12-31）
+
+降级通道进推敲链（206 队列候选「再审计推敲链其余未分列通道」审计实证）：推敲链第五阶段题为「降级与假设」、理由声称「不静默降级」，但只带 capability_gaps 与 assumptions——真实 Degradation 列表（房间缩放、特征未发射、回退等）挂在设计结果而非决策记录上，从不进 UE 面板逐字呈现的同屏文本，一轮十几条降级与干净轮次在同屏无从区分。现 design() 把降级逐条原文交给 trace，gaps 阶段 detail 带 degradation_count、按 kind 分列计数、原文列表与相同条目分组计次（分组只为呈现、原文不动、计次和与总数对账），理由与渲染同步具名；通道未供给（旧调用方/旧 trace）具名缺席、不读作零降级，畸形降级记录具名拒绝呈现。只改呈现通道，不产生新设计能力；真跑待 key、UE 欠账待真机。
