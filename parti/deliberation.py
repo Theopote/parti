@@ -594,17 +594,187 @@ def _site_massing_stage(d):
          "strategy_status_counts": counts})
 
 
+def _channel_counts(d, field):
+    """Counts + basis of one receipt channel, or named absent.
+
+    ``None`` (channel not on the record -- older records, or a
+    round that never produced it) is named absent, never read
+    as zeros; a present-but-malformed channel is refused.
+    """
+    rec = d.get(field)
+    if rec is None:
+        return {"channel": "absent_named", "counts": None,
+                "basis": None}
+    if not isinstance(rec, dict):
+        raise ValueError(
+            f"{field} must be a dict or None, "
+            f"got {type(rec).__name__}")
+    return {
+        "channel": "recorded",
+        "counts": _counts_or_refuse(rec.get("counts"),
+                                    f"{field}.counts"),
+        "basis": rec.get("basis") or rec.get("baseline_basis"),
+        "planner_consulted": rec.get("planner_consulted"),
+    }
+
+
+def _facade_summary(d, proposals):
+    """Increment 209: facade-stage channels on the same screen.
+
+    The facade_genes stage reported gene-audit counts and a
+    critique-proposal count, and its detail carried the audit
+    lists and proposals verbatim -- but the rendered text the
+    UE panel presents had no facade lines at all, and the
+    channels that say what knowledge the planner was actually
+    given and what it claimed back never reached the trace:
+    gene_selection (which genes were supplied to the LLM and
+    which withheld), conflict_disposition (conflict proposals
+    faced or not), partial_focus_disposition,
+    partial_gene_expression (emitted / not / no signal),
+    gene_deepening_self_report and its scene-diff credit.
+    A round whose planner withheld half the gene set, ignored
+    a conflict and filed invalid self-reports read on screen
+    exactly like a clean one. This summary derives only from
+    the record, splits every channel by its own statuses,
+    names absent channels instead of reading them as zeros,
+    and refuses malformed records by name. No merged score:
+    proposal counts and self-report counts are not quality.
+    """
+    if not isinstance(proposals, list):
+        raise ValueError(
+            f"critique_proposals must be a list, got "
+            f"{type(proposals).__name__}")
+    by_dimension, by_action, proposal_rows = {}, {}, []
+    for i, prop in enumerate(proposals):
+        if not isinstance(prop, dict):
+            raise ValueError(
+                f"critique_proposals[{i}] must be a dict, got "
+                f"{type(prop).__name__}")
+        for field in ("id", "dimension", "action", "summary"):
+            if not isinstance(prop.get(field), str):
+                raise ValueError(
+                    f"critique_proposals[{i}].{field} must be "
+                    f"a string, got "
+                    f"{type(prop.get(field)).__name__}")
+        by_dimension[prop["dimension"]] = (
+            by_dimension.get(prop["dimension"], 0) + 1)
+        by_action[prop["action"]] = (
+            by_action.get(prop["action"], 0) + 1)
+        proposal_rows.append({
+            "id": prop["id"], "dimension": prop["dimension"],
+            "action": prop["action"],
+            "summary": prop["summary"],
+            "requires_confirmation":
+                prop.get("requires_confirmation"),
+        })
+    selection = d.get("gene_selection")
+    if selection is None:
+        gene_selection = {"channel": "absent_named",
+                          "selected_ids": None,
+                          "not_selected_ids": None,
+                          "conflict_count": None}
+    elif not isinstance(selection, dict):
+        raise ValueError(
+            f"gene_selection must be a dict or None, got "
+            f"{type(selection).__name__}")
+    else:
+        for field in ("selected_ids", "not_selected_ids",
+                      "conflicts"):
+            if not isinstance(selection.get(field), list):
+                raise ValueError(
+                    f"gene_selection.{field} must be a list, "
+                    f"got {type(selection.get(field)).__name__}")
+        gene_selection = {
+            "channel": "recorded",
+            "selected_ids": list(selection["selected_ids"]),
+            "not_selected_ids":
+                list(selection["not_selected_ids"]),
+            "conflict_count": len(selection["conflicts"]),
+            "method": selection.get("method"),
+        }
+    conflict = _channel_counts(d, "conflict_disposition")
+    rec = d.get("conflict_disposition")
+    conflict["unresolved_proposal_ids"] = (
+        [row.get("proposal_id") for row in rec.get("proposals")
+         or [] if isinstance(row, dict)
+         and row.get("disposition") != "addressed_by_name"]
+        if isinstance(rec, dict) else None)
+    expression = _channel_counts(d, "partial_gene_expression")
+    rec = d.get("partial_gene_expression")
+    expression["not_emitted_ids"] = (
+        [row.get("gene_id") for row in rec.get("genes") or []
+         if isinstance(row, dict)
+         and row.get("status") == "not_emitted"]
+        if isinstance(rec, dict) else None)
+    return {
+        "critique_proposal_count": len(proposal_rows),
+        "critique_proposals_by_dimension":
+            dict(sorted(by_dimension.items())),
+        "critique_proposals_by_action":
+            dict(sorted(by_action.items())),
+        "critique_proposal_rows": proposal_rows,
+        "gene_selection": gene_selection,
+        "conflict_disposition": conflict,
+        "partial_focus_disposition": _channel_counts(
+            d, "partial_focus_disposition"),
+        "partial_gene_expression": expression,
+        "gene_deepening_self_report": _channel_counts(
+            d, "gene_deepening_self_report"),
+        "gene_self_report_scene_diff": _channel_counts(
+            d, "gene_self_report_scene_diff"),
+        "note": (
+            "every channel split by its own statuses, absent "
+            "channels named never read as zeros, no merged "
+            "score; proposal and self-report counts are not "
+            "design quality"),
+    }
+
+
+def _facade_reason(summary):
+    parts = []
+    sel = summary["gene_selection"]
+    if sel["channel"] == "absent_named":
+        parts.append("基因供给记录缺席具名（未咨询 LLM 或无"
+                     "基因集时不冒充已供给）")
+    else:
+        parts.append(
+            f"供给 LLM 基因 {len(sel['selected_ids'])} 条、"
+            f"扣下 {len(sel['not_selected_ids'])} 条具名、"
+            f"基因冲突提案 {sel['conflict_count']} 条")
+    for label, key in (
+            ("冲突处置", "conflict_disposition"),
+            ("partial 焦点处置", "partial_focus_disposition"),
+            ("partial 表达", "partial_gene_expression"),
+            ("基因自报", "gene_deepening_self_report"),
+            ("自报场景差分", "gene_self_report_scene_diff")):
+        channel = summary[key]
+        if channel["channel"] == "absent_named":
+            parts.append(f"{label}通道缺席具名")
+        else:
+            counts = "、".join(
+                f"{k} {v}" for k, v in
+                sorted(channel["counts"].items()) if v)
+            parts.append(f"{label}：{counts or '全零'}")
+    return "；".join(parts)
+
+
 def _facade_genes_stage(d):
     audit = d.get("gene_audit")
-    proposals = d.get("critique_proposals") or []
+    proposals = d.get("critique_proposals")
+    if proposals is None:
+        proposals = []
+    summary = _facade_summary(d, proposals)
     if audit is None:
         return _stage(
             "facade_genes", "absent_named",
             f"风格 {d['style_id']} 本轮无基因审计记录；立面表达"
-            f"程度不可测，不冒充已核。",
+            f"程度不可测，不冒充已核；"
+            f"{_facade_reason(summary)}。",
             {"style_id": d["style_id"], "gene_audit": None,
-             "critique_proposal_ids": [p.get("id") for p in proposals
-                                       if isinstance(p, dict)]})
+             "critique_proposal_ids": [
+                 row["id"] for row in
+                 summary["critique_proposal_rows"]],
+             "facade_summary": summary})
     if not isinstance(audit, dict):
         raise ValueError(
             f"gene_audit must be a dict or None, "
@@ -612,12 +782,18 @@ def _facade_genes_stage(d):
     expressed = audit.get("expressed") or []
     partial = audit.get("partial") or []
     gap = audit.get("gap") or []
+    by_dimension = "、".join(
+        f"{k} {v}" for k, v in
+        summary["critique_proposals_by_dimension"].items())
     return _stage(
         "facade_genes", "recorded",
         f"风格 {audit.get('style_id', d['style_id'])} 基因审计："
         f"已表达 {len(expressed)}、部分表达 {len(partial)}、"
         f"能力缺口 {len(gap)}，三类分列不合成总分；"
-        f"确认门提案 {len(proposals)} 条待建筑师确认、不自动执行。",
+        f"确认门提案 {len(proposals)} 条"
+        + (f"（按 dimension 分列：{by_dimension}）"
+           if by_dimension else "")
+        + f"待建筑师确认、不自动执行；{_facade_reason(summary)}。",
         {
             "style_id": audit.get("style_id", d["style_id"]),
             "gene_set": audit.get("gene_set"),
@@ -625,6 +801,7 @@ def _facade_genes_stage(d):
             "partial": copy.deepcopy(partial),
             "gap": copy.deepcopy(gap),
             "critique_proposals": copy.deepcopy(proposals),
+            "facade_summary": summary,
         })
 
 
@@ -898,6 +1075,36 @@ def render_deliberation_trace(trace) -> str:
                     lines.append(
                         f"   总图自报：{name} 基因自报无效/畸形、"
                         f"不记功")
+        if stage["stage_id"] == "facade_genes":
+            # Increment 209: named facade lines behind the
+            # summary -- proposals verbatim, withheld genes,
+            # unresolved conflicts, not-emitted partial genes.
+            # A trace built before facade_summary existed has
+            # no such lines; its reason already said what it
+            # said and nothing is invented for it here.
+            summary = stage["detail"].get("facade_summary")
+            if summary:
+                for row in summary["critique_proposal_rows"]:
+                    lines.append(
+                        f"   审查提案 [{row['dimension']}/"
+                        f"{row['action']}] {row['id']}："
+                        f"{row['summary']}")
+                sel = summary["gene_selection"]
+                if sel["channel"] == "recorded" and \
+                        sel["not_selected_ids"]:
+                    lines.append(
+                        "   扣下未供给基因："
+                        + "、".join(sel["not_selected_ids"]))
+                for pid in summary["conflict_disposition"].get(
+                        "unresolved_proposal_ids") or []:
+                    lines.append(
+                        f"   冲突未处置：{pid}（未具名面对、"
+                        f"不自动仲裁）")
+                for gid in summary[
+                        "partial_gene_expression"].get(
+                        "not_emitted_ids") or []:
+                    lines.append(
+                        f"   partial 未发射：{gid}")
         if stage["stage_id"] == "gaps_assumptions":
             for gap in stage["detail"].get("capability_gaps") or []:
                 lines.append(f"   缺口：{gap}")
