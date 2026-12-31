@@ -97,3 +97,7 @@ ArchitectSession 状态容器抽取（Mlin 2026-12-31 队列第三项，先抽�
 ## 增量 220（2026-12-31）
 
 面板会话保存/恢复接线（增量 219 端点的呈现端）：回执与交付页版本行下新增「保存会话」/「恢复会话」两钮，UE 客户端新增 RequestSessionExport/RequestSessionRestore——空 session id、畸形状态文档具名拒绝不发送，未知会话 404 与活会话冲突 409 的后端 detail 原文进状态行，客户端从不自动重试冲突；面板先以 replace_existing=false 恢复，撞 409 时把文档原样暂存、钮文案变「替换活会话」，只有建筑师第二次显式点击才以 replace_existing=true 替换，取消保存/恢复均具名且不写文件/不动活会话，恢复成功版本行按回执同步。验收清单补第 10 项真机判定步。边界：C++ 未进 UE 编译（源码钉契约+清单同步，待真机 verdict，清单第 5–10 项）；快照只存决策记录不存 LLM 程序、恢复后回滚确定性重推具名降级；面板锁定开关镜像不从恢复文档重同步（回执只报锁定条数）；同一 session_id 是否合并仍待定夺。
+
+## 增量 221（2026-12-31）
+
+会话状态层下沉子模块（队列「design 阶段函数下沉子模块」先行状态层）：`PartiDecision`/`LockedElement`/`DesignSnapshot`/`ArchitectSessionState` 及严格版本化 JSON 导出/恢复（增量 218/219）从 `parti/architect_agent.py`（4342 行）逐字抽入新模块 `parti/session_state.py`（694 行），`architect_agent` 降至 3677 行并再导出同名类，既有导入（含 `parti` 包导出与测试 patch `agent.MAX_SNAPSHOTS` 的收尾淘汰路径）不变；依赖单向——`session_state` 不导入 `architect_agent`，状态文档可脱离设计流水线校验，机检钉住。schema 标签、严格恢复与快照上限 50 均不变，旧断言未改。边界：只改代码归属、不产生新设计能力；design 阶段函数本体仍在 `architect_agent`，清单第 5–10 项待 Navi 真机逐项 verdict（唯一外部欠账），bespoke 换风格二次供给与同一 session_id 会话合并待定夺。

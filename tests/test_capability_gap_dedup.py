@@ -83,8 +83,13 @@ class DecisionRecordTests(unittest.TestCase):
     def test_no_direct_capability_gaps_writes_outside_add(self):
         # A future gap site that appends text directly would
         # silently lose its code again; pin the single door.
-        src = pathlib.Path(
-            "parti/architect_agent.py").read_text(encoding="utf-8")
+        # Increment 221: PartiDecision (and add_capability_gap)
+        # moved to parti/session_state.py; pin the single door
+        # across both modules so neither can grow a second one.
+        src = "".join(
+            pathlib.Path(path).read_text(encoding="utf-8")
+            for path in ("parti/architect_agent.py",
+                         "parti/session_state.py"))
         # Textual pin: exactly one append site, inside
         # add_capability_gap, and no assignment to the list.
         self.assertEqual(src.count("capability_gaps.append("), 1)
