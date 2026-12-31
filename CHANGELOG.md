@@ -29,3 +29,7 @@ eval 口径跟上增量 200 二次供给（单体 gene_resupply 后自报记功�
 ## 增量 203（2026-12-31）
 
 总图 bespoke 自报记功口径与 composition 通道分列进 eval（队列候选复核）：总图轮有两条基因自报通道——composition 通道（增量 139，记功，eval 中为 self_report_*）与逐栋 bespoke 通道（增量 180，呈现不记功）。推敲链已于增量 201 分列呈现，但 eval 留档从不提及 bespoke：某栋报了无效基因时，留档只有 composition 计数可见，bespoke 无效量无从读出。现 gene_expression 维度逐例带 bespoke_gene_report_* 字段（通道状态具名：非总图无此通道 / 总图无逐栋回执记录 / bespoke 通道在场；处置计数由逐栋行复算而非信任记录汇总，记录计数、逐行 uncredited 计数、bespoke 行缺处置、未知状态等分歧逐条具名 mismatch；无效/畸形栋具名），汇总按状态分列并报带通道例数与 mismatch 例，永不并入 composition 计数；provenance 注明 203 前留档无 bespoke 字段、其 composition 计数不说明 bespoke 无效量。只改记账口径，不产生新设计能力；真跑待 key。
+
+## 增量 204（2026-12-31）
+
+bespoke parti_decision 处置同法分列进 eval（203 队列候选）：增量 203 把 bespoke 基因自报通道分列进 eval 留档，但姊妹通道——逐栋 bespoke parti_decision 对 composition 决定的处置（增量 179，永不应用）——仍缺席，总图例某栋与 composition 不一致或返回畸形决定时，留档 intent 命中读作干净的 composition 选择、不一致量无从读出。现 intent 维度逐例带 bespoke_parti_decision_* 字段（通道状态具名三态；处置计数由逐栋行复算，并逐行交叉核对 status 与记录证据——differing_fields 由原文 choice 对 composition 值复算、畸形须有具名 errors、not_returned 须既无 choice 又无 errors——分歧逐条具名 mismatch；不一致/畸形栋具名），汇总按状态分列并报带通道例数与 mismatch 例，永不并入 intent matched/checked 计数（同意只是第二调用附议、不记功，不一致不改变 intent 所评的 composition 决定）；provenance 注明 204 前留档无此字段、其 intent 命中不说明 bespoke 不一致/畸形量。只改记账口径，不产生新设计能力；真跑待 key。

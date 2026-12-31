@@ -555,6 +555,169 @@ def _intent_check_attribution(field_name, decision, mode) -> dict:
     }
 
 
+_BESPOKE_PARTI_DECISION_STATUSES = (
+    "agrees_with_composition_not_applied",
+    "disagrees_with_composition_not_applied",
+    "malformed_named_not_applied", "not_returned")
+
+
+def _bespoke_parti_decision_eval_fields(d) -> dict:
+    """Increment 204: bespoke parti_decision split in eval.
+
+    Increment 203 split the bespoke gene self-report channel
+    into the eval archive; the sibling channel -- each
+    building's bespoke parti_decision disposition against the
+    composition decision (increment 179, never applied) --
+    stayed absent, so a masterplan case whose buildings
+    argued for another style/typology, or returned malformed
+    decisions, archived with intent hits that read as clean
+    composition choices and no disagreement volume anywhere.
+    These fields name the channel state per case, recompute
+    the disposition counts from the per-building rows, and
+    cross-check each row's status against its recorded
+    evidence (differing_fields recomputed from the verbatim
+    choice vs the composition values, malformed requires
+    named errors, not_returned requires neither choice nor
+    errors), naming every divergence instead of implying a
+    match. Counts stay split by status and are never merged
+    into the intent matched/checked counts: agreement here
+    is a second call concurring, not a credited choice, and
+    disagreement does not change the composition decision
+    the intent checks score.
+    """
+    programs = getattr(d, "masterplan_building_programs", None)
+    fields = {
+        "bespoke_parti_decision_channel": None,
+        "bespoke_parti_decision_counts": {},
+        "bespoke_parti_decision_recorded_counts": None,
+        "bespoke_parti_decision_counts_match_recomputed":
+            None,
+        "bespoke_parti_decision_disagreeing_buildings": [],
+        "bespoke_parti_decision_malformed_buildings": [],
+        "bespoke_parti_decision_mismatches": [],
+    }
+    if not getattr(d, "is_masterplan", False):
+        fields["bespoke_parti_decision_channel"] = (
+            "not_masterplan_no_bespoke_channel")
+        if programs is not None:
+            fields["bespoke_parti_decision_mismatches"].append(
+                "bespoke_receipt_on_single_building_round")
+        return fields
+    if not isinstance(programs, dict):
+        fields["bespoke_parti_decision_channel"] = (
+            "masterplan_no_building_programs_recorded_named")
+        if programs is not None:
+            fields["bespoke_parti_decision_mismatches"].append(
+                "bespoke_receipt_malformed_not_a_dict")
+        return fields
+    fields["bespoke_parti_decision_channel"] = (
+        "bespoke_per_building_not_applied_split_from_"
+        "composition_decision")
+    mismatches = fields["bespoke_parti_decision_mismatches"]
+    counts = {}
+    rows = programs.get("buildings")
+    if not isinstance(rows, list):
+        mismatches.append("bespoke_buildings_not_a_list")
+        rows = []
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("name"):
+            mismatches.append("bespoke_row_without_name")
+            continue
+        name = row["name"]
+        disposition = row.get("parti_decision_disposition")
+        if disposition is None:
+            # Template-fallback rows carry no disposition by
+            # design (no bespoke call answered); a landed
+            # bespoke row without one is a dropped channel.
+            if row.get("source") == "llm_bespoke":
+                mismatches.append(
+                    "bespoke_row_missing_parti_decision_"
+                    f"disposition:{name}")
+            continue
+        if not isinstance(disposition, dict):
+            mismatches.append(
+                "bespoke_parti_decision_disposition_"
+                f"malformed:{name}")
+            continue
+        status = disposition.get("status")
+        if status not in _BESPOKE_PARTI_DECISION_STATUSES:
+            mismatches.append(
+                "bespoke_parti_decision_unknown_status:"
+                f"{name}:{status}")
+            continue
+        counts[status] = counts.get(status, 0) + 1
+        if status.startswith("disagrees_"):
+            fields["bespoke_parti_decision_disagreeing_"
+                   "buildings"].append(name)
+        if status.startswith("malformed_"):
+            fields["bespoke_parti_decision_malformed_"
+                   "buildings"].append(name)
+        differing = disposition.get("differing_fields")
+        if not isinstance(differing, list):
+            mismatches.append(
+                "bespoke_parti_decision_differing_fields_"
+                f"not_a_list:{name}")
+            differing = []
+        choice = row.get("parti_decision_not_applied")
+        errors = row.get("parti_decision_errors")
+        if status in ("agrees_with_composition_not_applied",
+                      "disagrees_with_composition_"
+                      "not_applied"):
+            if not isinstance(choice, dict):
+                mismatches.append(
+                    "bespoke_parti_decision_choice_missing:"
+                    f"{name}")
+            else:
+                recomputed = [
+                    {"field": field,
+                     "composition_value": comp,
+                     "bespoke_value": choice.get(field)}
+                    for field, comp in (
+                        ("style_id", disposition.get(
+                            "composition_style_id")),
+                        ("typology", disposition.get(
+                            "composition_typology")))
+                    if comp != choice.get(field)]
+                if recomputed != differing:
+                    mismatches.append(
+                        "bespoke_parti_decision_differing_"
+                        f"fields_mismatch:{name}")
+            if bool(differing) != status.startswith(
+                    "disagrees_"):
+                mismatches.append(
+                    "bespoke_parti_decision_status_"
+                    f"differing_fields_inconsistent:{name}")
+        elif status == "malformed_named_not_applied":
+            if differing:
+                mismatches.append(
+                    "bespoke_parti_decision_status_"
+                    f"differing_fields_inconsistent:{name}")
+            if not errors:
+                mismatches.append(
+                    "bespoke_parti_decision_malformed_"
+                    f"without_named_errors:{name}")
+        else:  # not_returned: instructed omission
+            if differing:
+                mismatches.append(
+                    "bespoke_parti_decision_status_"
+                    f"differing_fields_inconsistent:{name}")
+            if choice is not None or errors:
+                mismatches.append(
+                    "bespoke_parti_decision_not_returned_"
+                    f"with_choice_or_errors:{name}")
+    recorded = programs.get(
+        "parti_decision_disposition_counts")
+    fields["bespoke_parti_decision_counts"] = counts
+    fields["bespoke_parti_decision_recorded_counts"] = (
+        recorded)
+    fields["bespoke_parti_decision_counts_match_"
+           "recomputed"] = (recorded == counts)
+    if recorded != counts:
+        mismatches.append(
+            "bespoke_parti_decision_counts_mismatch")
+    return fields
+
+
 def _intent_dimension(checks, decision, mode) -> dict:
     for check in checks:
         check.update(_intent_check_attribution(
@@ -580,6 +743,9 @@ def _intent_dimension(checks, decision, mode) -> dict:
         "llm_decision_applied", 0)
     dim["llm_decision_applied_checked_count"] = checked_by.get(
         "llm_decision_applied", 0)
+    # Increment 204: bespoke parti_decision dispositions
+    # beside (never merged into) the intent counts.
+    dim.update(_bespoke_parti_decision_eval_fields(decision))
     dim["attribution_note"] = (
         "matched_count mixes credit bases; only "
         "llm_decision_applied hits evidence the model choosing "
@@ -2264,6 +2430,19 @@ def run_eval(mode: str = "rule", cases=None,
             "full brief re-supplied for the program, or "
             "re-supply failed/rejected and the kept program "
             "never saw it); pre-200 records keep the old label"),
+        "bespoke_parti_decision_channel": (
+            "increment 204: masterplan cases also carry "
+            "bespoke_parti_decision_* fields in the intent "
+            "dimension -- each building's bespoke "
+            "parti_decision disposition against the "
+            "composition decision (increment 179), never "
+            "applied and split from the intent matched/"
+            "checked counts, counts recomputed from the "
+            "per-building rows and cross-checked against "
+            "the verbatim choice/errors; pre-204 archives "
+            "carry no such fields and their intent hits "
+            "say nothing about bespoke disagreement or "
+            "malformed-decision volume"),
         "bespoke_self_report_channel": (
             "increment 203: masterplan cases also carry "
             "bespoke_gene_report_* fields -- the per-building "
@@ -2368,6 +2547,32 @@ def run_eval(mode: str = "rule", cases=None,
                         b for c in ok for b in
                         c["dimensions"]["intent"]
                         ["checked_by_knowledge_basis"]})},
+                # Increment 204 bespoke parti_decision
+                # channel, split from the intent counts
+                # above: agreement is concurrence, not a
+                # credited choice, and a case with no
+                # bespoke channel contributes nothing
+                # rather than a zero that reads as
+                # checked-and-clean.
+                "bespoke_parti_decision_counts": {
+                    status: sum(
+                        c["dimensions"]["intent"]
+                        ["bespoke_parti_decision_counts"].get(
+                            status, 0) for c in ok)
+                    for status
+                    in _BESPOKE_PARTI_DECISION_STATUSES},
+                "bespoke_parti_decision_cases_with_channel":
+                    sum(
+                        1 for c in ok
+                        if c["dimensions"]["intent"]
+                        ["bespoke_parti_decision_channel"] ==
+                        "bespoke_per_building_not_applied_"
+                        "split_from_composition_decision"),
+                "cases_with_bespoke_parti_decision_mismatch":
+                    [
+                        c["case_id"] for c in ok
+                        if c["dimensions"]["intent"]
+                        ["bespoke_parti_decision_mismatches"]],
             },
             "constraints": aggregate("constraints"),
             "honesty": {

@@ -14,6 +14,7 @@ from unittest import mock
 import parti.architect_agent as agent
 from parti.eval_harness import (FIXED_INTENT_SET, EvalCase,
                                 _bespoke_gene_report_eval_fields,
+                                _bespoke_parti_decision_eval_fields,
                                 _gene_expression_dimension,
                                 _site_strategy_dimension, run_eval)
 from parti.gene_expression import (
@@ -1669,6 +1670,168 @@ class BespokeGeneReportEvalTests(unittest.TestCase):
         self.assertIn(
             "pre-203 archives",
             r["provenance"]["bespoke_self_report_channel"])
+
+
+class BespokePartiDecisionEvalTests(unittest.TestCase):
+    """Increment 204: the eval archive split the bespoke
+    parti_decision disposition channel (increment 179) into
+    the intent dimension, beside -- never merged into -- the
+    intent counts (203 did the gene self-report sibling; a
+    masterplan case whose buildings disagreed with the
+    composition archived as clean intent hits)."""
+
+    def _decision(self, programs, is_masterplan=True):
+        return types.SimpleNamespace(
+            is_masterplan=is_masterplan,
+            masterplan_building_programs=programs)
+
+    def _row(self, name, status, choice=None, errors=(),
+             differing=()):
+        return {
+            "name": name, "source": "llm_bespoke",
+            "parti_decision_not_applied": choice,
+            "parti_decision_errors": list(errors),
+            "parti_decision_disposition": {
+                "status": status,
+                "composition_style_id": "neo_chinese",
+                "composition_typology": "u_courtyard",
+                "differing_fields": list(differing)}}
+
+    def test_channel_states_named(self):
+        single = _bespoke_parti_decision_eval_fields(
+            self._decision(None, is_masterplan=False))
+        self.assertEqual(
+            single["bespoke_parti_decision_channel"],
+            "not_masterplan_no_bespoke_channel")
+        self.assertEqual(
+            single["bespoke_parti_decision_counts"], {})
+        self.assertIsNone(single[
+            "bespoke_parti_decision_counts_match_recomputed"])
+        bare = _bespoke_parti_decision_eval_fields(
+            self._decision(None))
+        self.assertEqual(
+            bare["bespoke_parti_decision_channel"],
+            "masterplan_no_building_programs_recorded_named")
+        self.assertEqual(
+            bare["bespoke_parti_decision_mismatches"], [])
+
+    def test_counts_recomputed_and_disagreement_named(self):
+        programs = {
+            "parti_decision_disposition_counts": {
+                "agrees_with_composition_not_applied": 1,
+                "disagrees_with_composition_not_applied": 1,
+                "malformed_named_not_applied": 1,
+                "not_returned": 1},
+            "buildings": [
+                self._row(
+                    "Main Hall",
+                    "agrees_with_composition_not_applied",
+                    choice={"style_id": "neo_chinese",
+                            "typology": "u_courtyard",
+                            "rationale": "axis holds"}),
+                self._row(
+                    "West Pavilion",
+                    "disagrees_with_composition_not_applied",
+                    choice={"style_id": "nordic_timber",
+                            "typology": "u_courtyard",
+                            "rationale": "timber light"},
+                    differing=[{
+                        "field": "style_id",
+                        "composition_value": "neo_chinese",
+                        "bespoke_value": "nordic_timber"}]),
+                self._row(
+                    "South Gatehouse",
+                    "malformed_named_not_applied",
+                    errors=["parti_decision.style_id: "
+                            "missing"]),
+                self._row("North Wing", "not_returned"),
+                # Template fallback: no disposition by
+                # design, not a dropped channel.
+                {"name": "East Wing",
+                 "source": "template_fallback_named"}]}
+        fields = _bespoke_parti_decision_eval_fields(
+            self._decision(programs))
+        self.assertEqual(
+            fields["bespoke_parti_decision_channel"],
+            "bespoke_per_building_not_applied_split_from_"
+            "composition_decision")
+        self.assertEqual(
+            fields["bespoke_parti_decision_counts"],
+            programs["parti_decision_disposition_counts"])
+        self.assertTrue(fields[
+            "bespoke_parti_decision_counts_match_recomputed"])
+        self.assertEqual(fields[
+            "bespoke_parti_decision_disagreeing_buildings"],
+            ["West Pavilion"])
+        self.assertEqual(fields[
+            "bespoke_parti_decision_malformed_buildings"],
+            ["South Gatehouse"])
+        self.assertEqual(
+            fields["bespoke_parti_decision_mismatches"], [])
+
+    def test_divergences_named_not_implied_matching(self):
+        programs = {
+            # Recorded tally hides the disagreement.
+            "parti_decision_disposition_counts": {
+                "agrees_with_composition_not_applied": 2},
+            "buildings": [
+                # Status says agrees, verbatim choice
+                # disagrees and differing_fields is empty.
+                self._row(
+                    "Main Hall",
+                    "agrees_with_composition_not_applied",
+                    choice={"style_id": "nordic_timber",
+                            "typology": "u_courtyard",
+                            "rationale": "x"}),
+                # Malformed without named errors.
+                self._row(
+                    "South Gatehouse",
+                    "malformed_named_not_applied"),
+                # Not returned, yet a choice rides along.
+                self._row(
+                    "North Wing", "not_returned",
+                    choice={"style_id": "neo_chinese",
+                            "typology": "u_courtyard",
+                            "rationale": "x"}),
+                {"name": "West Pavilion",
+                 "source": "llm_bespoke"}]}
+        fields = _bespoke_parti_decision_eval_fields(
+            self._decision(programs))
+        self.assertFalse(fields[
+            "bespoke_parti_decision_counts_match_recomputed"])
+        joined = " ".join(
+            fields["bespoke_parti_decision_mismatches"])
+        for needle in (
+                "bespoke_parti_decision_counts_mismatch",
+                "bespoke_parti_decision_differing_fields_"
+                "mismatch:Main Hall",
+                "bespoke_parti_decision_malformed_without_"
+                "named_errors:South Gatehouse",
+                "bespoke_parti_decision_not_returned_with_"
+                "choice_or_errors:North Wing",
+                "bespoke_row_missing_parti_decision_"
+                "disposition:West Pavilion"):
+            self.assertIn(needle, joined)
+
+    def test_summary_split_from_intent_counts(self):
+        r = run_eval("rule", cases=FIXED_INTENT_SET[:1])
+        agg = r["summary_by_dimension"]["intent"]
+        self.assertEqual(
+            agg["bespoke_parti_decision_cases_with_channel"],
+            0)
+        self.assertEqual(
+            agg["cases_with_bespoke_parti_decision_"
+                "mismatch"], [])
+        self.assertTrue(all(
+            v == 0 for v in agg[
+                "bespoke_parti_decision_counts"].values()))
+        i = r["cases"][0]["dimensions"]["intent"]
+        self.assertEqual(
+            i["bespoke_parti_decision_channel"],
+            "not_masterplan_no_bespoke_channel")
+        self.assertIn(
+            "pre-204 archives",
+            r["provenance"]["bespoke_parti_decision_channel"])
 
 
 if __name__ == "__main__":
