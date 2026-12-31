@@ -13,6 +13,7 @@ from unittest import mock
 
 import parti.architect_agent as agent
 from parti.eval_harness import (FIXED_INTENT_SET, EvalCase,
+                                _bespoke_gene_report_eval_fields,
                                 _gene_expression_dimension,
                                 _site_strategy_dimension, run_eval)
 from parti.gene_expression import (
@@ -1537,6 +1538,137 @@ class EvalHarnessTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True):
             blocked = handle_eval_request({"mode": "llm"})
         self.assertEqual(blocked["status"], "blocked")
+
+
+class BespokeGeneReportEvalTests(unittest.TestCase):
+    """Increment 203: the eval archive split the bespoke
+    per-building gene self-report channel from the composition
+    self_report_* counts (deliberation did in increment 201;
+    eval never mentioned bespoke at all, so bespoke invalid
+    volume was invisible in a run archive)."""
+
+    def _decision(self, programs, is_masterplan=True):
+        return types.SimpleNamespace(
+            is_masterplan=is_masterplan,
+            masterplan_building_programs=programs)
+
+    def test_channel_states_named(self):
+        single = _bespoke_gene_report_eval_fields(
+            self._decision(None, is_masterplan=False))
+        self.assertEqual(
+            single["bespoke_gene_report_channel"],
+            "not_masterplan_no_bespoke_channel")
+        self.assertEqual(single["bespoke_gene_report_counts"], {})
+        self.assertIsNone(
+            single["bespoke_gene_report_counts_match_"
+                   "recomputed"])
+        bare = _bespoke_gene_report_eval_fields(
+            self._decision(None))
+        self.assertEqual(
+            bare["bespoke_gene_report_channel"],
+            "masterplan_no_building_programs_recorded_named")
+        self.assertEqual(
+            bare["bespoke_gene_report_mismatches"], [])
+
+    def test_counts_recomputed_and_invalid_named(self):
+        programs = {
+            "gene_report_disposition_counts": {
+                "supplied_partial_uncredited": 1,
+                "invalid_not_partial": 1,
+                "malformed_named_uncredited": 1},
+            "buildings": [
+                {"name": "Main Hall", "source": "llm_bespoke",
+                 "gene_deepening_reports_uncredited": 1,
+                 "gene_report_disposition": {"reports": [
+                     {"gene_id": "roof_hierarchy",
+                      "status":
+                          "supplied_partial_uncredited"}]}},
+                {"name": "West Pavilion",
+                 "source": "llm_bespoke",
+                 "gene_deepening_reports_uncredited": 1,
+                 "gene_report_disposition": {"reports": [
+                     {"gene_id": "painting_caisson",
+                      "status": "invalid_not_partial"}]}},
+                {"name": "South Gatehouse",
+                 "source": "llm_bespoke",
+                 "gene_deepening_reports_uncredited": 2,
+                 "gene_report_disposition": {
+                     "reports": [], "error": "duplicate"}},
+                # Template fallback: no disposition by design,
+                # not a dropped channel.
+                {"name": "East Wing",
+                 "source": "template_fallback_named"}]}
+        fields = _bespoke_gene_report_eval_fields(
+            self._decision(programs))
+        self.assertEqual(
+            fields["bespoke_gene_report_channel"],
+            "bespoke_per_building_uncredited_split_from_"
+            "composition")
+        self.assertEqual(
+            fields["bespoke_gene_report_counts"],
+            programs["gene_report_disposition_counts"])
+        self.assertTrue(
+            fields["bespoke_gene_report_counts_match_"
+                   "recomputed"])
+        self.assertEqual(
+            fields["bespoke_gene_report_invalid_buildings"],
+            ["West Pavilion", "South Gatehouse"])
+        self.assertEqual(
+            fields["bespoke_gene_report_mismatches"], [])
+
+    def test_divergences_named_not_implied_matching(self):
+        programs = {
+            # Recorded tally hides the invalid report.
+            "gene_report_disposition_counts": {
+                "supplied_partial_uncredited": 1},
+            "buildings": [
+                {"name": "Main Hall", "source": "llm_bespoke",
+                 "gene_deepening_reports_uncredited": 5,
+                 "gene_report_disposition": {"reports": [
+                     {"gene_id": "painting_caisson",
+                      "status": "invalid_not_partial"},
+                     {"gene_id": "x", "status": "surprise"}]}},
+                {"name": "West Pavilion",
+                 "source": "llm_bespoke"}]}
+        fields = _bespoke_gene_report_eval_fields(
+            self._decision(programs))
+        self.assertFalse(
+            fields["bespoke_gene_report_counts_match_"
+                   "recomputed"])
+        joined = " ".join(
+            fields["bespoke_gene_report_mismatches"])
+        self.assertIn("bespoke_gene_report_counts_mismatch",
+                      joined)
+        self.assertIn(
+            "bespoke_uncredited_count_mismatch:Main Hall",
+            joined)
+        self.assertIn(
+            "bespoke_report_unknown_status:Main Hall:surprise",
+            joined)
+        self.assertIn(
+            "bespoke_row_missing_gene_disposition:"
+            "West Pavilion", joined)
+        self.assertEqual(
+            fields["bespoke_gene_report_counts"],
+            {"invalid_not_partial": 1})
+
+    def test_summary_split_from_composition_counts(self):
+        r = run_eval("rule", cases=FIXED_INTENT_SET[:1])
+        agg = r["summary_by_dimension"]["gene_expression"]
+        self.assertEqual(
+            agg["bespoke_gene_report_cases_with_channel"], 0)
+        self.assertEqual(
+            agg["cases_with_bespoke_gene_report_mismatch"], [])
+        self.assertTrue(all(
+            v == 0
+            for v in agg["bespoke_gene_report_counts"].values()))
+        g = r["cases"][0]["dimensions"]["gene_expression"]
+        self.assertEqual(
+            g["bespoke_gene_report_channel"],
+            "not_masterplan_no_bespoke_channel")
+        self.assertIn(
+            "pre-203 archives",
+            r["provenance"]["bespoke_self_report_channel"])
 
 
 if __name__ == "__main__":

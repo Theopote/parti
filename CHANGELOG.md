@@ -25,3 +25,7 @@ eval intent 归因新增 knowledge_basis（Mlin 2026-12-30 每日审核建议）
 ## 增量 202（2026-12-31）
 
 eval 口径跟上增量 200 二次供给（单体 gene_resupply 后自报记功口径复核）：审计发现两处记账与新路径不一致——其一，knowledge_basis（增量 199）对换风格仍报「仅索引、全文未供给」，二次供给成功时该标签对保留程序已不成立，且成功/失败/拒绝三态同名不可分；现标签分列「决定时仅索引、全文已二次供给程序 / 二次供给失败 / 被拒、保留程序未见全文」，无 gene_resupply 记录的旧记录保留旧标签、未知状态具名。其二，自报 supplied 复算不读处置记录：换风格选 plain（无基因集）时记录 supplied=[] 为有意设计，复算却得 None 并误报 supplied mismatch；二次供给失败/拒绝时靠基因 id 不重叠才偶然不误报。现复算读 gene_resupply 处置与 consumed_for_final_style 标记、保留首轮时 supplied 复算为空集，记录非空仍 mismatch 不放行。只改记账口径，不产生新设计能力；真跑待 key。
+
+## 增量 203（2026-12-31）
+
+总图 bespoke 自报记功口径与 composition 通道分列进 eval（队列候选复核）：总图轮有两条基因自报通道——composition 通道（增量 139，记功，eval 中为 self_report_*）与逐栋 bespoke 通道（增量 180，呈现不记功）。推敲链已于增量 201 分列呈现，但 eval 留档从不提及 bespoke：某栋报了无效基因时，留档只有 composition 计数可见，bespoke 无效量无从读出。现 gene_expression 维度逐例带 bespoke_gene_report_* 字段（通道状态具名：非总图无此通道 / 总图无逐栋回执记录 / bespoke 通道在场；处置计数由逐栋行复算而非信任记录汇总，记录计数、逐行 uncredited 计数、bespoke 行缺处置、未知状态等分歧逐条具名 mismatch；无效/畸形栋具名），汇总按状态分列并报带通道例数与 mismatch 例，永不并入 composition 计数；provenance 注明 203 前留档无 bespoke 字段、其 composition 计数不说明 bespoke 无效量。只改记账口径，不产生新设计能力；真跑待 key。

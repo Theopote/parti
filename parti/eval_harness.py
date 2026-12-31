@@ -1820,6 +1820,127 @@ def _scene_diff_round_fields(prefix, decision, current_expression,
     }
 
 
+_BESPOKE_GENE_REPORT_STATUSES = (
+    "supplied_partial_uncredited", "invalid_not_partial",
+    "invalid_not_supplied", "invalid_not_consulted",
+    "malformed_named_uncredited")
+
+
+def _bespoke_gene_report_eval_fields(d) -> dict:
+    """Increment 203: bespoke self-reports split in eval too.
+
+    A masterplan round carries two gene self-report channels:
+    the composition channel (increment 139, the credited one,
+    surfaced above as ``self_report_*``) and the per-building
+    bespoke channel (increment 180, presented uncredited in
+    ``masterplan_building_programs``). The deliberation trace
+    split them in increment 201, but the eval archive never
+    mentioned the bespoke channel at all: a masterplan case
+    whose buildings filed invalid gene claims archived with
+    only the composition counts visible, so the bespoke
+    invalid volume could not be read off a run -- the same
+    burial, one surface later. These fields name the channel
+    state per case (not a masterplan / masterplan with no
+    building-program receipt recorded / bespoke channel
+    present), recompute the disposition counts from the
+    per-building rows instead of trusting the recorded tally,
+    and name any divergence (recorded counts, the per-row
+    uncredited tally, a bespoke row missing its disposition,
+    an unknown status) instead of implying a match. Counts
+    stay split by status and are never merged into the
+    composition ``self_report_*`` counts: supplied-partial
+    here is presented, not credited.
+    """
+    programs = getattr(d, "masterplan_building_programs", None)
+    fields = {
+        "bespoke_gene_report_channel": None,
+        "bespoke_gene_report_counts": {},
+        "bespoke_gene_report_recorded_counts": None,
+        "bespoke_gene_report_counts_match_recomputed": None,
+        "bespoke_gene_report_invalid_buildings": [],
+        "bespoke_gene_report_mismatches": [],
+    }
+    if not getattr(d, "is_masterplan", False):
+        fields["bespoke_gene_report_channel"] = (
+            "not_masterplan_no_bespoke_channel")
+        if programs is not None:
+            fields["bespoke_gene_report_mismatches"].append(
+                "bespoke_receipt_on_single_building_round")
+        return fields
+    if not isinstance(programs, dict):
+        fields["bespoke_gene_report_channel"] = (
+            "masterplan_no_building_programs_recorded_named")
+        if programs is not None:
+            fields["bespoke_gene_report_mismatches"].append(
+                "bespoke_receipt_malformed_not_a_dict")
+        return fields
+    fields["bespoke_gene_report_channel"] = (
+        "bespoke_per_building_uncredited_split_from_"
+        "composition")
+    mismatches = fields["bespoke_gene_report_mismatches"]
+    counts = {}
+    rows = programs.get("buildings")
+    if not isinstance(rows, list):
+        mismatches.append("bespoke_buildings_not_a_list")
+        rows = []
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("name"):
+            mismatches.append("bespoke_row_without_name")
+            continue
+        name = row["name"]
+        disposition = row.get("gene_report_disposition")
+        if disposition is None:
+            # Template-fallback rows carry no disposition by
+            # design (no bespoke call answered); a landed
+            # bespoke row without one is a dropped channel.
+            if row.get("source") == "llm_bespoke":
+                mismatches.append(
+                    "bespoke_row_missing_gene_disposition:"
+                    f"{name}")
+            continue
+        if not isinstance(disposition, dict):
+            mismatches.append(
+                f"bespoke_disposition_malformed:{name}")
+            continue
+        reports = disposition.get("reports")
+        if not isinstance(reports, list):
+            mismatches.append(
+                f"bespoke_reports_not_a_list:{name}")
+            reports = []
+        invalid = "error" in disposition
+        if invalid:
+            counts["malformed_named_uncredited"] = (
+                counts.get("malformed_named_uncredited", 0) + 1)
+        elif row.get("gene_deepening_reports_uncredited") \
+                != len(reports):
+            mismatches.append(
+                "bespoke_uncredited_count_mismatch:"
+                f"{name}")
+        for report in reports:
+            status = (report.get("status")
+                      if isinstance(report, dict) else None)
+            if status not in _BESPOKE_GENE_REPORT_STATUSES:
+                mismatches.append(
+                    f"bespoke_report_unknown_status:{name}:"
+                    f"{status}")
+                continue
+            counts[status] = counts.get(status, 0) + 1
+            if status.startswith("invalid_"):
+                invalid = True
+        if invalid:
+            fields["bespoke_gene_report_invalid_buildings"] \
+                .append(name)
+    recorded = programs.get("gene_report_disposition_counts")
+    fields["bespoke_gene_report_counts"] = counts
+    fields["bespoke_gene_report_recorded_counts"] = recorded
+    fields["bespoke_gene_report_counts_match_recomputed"] = (
+        recorded == counts)
+    if recorded != counts:
+        mismatches.append(
+            "bespoke_gene_report_counts_mismatch")
+    return fields
+
+
 def _gene_expression_dimension(result, second=None) -> dict:
     """Static gene audit counts plus per-design emission states.
 
@@ -1910,6 +2031,9 @@ def _gene_expression_dimension(result, second=None) -> dict:
                  "from another style"),
     }
     dim.update(_self_report_eval_fields(d))
+    # Increment 203: bespoke per-building self-reports beside
+    # (never merged into) the composition self_report counts.
+    dim.update(_bespoke_gene_report_eval_fields(d))
     # Increment 118: first round has no baseline by
     # construction (fresh session); a recorded basis naming
     # a previous snapshot would be a baseline this harness
@@ -2140,6 +2264,16 @@ def run_eval(mode: str = "rule", cases=None,
             "full brief re-supplied for the program, or "
             "re-supply failed/rejected and the kept program "
             "never saw it); pre-200 records keep the old label"),
+        "bespoke_self_report_channel": (
+            "increment 203: masterplan cases also carry "
+            "bespoke_gene_report_* fields -- the per-building "
+            "bespoke gene self-reports (increment 180), "
+            "presented uncredited and split from the "
+            "composition self_report_* channel, counts "
+            "recomputed from the per-building rows; "
+            "pre-203 archives carry no bespoke fields and "
+            "their composition counts say nothing about "
+            "bespoke invalid volume"),
     }
     if mode == "llm" and not llm_configured():
         return {
@@ -2499,6 +2633,29 @@ def run_eval(mode: str = "rule", cases=None,
                     ["scene_diff_mismatches"]
                     or c["dimensions"]["gene_expression"]
                     ["scene_diff_second_round_mismatches"]],
+                # Increment 203 bespoke channel, split from
+                # the composition self_report counts above:
+                # supplied-partial here is uncredited, and a
+                # case with no bespoke channel contributes
+                # nothing rather than a zero that reads as
+                # checked-and-clean.
+                "bespoke_gene_report_counts": {
+                    status: sum(
+                        c["dimensions"]["gene_expression"]
+                        ["bespoke_gene_report_counts"].get(
+                            status, 0) for c in ok)
+                    for status
+                    in _BESPOKE_GENE_REPORT_STATUSES},
+                "bespoke_gene_report_cases_with_channel": sum(
+                    1 for c in ok
+                    if c["dimensions"]["gene_expression"]
+                    ["bespoke_gene_report_channel"] ==
+                    "bespoke_per_building_uncredited_split_"
+                    "from_composition"),
+                "cases_with_bespoke_gene_report_mismatch": [
+                    c["case_id"] for c in ok
+                    if c["dimensions"]["gene_expression"]
+                    ["bespoke_gene_report_mismatches"]],
             },
             "gene_selection": {
                 "cases_with_selection": sum(
