@@ -96,7 +96,8 @@ from .hybrid_compiler import (HYBRID_FRAME, HYBRID_SCHEMA_VERSION,
                               compile_typology_hybrid)
 from .server import (PartiLocalServer, handle_candidates_request,
                      handle_compile_request, handle_masterplan_request)
-from .architect_agent import (ArchitectSession, DesignBrief, DesignResult,
+from .architect_agent import (ArchitectSession, ArchitectSessionState,
+                              DesignBrief, DesignResult,
                               DesignSnapshot, LockedElement, PartiDecision,
                               plan_from_brief)
 from .plan_svg import render_typology_svg

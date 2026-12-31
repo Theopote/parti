@@ -85,3 +85,7 @@ UE 真机欠账可独立准备步（Mlin 2026-12-31 队列第一项）：验收�
 ## 增量 217（2026-12-31）
 
 调用计数进账（Mlin 2026-12-31 队列第二项）：eval 留档此前只有 budget_plan 声明封顶（固定集 115/扩展集 230）与增量 215 的首轮总图 llm_calls_spent，每例实际跑的五轮设计（主轮/第二轮/候选探针选中+后续/场地探针）真实花了多少次调用、基因二次供给（增量 200）触发率与改口拒绝率均无从读回。现 honesty 维度逐例带 llm_call_ledger（逐轮通道具名：规则模式零调用/单体 LLM 翻译/单体尝试失败回退/总图 composition+bespoke/总图 composition 尝试失败固定回退/无记录未解释）、llm_actual_calls_total（任一轮不可记账则为 None 并具名 mismatch、已知最小值并列，未知不冒充零）、llm_extra_calls_total、gene_resupply 状态计数与触发/换风格/改口拒绝/失败四率（分子分母显式、分母 0 时 rate 为 None 不写 0%）；汇总报全程 actual/extra 总数、通道计数与同四率，与声明封顶并列可比。口径为决策回执的逻辑调用数：传输层重试不计、配置错误回退的尝试可能未达网络，basis 具名明说，不冒充计费 HTTP 次数；provenance 注明 217 前留档无实际总数。只改记账口径，不产生新设计能力；清单第 5–9 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺（触发率数据自此可读）。
+
+## 增量 218（2026-12-31）
+
+ArchitectSession 状态容器抽取（Mlin 2026-12-31 队列第三项，先抽状态容器、行为不变）：会话全部可变状态（session_id/version/locks/snapshots/design_log/evicted_versions 与三项跨轮携带记忆 last_proposal_context/last_candidate_comparison/last_candidate_source_version）抽入新 dataclass `ArchitectSessionState`（`session.state`，并从 `parti` 包导出），`ArchitectSession` 只保留行为（流水线阶段/锁定/回滚），九个状态属性经 property 委托同一容器——既有读写（含测试直接种 `session._last_candidate_comparison`）全部不变，旧断言未改。实例 RLock 刻意留在会话上：它守方法执行、不是设计状态。边界：只改状态归属、不产生新设计能力，两种会话状态未合并、同一 session_id 是否合并仍待定夺；清单第 5–9 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给待定夺。

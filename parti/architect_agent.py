@@ -1174,23 +1174,72 @@ def _apply_llm_parti_decision(decision, choice,
     return notes
 
 
+@dataclass
+class ArchitectSessionState:
+    """All mutable state of one co-design session (increment 218).
+
+    Mlin's 2026-12-31 queue, third item: extract the state
+    container first, behaviour unchanged. ArchitectSession keeps
+    the behaviour (pipeline stages, locking, rollback) and
+    delegates every state attribute to this container, so the
+    session's data has one named home that later steps (session
+    merging, persistence) can address without reaching through
+    the behaviour class. The instance RLock deliberately stays
+    on ArchitectSession: it guards method execution, it is not
+    design state.
+    """
+
+    session_id: str = "default"
+    version: int = 0
+    locks: dict[str, LockedElement] = field(default_factory=dict)
+    snapshots: list[DesignSnapshot] = field(default_factory=list)
+    design_log: list[dict] = field(default_factory=list)
+    evicted_versions: list[int] = field(default_factory=list)
+    last_proposal_context: Optional[dict] = None
+    # Increment 95: last candidate selection, carried into
+    # later rounds so the deepening round still sees why
+    # this candidate was picked (it used to stop at the
+    # selected round's decision record).
+    last_candidate_comparison: Optional[dict] = None
+    last_candidate_source_version: Optional[int] = None
+
+
+def _state_property(name: str):
+    """Delegate a session attribute to ``self.state.<name>``."""
+
+    def getter(self):
+        return getattr(self.state, name)
+
+    def setter(self, value):
+        setattr(self.state, name, value)
+
+    return property(getter, setter)
+
+
 class ArchitectSession:
-    """Stateful co-design session with snapshots, locking, and rollback."""
+    """Stateful co-design session with snapshots, locking, and rollback.
+
+    Mutable state lives in ``self.state`` (ArchitectSessionState,
+    increment 218); the attributes below delegate to it so every
+    existing read/write (``session.version``, tests seeding
+    ``session._last_candidate_comparison``) keeps working against
+    the same single container.
+    """
+
+    session_id = _state_property("session_id")
+    version = _state_property("version")
+    locks = _state_property("locks")
+    snapshots = _state_property("snapshots")
+    design_log = _state_property("design_log")
+    evicted_versions = _state_property("evicted_versions")
+    _last_proposal_context = _state_property("last_proposal_context")
+    _last_candidate_comparison = _state_property(
+        "last_candidate_comparison")
+    _last_candidate_source_version = _state_property(
+        "last_candidate_source_version")
 
     def __init__(self, session_id: str = "default"):
-        self.session_id = session_id
-        self.version = 0
-        self.locks: dict[str, LockedElement] = {}
-        self.snapshots: list[DesignSnapshot] = []
-        self.design_log: list[dict] = []
-        self.evicted_versions: list[int] = []
-        self._last_proposal_context: Optional[dict] = None
-        # Increment 95: last candidate selection, carried into
-        # later rounds so the deepening round still sees why
-        # this candidate was picked (it used to stop at the
-        # selected round's decision record).
-        self._last_candidate_comparison: Optional[dict] = None
-        self._last_candidate_source_version: Optional[int] = None
+        self.state = ArchitectSessionState(session_id=session_id)
         # Increment 184 (architecture queue P1-1): serializes the
         # public session methods below against concurrent HTTP
         # handler threads sharing this session.
