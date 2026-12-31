@@ -28,6 +28,7 @@ import threading
 from dataclasses import dataclass, field
 from functools import wraps
 
+from .session_manager import SessionManager
 from .tools import (PATCHABLE_PATHS, PROTOCOL_VERSION, ToolSession,
                     dna_to_dict, execute_tool)
 
@@ -71,9 +72,21 @@ class Backend:
     first, WebSocket signalling later) is a wrapper, not the design."""
 
     def __init__(self, allow_mock_agent: bool = False):
-        self.sessions = {}
+        # Increment 197 (architecture queue P2-3): the session
+        # table lifecycle (lock, duplicate rejection, named cap)
+        # lives in SessionManager, shared with the HTTP layer's
+        # architect sessions; this class keeps the tool-session
+        # state and envelope semantics.
+        self._session_manager: SessionManager[_SessionState] = \
+            SessionManager(kind="backend tool session")
         self.allow_mock_agent = allow_mock_agent
         self._lock = threading.RLock()
+
+    @property
+    def sessions(self) -> dict:
+        # Live backing dict, as before increment 197: readers
+        # (tests, diagnostics) see registrations as they happen.
+        return self._session_manager.table
 
     @_serialized_by_instance_lock
     def register_session(self, session_id: str,
@@ -82,12 +95,12 @@ class Backend:
             raise ValueError(
                 f"session_id must be a non-empty string, "
                 f"got {session_id!r}")
-        if session_id in self.sessions:
-            raise ValueError(f"session {session_id!r} already exists")
         state = _SessionState(tool_session=tool_session)
         state.snapshots.append((tool_session.state_version,
                                 copy.deepcopy(tool_session.dna)))
-        self.sessions[session_id] = state
+        # Duplicate ids and a full table are rejected by name
+        # inside the manager; wording unchanged.
+        self._session_manager.register(session_id, state)
 
     # -- envelope handling -------------------------------------------
     # Frozen envelope fields (docs/ws-protocol.md) and per-action
@@ -156,7 +169,7 @@ class Backend:
         if not isinstance(session_id, str):
             return rejected(
                 f"session_id must be a string, got {session_id!r}")
-        state = self.sessions.get(session_id)
+        state = self._session_manager.get(session_id)
         if state is None:
             return rejected(
                 f"unknown session {session_id!r}; "

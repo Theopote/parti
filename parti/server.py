@@ -23,6 +23,7 @@ from .architect_agent import (ArchitectSession, DesignBrief,
                               llm_configured)
 from .llm import list_available_llm_models, test_llm_connection
 from .backend import Backend
+from .session_manager import SessionManager
 from .camera_plan import plan_form_cameras
 from .critique_pipeline import CameraCaptureRef, run_architectural_critique
 from .examples import cafe, house, office, office_two_floor
@@ -2123,23 +2124,24 @@ POST_CONTEXT_ROUTES = {
 
 def make_handler(backend: Backend, architect_sessions: Optional[dict[str, ArchitectSession]] = None,
                  auth_token: Optional[str] = None):
-    sessions = architect_sessions if architect_sessions is not None else {}
-    # Increment 184 (architecture queue P1-1): handler threads
-    # race on first use of a session id; without this lock two
-    # threads could each create a session for the same id and
-    # one would silently overwrite the other's locks/history.
-    # The lock guards only the table lookup/creation — session
-    # work itself serializes on the session's own RLock, so
-    # /health and other sessions are never blocked by a design.
-    sessions_lock = threading.Lock()
+    # Increment 197 (architecture queue P2-3): the architect
+    # session table lifecycle lives in SessionManager, shared
+    # with Backend's tool sessions. It preserves increment 184's
+    # guarantee (handler threads racing on first use of a
+    # session id create exactly one session; the table lock
+    # guards only lookup/creation, session work serializes on
+    # the session's own RLock, so /health and other sessions are
+    # never blocked by a design) and adds a named cap: a client
+    # inventing session ids in a loop is refused by name (422)
+    # instead of growing the table without bound or evicting a
+    # live session silently. A caller-supplied dict is adopted
+    # as the backing store, as before.
+    session_manager: SessionManager[ArchitectSession] = \
+        SessionManager(architect_sessions, kind="architect session")
 
     def _get_session(sid: str) -> ArchitectSession:
-        with sessions_lock:
-            sess = sessions.get(sid)
-            if sess is None:
-                sess = ArchitectSession(session_id=sid)
-                sessions[sid] = sess
-            return sess
+        return session_manager.get_or_create(
+            sid, lambda: ArchitectSession(session_id=sid))
 
     class PartiHandler(BaseHTTPRequestHandler):
         def _send_json(self, code: int, payload: Any) -> None:

@@ -85,6 +85,7 @@
 ### P2-3：统一 `Backend` 与 `ArchitectSession` 会话管理
 - **现状核实**：`Backend` 与 `ArchitectSession` 各自维护一套会话状态。
 - **目标**：收敛为单一会话真相源，由统一 `SessionManager` 管理生命周期、快照上限与并发锁。
+- **进展（增量 197）**：第一步已落地——新增 `parti/session_manager.py` 的 `SessionManager` 统一承接两张会话表的生命周期机制（表锁、get-or-create 原子创建、重复注册具名拒绝且措辞不变、会话数量上限 `MAX_SESSIONS=256` 具名拒绝新会话而不静默淘汰活会话；此前两表数量均无上限、客户端编造 session_id 可无限累积带快照的会话）。`Backend.sessions` 改为 manager backing dict 的活视图、HTTP 层 `architect_sessions` 参数 dict 被 manager 采纳为 backing store，增量 184 的竞态保证不变。边界具名：两种会话状态未合并（tool session 显式注册 vs architect session 隐式创建的语义差异保留，同一 session_id 是否应合并为一个会话是产品定夺、未擅自做）；每会话快照上限仍在各自会话内（`HISTORY_LIMIT`/`MAX_SNAPSHOTS`）。下一项按序 P3-1（pyproject ci.yml 随手 + README 增量历史迁 CHANGELOG）。
 
 ### P3-1：文档与工程配置清理（10 分钟可完成）
 - **现状核实**：
