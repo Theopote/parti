@@ -18,7 +18,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 class ReadmeStatusTests(unittest.TestCase):
     def test_status_date_and_increment_are_current(self):
-        self.assertIn("当前状态（2026-12-31，增量 197）", README)  # inc.197
+        self.assertIn("当前状态（2026-12-31，增量 198）", README)  # inc.198
         self.assertNotIn("当前状态（2026-12-26）", README)
 
     def test_stale_claims_removed(self):
@@ -66,6 +66,35 @@ class ReadmeStatusTests(unittest.TestCase):
         self.assertEqual(len(stated), 1, stated)
         suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"))
         self.assertEqual(stated.pop(), suite.countTestCases())
+
+    def test_changelog_holds_increment_chronicle(self):
+        # Increment 198 (architecture queue P3-1): the per-increment
+        # chronicle moved verbatim to CHANGELOG.md; README keeps only the
+        # current-status summary and links there, so the chronicle cannot
+        # silently vanish or creep back into the status paragraph.
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        for marker in ("增量 148", "增量 169", "增量 197 起会话表生命周期统一"):
+            self.assertIn(marker, changelog)
+        self.assertIn("](CHANGELOG.md)", README)
+        for chronicle in ("增量 148", "增量 197 起"):
+            self.assertNotIn(chronicle, README)
+
+    def test_pyproject_workflow_reference_exists(self):
+        # P3-1: pyproject pointed at a nonexistent tests.yml; every
+        # workflow path it names must be a real file in the checkout.
+        pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        refs = re.findall(r"\.github/workflows/[\w.-]+\.yml", pyproject)
+        self.assertTrue(refs)
+        for ref in refs:
+            self.assertTrue((ROOT / ref).is_file(), ref)
+
+    def test_status_paragraph_stays_a_summary(self):
+        # The status blockquote is a summary, not the chronicle: bound its
+        # length so per-increment detail goes to CHANGELOG.md instead.
+        status = [line for line in README.splitlines()
+                  if line.startswith("> **当前状态")]
+        self.assertEqual(len(status), 1)
+        self.assertLess(len(status[0]), 1500)
 
 
 if __name__ == "__main__":

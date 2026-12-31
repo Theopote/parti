@@ -92,6 +92,7 @@
   - `pyproject.toml` 仍引用不存在的 `tests.yml`（实际工作流文件为 `.github/workflows/ci.yml`）；
   - `README.md` 的「当前状态」堆积了大量增量日志。
 - **目标**：修正 `pyproject.toml` 引用为 `ci.yml`；将 `README.md` 增量历史迁入 `CHANGELOG.md`，让 `README.md` 回归精炼的项目简介与上手指南。
+- **进展（增量 198）**：已落地——`pyproject.toml` 引用修正为 `.github/workflows/ci.yml` 且机检钉住其命名的工作流文件真实存在；README「当前状态」段的逐增量编年（约 9.4k 字）原文逐字迁入新建 `CHANGELOG.md`、不追改口径，README 只保留当前状态摘要（机检限长）与诚实边界并链接 CHANGELOG，状态声称钉（真机 verdict/边界/测试计数）不变、仅增量号随本增量翻转。边界：CHANGELOG 只承接至增量 197 的编年原文，后续增量是否逐条追加由每轮汇报口径决定、未建自动生成；P3-1 至此走完，架构队列 P1–P3 全部落地，余项为产品定夺（同一 session_id 会话合并）与真跑/真机欠账。
 
 ---
 

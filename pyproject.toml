@@ -23,4 +23,4 @@ packages = ["parti"]
 
 # No pytest/ruff/mypy config yet: the suite is unittest (stdlib),
 # and adding linters nobody runs would be decoration. CI runs the
-# real suite; see .github/workflows/tests.yml.
+# real suite; see .github/workflows/ci.yml.
