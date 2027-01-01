@@ -321,6 +321,7 @@ PROGRAM_JSON_SCHEMA = {
                                        "exclusiveMinimum": 0},
                     "min_width_m": {"type": "number", "exclusiveMinimum": 0},
                     "needs_daylight": {"type": "boolean"},
+                    "floor": {"type": "integer", "minimum": 0},
                     "adjacent_to": {"type": "array",
                                     "items": {"type": "string"}},
                 },
@@ -383,16 +384,29 @@ Rules:
   unique. "use" must be one of the schema enum values; "adjacent_to" may
   only reference ids of rooms in your own output, never the room itself.
 - Emit every field you can determine, including optional ones
-  (min_width_m, needs_daylight, adjacent_to, corridor_width_m,
+  (min_width_m, needs_daylight, floor, adjacent_to, corridor_width_m,
   entrance_edge, max_floors, floor_height_m). Bathrooms, WCs, storage and
   utility rooms normally have needs_daylight=false.
+- Vertical organisation is yours to decide like an architect: each
+  room's "floor" is its storey (0 = ground, the default when omitted).
+  Put public/day rooms and private/night rooms on the storeys the
+  brief implies (e.g. living/kitchen below, bedrooms above in a
+  two-storey house), set site.max_floors to cover the highest floor
+  you use (max_floors > highest room floor), and only declare
+  adjacent_to between rooms on the SAME floor -- a shared wall cannot
+  span storeys, so a cross-floor relationship (hall below, gallery
+  above) is not adjacency; if the brief leans on one, name it in
+  capability_gaps instead of declaring it. Exact stair position,
+  split levels and double-height voids are not expressible: record
+  those in capability_gaps when the brief asks for them.
 - capability_gaps is mandatory honesty, not an error: list EVERY part of
   the request you cannot express in this schema, one entry per item,
   quoting the user's words in "source_text" and explaining in "detail"
   (in the user's language). Kinds:
   * "unsupported_feature": e.g. curved walls, roof form, style, materials,
     furniture, exact room dimensions (only area + min width exist),
-    multi-floor layout, views/orientation beyond entrance_edge/daylight,
+    exact stair position, split levels, double-height voids,
+    views/orientation beyond entrance_edge/daylight,
     a room use or building type outside the enums (then use the closest
     enum value AND record the substitution here).
   * "ambiguous": the request admits more than one reading; state the
@@ -563,7 +577,7 @@ _REPORT_FIELDS = {"gene_id", "deepening", "program_evidence"}
 _SITE_FIELDS = {"width_m", "depth_m", "entrance_edge", "max_floors",
                 "floor_height_m"}
 _ROOM_FIELDS = {"id", "use", "target_area_m2", "min_width_m",
-                "needs_daylight", "adjacent_to"}
+                "needs_daylight", "floor", "adjacent_to"}
 _GAP_FIELDS = {"kind", "source_text", "detail"}
 
 
@@ -671,6 +685,28 @@ def _parse_rooms(raw, errors: list) -> list:
                 daylight = item["needs_daylight"]
             else:
                 errors.append(f"{path}.needs_daylight: must be a boolean")
+        # Increment 224: vertical organisation. The IR/solver have
+        # carried RoomProgram.floor since the multi-floor examples,
+        # but the LLM contract had no floor field, so every model
+        # program put every room on the ground storey no matter
+        # what max_floors said -- and the gene self-report floor
+        # evidence check (increment 109) asked the model to cite a
+        # floor its own output could not declare. Omitted = ground
+        # (the IR default, back-compatible); a stated floor must be
+        # a strict int >= 0 (bool/float/str named, never coerced),
+        # and floor >= site.max_floors or cross-floor adjacency is
+        # rejected by the IR validate() backstop in
+        # parse_program_json, by name.
+        floor = 0
+        if "floor" in item:
+            value = item["floor"]
+            if isinstance(value, bool) or not isinstance(value, int) \
+                    or value < 0:
+                errors.append(
+                    f"{path}.floor: must be an integer >= 0 "
+                    f"(0 = ground storey), got {value!r}")
+            else:
+                floor = value
         adjacent = []
         if "adjacent_to" in item:
             raw_adj = item["adjacent_to"]
@@ -695,7 +731,8 @@ def _parse_rooms(raw, errors: list) -> list:
         rooms.append(RoomProgram(
             id=rid, use=use, target_area_m2=area,
             min_width_m=min_width if min_width is not None else 2.4,
-            needs_daylight=daylight, adjacent_to=tuple(adjacent),
+            needs_daylight=daylight, floor=floor,
+            adjacent_to=tuple(adjacent),
             source=Source.LLM))
     # Dangling references can only be judged once every id is known.
     for room in rooms:

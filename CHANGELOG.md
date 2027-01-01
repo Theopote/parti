@@ -109,3 +109,7 @@ design 阶段函数下沉子模块第一步（队列候选）：会话上下文�
 ## 增量 223（2027-01-01）
 
 过期 BYOK 声称清扫（Mlin 2026-12-31 边际递减判语下转做实际残留，不再下沉架构）：扩展集真跑已于 2026-12-31 定论、Gemini 第二 provider 已于 2026-12-30 同集跑完，但现行面仍有过期声称——`parti/demo_script.py` 收尾行与 notes、`parti/deliberation.py` 模块说明仍说推敲质量「等 key / waiting on Navi's key」，`docs/eval-harness.md` 仍说「扩展集尚未有 LLM 真跑（等 key 插队）」，`docs/masterplan-llm.md` 仍说「未做真实 LLM 总图真跑」且下一步候选仍列等 key 插队。现逐处改为已定论口径（16/16 consulted、silent_fallback 0、单次真跑、只证管道与纪律不构成设计/推敲质量结论），新增 `tests/test_stale_byok_claims.py` 机检钉住现行代码与两份文档不再出现过期措辞；CHANGELOG 历史条目原文保留不追改（机检同时钉住历史未被改写）。旧断言未改。边界：只改声称与记账、不产生新设计能力，清单第 5–10 项待 Navi 真机逐项 verdict（唯一外部欠账），bespoke 换风格二次供给与同一 session_id 会话合并待定夺。
+
+## 增量 224（2027-01-01）
+
+LLM 程序契约补房间楼层通道（AI 建筑师推理层深化，审计实证）：IR 与求解器自多层示例起就有 `RoomProgram.floor`、基因自报通道自增量 109 起要求模型以 `floor(room:<id>)=<int>` 引用「自己输出中该房间的 floor」，但 LLM 程序 schema/解析器根本没有房间 floor 字段——模型程序所有房间恒在首层，无论 `site.max_floors` 写几层，两层住宅「楼下客厅厨房、楼上卧室」的垂直组织只能回 capability_gap。现 schema 新增房间 `floor`（整数 ≥0、0=首层），提示词明说垂直组织由模型像建筑师一样决定、max_floors 须覆盖最高楼层、adjacent_to 只许同层（共享墙不能跨层，跨层关系进 capability_gaps）、精确楼梯位置/错层/挑空仍不可表达具名 gap；解析严格校验（bool/浮点/字符串/负数具名拒绝不强转，省略=首层向后兼容），floor ≥ max_floors 与跨层邻接由 IR validate() 背板具名拒绝不钳制；求解器按声明楼层放置、默认楼梯核心具名降级（端到端测试钉住）。`docs/llm-translation.md` 同步形状/gap 表/严格清单，并修正该文档两处增量 223 清扫漏掉的过期「未真跑」声称。新增 6 测试 1619→1625。边界：假 provider 契约已验，真跑未验此通道、不构成设计质量结论；楼梯位置仍为求解器默认核心，清单第 5–10 项待 Navi 真机逐项 verdict（唯一外部欠账），bespoke 换风格二次供给与同一 session_id 会话合并待定夺。

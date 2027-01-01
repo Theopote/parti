@@ -58,7 +58,7 @@ contract; the schema is embedded verbatim in the prompt. Shape:
   "corridor_width_m": 1.2,
   "rooms": [
     {"id": "living", "use": "living", "target_area_m2": 28,
-     "min_width_m": 3.6, "needs_daylight": true,
+     "min_width_m": 3.6, "needs_daylight": true, "floor": 0,
      "adjacent_to": ["kitchen"]}
   ],
   "capability_gaps": [
@@ -80,7 +80,7 @@ a `capability_gaps` entry — structured, not prose:
 
 | kind | meaning |
 |---|---|
-| `unsupported_feature` | IR/solver cannot express it (curved walls, roof form, style, materials, furniture, exact room dimensions, multi-floor layout, views beyond entrance/daylight, a room use or building type outside the enums — closest enum used, substitution stated) |
+| `unsupported_feature` | IR/solver cannot express it (curved walls, roof form, style, materials, furniture, exact room dimensions, exact stair position, split levels, double-height voids, views beyond entrance/daylight, a room use or building type outside the enums — closest enum used, substitution stated) |
 | `ambiguous` | request admits more than one reading; the chosen reading is stated |
 | `missing_info` | user did not specify; the assumed value is stated |
 
@@ -94,8 +94,8 @@ Honesty limit: the parser can verify gap *shape*, not gap
 *completeness*. A model that drops a requirement and reports no gap
 cannot be caught by this layer; that is what evaluation and the user
 reading the receipt are for. No translation-quality claim is made —
-this layer has been tested only against fake transports, never a real
-provider.
+real-provider runs (2026-12-30/31, see Boundaries) evidence pipeline
+and discipline only.
 
 ## Strict parsing: errors, not repairs
 
@@ -120,10 +120,17 @@ full list (`.errors`); nothing is guessed, defaulted-over, or repaired:
   at itself, duplicate adjacency entries → error;
 - missing required fields, wrong types (including `true` as an area),
   non-finite or non-positive areas/widths/site dimensions,
-  `corridor_width_m < 0`, `max_floors < 1` → error;
-- the resulting `Program` must also pass the IR's own `validate()`.
+  `corridor_width_m < 0`, `max_floors < 1`, room `floor` not an
+  integer `>= 0` → error;
+- the resulting `Program` must also pass the IR's own `validate()`
+  (which names a room `floor >= site.max_floors` and cross-floor
+  `adjacent_to` -- a shared wall cannot span storeys).
 
-Omitted *optional* fields (`min_width_m`, `needs_daylight`,
+Omitted *optional* fields (`min_width_m`, `needs_daylight`, `floor`
+(omitted = ground storey 0; increment 224 -- before it the contract
+had no room floor at all, so every model program put every room on
+the ground storey whatever `max_floors` said, and vertical
+organisation could only return as a capability gap),
 `adjacent_to`, `corridor_width_m`, `entrance_edge`, `max_floors`,
 `floor_height_m`, `capability_gaps`, `gene_deepening_reports`) take
 the documented IR defaults (absent reports claim nothing).
@@ -146,8 +153,15 @@ malformed response shapes raise with what was expected vs. found.
 - No sanity caps on room count or areas beyond positivity; an absurd
   program reaches the solver, whose degradations (e.g. `site_overflow`)
   report the consequences.
-- Inherited IR limits still apply: single-floor rectangular layout,
-  no wall thickness, no door/window placement. Requests beyond them
-  are `unsupported_feature` gaps, per the prompt.
-- Not yet run against any real provider; all tests use injected fake
-  transports or a mocked `urlopen`.
+- Inherited IR limits still apply: rectangular layout per floor,
+  no wall thickness, no door/window placement, no exact stair
+  position / split levels / double-height voids. Requests beyond
+  them are `unsupported_feature` gaps, per the prompt. Room-to-floor
+  assignment itself is expressible since increment 224; the solver
+  reserves a default stair core and names it as a degradation.
+- Real-provider runs have happened (DeepSeek extended set settled
+  2026-12-31: 16/16 consulted, silent_fallback 0, single run;
+  Gemini second provider 2026-12-30, zero fallback) -- pipeline and
+  discipline evidence only, not a design-quality conclusion. The
+  room-`floor` channel (increment 224) is fake-transport verified
+  only; no real run has exercised it yet.
