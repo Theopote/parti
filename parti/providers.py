@@ -181,6 +181,12 @@ class ProviderConfig:
     timeout_s: float = 60.0
     max_retries: int = 2        # transient failures only; 0 = never
     retry_backoff_s: float = 0.5
+    # Increment 237: same explicit output cap as parti/llm.py
+    # (increment 234). Anthropic previously hardcoded 4096 and the
+    # other two adapters sent no cap at all, so a tool batch could
+    # be cut at an unnamed provider default. The cap is a ceiling,
+    # not spend; PARTI_LLM_MAX_TOKENS adjusts it without code.
+    max_output_tokens: int = 8192
 
     def __post_init__(self):
         problems = []
@@ -229,6 +235,14 @@ class ProviderConfig:
                 and not isinstance(self.max_retries, bool)
                 and 0 <= self.max_retries <= 5):
             problems.append("max_retries must be an int in [0, 5]")
+        if (isinstance(self.max_output_tokens, bool)
+                or not isinstance(self.max_output_tokens, int)
+                or not 256 <= self.max_output_tokens <= 131072):
+            problems.append(
+                "max_output_tokens must be an integer in "
+                f"[256, 131072], got {self.max_output_tokens!r} "
+                "(set PARTI_LLM_MAX_TOKENS or pass "
+                "max_output_tokens=); not coerced")
         if not (isinstance(self.retry_backoff_s, (int, float))
                 and not isinstance(self.retry_backoff_s, bool)
                 and math.isfinite(self.retry_backoff_s)
@@ -244,10 +258,24 @@ class ProviderConfig:
         env = os.environ if env is None else env
         provider = env.get("PARTI_LLM_PROVIDER", "openai_compatible")
         key_env = PROVIDERS.get(provider, (None, ""))[1]
+        raw_cap = (env.get("PARTI_LLM_MAX_TOKENS", "") or "").strip()
+        if raw_cap:
+            # Strict, same as LlmConfig.from_env (increment 234):
+            # a malformed cap is a named config error before any
+            # call, never silently replaced by the default.
+            if not raw_cap.isdigit():
+                raise LlmConfigError(
+                    "provider configuration incomplete: "
+                    "PARTI_LLM_MAX_TOKENS must be a positive "
+                    f"integer, got {raw_cap!r}; not coerced")
+            cap = int(raw_cap)
+        else:
+            cap = 8192
         return cls(provider=provider,
                    model=env.get("PARTI_LLM_MODEL", ""),
                    api_key=env.get(key_env, "") if key_env else "",
-                   base_url=env.get("PARTI_LLM_BASE_URL", ""))
+                   base_url=env.get("PARTI_LLM_BASE_URL", ""),
+                   max_output_tokens=cap)
 
 
 # --------------------------------------------------------------------------
@@ -296,6 +324,7 @@ def build_request(cfg: ProviderConfig, system: str, user: str,
             url += "/chat/completions"
         return url, {"Authorization": f"Bearer {cfg.api_key}"}, {
             "model": cfg.model, "temperature": cfg.temperature,
+            "max_tokens": cfg.max_output_tokens,
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": content}],
             "tools": tools}
@@ -311,7 +340,9 @@ def build_request(cfg: ProviderConfig, system: str, user: str,
                     "contents": [{"role": "user", "parts": parts}],
                     "tools": tools,
                     "generationConfig":
-                        {"temperature": cfg.temperature}})
+                        {"temperature": cfg.temperature,
+                         "maxOutputTokens":
+                             cfg.max_output_tokens}})
     # anthropic
     content = [{"type": "text", "text": user}]
     for mime, b64 in images or []:
@@ -322,7 +353,7 @@ def build_request(cfg: ProviderConfig, system: str, user: str,
             {"x-api-key": cfg.api_key,
              "anthropic-version": "2023-06-01"}, {
                 "model": cfg.model, "temperature": cfg.temperature,
-                "max_tokens": 4096, "system": system,
+                "max_tokens": cfg.max_output_tokens, "system": system,
                 "messages": [{"role": "user", "content": content}],
                 "tools": tools})
 
@@ -332,12 +363,57 @@ def _split_reason(args: dict) -> tuple:
     return args, str(args.pop("reason", "") or "")
 
 
+def _truncation_signal(provider: str, data: dict):
+    """The provider's own output-cap signal, or None.
+
+    Increment 237: each adapter previously ignored its finish/stop
+    signal, so a reply cut at the output cap was either filed as a
+    generic shape error (truncated tool-call arguments) or -- worse
+    -- parsed as a complete batch when the calls before the cut
+    happened to be whole, and execute_tool_batch then applied a
+    partial directive as if it were the whole one. Signals:
+    OpenAI-compatible finish_reason=length, Gemini
+    finishReason=MAX_TOKENS, Anthropic stop_reason=max_tokens.
+    Malformed shapes return None here and keep their existing
+    named shape error in parse_reply."""
+    try:
+        if provider == "openai_compatible":
+            choice = data["choices"][0]
+            if isinstance(choice, dict) \
+                    and choice.get("finish_reason") == "length":
+                return "finish_reason=length"
+        elif provider == "gemini":
+            cand = data["candidates"][0]
+            if isinstance(cand, dict) \
+                    and cand.get("finishReason") == "MAX_TOKENS":
+                return "finishReason=MAX_TOKENS"
+        elif provider == "anthropic":
+            if data.get("stop_reason") == "max_tokens":
+                return "stop_reason=max_tokens"
+    except (KeyError, IndexError, TypeError):
+        return None
+    return None
+
+
 def parse_reply(provider: str, data: dict) -> ProviderReply:
     """Provider JSON -> ProviderReply. Malformed shapes raise named
     transport errors; unknown tool names are KEPT (the batch layer
     names and rejects them — never silently skipped here)."""
     if not isinstance(data, dict):
         raise LlmTransportError("provider response is not an object")
+    signal = _truncation_signal(provider, data)
+    if signal is not None:
+        # Named before any tool call is parsed: a partial batch is
+        # never returned, so nothing downstream can execute it as
+        # complete. No retry -- a retry is another billed call and
+        # the cap is a human decision (PARTI_LLM_MAX_TOKENS), same
+        # discipline as extract_llm_content (increment 234).
+        raise LlmTransportError(
+            "output_truncated: provider stopped at the output-token "
+            f"cap ({signal}); the partial reply and any tool calls "
+            "in it were not parsed or executed and no retry was "
+            "made -- raise PARTI_LLM_MAX_TOKENS or shorten the "
+            "directive, then re-run as a human decision")
     reply = ProviderReply()
     try:
         if provider == "openai_compatible":
