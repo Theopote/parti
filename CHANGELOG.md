@@ -181,3 +181,7 @@ critique LLM 表面严格化（审计其余 LLM 表面契约 vs IR，承 224–2
 ## 增量 241（2027-01-01）
 
 工具批次入口形状严格化（审计其余 LLM 表面契约 vs IR，承 238–240，队列点名 decode_proposed_calls 与 execute_tool_batch 入口形状）：批次是执行前最后一道门，此前仍强转或崩溃——`call.get("args") or {}` 把 present 的 `""`/`False`/`None` args 读作空对象、无参工具照常 applied 冒充模型发了 `{}`，call 未知键（如发明的 `auto_execute`）静默丢弃，非对象 call、非列表批次抛 AttributeError/TypeError 无回执，truthy 非对象 args 让 _prevalidate 的 id 检查崩溃；decode 侧 present 非字符串 tool/name/reason（数字 tool、null reason）直通不具名。现 `_batch_shape_errors` 在两模式执行前统一查形状（非列表/非对象 call/未知键/present 非对象 args 逐个具名、整批 rejected 不执行，best_effort 部分成功仍只对校验级拒绝逐条回执），args 缺席仍交下游具名缺必填（缺席与 present-null 分列）；decode present tool/name/reason 须字符串、name 按存在选不按真值。旧钉翻转归因：README 增量号与测试计数即本增量。新增 2 测试 1725→1727。边界：只改批次/decode 入口纪律、不产生新设计能力；假 provider/单元已验、真模型畸形批次未真跑此面；合并探针真跑待 Navi 经安全入口给 key（封顶 120、判据不放宽）；清单第 5–10 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺。
+
+## 增量 242（2027-01-01）
+
+FormRecipe 声明面严格化（审计 sculpt/FormRecipe 声明面 server 入口，承 238–241）：sculpt 入口本身已严（未知 handle/节点具名 rejected、locked 未知 id 与负 snap 具名拒绝），但 recipe 级声明是 `validate()` 唯一没查的面——负 `max_height_limit_m` 被读作未设、声明的限高静默丢弃，非正 `max_cantilever_ratio` 让一切悬挑超限、无 parent_id 的 cantilever 悬挑比检查整段静默跳过零降级，parent 自指/成环无人具名，空 name/style_id 直通。现 `FormRecipe.validate()`（compile/sculpt/fitout/evaluate 共用背板）逐个具名：限高须有限 ≥0（0=未设仍合法）、悬挑比须有限 >0、cantilever 必须声明 parent_id（支撑体）、parent 链成环具名、name/style_id 非空。旧钉翻转归因：README 增量号与测试计数即本增量。新增 2 测试 1727→1729。边界：只改声明校验纪律、不产生新设计能力；单元已验、真机拖拽未验此面；合并探针真跑待 Navi 经安全入口给 key（封顶 120、判据不放宽）；清单第 5–10 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺。

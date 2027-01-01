@@ -125,6 +125,32 @@ class FormRecipe:
 
     def validate(self) -> list[str]:
         errs: list[str] = []
+        # Increment 242: recipe-level declarations were the one
+        # surface validate() never checked -- a negative height
+        # limit read as "unset" (the declared limit silently
+        # dropped), a non-positive cantilever ratio made every
+        # overhang exceed (or, huge, silently disabled the check's
+        # meaning), and a cantilever without parent_id skipped the
+        # ratio check entirely with no degradation. Declared limits
+        # must be usable numbers, named when they are not.
+        if not isinstance(self.name, str) or not self.name.strip():
+            errs.append("FormRecipe.name must be a non-empty string")
+        if not isinstance(self.style_id, str) or not self.style_id.strip():
+            errs.append("FormRecipe.style_id must be a non-empty string")
+        if (isinstance(self.max_height_limit_m, bool)
+                or not isinstance(self.max_height_limit_m, (int, float))
+                or not math.isfinite(self.max_height_limit_m)
+                or self.max_height_limit_m < 0):
+            errs.append(
+                "max_height_limit_m must be a finite number >= 0 "
+                f"(0 = unset), got {self.max_height_limit_m!r}")
+        if (isinstance(self.max_cantilever_ratio, bool)
+                or not isinstance(self.max_cantilever_ratio, (int, float))
+                or not math.isfinite(self.max_cantilever_ratio)
+                or self.max_cantilever_ratio <= 0):
+            errs.append(
+                "max_cantilever_ratio must be a finite number > 0, "
+                f"got {self.max_cantilever_ratio!r}")
         if not self.nodes:
             errs.append("FormRecipe requires at least one FormNode")
         seen: set[str] = set()
@@ -133,9 +159,28 @@ class FormRecipe:
                 errs.append(f"duplicate FormNode id {n.id!r}")
             seen.add(n.id)
             errs.extend(n.validate())
+        by_id = {n.id: n for n in self.nodes}
         for n in self.nodes:
             if n.parent_id and n.parent_id not in seen:
                 errs.append(f"node {n.id!r}: parent_id {n.parent_id!r} not found")
+            if n.op == "cantilever" and not n.parent_id:
+                errs.append(
+                    f"node {n.id!r}: cantilever requires parent_id "
+                    "(the support mass its overhang ratio is measured "
+                    "against); without one the ratio check cannot run")
+            # Parent chains must terminate: a self-parent or cycle
+            # makes "support mass" meaningless and every parent
+            # walk downstream a potential infinite loop.
+            chain: list[str] = []
+            cursor = n
+            while cursor.parent_id and cursor.parent_id in by_id:
+                if cursor.parent_id in chain or cursor.parent_id == n.id:
+                    errs.append(
+                        f"node {n.id!r}: parent_id chain cycles "
+                        f"({' -> '.join(chain + [cursor.parent_id])})")
+                    break
+                chain.append(cursor.parent_id)
+                cursor = by_id[cursor.parent_id]
         return errs
 
     def to_dict(self) -> dict:
