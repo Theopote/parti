@@ -85,6 +85,18 @@ the same way, but nobody declared those). ``composition_to_spec``
 now marks bespoke buildings on the spec so the solver names each
 refit that changes the declared footprint, and the bespoke brief
 tells the model up front that the slot is solver-assigned.
+Increment 232 audits the remaining ``MasterplanSpec`` fields:
+``corridor_half_width_m`` (the protected half-width around a
+view corridor) and ``setback_height_factor`` (height-aware
+daylight/privacy spacing) are planner-stated checking rules the
+solver already honours, so the composition may declare both --
+checked and named, never placement enforcement. ``street_edge``
+and ``north_offset_deg`` stay out of the composition: they are
+site facts, not planner choices, and the layouts do not honour
+non-default values yet, so opening them as declarations would
+let the model state a fact the solver then silently assumes
+away; the prompt says so and routes conflicts to
+capability_gaps.
 """
 from __future__ import annotations
 
@@ -134,7 +146,8 @@ _TOP_FIELDS = {"layout", "rationale", "buildings",
                "capability_gaps", "gene_deepening_reports",
                "min_building_spacing_m", "max_coverage_ratio",
                "skyline_gradient", "principal_lead_m",
-               "interior_fitout"}
+               "interior_fitout", "corridor_half_width_m",
+               "setback_height_factor"}
 _BUILDING_FIELDS = {"name", "typology", "style_id",
                     "program_template", "rationale"}
 
@@ -192,6 +205,14 @@ class MasterplanComposition:
     # declared, shell-only default applies. False is a decided
     # shell-only composition, distinct from omission.
     interior_fitout: Optional[bool] = None
+    # Declared checking rules (increment 232); None = not
+    # declared. The corridor half-width then runs at the
+    # solver default 3.0m on hillside view corridors, and no
+    # height-aware setback check runs at all (Parti ships no
+    # invented code ratio). Both only check and name; neither
+    # moves or shrinks a building.
+    corridor_half_width_m: Optional[float] = None
+    setback_height_factor: Optional[float] = None
 
     def to_dict(self) -> dict:
         return {"schema": "parti-masterplan-composition-v1",
@@ -208,7 +229,11 @@ class MasterplanComposition:
                 "max_coverage_ratio": self.max_coverage_ratio,
                 "skyline_gradient": self.skyline_gradient,
                 "principal_lead_m": self.principal_lead_m,
-                "interior_fitout": self.interior_fitout}
+                "interior_fitout": self.interior_fitout,
+                "corridor_half_width_m":
+                    self.corridor_half_width_m,
+                "setback_height_factor":
+                    self.setback_height_factor}
 
 
 def parse_masterplan_json(text: str) -> MasterplanComposition:
@@ -389,6 +414,41 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
                 f"$.interior_fitout: must be a boolean, got "
                 f"{data['interior_fitout']!r}")
 
+    # Checking-rule intent (increment 232): optional, strict
+    # when present, ranges mirroring solve_masterplan's spec
+    # validation. A coerced corridor width or setback factor
+    # would judge the complex by a rule the model never stated.
+    corridor_half_width_m = None
+    if "corridor_half_width_m" in data:
+        value = data["corridor_half_width_m"]
+        if isinstance(value, bool) or not isinstance(
+                value, (int, float)) or not math.isfinite(value):
+            errors.append(
+                f"$.corridor_half_width_m: must be a finite "
+                f"number, got {value!r}")
+        elif value <= 0:
+            errors.append(
+                f"$.corridor_half_width_m: {value!r} outside "
+                "> 0; state a corridor half-width the solver "
+                "can check instead of one it must reject")
+        else:
+            corridor_half_width_m = float(value)
+    setback_height_factor = None
+    if "setback_height_factor" in data:
+        value = data["setback_height_factor"]
+        if isinstance(value, bool) or not isinstance(
+                value, (int, float)) or not math.isfinite(value):
+            errors.append(
+                f"$.setback_height_factor: must be a finite "
+                f"number, got {value!r}")
+        elif value < 0:
+            errors.append(
+                f"$.setback_height_factor: {value!r} outside "
+                ">= 0; state a factor the solver can check "
+                "instead of one it must reject")
+        else:
+            setback_height_factor = float(value)
+
     gaps = parse_gaps(data.get("capability_gaps"), errors)
     reports = parse_gene_reports(
         data.get("gene_deepening_reports"), errors)
@@ -402,7 +462,9 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
         max_coverage_ratio=density["max_coverage_ratio"],
         skyline_gradient=skyline_gradient,
         principal_lead_m=principal_lead_m,
-        interior_fitout=interior_fitout)
+        interior_fitout=interior_fitout,
+        corridor_half_width_m=corridor_half_width_m,
+        setback_height_factor=setback_height_factor)
 
 
 MASTERPLAN_SYSTEM_PROMPT = """\
@@ -429,6 +491,8 @@ Reply with ONE bare JSON object, no markdown fences, no commentary:
   "skyline_gradient": optional boolean,
   "principal_lead_m": optional number >= 0,
   "interior_fitout": optional boolean,
+  "corridor_half_width_m": optional number > 0,
+  "setback_height_factor": optional number >= 0,
   "capability_gaps": [
     {"kind": "unsupported_feature|ambiguous|missing_info",
      "source_text": "the brief's words",
@@ -499,6 +563,28 @@ interior claim -- omission is recorded as not declared and \
 the shell-only default then applies without your say, so a \
 rationale that talks interiors without declaring it is \
 unenforced and every building's rooms stay deferred by name. \
+Two checking rules are likewise yours to state, and both only \
+check and name -- neither moves or shrinks a building. Declare \
+"corridor_half_width_m" for the protected half-width around a \
+view corridor (hillside_cluster's view spine is the only view \
+corridor the solver checks; the courtyard ceremonial axis is \
+meant to terminate at the principal and is never flagged, so \
+declaring a width for another layout governs nothing and is \
+named not applied). Omit it and the solver default 3.0m half-\
+width applies without your say, recorded as not declared. \
+Declare "setback_height_factor" when the brief asks for \
+daylight/privacy spacing that grows with height: the solver \
+then requires each pair's gap to reach at least the factor \
+times the taller building's height above its base (never below \
+the minimum spacing) and names every shortfall. Omit it and no \
+height-aware check runs -- Parti invents no code ratio for you \
+-- so a rationale that talks daylight spacing without \
+declaring the factor is unenforced. The street edge (south) \
+and north orientation are site facts given to you, not fields \
+you declare: the layouts assume a south street and unrotated \
+placement, so if the brief needs another street edge or a \
+rotated north, state that substitution in capability_gaps \
+instead of inventing a field. \
 Rules: every building needs its own rationale tied \
 to its position in the complex. Anything in the brief you cannot \
 express (a layout, a program, a landscape move) goes in \
@@ -797,6 +883,36 @@ def composition_to_spec(composition: MasterplanComposition,
     if composition.interior_fitout is not None:
         interior_kwargs["interior_fitout"] = (
             composition.interior_fitout)
+    # Declared checking rules (increment 232) reach the
+    # solver; undeclared fields leave the corridor default in
+    # MasterplanSpec and the setback check off. A corridor
+    # width outside hillside_cluster and a setback factor in
+    # single_plot govern nothing and are named, never silently
+    # dropped.
+    checking_kwargs = {}
+    if composition.corridor_half_width_m is not None:
+        checking_kwargs["corridor_half_width_m"] = (
+            composition.corridor_half_width_m)
+        if composition.layout != "hillside_cluster":
+            degs.append(Degradation(
+                "capability_gap", "masterplan_llm:corridor",
+                f"declared corridor_half_width_m="
+                f"{composition.corridor_half_width_m:g} has no "
+                f"view corridor to govern in "
+                f"{composition.layout} (only hillside_cluster "
+                "lays out a checked view corridor; the "
+                "courtyard ceremonial axis is never flagged); "
+                "recorded, not applied"))
+    if composition.setback_height_factor is not None:
+        checking_kwargs["setback_height_factor"] = (
+            composition.setback_height_factor)
+        if composition.layout == "single_plot":
+            degs.append(Degradation(
+                "capability_gap", "masterplan_llm:setback",
+                f"declared setback_height_factor="
+                f"{composition.setback_height_factor:g} has no "
+                "building pair to govern in single_plot; "
+                "recorded, not applied"))
     spec = MasterplanSpec(
         name=f"parti_{composition.layout}_llm",
         layout=composition.layout,
@@ -814,12 +930,14 @@ def composition_to_spec(composition: MasterplanComposition,
         **density_kwargs,
         **hierarchy_kwargs,
         **interior_kwargs,
+        **checking_kwargs,
     )
     return spec, degs
 
 
 def declared_vs_actual_receipt(composition, spec, result):
-    """Juxtapose declared density/hierarchy with solver actuals.
+    """Juxtapose declared density/hierarchy/checking rules
+    with solver actuals.
 
     Increment 231 (Mlin review adopted by Navi 2027-01-01):
     increments 227/228 let the composition declare spacing,
@@ -837,8 +955,13 @@ def declared_vs_actual_receipt(composition, spec, result):
     gradient, lead without gradient) keep their not-applied
     verdict instead of reading as met. Interior fitout is not
     juxtaposed: its actual is per-building room solving, not a
-    single measured number. Returns (receipt dict, assumption
-    text).
+    single measured number. Increment 232 adds the two
+    checking-rule channels: corridor obstruction count is the
+    solver metric, setback shortfalls are counted from the
+    named degradations (the check does not duplicate pairs
+    already failing plain spacing, so its verdict says "no
+    shortfall named", never a blanket "met"). Returns
+    (receipt dict, assumption text).
     """
     metrics = result.metrics
     # Spacing: metrics carries 0.0 as the no-pair sentinel;
@@ -918,6 +1041,57 @@ def declared_vs_actual_receipt(composition, spec, result):
         "actual_lead_m": actual_lead,
         "verdict": skyline_verdict,
     }
+    corridor_declared = composition.corridor_half_width_m
+    if (corridor_declared is not None
+            and composition.layout != "hillside_cluster"):
+        corridor_verdict = (
+            "declared_not_applied_no_view_corridor_named")
+        corridor_obstructions = None
+    elif composition.layout != "hillside_cluster":
+        corridor_verdict = "no_view_corridor_to_check"
+        corridor_obstructions = None
+    elif metrics.corridor_obstruction_count:
+        corridor_verdict = "intrusions_named_in_degradations"
+        corridor_obstructions = (
+            metrics.corridor_obstruction_count)
+    else:
+        corridor_verdict = "clear"
+        corridor_obstructions = 0
+    corridor = {
+        "declared_half_width_m": corridor_declared,
+        "effective_half_width_m": spec.corridor_half_width_m,
+        "effective_basis": (
+            "declared" if corridor_declared is not None
+            else "solver_default"),
+        "actual_obstruction_count": corridor_obstructions,
+        "verdict": corridor_verdict,
+    }
+    setback_declared = composition.setback_height_factor
+    setback_shortfalls = sum(
+        1 for d in result.degradations
+        if d.detail.startswith("setback coordination:"))
+    if setback_declared is None:
+        setback_verdict = "not_declared_no_check_ran"
+        setback_actual = None
+    elif composition.layout == "single_plot":
+        setback_verdict = (
+            "declared_not_applied_single_plot_named")
+        setback_actual = None
+    elif setback_shortfalls:
+        setback_verdict = "shortfalls_named_in_degradations"
+        setback_actual = setback_shortfalls
+    else:
+        setback_verdict = "no_shortfall_named_in_degradations"
+        setback_actual = 0
+    setback = {
+        "declared_factor": setback_declared,
+        "effective_factor": spec.setback_height_factor,
+        "effective_basis": (
+            "declared" if setback_declared is not None
+            else "not_declared_no_check"),
+        "actual_named_shortfall_count": setback_actual,
+        "verdict": setback_verdict,
+    }
     receipt = {
         "schema": "parti-masterplan-declared-vs-actual-v1",
         "basis": ("declared values are the LLM composition's; "
@@ -933,6 +1107,8 @@ def declared_vs_actual_receipt(composition, spec, result):
         "spacing": spacing,
         "coverage": coverage,
         "skyline": skyline,
+        "corridor": corridor,
+        "setback": setback,
     }
     def _num(value, unit=""):
         return "n/a" if value is None else f"{value:g}{unit}"
@@ -953,6 +1129,15 @@ def declared_vs_actual_receipt(composition, spec, result):
         f"lead {_num(actual_lead, 'm')} (principal eave "
         f"{_num(principal_eave, 'm')}, max other eave "
         f"{_num(max_other_eave, 'm')}) [{skyline_verdict}]; "
+        "corridor half-width declared "
+        f"{_num(corridor_declared, 'm')} (effective "
+        f"{spec.corridor_half_width_m:g}m "
+        f"{corridor['effective_basis']}) vs actual "
+        f"obstructions {_num(corridor_obstructions)} "
+        f"[{corridor_verdict}]; setback factor declared "
+        f"{_num(setback_declared)} vs actual named "
+        f"shortfalls {_num(setback_actual)} "
+        f"[{setback_verdict}]; "
         "structured receipt in decision."
         "masterplan_declared_vs_actual")
     return receipt, text

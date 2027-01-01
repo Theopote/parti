@@ -2880,7 +2880,24 @@ class ArchitectSession(DesignStagesMixin):
                    is not None else
                    "interior_fitout not declared, shell-only "
                    "default applies and room partitions stay "
-                   "deferred"))
+                   "deferred")
+                + "; checking rules "
+                + (f"corridor_half_width_m="
+                   f"{composition.corridor_half_width_m:g} "
+                   "declared by the LLM composition"
+                   if composition.corridor_half_width_m
+                   is not None else
+                   "corridor_half_width_m not declared, "
+                   "solver default 3.0m applies where a view "
+                   "corridor is checked")
+                + ", "
+                + (f"setback_height_factor="
+                   f"{composition.setback_height_factor:g} "
+                   "declared by the LLM composition"
+                   if composition.setback_height_factor
+                   is not None else
+                   "setback_height_factor not declared, no "
+                   "height-aware setback check runs"))
             spec, spec_degs = composition_to_spec(
                 composition, decision.site_width_m,
                 decision.site_depth_m, decision.style_id,

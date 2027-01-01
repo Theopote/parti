@@ -1233,6 +1233,190 @@ class InteriorFitoutChannelTests(unittest.TestCase):
         self.assertIn("unenforced", system)
 
 
+class CheckingRuleChannelTests(unittest.TestCase):
+    """Increment 232: composition checking-rule intent.
+
+    corridor_half_width_m / setback_height_factor are
+    planner-stated checking rules the solver already honours,
+    but the composition contract had no field for either:
+    hillside corridors always ran the 3.0m default and the
+    height-aware setback check could never run for an
+    LLM-planned complex. street_edge / north_offset_deg stay
+    out: site facts the layouts do not honour yet.
+    """
+
+    def _hillside(self, **extra):
+        data = {
+            "layout": "hillside_cluster",
+            "rationale": "terraces frame the view spine",
+            "buildings": [
+                {"name": name, "typology": "bar",
+                 "style_id": "neo_chinese",
+                 "program_template": "cafe",
+                 "rationale": "contour row"}
+                for name in ("A", "B", "C", "D")],
+        }
+        data.update(extra)
+        return data
+
+    def _street(self, **extra):
+        data = {
+            "layout": "street_block",
+            "rationale": "daylit street wall",
+            "buildings": [
+                {"name": name, "typology": "bar",
+                 "style_id": "neo_chinese",
+                 "program_template": "office2",
+                 "rationale": "frontage"}
+                for name in ("A", "B")],
+        }
+        data.update(extra)
+        return data
+
+    def test_declared_rules_parse_and_reach_spec(self):
+        comp = parse_masterplan_json(json.dumps(self._hillside(
+            corridor_half_width_m=8,
+            setback_height_factor=2)))
+        self.assertEqual(comp.corridor_half_width_m, 8.0)
+        self.assertEqual(comp.setback_height_factor, 2.0)
+        self.assertEqual(
+            comp.to_dict()["corridor_half_width_m"], 8.0)
+        self.assertEqual(
+            comp.to_dict()["setback_height_factor"], 2.0)
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 50.0, "neo_chinese")
+        self.assertEqual(spec.corridor_half_width_m, 8.0)
+        self.assertEqual(spec.setback_height_factor, 2.0)
+
+    def test_omitted_rules_not_declared_defaults_apply(self):
+        comp = parse_masterplan_json(
+            json.dumps(self._hillside()))
+        self.assertIsNone(comp.corridor_half_width_m)
+        self.assertIsNone(comp.setback_height_factor)
+        self.assertIsNone(
+            comp.to_dict()["setback_height_factor"])
+        spec, degs = composition_to_spec(
+            comp, 60.0, 50.0, "neo_chinese")
+        self.assertEqual(spec.corridor_half_width_m, 3.0)
+        self.assertIsNone(spec.setback_height_factor)
+        result = solve_masterplan(spec, seed=0)
+        # Default 3.0m half-width: the view spine is clear and
+        # no height-aware check ran.
+        self.assertEqual(
+            result.metrics.corridor_obstruction_count, 0)
+        self.assertFalse(any(
+            "setback coordination" in d.detail
+            for d in result.degradations))
+        self.assertFalse(any(
+            "corridor" in d.detail or "setback" in d.detail
+            for d in degs))
+
+    def test_invalid_rules_collected_not_coerced(self):
+        bad = self._hillside(corridor_half_width_m=0,
+                             setback_height_factor=-0.5)
+        with self.assertRaises(MasterplanParseError) as ctx:
+            parse_masterplan_json(json.dumps(bad))
+        joined = "; ".join(ctx.exception.errors)
+        self.assertIn("$.corridor_half_width_m", joined)
+        self.assertIn("$.setback_height_factor", joined)
+        for extra in ({"corridor_half_width_m": True},
+                      {"corridor_half_width_m": "wide"},
+                      {"setback_height_factor": "1.0"},
+                      {"setback_height_factor": None}):
+            with self.assertRaises(MasterplanParseError):
+                parse_masterplan_json(
+                    json.dumps(self._hillside(**extra)))
+        raw = json.dumps(self._hillside()).replace(
+            '"rationale": "terraces frame the view spine"',
+            '"rationale": "x", '
+            '"setback_height_factor": 1e999')
+        with self.assertRaises(MasterplanParseError) as ctx:
+            parse_masterplan_json(raw)
+        self.assertIn("finite", "; ".join(ctx.exception.errors))
+
+    def test_declared_corridor_width_names_intrusions(self):
+        comp = parse_masterplan_json(json.dumps(self._hillside(
+            corridor_half_width_m=8)))
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 50.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        # The 8m half-width reaches every slot edge: all four
+        # buildings intrude, each named; none is moved.
+        self.assertEqual(
+            result.metrics.corridor_obstruction_count, 4)
+        self.assertEqual(sum(
+            "intrudes" in d.detail
+            and "view corridor" in d.detail
+            for d in result.degradations), 4)
+        receipt, _text = declared_vs_actual_receipt(
+            comp, spec, result)
+        self.assertEqual(
+            receipt["corridor"]["declared_half_width_m"], 8.0)
+        self.assertEqual(
+            receipt["corridor"]["effective_basis"], "declared")
+        self.assertEqual(
+            receipt["corridor"]["actual_obstruction_count"], 4)
+        self.assertEqual(
+            receipt["corridor"]["verdict"],
+            "intrusions_named_in_degradations")
+
+    def test_declared_setback_factor_names_shortfalls(self):
+        comp = parse_masterplan_json(json.dumps(self._street(
+            setback_height_factor=1)))
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        # 4.0m gap, 6.3m eaves: required 6.30m, named once.
+        shortfalls = [d.detail for d in result.degradations
+                      if "setback coordination" in d.detail]
+        self.assertEqual(len(shortfalls), 1)
+        self.assertIn("required 6.30m", shortfalls[0])
+        receipt, _text = declared_vs_actual_receipt(
+            comp, spec, result)
+        self.assertEqual(
+            receipt["setback"]["declared_factor"], 1.0)
+        self.assertEqual(
+            receipt["setback"]["actual_named_shortfall_count"],
+            1)
+        self.assertEqual(
+            receipt["setback"]["verdict"],
+            "shortfalls_named_in_degradations")
+
+    def test_rules_without_governing_object_named(self):
+        comp = parse_masterplan_json(json.dumps(self._street(
+            corridor_half_width_m=8)))
+        _spec, degs = composition_to_spec(
+            comp, 60.0, 42.0, "neo_chinese")
+        self.assertTrue(any(
+            "no view corridor to govern in street_block"
+            in d.detail for d in degs))
+        data = self._street(setback_height_factor=1)
+        data["layout"] = "single_plot"
+        data["buildings"] = data["buildings"][:1]
+        comp = parse_masterplan_json(json.dumps(data))
+        _spec, degs = composition_to_spec(
+            comp, 40.0, 36.0, "neo_chinese")
+        self.assertTrue(any(
+            "no building pair to govern in single_plot"
+            in d.detail for d in degs))
+
+    def test_prompt_asks_rules_and_site_facts_stay_out(self):
+        system = build_masterplan_messages(
+            "山地聚落保视线廊道", 60.0, 50.0)[0]["content"]
+        self.assertIn('"corridor_half_width_m"', system)
+        self.assertIn('"setback_height_factor"', system)
+        self.assertIn("recorded as not declared", system)
+        self.assertIn("unenforced", system)
+        # Street edge / north are site facts, not declared
+        # fields; conflicts route to capability_gaps.
+        self.assertIn("site facts given to you, not fields",
+                      system)
+        for field in ("street_edge", "north_offset_deg"):
+            with self.assertRaises(MasterplanParseError):
+                parse_masterplan_json(json.dumps(
+                    self._hillside(**{field: "north"})))
+
+
 class DeclaredVsActualTests(unittest.TestCase):
     """Increment 231: declared-vs-actual receipt.
 
@@ -1294,6 +1478,20 @@ class DeclaredVsActualTests(unittest.TestCase):
             receipt["skyline"]["verdict"],
             "not_declared_no_check_ran")
         self.assertIn("skyline gradient not declared", text)
+        # Increment 232 channels: street_block has no view
+        # corridor to check, and an undeclared setback factor
+        # ran no check -- neither reads as clear/met.
+        self.assertEqual(
+            receipt["corridor"]["verdict"],
+            "no_view_corridor_to_check")
+        self.assertIsNone(
+            receipt["corridor"]["actual_obstruction_count"])
+        self.assertEqual(
+            receipt["setback"]["verdict"],
+            "not_declared_no_check_ran")
+        self.assertIsNone(
+            receipt["setback"]["actual_named_shortfall_count"])
+        self.assertIn("setback factor declared n/a", text)
 
     def test_courtyard_skyline_lead_and_spacing_shortfall(self):
         data = dict(_GOOD)
