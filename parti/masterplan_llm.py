@@ -816,3 +816,143 @@ def composition_to_spec(composition: MasterplanComposition,
         **interior_kwargs,
     )
     return spec, degs
+
+
+def declared_vs_actual_receipt(composition, spec, result):
+    """Juxtapose declared density/hierarchy with solver actuals.
+
+    Increment 231 (Mlin review adopted by Navi 2027-01-01):
+    increments 227/228 let the composition declare spacing,
+    coverage and skyline hierarchy, and the receipt named the
+    declaration -- but the measured outcome lived only in
+    metrics/degradations, so closing the loop meant reading
+    three places and remembering which number was whose. This
+    receipt puts declared (or solver default, basis named)
+    beside actual per channel with a verdict that mirrors the
+    solver's own checks and tolerances; it recomputes nothing
+    the solver did not already measure, and a shortfall verdict
+    points at the degradation that names it rather than
+    restating a second judgement. Channels the declaration
+    could not govern (single_plot spacing, street_block
+    gradient, lead without gradient) keep their not-applied
+    verdict instead of reading as met. Interior fitout is not
+    juxtaposed: its actual is per-building room solving, not a
+    single measured number. Returns (receipt dict, assumption
+    text).
+    """
+    metrics = result.metrics
+    # Spacing: metrics carries 0.0 as the no-pair sentinel;
+    # presenting that as a measured 0m gap would be a false
+    # actual, so no-pair reads as None with its own verdict.
+    spacing_declared = composition.min_building_spacing_m
+    spacing_actual = (metrics.min_actual_spacing_m
+                      if metrics.building_count >= 2 else None)
+    if (spacing_declared is not None
+            and composition.layout == "single_plot"):
+        spacing_verdict = "declared_not_applied_single_plot_named"
+    elif spacing_actual is None:
+        spacing_verdict = "no_building_pair_to_govern"
+    elif spacing_actual < spec.min_building_spacing_m - 1e-3:
+        spacing_verdict = "shortfall_named_in_degradations"
+    else:
+        spacing_verdict = "met"
+    spacing = {
+        "declared_m": spacing_declared,
+        "effective_m": spec.min_building_spacing_m,
+        "effective_basis": ("declared" if spacing_declared
+                            is not None else "solver_default"),
+        "actual_min_m": spacing_actual,
+        "verdict": spacing_verdict,
+    }
+    coverage_declared = composition.max_coverage_ratio
+    coverage = {
+        "declared_ratio": coverage_declared,
+        "effective_ratio": spec.max_coverage_ratio,
+        "effective_basis": ("declared" if coverage_declared
+                            is not None else "solver_default"),
+        "actual_ratio": metrics.coverage_ratio,
+        "verdict": ("exceeds_cap_named_in_degradations"
+                    if metrics.coverage_ratio
+                    > spec.max_coverage_ratio else "within_cap"),
+    }
+    principals = [s for s in result.buildings
+                  if s.role == "principal"]
+    others = [s for s in result.buildings
+              if s.role != "principal"]
+    principal_eave = (min(s.eave_height_m for s in principals)
+                      if principals else None)
+    max_other_eave = (max(s.eave_height_m for s in others)
+                      if others else None)
+    actual_lead = (round(principal_eave - max_other_eave, 3)
+                   if principal_eave is not None
+                   and max_other_eave is not None else None)
+    gradient = composition.skyline_gradient
+    lead_declared = composition.principal_lead_m
+    if gradient is None:
+        skyline_verdict = "not_declared_no_check_ran"
+    elif gradient is False:
+        skyline_verdict = "declared_equal_eaves_no_check_ran"
+    elif composition.layout == "single_plot":
+        skyline_verdict = "declared_not_applied_single_plot_named"
+    elif composition.layout == "street_block":
+        skyline_verdict = "declared_not_applied_street_block_named"
+    elif principal_eave is None:
+        skyline_verdict = "no_principal_named_in_degradations"
+    elif max_other_eave is None:
+        skyline_verdict = "no_secondary_building_to_lead"
+    elif actual_lead < spec.principal_lead_m - 1e-3:
+        skyline_verdict = "lead_shortfall_named_in_degradations"
+    else:
+        skyline_verdict = "lead_met"
+    skyline = {
+        "declared_gradient": gradient,
+        "declared_lead_m": lead_declared,
+        "effective_lead_m": (spec.principal_lead_m
+                             if gradient is True else None),
+        "effective_lead_basis": (
+            None if gradient is not True else
+            "declared" if lead_declared is not None
+            else "solver_default"),
+        "principal_eave_m": principal_eave,
+        "max_other_eave_m": max_other_eave,
+        "actual_lead_m": actual_lead,
+        "verdict": skyline_verdict,
+    }
+    receipt = {
+        "schema": "parti-masterplan-declared-vs-actual-v1",
+        "basis": ("declared values are the LLM composition's; "
+                  "effective values add the solver default "
+                  "where undeclared (basis per channel); "
+                  "actuals are solve_masterplan measurements, "
+                  "verdicts mirror its checks -- a shortfall "
+                  "verdict names the degradation carrying the "
+                  "detail, this receipt adds no second "
+                  "judgement; interior_fitout not juxtaposed "
+                  "(per-building room solving, no single "
+                  "measured actual)"),
+        "spacing": spacing,
+        "coverage": coverage,
+        "skyline": skyline,
+    }
+    def _num(value, unit=""):
+        return "n/a" if value is None else f"{value:g}{unit}"
+    text = (
+        "masterplan declared vs actual: spacing declared "
+        f"{_num(spacing_declared, 'm')} (effective "
+        f"{spec.min_building_spacing_m:g}m "
+        f"{spacing['effective_basis']}) vs actual min "
+        f"{_num(spacing_actual, 'm')} [{spacing_verdict}]; "
+        "coverage declared "
+        f"{_num(coverage_declared)} (effective cap "
+        f"{spec.max_coverage_ratio:g} "
+        f"{coverage['effective_basis']}) vs actual "
+        f"{metrics.coverage_ratio:g} [{coverage['verdict']}]; "
+        "skyline gradient "
+        f"{'not declared' if gradient is None else 'declared ' + str(gradient).lower()} "
+        f"lead declared {_num(lead_declared, 'm')} vs actual "
+        f"lead {_num(actual_lead, 'm')} (principal eave "
+        f"{_num(principal_eave, 'm')}, max other eave "
+        f"{_num(max_other_eave, 'm')}) [{skyline_verdict}]; "
+        "structured receipt in decision."
+        "masterplan_declared_vs_actual")
+    return receipt, text

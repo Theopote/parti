@@ -36,6 +36,7 @@ from .llm import (LlmConfigError, LlmTransportError, ProgramParseError,
 from .masterplan import (MASTERPLAN_LAYOUTS, MasterplanSpec, solve_masterplan)
 from .masterplan_llm import (bespoke_building_brief,
                              composition_to_spec,
+                             declared_vs_actual_receipt,
                              masterplan_style_catalogue,
                              translate_masterplan_description)
 from .session_state import (MAX_SNAPSHOTS, SESSION_STATE_SCHEMA,
@@ -2902,6 +2903,14 @@ class ArchitectSession(DesignStagesMixin):
             "building program -- bespoke or template -- keeps "
             "its own floor cap)")
         mp = solve_masterplan(spec, seed=brief.seed)
+        if composition is not None:
+            # Increment 231: close the declaration loop --
+            # declared spacing/coverage/skyline beside the
+            # solver's measured actuals in one receipt.
+            _dva_receipt, _dva_text = declared_vs_actual_receipt(
+                composition, spec, mp)
+            decision.masterplan_declared_vs_actual = _dva_receipt
+            decision.assumptions.append(_dva_text)
         scene = compile_masterplan_hybrid(
             mp,
             external_asset_mapping=brief.external_asset_mapping)

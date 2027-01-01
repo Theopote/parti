@@ -109,6 +109,18 @@
   边界：全栋统一开关、不能逐栋声明室内深度；声明不进
   eval/推敲链分列。
 
+- 声明 vs 实际回执（增量 231）：LLM composition 求解后，
+  `decision.masterplan_declared_vs_actual` 与 assumptions
+  并列间距/覆盖率/天际线三通道的声明值（省略 null）、
+  生效值与依据（declared/solver_default）、求解实测实际
+  与判定（判定口径镜像求解器检查，短缺指向具名
+  degradation 不另判）；single_plot/street_block 等声明
+  管不到的通道保留未应用判定，未声明/声明等高记
+  no_check_ran 且实际领先量仍可见，单栋间距实际记 null
+  不冒充 0m。固定 composition 无声明者、回执为 null。
+  边界：interior_fitout 不并列（逐栋房间求解无单一实际）；
+  回执不进 eval/推敲链分列。
+
 ## 诚实边界
 - ~~总图 prompt 未供给场地策略与迭代上下文~~ 增量 136 已供给：
   与单体同口径派生/裁剪/回执（`site_strategy_prompt` /

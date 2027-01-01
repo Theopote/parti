@@ -24,7 +24,8 @@ from parti.examples import house
 from parti.masterplan_llm import (
     MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN, MasterplanParseError,
     bespoke_building_brief, build_masterplan_messages,
-    composition_to_spec, masterplan_style_catalogue,
+    composition_to_spec, declared_vs_actual_receipt,
+    masterplan_style_catalogue,
     parse_masterplan_json,
     translate_masterplan_description)
 
@@ -1230,6 +1231,150 @@ class InteriorFitoutChannelTests(unittest.TestCase):
         self.assertIn('"interior_fitout"', system)
         self.assertIn("recorded as not declared", system)
         self.assertIn("unenforced", system)
+
+
+class DeclaredVsActualTests(unittest.TestCase):
+    """Increment 231: declared-vs-actual receipt.
+
+    Increments 227/228 declarations were named in the receipt
+    but measured actuals lived only in metrics/degradations;
+    closing the loop meant reading three places. The receipt
+    juxtaposes declared (or solver default, basis named) with
+    actual per channel, verdicts mirroring the solver checks.
+    """
+
+    def _street(self, **extra):
+        data = {
+            "layout": "street_block",
+            "rationale": "dense street wall",
+            "buildings": [
+                {"name": name, "typology": "bar",
+                 "style_id": "neo_chinese",
+                 "program_template": "cafe",
+                 "rationale": "frontage"}
+                for name in ("A", "B")],
+        }
+        data.update(extra)
+        return data
+
+    def _receipt(self, data, width=60.0, depth=42.0):
+        comp = parse_masterplan_json(json.dumps(data))
+        spec, _degs = composition_to_spec(
+            comp, width, depth, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        return declared_vs_actual_receipt(comp, spec, result)
+
+    def test_declared_spacing_met_coverage_exceeds_named(self):
+        receipt, text = self._receipt(self._street(
+            min_building_spacing_m=10, max_coverage_ratio=0.3))
+        spacing = receipt["spacing"]
+        self.assertEqual(spacing["declared_m"], 10.0)
+        self.assertEqual(spacing["effective_basis"], "declared")
+        self.assertEqual(spacing["actual_min_m"], 10.0)
+        self.assertEqual(spacing["verdict"], "met")
+        coverage = receipt["coverage"]
+        self.assertEqual(coverage["declared_ratio"], 0.3)
+        self.assertGreater(coverage["actual_ratio"], 0.3)
+        self.assertEqual(
+            coverage["verdict"],
+            "exceeds_cap_named_in_degradations")
+        self.assertIn("spacing declared 10m", text)
+        self.assertIn("vs actual min 10m [met]", text)
+
+    def test_omitted_channels_show_default_basis(self):
+        receipt, text = self._receipt(self._street())
+        self.assertIsNone(receipt["spacing"]["declared_m"])
+        self.assertEqual(receipt["spacing"]["effective_m"], 4.0)
+        self.assertEqual(
+            receipt["spacing"]["effective_basis"],
+            "solver_default")
+        self.assertEqual(
+            receipt["coverage"]["effective_ratio"], 0.55)
+        self.assertEqual(
+            receipt["skyline"]["verdict"],
+            "not_declared_no_check_ran")
+        self.assertIn("skyline gradient not declared", text)
+
+    def test_courtyard_skyline_lead_and_spacing_shortfall(self):
+        data = dict(_GOOD)
+        data["skyline_gradient"] = True
+        receipt, _text = self._receipt(data, 60.0, 50.0)
+        skyline = receipt["skyline"]
+        self.assertIs(skyline["declared_gradient"], True)
+        self.assertIsNone(skyline["declared_lead_m"])
+        self.assertEqual(skyline["effective_lead_m"], 1.5)
+        self.assertEqual(
+            skyline["effective_lead_basis"], "solver_default")
+        self.assertEqual(skyline["actual_lead_m"], 3.0)
+        self.assertEqual(skyline["verdict"], "lead_met")
+        # Hillside anchors do not widen for a declared gap:
+        # the shortfall verdict mirrors the solver naming.
+        hill = {
+            "layout": "hillside_cluster", "rationale": "rows",
+            "buildings": [
+                {"name": name, "typology": "bar",
+                 "style_id": "neo_chinese",
+                 "program_template": "cafe",
+                 "rationale": "contour row"}
+                for name in ("A", "B", "C", "D")],
+            "min_building_spacing_m": 15}
+        receipt, _text = self._receipt(hill, 60.0, 50.0)
+        spacing = receipt["spacing"]
+        self.assertEqual(spacing["actual_min_m"], 12.8)
+        self.assertEqual(
+            spacing["verdict"],
+            "shortfall_named_in_degradations")
+
+    def test_not_applied_channels_keep_their_verdict(self):
+        receipt, _text = self._receipt(self._street(
+            skyline_gradient=True, principal_lead_m=2.5))
+        self.assertEqual(
+            receipt["skyline"]["verdict"],
+            "declared_not_applied_street_block_named")
+        self.assertEqual(
+            receipt["skyline"]["effective_lead_basis"],
+            "declared")
+        data = self._street(min_building_spacing_m=9)
+        data["layout"] = "single_plot"
+        data["buildings"] = data["buildings"][:1]
+        receipt, _text = self._receipt(data, 40.0, 36.0)
+        self.assertEqual(
+            receipt["spacing"]["verdict"],
+            "declared_not_applied_single_plot_named")
+        # No pair: the 0.0 metrics sentinel is not a measured
+        # 0m gap and must not present as an actual.
+        self.assertIsNone(receipt["spacing"]["actual_min_m"])
+
+    def test_receipt_on_decision_fixed_composition_none(self):
+        data = dict(_GOOD)
+        data["max_coverage_ratio"] = 0.3
+        comp = parse_masterplan_json(json.dumps(data))
+        with mock.patch.object(
+                agent, "translate_masterplan_description",
+                return_value=comp), \
+                mock.patch.object(
+                    agent, "translate_description",
+                    return_value=(house(), [])):
+            r = ArchitectSession("mp-dva").design(DesignBrief(
+                prompt="新中式建筑群", use_llm=True,
+                site_width_m=48.0, site_depth_m=42.0))
+        receipt = r.decision.masterplan_declared_vs_actual
+        self.assertEqual(
+            receipt["schema"],
+            "parti-masterplan-declared-vs-actual-v1")
+        self.assertEqual(
+            receipt["coverage"]["declared_ratio"], 0.3)
+        self.assertTrue(any(
+            a.startswith("masterplan declared vs actual:")
+            for a in r.decision.assumptions))
+        # Fixed composition has no declarer: receipt stays
+        # None rather than juxtaposing defaults with actuals.
+        r2 = ArchitectSession("mp-dva-fixed").design(
+            DesignBrief(prompt="建筑群", use_llm=False,
+                        is_masterplan=True,
+                        site_width_m=48.0, site_depth_m=42.0))
+        self.assertIsNone(
+            r2.decision.masterplan_declared_vs_actual)
 
 
 if __name__ == "__main__":

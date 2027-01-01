@@ -121,6 +121,13 @@ class PartiDecision:
     # (1 composition + 1 per building attempted). None when no
     # LLM composition ran.
     masterplan_building_programs: Optional[dict] = None
+    # Increment 231: declared-vs-actual receipt for an LLM
+    # composition -- spacing/coverage/skyline declarations (or
+    # solver defaults, basis named) beside solve_masterplan's
+    # measured actuals with verdicts mirroring its checks.
+    # None when no LLM composition ran (fixed composition has
+    # no declarer to juxtapose).
+    masterplan_declared_vs_actual: Optional[dict] = None
     # Increment 177: receipt for the style catalogue put in
     # the LLM composition prompt (compact culture-gene index
     # per style, index only -- see masterplan_llm). None when
@@ -378,7 +385,8 @@ _DECISION_OPT_DICT_FIELDS = (
     "gene_audit", "proposal_context", "candidate_comparison",
     "candidate_comparison_source", "site_strategies",
     "gene_selection", "masterplan_composition",
-    "masterplan_building_programs", "masterplan_style_catalogue",
+    "masterplan_building_programs",
+    "masterplan_declared_vs_actual", "masterplan_style_catalogue",
     "masterplan_typology_catalogue", "site_strategy_prompt",
     "iteration_context_prompt", "conflict_disposition",
     "site_strategy_disposition", "partial_focus_disposition",
