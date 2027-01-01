@@ -41,7 +41,13 @@ the status. Increment 112 (candidate y) adds the
 seven-face ``evidence_coverage`` summary: per-report
 face statuses side by side with per-face counts, never
 merged into a score or ranking, never rewriting the
-status and crediting no deepening.
+status and crediting no deepening. Increment 226 adds
+the eighth face: explicit ``stair_core_anchor`` /
+``stair_core_width_m`` / ``stair_core_depth_m``
+statements checked against the output program's
+declared ``stair_core`` (increment 225's channel); an
+omitted core mismatches any citation, so the solver's
+defaulted east strip never impersonates a declaration.
 
 Candidate p of the AI-architect reasoning line. Increment 101
 found 68 of 87 partial genes have no compiled-scene emission
@@ -71,6 +77,7 @@ from parti.gene_expression import (
     program_evidence_daylight_check,
     program_evidence_entrance_edge_check,
     program_evidence_site_check,
+    program_evidence_stair_core_check,
     program_evidence_floor_check,
     program_evidence_room_check)
 from parti.llm import (GeneDeepeningReport, ProgramParseError,
@@ -1396,18 +1403,22 @@ class TestEvidenceSiteCheck(unittest.TestCase):
 
 
 class TestEvidenceCoverageSummary(unittest.TestCase):
-    # Increment 112 (candidate y): seven faces side by side.
+    # Increment 112 (candidate y): faces side by side;
+    # increment 226 adds the eighth (stair_core).
     ROOMS = ["living", "kitchen", "bath"]
     TRUE_EVIDENCE = (
         "room:living adjacent(room:living,room:kitchen) "
         "daylight(room:living)=true area(room:living)=28 "
         "floor(room:living)=0 entrance_edge=south "
-        "site_width_m=12 site_floors=1 hall")
+        "site_width_m=12 site_floors=1 "
+        "stair_core_anchor=east stair_core_width_m=2.4 "
+        "hall")
     FALSE_EVIDENCE = (
         "room:sky_garden adjacent(room:living,room:bath) "
         "daylight(room:bath)=true area(room:bath)=12 "
         "floor(room:bath)=1 entrance_edge=north "
-        "site_width_m=15 site_floors=3 gallery")
+        "site_width_m=15 site_floors=3 "
+        "stair_core_anchor=west gallery")
 
     def _receipt(self):
         def rep(gid, evidence):
@@ -1436,14 +1447,18 @@ class TestEvidenceCoverageSummary(unittest.TestCase):
                             "bath": 0},
             program_entrance_edge="south",
             program_site={"width_m": 12.0, "depth_m": 10.0,
-                          "max_floors": 1})
+                          "max_floors": 1},
+            program_stair_core={"anchor": "east",
+                                "width_m": 2.4,
+                                "depth_m": 5.4})
 
-    def test_seven_faces_side_by_side_no_merged_score(self):
+    def test_eight_faces_side_by_side_no_merged_score(self):
         receipt = self._receipt()
         coverage = receipt["evidence_coverage"]
         self.assertEqual(coverage["faces"], [
             "room", "adjacency", "daylight", "area",
-            "floor", "entrance_edge", "site"])
+            "floor", "entrance_edge", "site",
+            "stair_core"])
         per = {r["gene_id"]: r
                for r in coverage["per_report"]}
         self.assertEqual(per["roof_hierarchy"]["faces"], {
@@ -1456,7 +1471,8 @@ class TestEvidenceCoverageSummary(unittest.TestCase):
             "floor": "mismatched_floor_cited",
             "entrance_edge":
                 "mismatched_entrance_edge_cited",
-            "site": "mismatched_site_cited"})
+            "site": "mismatched_site_cited",
+            "stair_core": "mismatched_stair_core_cited"})
         self.assertEqual(per["axis_courtyard"]["faces"], {
             "room": "no_room_citation",
             "adjacency": "no_adjacency_citation",
@@ -1464,7 +1480,8 @@ class TestEvidenceCoverageSummary(unittest.TestCase):
             "area": "no_area_citation",
             "floor": "no_floor_citation",
             "entrance_edge": "no_entrance_edge_citation",
-            "site": "no_site_citation"})
+            "site": "no_site_citation",
+            "stair_core": "no_stair_core_citation"})
         # Per-face counts agree with the receipt's own
         # per-face counters, face by face.
         for face, key in (
@@ -1477,7 +1494,9 @@ class TestEvidenceCoverageSummary(unittest.TestCase):
                 ("floor", "evidence_floor_check_counts"),
                 ("entrance_edge",
                  "evidence_entrance_edge_check_counts"),
-                ("site", "evidence_site_check_counts")):
+                ("site", "evidence_site_check_counts"),
+                ("stair_core",
+                 "evidence_stair_core_check_counts")):
             self.assertEqual(coverage["face_counts"][face],
                              receipt[key], face)
             self.assertEqual(
@@ -1523,3 +1542,141 @@ class TestEvidenceCoverageSummary(unittest.TestCase):
             n == 0 for counts in
             empty["face_counts"].values()
             for n in counts.values()))
+
+
+class TestEvidenceStairCoreCheck(unittest.TestCase):
+    # Increment 226: eighth evidence face for the stair_core
+    # channel increment 225 added to the LLM contract.
+    CORE = {"anchor": "east", "width_m": 2.4, "depth_m": 5.4}
+
+    def test_check_verified_mismatched_absent_unavailable(self):
+        verified = program_evidence_stair_core_check(
+            "stair_core_anchor=east stair_core_width_m=2.4 "
+            "stair_core_depth_m=5.41 core by the hall",
+            self.CORE)
+        self.assertEqual(verified["status"], "verified")
+        mismatched = program_evidence_stair_core_check(
+            "stair_core_anchor=west stair_core_width_m=3.0",
+            self.CORE)
+        self.assertEqual(mismatched["status"],
+                         "mismatched_stair_core_cited")
+        self.assertEqual(mismatched["mismatched_statements"], [
+            {"field": "stair_core_anchor", "value": "west",
+             "declared_anchor": "east"},
+            {"field": "stair_core_width_m", "value": 3.0,
+             "declared_value_m": 2.4, "tolerance_m": 0.05}])
+        # The honesty case: an omitted core defaults to the
+        # east strip in the solver, but citing that strip
+        # must mismatch -- it was never declared.
+        absent = program_evidence_stair_core_check(
+            "stair_core_anchor=east", "absent")
+        self.assertEqual(absent["status"],
+                         "mismatched_stair_core_cited")
+        self.assertEqual(absent["mismatched_statements"], [
+            {"field": "stair_core_anchor", "value": "east",
+             "declared_stair_core": "absent"}])
+        # No statement is counted, not failed; prefixed or
+        # uppercase forms are not statements.
+        for evidence in ("entrance_edge=south big hall",
+                         "my_stair_core_anchor=east",
+                         "stair_core_anchor=East",
+                         "stair_core=east"):
+            self.assertEqual(
+                program_evidence_stair_core_check(
+                    evidence, self.CORE)["status"],
+                "no_stair_core_citation", evidence)
+        self.assertEqual(
+            program_evidence_stair_core_check(
+                "stair_core_anchor=east", None)["status"],
+            "program_unavailable")
+
+    def test_receipt_counts_and_malformed_refused(self):
+        def rep(gid, evidence):
+            return GeneDeepeningReport(
+                gene_id=gid, deepening="deepened",
+                program_evidence=evidence)
+        receipt = gene_deepening_self_report_receipt(
+            "neo_chinese",
+            [rep("roof_hierarchy",
+                 "room:living stair_core_anchor=east hall"),
+             rep("corridor_gallery",
+                 "room:living stair_core_anchor=west "
+                 "gallery"),
+             rep("axis_courtyard", "room:living axis")],
+            consulted=True, basis="test",
+            supplied_partial_ids=["roof_hierarchy",
+                                  "corridor_gallery",
+                                  "axis_courtyard"],
+            program_room_ids=["living"],
+            program_stair_core=self.CORE)
+        self.assertEqual(
+            receipt["evidence_stair_core_check_counts"], {
+                "verified": 1,
+                "mismatched_stair_core_cited": 1,
+                "no_stair_core_citation": 1,
+                "program_unavailable": 0})
+        self.assertEqual(receipt["program_stair_core"],
+                         self.CORE)
+        self.assertIn("verified stair-core statement proves",
+                      receipt["note"])
+        for bad in ({"anchor": "east", "width_m": 2.4},
+                    {**self.CORE, "height_m": 3.0},
+                    {**self.CORE, "anchor": "north"},
+                    {**self.CORE, "width_m": True},
+                    {**self.CORE, "depth_m": 0},
+                    "east"):
+            with self.assertRaises(ValueError):
+                gene_deepening_self_report_receipt(
+                    "neo_chinese", [], consulted=True,
+                    basis="test", program_stair_core=bad)
+
+    def test_fake_provider_absent_core_citation_named(self):
+        # Fake provider (house program declares no
+        # stair_core): a claim citing the east strip the
+        # solver would default to keeps self_reported but
+        # gains a named degradation; a claim citing no
+        # core fact is not degraded on this face.
+        session = ArchitectSession()
+        translation = ProgramTranslation(
+            program=house(), capability_gaps=[],
+            gene_deepening_reports=(
+                GeneDeepeningReport(
+                    gene_id="roof_hierarchy",
+                    deepening="core anchors the hall",
+                    program_evidence=(
+                        "stair_core_anchor=east hall")),
+                GeneDeepeningReport(
+                    gene_id="corridor_gallery",
+                    deepening="gallery around court",
+                    program_evidence="room:living gallery")))
+        with mock.patch.object(
+                agent, "translate_description",
+                return_value=translation):
+            result = session.design(DesignBrief(
+                prompt="中式合院住宅", use_llm=True))
+        receipt = result.decision.gene_deepening_self_report
+        self.assertEqual(receipt["program_stair_core"],
+                         "absent")
+        checks = {r["gene_id"]:
+                  r["evidence_stair_core_check"]
+                  for r in receipt["reports"]}
+        self.assertEqual(
+            checks["roof_hierarchy"]["status"],
+            "mismatched_stair_core_cited")
+        self.assertEqual(
+            checks["corridor_gallery"]["status"],
+            "no_stair_core_citation")
+        self.assertEqual(receipt["counts"]["self_reported"], 2)
+        self.assertTrue(any(
+            "roof_hierarchy" in d.detail
+            and "mismatched_stair_core_cited" in d.detail
+            for d in result.degradations))
+        self.assertFalse(any(
+            "corridor_gallery" in d.detail
+            and "stair core" in d.detail
+            for d in result.degradations))
+        self.assertTrue(any(
+            "evidence stair core statements checked "
+            "separately" in a
+            and "eight faces" in a
+            for a in result.decision.assumptions))

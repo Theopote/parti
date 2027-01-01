@@ -169,6 +169,7 @@ from .gene_expression import (EVIDENCE_ADJACENCY_CHECK_STATUSES,
                               EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES,
                               EVIDENCE_FLOOR_CHECK_STATUSES,
                               EVIDENCE_SITE_CHECK_STATUSES,
+                              EVIDENCE_STAIR_CORE_CHECK_STATUSES,
                               EVIDENCE_ROOM_CHECK_STATUSES,
                               SCENE_DIFF_STATUSES,
                               gene_deepening_self_report_receipt,
@@ -1523,7 +1524,8 @@ def _self_report_eval_fields(d) -> dict:
     verified statement proves the declarations match (not
     solved site fit or storey use), and no_site_citation
     is counted, never treated as a failed claim.
-    Increment 112: the seven-face ``evidence_coverage``
+    Increment 112: the evidence-face ``evidence_coverage``
+    (eight faces since increment 226)
     summary is recomputed from the recorded per-report
     face statuses and compared verbatim; it is listed
     side by side per face, never merged into a score.
@@ -1595,7 +1597,9 @@ def _self_report_eval_fields(d) -> dict:
                     "program_floors"),
                 program_entrance_edge=recorded.get(
                     "program_entrance_edge"),
-                program_site=recorded.get("program_site"))
+                program_site=recorded.get("program_site"),
+                program_stair_core=recorded.get(
+                    "program_stair_core"))
         except ValueError as exc:
             recomputed = None
             mismatches.append(
@@ -1747,8 +1751,25 @@ def _self_report_eval_fields(d) -> dict:
                     mismatches.append(
                         "self_report_evidence_site_"
                         f"check_mismatch:{r.get('gene_id')}")
+            if (recorded.get(
+                    "evidence_stair_core_check_counts")
+                    != recomputed[
+                        "evidence_stair_core_check_counts"]):
+                mismatches.append(
+                    "self_report_evidence_stair_core_check_"
+                    "counts_mismatch")
+            expected_stair_checks = {
+                r["gene_id"]: r["evidence_stair_core_check"]
+                for r in recomputed["reports"]}
+            for r in report_rows:
+                if expected_stair_checks.get(
+                        r.get("gene_id")) != (
+                        r.get("evidence_stair_core_check")):
+                    mismatches.append(
+                        "self_report_evidence_stair_core_"
+                        f"check_mismatch:{r.get('gene_id')}")
             # Increment 112: coverage summary recomputed
-            # from the recorded per-report seven face
+            # from the recorded per-report face
             # statuses (not from the recorded summary), so
             # a tampered summary is named even when every
             # individual face check is untouched.
@@ -2029,7 +2050,43 @@ def _self_report_eval_fields(d) -> dict:
             if (r.get("evidence_site_check")
                 or {}).get("status")
             == "no_site_citation"],
-        # Increment 112 seven-face coverage, side by side:
+        # Increment 226 evidence stair-core-statement
+        # check, separate from every count above: verified
+        # means the stated anchor/width/depth match the
+        # declared stair_core (an omitted core mismatches
+        # any citation), nothing more.
+        "self_report_evidence_stair_core_check_counts": {
+            status: ((recorded or {}).get(
+                "evidence_stair_core_check_counts")
+                or {}).get(status, 0)
+            for status in
+            EVIDENCE_STAIR_CORE_CHECK_STATUSES},
+        "self_report_evidence_stair_core_verified_"
+        "gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_stair_core_check")
+                or {}).get("status") == "verified"],
+        "self_report_evidence_stair_core_mismatched_"
+        "gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_stair_core_check")
+                or {}).get("status")
+            == "mismatched_stair_core_cited"],
+        "self_report_evidence_stair_core_mismatched_"
+        "statements": [
+            statement for r in report_rows
+            for statement in (
+                (r.get("evidence_stair_core_check")
+                 or {}).get("mismatched_statements")
+                or [])],
+        "self_report_evidence_no_stair_core_citation_"
+        "gene_ids": [
+            r["gene_id"] for r in report_rows
+            if (r.get("evidence_stair_core_check")
+                or {}).get("status")
+            == "no_stair_core_citation"],
+        # Increment 112 face coverage, side by side
+        # (eight faces since increment 226):
         # per-report face statuses verbatim and per-face
         # counts, never merged into a score or ranking.
         "self_report_evidence_coverage_per_report": (
@@ -3499,6 +3556,21 @@ def run_eval(mode: str = "rule", cases=None,
                     for statement in
                     c["dimensions"]["gene_expression"]
                     ["self_report_evidence_site_"
+                     "mismatched_statements"]],
+                "self_report_evidence_stair_core_"
+                "check_counts": {
+                    status: sum(
+                        c["dimensions"]["gene_expression"]
+                        ["self_report_evidence_stair_core_"
+                         "check_counts"][status] for c in ok)
+                    for status in
+                    EVIDENCE_STAIR_CORE_CHECK_STATUSES},
+                "self_report_evidence_stair_core_"
+                "mismatched_statements": [
+                    statement for c in ok
+                    for statement in
+                    c["dimensions"]["gene_expression"]
+                    ["self_report_evidence_stair_core_"
                      "mismatched_statements"]],
                 # Increment 112: coverage face counts summed
                 # per face, still never merged across faces.

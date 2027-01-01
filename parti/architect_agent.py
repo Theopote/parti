@@ -965,7 +965,8 @@ class ArchitectSession(DesignStagesMixin):
             _llm_program_room_ids, _llm_program_adjacencies,
             _llm_program_daylight, _llm_program_areas,
             _llm_program_floors, _llm_program_entrance_edge,
-            _llm_program_site) -> DesignResult:
+            _llm_program_site,
+            _llm_program_stair_core) -> DesignResult:
         """Design pipeline stage: critique, audit, snapshot.
 
         Increment 187 (architecture queue P1-2, third step):
@@ -1095,6 +1096,9 @@ class ArchitectSession(DesignStagesMixin):
                     if _llm_consulted else None),
                 program_site=(
                     _llm_program_site
+                    if _llm_consulted else None),
+                program_stair_core=(
+                    _llm_program_stair_core
                     if _llm_consulted else None),
                 composition_layout=(
                     _llm_composition_layout
@@ -1328,6 +1332,34 @@ class ArchitectSession(DesignStagesMixin):
                     f"{_site.get('mismatched_statements')}); "
                     f"claim recorded as self_reported, "
                     f"site evidence not verified"))
+            # Increment 226: a credited claim stating a
+            # stair core anchor/width/depth the output
+            # program does not declare -- including any
+            # core fact when stair_core was omitted, where
+            # the solver's defaulted east strip is not a
+            # declaration -- or citing one while no
+            # program could be named, is named the same
+            # way. no_stair_core_citation is NOT degraded:
+            # evidence may rest on the other faces instead.
+            _stair = _row.get(
+                "evidence_stair_core_check") or {}
+            if (_row["status"] == "self_reported"
+                    and _stair.get("status") in (
+                        "mismatched_stair_core_cited",
+                        "program_unavailable")):
+                degs.append(Degradation(
+                    "capability_gap", "gene_self_report_evidence",
+                    f"gene deepening self-report for "
+                    f"{_row['gene_id']!r} evidence stair "
+                    f"core check {_stair['status']}: cited "
+                    f"statements "
+                    f"{_stair.get('cited_statements')} against "
+                    f"output program declared stair_core "
+                    f"{_sr.get('program_stair_core')} "
+                    f"(mismatched "
+                    f"{_stair.get('mismatched_statements')}); "
+                    f"claim recorded as self_reported, "
+                    f"stair core evidence not verified"))
         for _row in _sr["reports"]:
             _comp = _row.get("evidence_composition_check") or {}
             if (_row["status"] == "self_reported"
@@ -1399,9 +1431,17 @@ class ArchitectSession(DesignStagesMixin):
                 f"a verified statement proving only the "
                 f"site width/depth declarations within the "
                 f"predeclared tolerance and max_floors "
-                f"exactly, crediting no "
+                f"exactly; evidence stair core statements "
+                f"checked separately: "
+                f"{_sr['evidence_stair_core_check_counts']}, "
+                f"a verified statement proving only the "
+                f"declared stair_core anchor exactly and "
+                f"width/depth within the predeclared "
+                f"tolerance (an omitted core mismatches any "
+                f"citation; the solver's defaulted strip is "
+                f"not a declaration), crediting no "
                 f"deepening; evidence_coverage lists the "
-                f"seven faces side by side per report and "
+                f"eight faces side by side per report and "
                 f"merges none of them"
                 + (f"; composition evidence citations checked "
                    f"separately: "
@@ -1550,6 +1590,7 @@ class ArchitectSession(DesignStagesMixin):
         _llm_program_floors = None
         _llm_program_entrance_edge = None
         _llm_program_site = None
+        _llm_program_stair_core = None
         _site_prompt_entries = None
 
         prog: Optional[Program] = None
@@ -1967,6 +2008,18 @@ class ArchitectSession(DesignStagesMixin):
                     "depth_m": llm_prog.site.depth_m,
                     "max_floors":
                         llm_prog.site.max_floors}
+                # Increment 226: declared stair core, or
+                # "absent" when the model omitted it -- a
+                # citation against the solver's defaulted
+                # strip must mismatch, not verify.
+                _llm_program_stair_core = (
+                    {"anchor": llm_prog.stair_core.anchor,
+                     "width_m":
+                         llm_prog.stair_core.width_m,
+                     "depth_m":
+                         llm_prog.stair_core.depth_m}
+                    if llm_prog.stair_core is not None
+                    else "absent")
                 decision.source = "llm_planner"
                 _llm_consulted = True
                 _llm_gap_texts = [
@@ -2096,6 +2149,8 @@ class ArchitectSession(DesignStagesMixin):
             "_llm_program_entrance_edge":
                 _llm_program_entrance_edge,
             "_llm_program_site": _llm_program_site,
+            "_llm_program_stair_core":
+                _llm_program_stair_core,
             "_site_prompt_entries": _site_prompt_entries,
         }
 
@@ -2500,7 +2555,16 @@ class ArchitectSession(DesignStagesMixin):
                                 "width_m": prog.site.width_m,
                                 "depth_m": prog.site.depth_m,
                                 "max_floors":
-                                    prog.site.max_floors}))
+                                    prog.site.max_floors},
+                            program_stair_core=(
+                                {"anchor":
+                                     prog.stair_core.anchor,
+                                 "width_m":
+                                     prog.stair_core.width_m,
+                                 "depth_m":
+                                     prog.stair_core.depth_m}
+                                if prog.stair_core
+                                is not None else "absent")))
                     _gene_rows = []
                     for _row in _gene_receipt["reports"]:
                         _status = _row["status"]
@@ -2874,6 +2938,10 @@ class ArchitectSession(DesignStagesMixin):
         # width/depth/max_floors, for the evidence
         # site-value check.
         _llm_program_site = None
+        # Increment 226: that program's declared stair
+        # core (or "absent"), for the evidence stair-core
+        # check.
+        _llm_program_stair_core = None
         # Increment 99: entries actually supplied to the LLM
         # (pre-LLM derivation); None when no site_context was
         # supplied to an attempted LLM call.
@@ -2919,6 +2987,8 @@ class ArchitectSession(DesignStagesMixin):
             _llm_program_entrance_edge = _single[
                 "_llm_program_entrance_edge"]
             _llm_program_site = _single["_llm_program_site"]
+            _llm_program_stair_core = _single[
+                "_llm_program_stair_core"]
             _site_prompt_entries = _single["_site_prompt_entries"]
 
         # Pipeline stage (increment 186): disposition receipts.
@@ -2939,7 +3009,7 @@ class ArchitectSession(DesignStagesMixin):
             _llm_program_room_ids, _llm_program_adjacencies,
             _llm_program_daylight, _llm_program_areas,
             _llm_program_floors, _llm_program_entrance_edge,
-            _llm_program_site)
+            _llm_program_site, _llm_program_stair_core)
 
     @_serialized_by_instance_lock
     def design_candidates(self, brief: DesignBrief, count: int = 3,

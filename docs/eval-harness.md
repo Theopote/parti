@@ -441,3 +441,10 @@ partial，LLM 是否按语法陈述待 BYOK key 真跑。
 探针真证据报告七面全 verified、假证据报告七面全
 不符/未知，各面 verified 计数均为 1。边界同上：
 汇总不改写分类、不记深化之功。
+
+增量 226：证据补第八面 stair_core，gene_expression
+维度另消费 `self_report_evidence_stair_core_check_counts`
+与不符陈述（逐例+汇总），覆盖汇总为八面；harness
+以记录的 `program_stair_core`（含 `"absent"`）重算
+逐报告核对，只篡改计数或单行也具名。边界同上：
+只核声明一致性、不记深化之功。

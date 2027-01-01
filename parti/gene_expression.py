@@ -1251,8 +1251,191 @@ def _validated_program_site(program_site):
     return normalised
 
 
-# Increment 112: the seven evidence faces checked beside a
-# self-report (inc. 105-111), in receipt order. Each face
+_STAIR_CORE_ANCHOR_CITATION_RE = re.compile(
+    r"\bstair_core_anchor\s*=\s*(east|west)\b")
+_STAIR_CORE_DIMENSION_CITATION_RE = re.compile(
+    r"\b(stair_core_width_m|stair_core_depth_m)\s*=\s*"
+    r"(-?\d+(?:\.\d+)?)(?:\s*m\b)?")
+
+EVIDENCE_STAIR_CORE_CHECK_STATUSES = (
+    "verified", "mismatched_stair_core_cited",
+    "no_stair_core_citation", "program_unavailable")
+
+STAIR_CORE_ANCHORS = ("east", "west")
+
+# Predeclared tolerance (inc. 226), same shape as the site
+# check (inc. 111): a restated core width/depth verifies
+# when within max(0.05 m, 0.5% of declared). The anchor is
+# discrete, so it has no tolerance.
+STAIR_CORE_EVIDENCE_ABS_TOLERANCE_M = 0.05
+STAIR_CORE_EVIDENCE_REL_TOLERANCE = 0.005
+
+STAIR_CORE_FIELDS = ("stair_core_anchor",
+                     "stair_core_width_m",
+                     "stair_core_depth_m")
+
+
+def program_evidence_stair_core_check(
+        evidence: str, program_stair_core) -> dict:
+    """Cross-check stair-core statements in evidence (226).
+
+    Increment 225 gave the LLM contract a ``stair_core``
+    channel (anchor east/west, width/depth), so the planner
+    can now decide which side strip the vertical core takes
+    -- but the seven evidence faces (inc. 105-111) predate
+    that channel, so evidence could rest on a core anchor
+    or footprint the output program never declared, and
+    nobody checked it. Worse, an omitted ``stair_core`` is
+    not a chosen east core: the solver defaults a
+    multi-floor program to the east strip and names that
+    ``stair_core_defaulted``, so citing
+    ``stair_core_anchor=east`` against an omitted core
+    would impersonate a declaration the planner never
+    made. A core fact relied on is therefore stated
+    explicitly as ``stair_core_anchor=<east|west>``,
+    ``stair_core_width_m=<m>`` or
+    ``stair_core_depth_m=<m>`` (the LLM prompt now says
+    so) and checked against the declared
+    ``Program.stair_core`` of the program the planner
+    actually output. ``program_stair_core`` is the
+    declared core as ``{"anchor", "width_m", "depth_m"}``,
+    the string ``"absent"`` when the output program
+    declared no core (every cited statement then
+    mismatches, named ``declared_stair_core: "absent"``
+    -- the solver's defaulted strip never verifies a
+    citation), or None when the caller cannot name the
+    program (``program_unavailable``, never implied
+    verified). Anchor verifies exactly; width/depth
+    within the predeclared tolerance max(0.05 m, 0.5% of
+    declared). ``verified`` proves only those
+    declarations match -- not that the solved layout
+    places a usable stair there, and it credits no
+    deepening. Evidence making no stair-core statement is
+    ``no_stair_core_citation`` -- not a failure: evidence
+    may rest on rooms, adjacency, daylight, area, floor,
+    entrance edge or site instead, so this state is
+    counted but never degraded. Only the three
+    word-boundary field names count; a longer prefixed
+    name (``my_stair_core_anchor``) or an uppercase value
+    is not a statement and never impersonates one. The
+    check never rewrites the self-report classification.
+    """
+    cited, seen = [], set()
+    found = [(m.start(), "stair_core_anchor", m.group(1))
+             for m in _STAIR_CORE_ANCHOR_CITATION_RE.finditer(
+                 evidence or "")]
+    found += [(m.start(), m.group(1), float(m.group(2)))
+              for m in
+              _STAIR_CORE_DIMENSION_CITATION_RE.finditer(
+                  evidence or "")]
+    for _pos, field, value in sorted(found):
+        statement = {"field": field, "value": value}
+        key = (field, value)
+        if key not in seen:
+            seen.add(key)
+            cited.append(statement)
+    empty = {"cited_statements": [],
+             "verified_statements": [],
+             "mismatched_statements": [],
+             "tolerance": {
+                 "abs_m":
+                     STAIR_CORE_EVIDENCE_ABS_TOLERANCE_M,
+                 "rel":
+                     STAIR_CORE_EVIDENCE_REL_TOLERANCE}}
+    if not cited:
+        return {"status": "no_stair_core_citation", **empty}
+    if program_stair_core is None:
+        return {"status": "program_unavailable",
+                **empty, "cited_statements": cited}
+    verified, mismatched = [], []
+    for statement in cited:
+        if program_stair_core == "absent":
+            mismatched.append({
+                **statement,
+                "declared_stair_core": "absent"})
+            continue
+        if statement["field"] == "stair_core_anchor":
+            if statement["value"] == \
+                    program_stair_core["anchor"]:
+                verified.append(statement)
+            else:
+                mismatched.append({
+                    **statement,
+                    "declared_anchor":
+                        program_stair_core["anchor"]})
+            continue
+        declared = program_stair_core[
+            "width_m" if statement["field"]
+            == "stair_core_width_m" else "depth_m"]
+        tolerance = max(
+            STAIR_CORE_EVIDENCE_ABS_TOLERANCE_M,
+            STAIR_CORE_EVIDENCE_REL_TOLERANCE * declared)
+        if abs(statement["value"] - declared) <= (
+                tolerance + 1e-9):
+            verified.append(statement)
+        else:
+            mismatched.append({
+                **statement,
+                "declared_value_m": declared,
+                "tolerance_m": tolerance})
+    status = ("mismatched_stair_core_cited" if mismatched
+              else "verified")
+    return {"status": status, "cited_statements": cited,
+            "verified_statements": verified,
+            "mismatched_statements": mismatched,
+            "tolerance": empty["tolerance"]}
+
+
+def _validated_program_stair_core(program_stair_core):
+    """Normalise the declared stair core or refuse by name.
+
+    None (caller cannot name the program) and ``"absent"``
+    (the output program declared no core -- distinct from
+    unavailable, because a citation against an omitted
+    core must mismatch rather than read unverifiable)
+    pass through; a declared core must name exactly
+    anchor/width_m/depth_m with anchor east/west and
+    positive finite dimensions, mirroring the LLM
+    contract's ``stair_core`` shape (inc. 225).
+    """
+    if program_stair_core is None or \
+            program_stair_core == "absent":
+        return program_stair_core
+    if not isinstance(program_stair_core, dict):
+        raise ValueError(
+            f"program_stair_core must be a mapping with "
+            f"anchor, width_m and depth_m, 'absent' or "
+            f"None, got {program_stair_core!r}")
+    if set(program_stair_core) != {"anchor", "width_m",
+                                   "depth_m"}:
+        raise ValueError(
+            f"program_stair_core must name exactly anchor, "
+            f"width_m and depth_m, got "
+            f"{sorted(program_stair_core)}; refusing an "
+            f"ambiguous program")
+    anchor = program_stair_core["anchor"]
+    if anchor not in STAIR_CORE_ANCHORS:
+        raise ValueError(
+            f"program_stair_core['anchor'] must be one of "
+            f"{STAIR_CORE_ANCHORS}, got {anchor!r}")
+    normalised = {"anchor": anchor}
+    for key in ("width_m", "depth_m"):
+        value = program_stair_core[key]
+        if (isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or value != value
+                or value in (float("inf"), float("-inf"))
+                or value <= 0):
+            raise ValueError(
+                f"program_stair_core[{key!r}] must be a "
+                f"positive finite core dimension in "
+                f"metres, got {value!r}")
+        normalised[key] = float(value)
+    return normalised
+
+# Increment 112: the evidence faces checked beside a
+# self-report (inc. 105-111, eighth face inc. 226), in
+# receipt order. Each face
 # keeps its own status vocabulary; the coverage summary
 # below lists them side by side and never merges them.
 EVIDENCE_COMPOSITION_CHECK_STATUSES = (
@@ -1330,15 +1513,18 @@ EVIDENCE_COVERAGE_FACES = (
      EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES),
     ("site", "evidence_site_check",
      EVIDENCE_SITE_CHECK_STATUSES),
+    ("stair_core", "evidence_stair_core_check",
+     EVIDENCE_STAIR_CORE_CHECK_STATUSES),
 )
 
 
 def evidence_coverage_summary(report_rows) -> dict:
-    """Seven-face evidence coverage, side by side (inc. 112).
+    """Eight-face evidence coverage, side by side (112/226).
 
     Candidate y: increments 105-111 each check one face of a
     self-report's ``program_evidence`` and count it
-    separately; nothing yet shows the seven faces of one
+    separately (increment 226 adds the stair-core face);
+    nothing yet shows the faces of one
     report together. This summary does exactly that and no
     more: per report, each face's status verbatim beside
     the others, plus per-face status counts over the
@@ -1389,7 +1575,7 @@ def evidence_coverage_summary(report_rows) -> dict:
                   in EVIDENCE_COVERAGE_FACES],
         "per_report": per_report,
         "face_counts": face_counts,
-        "note": ("seven evidence faces listed side by side "
+        "note": ("eight evidence faces listed side by side "
                  "per report with per-face counts, never "
                  "merged into a score, ranking or pass/fail: "
                  "verified on one face says nothing about "
@@ -1410,6 +1596,7 @@ def gene_deepening_self_report_receipt(
         program_floors=None,
         program_entrance_edge=None,
         program_site=None,
+        program_stair_core=None,
         composition_layout=None,
         composition_building_names=None) -> dict:
     """Validate planner self-reports for this design (inc. 103).
@@ -1495,8 +1682,23 @@ def gene_deepening_self_report_receipt(
     max(0.05 m, 0.5% of declared), floors exactly; a
     verified statement proves the declarations match, not
     that the solved layout fits the site or uses that many
-    storeys. Increment 112 adds ``evidence_coverage``: the
-    seven faces of each report listed side by side with
+    storeys. Increment 226 adds the stair-core
+    statement cross-check
+    (``program_evidence_stair_core_check``) beside it:
+    ``program_stair_core`` names the output program's
+    declared ``stair_core`` anchor/width_m/depth_m, the
+    string ``"absent"`` when it declared no core (a cited
+    statement then mismatches -- the solver's defaulted
+    east strip is not a declaration), or None when the
+    caller cannot name it; each report row carries its
+    ``evidence_stair_core_check`` and the receipt counts
+    them separately in ``evidence_stair_core_check_counts``.
+    The anchor verifies exactly, width/depth within the
+    predeclared tolerance; a verified statement proves the
+    declarations match, not that the solved layout places
+    a usable stair there. Increment 112 adds
+    ``evidence_coverage``: the eight faces of each report
+    listed side by side with
     per-face counts (``evidence_coverage_summary``), never
     merged into a score or ranking, rewriting no
     classification and crediting no deepening. Increment 139
@@ -1507,7 +1709,7 @@ def gene_deepening_self_report_receipt(
     ``layout=<layout>`` / ``building:[<name>]`` citations checked
     against the composition actually output) counted in
     ``evidence_composition_check_counts`` beside -- never merged
-    into -- the seven program faces, which read
+    into -- the eight program faces, which read
     ``program_unavailable`` for composition evidence because it
     cites a layout and buildings, not one program's rooms.
 
@@ -1517,8 +1719,10 @@ def gene_deepening_self_report_receipt(
     statements, ``daylight(room:<id>)=true/false``
     statements, ``area(room:<id>)=<m2>`` statements,
     ``floor(room:<id>)=<int>`` statements,
-    ``entrance_edge=<edge>`` statements and
+    ``entrance_edge=<edge>`` statements,
     ``site_width_m`` / ``site_depth_m`` / ``site_floors``
+    statements and ``stair_core_anchor`` /
+    ``stair_core_width_m`` / ``stair_core_depth_m``
     statements are
     verified against the program, the rest of
     the evidence text is not independently
@@ -1559,6 +1763,8 @@ def gene_deepening_self_report_receipt(
     entrance_edge = _validated_program_entrance_edge(
         program_entrance_edge)
     site = _validated_program_site(program_site)
+    stair_core = _validated_program_stair_core(
+        program_stair_core)
     if (composition_layout is None) != (
             composition_building_names is None):
         raise ValueError(
@@ -1597,6 +1803,9 @@ def gene_deepening_self_report_receipt(
         EVIDENCE_ENTRANCE_EDGE_CHECK_STATUSES}
     site_counts = {status: 0 for status in
                    EVIDENCE_SITE_CHECK_STATUSES}
+    stair_core_counts = {
+        status: 0 for status in
+        EVIDENCE_STAIR_CORE_CHECK_STATUSES}
     parsed, seen = [], set()
     for report in reports or ():
         gene_id, deepening, evidence = _report_fields(report)
@@ -1664,6 +1873,10 @@ def gene_deepening_self_report_receipt(
         site_check = program_evidence_site_check(
             evidence, site)
         site_counts[site_check["status"]] += 1
+        stair_core_check = (
+            program_evidence_stair_core_check(
+                evidence, stair_core))
+        stair_core_counts[stair_core_check["status"]] += 1
         composition_check = None
         if comp_names is not None:
             composition_check = composition_evidence_check(
@@ -1681,6 +1894,7 @@ def gene_deepening_self_report_receipt(
             "evidence_entrance_edge_check":
                 entrance_edge_check,
             "evidence_site_check": site_check,
+            "evidence_stair_core_check": stair_core_check,
             **({"evidence_composition_check": composition_check}
                if composition_check is not None else {})})
     gene_rows = []
@@ -1719,6 +1933,10 @@ def gene_deepening_self_report_receipt(
         gene_site_check = (
             program_evidence_site_check(evidence, site)
             if evidence is not None else None)
+        gene_stair_core_check = (
+            program_evidence_stair_core_check(
+                evidence, stair_core)
+            if evidence is not None else None)
         gene_composition_check = (
             composition_evidence_check(
                 evidence, composition_layout, comp_names)
@@ -1743,6 +1961,8 @@ def gene_deepening_self_report_receipt(
             "evidence_entrance_edge_check":
                 gene_entrance_edge_check,
             "evidence_site_check": gene_site_check,
+            "evidence_stair_core_check":
+                gene_stair_core_check,
             **({"evidence_composition_check":
                 gene_composition_check}
                if comp_names is not None else {})})
@@ -1757,6 +1977,7 @@ def gene_deepening_self_report_receipt(
         "program_floors": floors,
         "program_entrance_edge": entrance_edge,
         "program_site": site,
+        "program_stair_core": stair_core,
         "evidence_room_check_counts": evidence_counts,
         "evidence_adjacency_check_counts": adjacency_counts,
         "evidence_daylight_check_counts": daylight_counts,
@@ -1765,6 +1986,8 @@ def gene_deepening_self_report_receipt(
         "evidence_entrance_edge_check_counts":
             entrance_edge_counts,
         "evidence_site_check_counts": site_counts,
+        "evidence_stair_core_check_counts":
+            stair_core_counts,
         "evidence_coverage": evidence_coverage_summary(
             report_rows),
         "genes": gene_rows, "reports": report_rows,
@@ -1778,6 +2001,8 @@ def gene_deepening_self_report_receipt(
                  "floor(room:<id>)=<int> statements, "
                  "entrance_edge=<edge> statements and "
                  "site_width_m/site_depth_m/site_floors "
+                 "statements and stair_core_anchor/"
+                 "stair_core_width_m/stair_core_depth_m "
                  "statements "
                  "are checked against the output program "
                  "(evidence_room_check, "
@@ -1785,8 +2010,9 @@ def gene_deepening_self_report_receipt(
                  "evidence_daylight_check, "
                  "evidence_area_check, "
                  "evidence_floor_check, "
-                 "evidence_entrance_edge_check and "
-                 "evidence_site_check, counted "
+                 "evidence_entrance_edge_check, "
+                 "evidence_site_check and "
+                 "evidence_stair_core_check, counted "
                  "separately, never rewriting the "
                  "self-report status and crediting no "
                  "deepening; a verified adjacency pair proves "
@@ -1815,7 +2041,15 @@ def gene_deepening_self_report_receipt(
                  "tolerance (max 0.05 m, 0.5% of declared) "
                  "and site.max_floors exactly, not that "
                  "the solved layout fits the site or uses "
-                 "that many storeys); the rest "
+                 "that many storeys, and a verified "
+                 "stair-core statement proves the declared "
+                 "stair_core anchor exactly and width/depth "
+                 "within the predeclared tolerance (max "
+                 "0.05 m, 0.5% of declared) -- a citation "
+                 "against an omitted core mismatches, the "
+                 "solver's defaulted strip is not a "
+                 "declaration -- not that the solved layout "
+                 "places a usable stair there); the rest "
                  "of the "
                  "evidence text is not independently "
                  "verified against the program or scene here, "
@@ -1826,7 +2060,7 @@ def gene_deepening_self_report_receipt(
                  "ignored. Invalid reports are named, never "
                  "credited; a gap gene can never be "
                  "self-reported as deepened. "
-                 "evidence_coverage lists the seven faces "
+                 "evidence_coverage lists the eight faces "
                  "side by side per report with per-face "
                  "counts and merges none of them"),
     }
@@ -1841,7 +2075,7 @@ def gene_deepening_self_report_receipt(
             "layout=<layout> and building:[<name>] citations "
             "against the composition actually output, counted "
             "in evidence_composition_check_counts and never "
-            "merged into the seven program faces (which read "
+            "merged into the eight program faces (which read "
             "program_unavailable here because composition "
             "evidence cites a layout and buildings, not one "
             "program); a verified citation proves only that "

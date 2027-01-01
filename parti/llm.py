@@ -472,7 +472,14 @@ Rules:
   site_floors=<int>, matching site.width_m, site.depth_m
   and site.max_floors in your own output (width/depth
   checked within max 0.05 m / 0.5% restatement tolerance,
-  floors discrete, no tolerance).
+  floors discrete, no tolerance); and state every stair
+  core fact you rely on explicitly as
+  stair_core_anchor=<east|west>, stair_core_width_m=<m>
+  or stair_core_depth_m=<m>, matching stair_core in your
+  own output (anchor discrete, no tolerance; width/depth
+  checked within max 0.05 m / 0.5% restatement tolerance;
+  if you omit stair_core, cite no core fact -- the
+  solver's defaulted strip is not your declaration).
   Evidence without a room:<id> citation, citing a room not in
   your output, claiming an adjacency your output does not
   declare, stating a daylight value your output does not
@@ -481,7 +488,10 @@ Rules:
   does not declare for that room, stating an entrance
   edge your output does not declare, or stating a site
   width, depth or floor count your output does not
-  declare, is named unverifiable.
+  declare, or stating a stair core anchor, width or
+  depth your output does not declare (including any
+  core fact when stair_core is omitted), is named
+  unverifiable.
   Never report a gap gene, a gene that
   was not supplied, or geometry/materials/preset behaviour you do not
   control. Reporting a deepening does not remove the capability_gaps

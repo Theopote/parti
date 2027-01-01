@@ -183,7 +183,8 @@ class TestFinalizeDesignStage(unittest.TestCase):
         out = session._finalize_design(
             brief, decision, [], result.scene, {},
             False, False, None, [], None, None, None,
-            None, None, None, None, None, None, None)
+            None, None, None, None, None, None, None,
+            None)  # inc.226: _llm_program_stair_core
         self.assertEqual(out.version, 1)
         self.assertEqual(session.version, 1)
         self.assertEqual(len(session.snapshots), 1)

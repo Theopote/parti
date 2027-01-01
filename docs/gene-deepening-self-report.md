@@ -359,6 +359,26 @@ session、无上一版快照，声称只能读
 规划者造成。LLM 真跑待 BYOK key，届时两轮差分才有
 真实声称可绑。
 
+## 证据楼梯核心陈述核对（增量 226）
+
+增量 225 给 LLM 契约加了 `stair_core` 通道，但证据
+仍只有七面，模型引述核心锚边/宽深无人核对；省略
+`stair_core` 时求解器默认东侧条带并具名
+`stair_core_defaulted`，引述东侧会冒充未做出的声明。
+现补第八面：引述核心事实须写
+`stair_core_anchor=<east|west>` /
+`stair_core_width_m=<m>` / `stair_core_depth_m=<m>`，
+与输出程序声明核对（锚边精确、宽深事前容差
+max(0.05 米, 0.5%)）。声明三态：已声明、省略
+`"absent"`（任何引述具名
+`mismatched_stair_core_cited`、默认条带不验证引述）、
+无法具名 None（`program_unavailable`）。回执逐报告
+`evidence_stair_core_check`、计数分列、覆盖汇总扩为
+八面仍不合成；单体与 bespoke 两调用方透传实际声明，
+eval 复算与维度同步。不符具名降级、无引述只计数
+不降级、自报分类不改写。边界：verified 只证声明
+相符，不证求解后楼梯可用、不记深化之功。
+
 ## 诚实边界
 
 - 自报是**规划者的声称 + 引用的程序证据文本**，不是测量：
@@ -372,16 +392,21 @@ session、无上一版快照，声称只能读
   `entrance_edge=<edge>` 陈述是否与 `site.entrance_edge`
   声明精确相符、显式 `site_width_m` / `site_depth_m` /
   `site_floors` 陈述是否与场地宽深声明在事前容差内、
-  与 `max_floors` 上限声明精确相符；证据其余文本仍不
+  与 `max_floors` 上限声明精确相符、增量 226 起显式
+  `stair_core_anchor` / `stair_core_width_m` /
+  `stair_core_depth_m` 陈述是否与 `stair_core` 声明
+  相符（省略核心时任何引述不符，默认条带不算声明）；
+  证据其余文本仍不
   独立核对与程序/场景是否属实，邻接 verified 不证求解
   后真相邻，采光 verified 不证求解后真有采光，面积
   verified 不证求解后真有该面积，楼层 verified 不证
   求解后真在该层，入口边 verified 不证求解后入口真在
   该边，场地 verified 不证求解后布局真放得进场地或
-  真用了那么多层。
+  真用了那么多层，楼梯核心 verified 不证求解后楼梯
+  真可用。
 - 基因能力不升级（仍 partial）、增量 100 的
   `unnamed_no_evidence` 处置不改写、增量 101 的场景发射
-  回执不改写；七条证据线分列，不合成总分。
+  回执不改写；八条证据线分列，不合成总分。
 - 假 provider / 旧两元组 transport 不带报告时记为无声称，
   不发明。LLM 是否真按通道自报、证据是否属实，待 BYOK
   key 真跑。

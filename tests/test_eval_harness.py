@@ -455,7 +455,11 @@ class EvalHarnessTests(unittest.TestCase):
         # declared entrance edge south, the gap claim north.
         # Increment 111: the partial claim also states the
         # declared site width 12 and floor cap 1, the gap
-        # claim a 15 m width and 3 floors.
+        # claim a 15 m width and 3 floors. Increment 226:
+        # the house program declares no stair_core, so the
+        # partial claim cites no core fact (counted, not
+        # failed) and the gap claim citing the east strip
+        # mismatches the absent declaration.
         r, calls = self._run_llm_fake_provider(reports=[
             report("roof_hierarchy",
                    "adjacent(room:living,room:kitchen) "
@@ -473,7 +477,7 @@ class EvalHarnessTests(unittest.TestCase):
                    "floor(room:bath)=1 "
                    "entrance_edge=north "
                    "site_width_m=15 site_floors=3 "
-                   "caisson")])
+                   "stair_core_anchor=east caisson")])
         self.assertEqual(len(calls), 5)
         g = r["cases"][0]["dimensions"]["gene_expression"]
         self.assertTrue(g["self_report_planner_consulted"])
@@ -708,15 +712,35 @@ class EvalHarnessTests(unittest.TestCase):
               "tolerance_m": 0.06},
              {"field": "site_floors", "value": 3,
               "declared_max_floors": 1}])
-        # Increment 112 seven-face coverage side by side:
-        # the true-evidence report verified on every face,
-        # the false-evidence report mismatched/unknown on
-        # every face, counted per face and never merged.
+        # Increment 226 stair-core face: house declares no
+        # core, so no citation counted for the partial
+        # claim and the gap claim's east citation
+        # mismatches the absent declaration.
+        self.assertEqual(
+            g["self_report_evidence_stair_core_check_counts"],
+            {"verified": 0,
+             "mismatched_stair_core_cited": 1,
+             "no_stair_core_citation": 1,
+             "program_unavailable": 0})
+        self.assertEqual(
+            g["self_report_evidence_stair_core_mismatched_"
+              "statements"],
+            [{"field": "stair_core_anchor", "value": "east",
+              "declared_stair_core": "absent"}])
+        self.assertEqual(
+            agg["self_report_evidence_stair_core_check_counts"]
+            ["mismatched_stair_core_cited"], 1)
+        # Increment 112 face coverage side by side (eight
+        # faces since 226): the true-evidence report
+        # verified on the seven declaration faces and
+        # cited no core fact, the false-evidence report
+        # mismatched/unknown on every face, counted per
+        # face and never merged.
         per = {r["gene_id"]: r["faces"] for r in
                g["self_report_evidence_coverage_per_report"]}
         self.assertEqual(set(per["roof_hierarchy"].values()),
-                         {"verified"})
-        self.assertEqual(len(per["roof_hierarchy"]), 7)
+                         {"verified", "no_stair_core_citation"})
+        self.assertEqual(len(per["roof_hierarchy"]), 8)
         self.assertNotIn("verified",
                          per["painting_caisson"].values())
         cov = g["self_report_evidence_coverage_face_counts"]
