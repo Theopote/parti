@@ -236,6 +236,19 @@ class PartiDecision:
     # overwritten either way; locks and explicit preferences
     # block applying the LLM value for that field.
     style_typology_decision: Optional[dict] = None
+    # Increment 235: single-building LLM program declaration
+    # receipt -- per-room declared floor/use and the declared
+    # stair_core (or "absent" when omitted), copied from the
+    # program the model actually output. Before this, room
+    # floors (224) and the stair core (225) lived only in the
+    # transient program object, so the channel-probe scoring
+    # dimension (233 criteria) had no decision record to grade
+    # and a real run would have archived verdicts it could not
+    # recompute. None when no LLM single-building program ran
+    # (rule planner, fallback, masterplan bespoke rows carry
+    # their own per-building record); absence is named by the
+    # scorer, never read as all-floor-0 or a defaulted core.
+    llm_program_declaration: Optional[dict] = None
 
 
 @dataclass
@@ -392,7 +405,7 @@ _DECISION_OPT_DICT_FIELDS = (
     "site_strategy_disposition", "partial_focus_disposition",
     "partial_gene_expression", "gene_deepening_self_report",
     "gene_self_report_scene_diff", "deliberation_trace",
-    "style_typology_decision")
+    "style_typology_decision", "llm_program_declaration")
 
 
 def _decision_from_state_dict(raw, label):

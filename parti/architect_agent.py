@@ -2021,6 +2021,26 @@ class ArchitectSession(DesignStagesMixin):
                          llm_prog.stair_core.depth_m}
                     if llm_prog.stair_core is not None
                     else "absent")
+                # Increment 235: persist the declaration the
+                # channel probes grade (room floors 224, stair
+                # core 225) into the decision record; the
+                # transient program object is not archived.
+                decision.llm_program_declaration = {
+                    "schema":
+                        "parti-llm-program-declaration-v1",
+                    "rooms": [
+                        {"id": r.id,
+                         "use": getattr(r.use, "value", r.use),
+                         "floor": r.floor}
+                        for r in llm_prog.rooms],
+                    "stair_core": _llm_program_stair_core,
+                    "basis": (
+                        "declared values copied from the LLM "
+                        "program actually output; stair_core "
+                        "'absent' means the model omitted it "
+                        "and the solver default is not a "
+                        "declaration"),
+                }
                 decision.source = "llm_planner"
                 _llm_consulted = True
                 _llm_gap_texts = [

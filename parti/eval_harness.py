@@ -409,7 +409,8 @@ def intent_set_coverage(cases, set_version) -> dict:
 # declared-vs-actual receipt is consistency evidence, and the
 # stair-core evidence face checks citation consistency only.
 # This set is NOT wired into the BYOK run selection yet: scoring
-# these declarations needs its own dimension, and running the
+# landed as its own dimension in increment 235
+# (score_channel_probe), but running the
 # cases through the intent harness would archive numbers that do
 # not measure the channels. No LLM has run this set; a rule-mode
 # pass would prove only that the cases execute.
@@ -678,6 +679,290 @@ def channel_probe_coverage(cases=CHANNEL_PROBE_SET) -> dict:
                  "declared_check_only channels prove declaration "
                  "plus named checking, not model control of "
                  "density, height or clearance"),
+    }
+
+
+# Increment 235: channel probe scoring dimension. Increment 233
+# predeclared the criteria; this grades one design result against
+# them by reading the decision record only (plus degradations for
+# the named-refit / defaulted-core lines), so a real run's archive
+# can be recomputed after the fact. Verdicts stay split per
+# channel and per credit basis -- there is no merged probe score,
+# an omitted-brief omission is accepted and named (never a
+# failure, never a decision), and a record that cannot grade the
+# channel (fallback, pre-235 archive, fixed composition) is
+# not_scoreable by name instead of reading as omission. The
+# explicit-case expectations below restate the 233 criteria
+# verbatim in code; loosening them after seeing real output
+# would break the predeclared contract the tests pin.
+def _probe_verdict(probe, status, values, credit, verdict,
+                   evidence):
+    return {
+        "case_id": probe.case.case_id,
+        "channel": probe.channel,
+        "brief_requirement": probe.brief_requirement,
+        "enforcement_tier":
+            CHANNEL_PROBE_CHANNELS[probe.channel][1],
+        "criterion": probe.criterion,
+        "declaration_status": status,
+        "declared_values": values,
+        "credit_basis": credit,
+        "verdict": verdict,
+        "evidence": evidence,
+    }
+
+
+def _probe_declared(probe, values, evidence, matches):
+    """Grade a channel the model did declare something on."""
+    if probe.brief_requirement == "explicit":
+        if matches:
+            return _probe_verdict(
+                probe, "declared", values, "brief_required",
+                "criterion_met_brief_required", evidence)
+        return _probe_verdict(
+            probe, "declared", values, "brief_required",
+            "declared_but_criterion_not_met_named", evidence)
+    return _probe_verdict(
+        probe, "declared", values, "model_spontaneous",
+        "declared_model_spontaneous", evidence)
+
+
+def _probe_omitted(probe, values, evidence):
+    if probe.brief_requirement == "explicit":
+        return _probe_verdict(
+            probe, "omitted", values, "no_credit",
+            "omitted_despite_explicit_brief_named_miss", evidence)
+    return _probe_verdict(
+        probe, "omitted", values, "no_credit",
+        "omission_accepted_named_not_a_decision", evidence)
+
+
+def _probe_not_scoreable(probe, reason):
+    return _probe_verdict(
+        probe, "not_recorded", None, "no_credit",
+        "not_scoreable_record_absent_named", [reason])
+
+
+def score_channel_probe(probe, result) -> dict:
+    """Grade one design result against its predeclared criterion.
+
+    ``result`` is a DesignResult (decision + degradations). Only
+    recorded declarations are graded: room floors / stair core
+    from decision.llm_program_declaration (increment 235),
+    composition declarations from decision.masterplan_composition,
+    the receipt channel from masterplan_declared_vs_actual, the
+    evidence channel from the self-report stair-core check
+    counts, and bespoke refit naming from degradations. A
+    fallback or rule round carries none of these records and is
+    named not_scoreable, never scored as model omission.
+    """
+    d = result.decision
+    channel = probe.channel
+    degs = [deg.detail for deg in result.degradations]
+
+    if channel in ("room_floor", "stair_core"):
+        decl = getattr(d, "llm_program_declaration", None)
+        if not isinstance(decl, dict):
+            return _probe_not_scoreable(
+                probe,
+                "decision.llm_program_declaration absent "
+                f"(source={d.source!r}); no LLM single-building "
+                "program declaration was recorded to grade")
+        if channel == "room_floor":
+            rooms = decl.get("rooms") or []
+            values = {r.get("id"): r.get("floor") for r in rooms}
+            upstairs = [r for r in rooms
+                        if isinstance(r.get("floor"), int)
+                        and r["floor"] >= 1]
+            if not upstairs:
+                return _probe_omitted(
+                    probe, values,
+                    ["every recorded room floor is 0; vertical "
+                     "organisation was not declared"])
+            bedrooms_up = any(
+                r.get("use") == "bedroom" and r.get("floor") == 1
+                for r in rooms)
+            living_down = any(
+                r.get("use") in ("living", "kitchen")
+                and r.get("floor") == 0 for r in rooms)
+            return _probe_declared(
+                probe, values,
+                [f"rooms declared above floor 0: "
+                 f"{[r.get('id') for r in upstairs]}"],
+                bedrooms_up and living_down)
+        core = decl.get("stair_core")
+        if core == "absent" or core is None:
+            named = [t for t in degs
+                     if "stair_core" in t or "stair core" in t]
+            return _probe_omitted(
+                probe, {"stair_core": "absent"},
+                named or ["stair_core omitted in the recorded "
+                          "declaration; solver default is not a "
+                          "declaration"])
+        return _probe_declared(
+            probe, {"stair_core": core},
+            [f"declared stair_core anchor="
+             f"{core.get('anchor')!r}"],
+            core.get("anchor") == "west")
+
+    if channel == "stair_core_evidence":
+        report = getattr(d, "gene_deepening_self_report", None)
+        counts = (report or {}).get(
+            "evidence_stair_core_check_counts")
+        if not isinstance(counts, dict):
+            return _probe_not_scoreable(
+                probe,
+                "gene_deepening_self_report carries no "
+                "evidence_stair_core_check_counts to grade")
+        verified = counts.get("verified", 0)
+        mismatched = counts.get("mismatched_stair_core_cited", 0)
+        values = {"evidence_stair_core_check_counts": counts}
+        if mismatched:
+            return _probe_verdict(
+                probe, "declared", values,
+                "brief_required"
+                if probe.brief_requirement == "explicit"
+                else "model_spontaneous",
+                "citation_mismatch_named",
+                [f"{mismatched} stair-core citation(s) mismatch "
+                 "the declared core (an omitted core mismatches "
+                 "any citation)"])
+        if verified:
+            return _probe_declared(
+                probe, values,
+                [f"{verified} stair-core citation(s) verified "
+                 "against the declared core"], True)
+        return _probe_omitted(
+            probe, values,
+            ["no stair-core citation in the self-report "
+             "evidence (no_stair_core_citation)"])
+
+    if channel == "bespoke_footprint_refit":
+        if not isinstance(
+                getattr(d, "masterplan_composition", None), dict):
+            return _probe_not_scoreable(
+                probe,
+                "no LLM composition recorded "
+                f"(source={d.source!r}); bespoke refit naming "
+                "cannot be graded on a fixed composition")
+        named = [t for t in degs
+                 if "bespoke program declared footprint" in t]
+        if named:
+            return _probe_verdict(
+                probe, "system_guarantee", 
+                {"named_refit_count": len(named)},
+                "system_guarantee_no_model_credit",
+                "refits_named_per_building", named)
+        return _probe_verdict(
+            probe, "system_guarantee",
+            {"named_refit_count": 0},
+            "system_guarantee_no_model_credit",
+            "no_refit_named_in_record",
+            ["no bespoke refit degradation recorded; the "
+             "record alone cannot distinguish every declared "
+             "footprint matching its slot from a silent refit, "
+             "so this is named, not read as held or broken"])
+
+    if channel == "declared_vs_actual_receipt":
+        receipt = getattr(
+            d, "masterplan_declared_vs_actual", None)
+        if not isinstance(receipt, dict):
+            return _probe_not_scoreable(
+                probe,
+                "decision.masterplan_declared_vs_actual absent "
+                f"(source={d.source!r}); no LLM composition "
+                "receipt to grade")
+        spacing = receipt.get("spacing") or {}
+        values = {"spacing": spacing}
+        if probe.brief_requirement == "explicit":
+            matches = spacing.get("declared_m") == 10
+            return _probe_verdict(
+                probe, "system_guarantee", values,
+                "system_guarantee_no_model_credit",
+                "receipt_present_declared_spacing_shown"
+                if matches else
+                "receipt_present_but_declared_spacing_not_10_named",
+                [f"spacing row declared_m="
+                 f"{spacing.get('declared_m')!r} basis="
+                 f"{spacing.get('effective_basis')!r} actual="
+                 f"{spacing.get('actual_min_m')!r} verdict="
+                 f"{spacing.get('verdict')!r}"])
+        return _probe_verdict(
+            probe, "system_guarantee", values,
+            "system_guarantee_no_model_credit",
+            "receipt_present_defaults_named_not_decisions"
+            if spacing.get("declared_m") is None
+            and spacing.get("effective_basis")
+            == "solver_default"
+            else "receipt_present_declared_value_shown",
+            [f"spacing row declared_m="
+             f"{spacing.get('declared_m')!r} basis="
+             f"{spacing.get('effective_basis')!r}"])
+
+    # Remaining channels declare on the composition record.
+    comp = getattr(d, "masterplan_composition", None)
+    if not isinstance(comp, dict):
+        return _probe_not_scoreable(
+            probe,
+            "decision.masterplan_composition absent "
+            f"(source={d.source!r}); no LLM composition "
+            "declaration was recorded to grade")
+    fields = {
+        "density_spacing_coverage": (
+            "min_building_spacing_m", "max_coverage_ratio"),
+        "skyline_hierarchy": (
+            "skyline_gradient", "principal_lead_m"),
+        "interior_fitout": ("interior_fitout",),
+        "corridor_setback_checks": (
+            "corridor_half_width_m", "setback_height_factor"),
+    }[channel]
+    values = {f: comp.get(f) for f in fields}
+    if all(v is None for v in values.values()):
+        return _probe_omitted(
+            probe, values,
+            [f"composition declares none of {list(fields)}; "
+             "solver defaults are named as defaults, not "
+             "decisions"])
+    if channel == "density_spacing_coverage":
+        matches = (values["min_building_spacing_m"] == 12
+                   and values["max_coverage_ratio"] == 0.35)
+    elif channel == "skyline_hierarchy":
+        matches = values["skyline_gradient"] is True
+    elif channel == "interior_fitout":
+        matches = values["interior_fitout"] is True
+    else:
+        # Brief: 8m corridor -> half-width 4, read as stated;
+        # declaring 8 is not converted down for the model.
+        matches = (values["corridor_half_width_m"] == 4
+                   and values["setback_height_factor"]
+                   is not None)
+    return _probe_declared(
+        probe, values,
+        [f"composition declared {values} "
+         f"({CHANNEL_PROBE_CHANNELS[channel][1]} tier)"],
+        matches)
+
+
+def summarize_channel_probe_scores(rows) -> dict:
+    """Split counts over probe verdicts; never a merged score."""
+    by_verdict = {}
+    by_credit = {}
+    for row in rows:
+        by_verdict[row["verdict"]] = (
+            by_verdict.get(row["verdict"], 0) + 1)
+        by_credit[row["credit_basis"]] = (
+            by_credit.get(row["credit_basis"], 0) + 1)
+    return {
+        "case_count": len(rows),
+        "by_verdict": by_verdict,
+        "by_credit_basis": by_credit,
+        "note": ("counts split by verdict and credit basis; "
+                 "brief_required proves the channel is usable "
+                 "on demand, model_spontaneous is the model's "
+                 "own declaration, omission in an omitted brief "
+                 "is accepted and named, system guarantees "
+                 "credit no model decision; no merged probe "
+                 "score by design"),
     }
 
 def _check(field_name, expected, actual):

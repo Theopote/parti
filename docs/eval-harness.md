@@ -469,3 +469,21 @@ interior_fitout 为求解器放置，间距/覆盖率/天际线/廊道/退界为
 选择——给声明打分需要自己的维度，拿 intent harness 跑只会
 留档不测通道的数字；真跑时机待 Navi 经安全入口给 key，
 判据不得在看到输出后放宽。
+
+增量 235：探针打分维度接线（`score_channel_probe` /
+`summarize_channel_probe_scores`）。打分只读 decision 记录
+（单体房间 floor/stair_core 读新增的
+`decision.llm_program_declaration` 回执、composition 声明读
+`masterplan_composition`、回执通道读
+`masterplan_declared_vs_actual`、证据面读自报 stair-core
+核对计数、bespoke refit 读具名 degradation），逐通道判
+声明/省略/记功：明确例达判据记 brief_required、声明但不达
+判据具名、不提例声明记 model_spontaneous、不提例省略接受
+具名不算失败、系统保证不记模型功；回退/固定 composition/
+旧记录无声明可判时具名 not_scoreable，不读作模型省略。
+明确例期望值（间距 12/覆盖率 0.35、廊道半宽 4 不为模型
+换算等）按 233 预写判据写死。汇总按 verdict/记功分列、
+不合成探针总分。边界：打分维度已备、探针集仍未接进 BYOK
+真跑选择，真跑待 Navi 经安全入口给 key；bespoke 无 refit
+具名时记录本身分不清占地与槽位一致还是静默 refit，具名
+不读作保证成立或被破。
