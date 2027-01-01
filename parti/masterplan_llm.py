@@ -68,6 +68,15 @@ the gradient stays off (capping floors is a design decision,
 never a silent default). A lead declared without the gradient,
 and a gradient declared for single_plot, are named not applied;
 street_block keeps the solver's own named not-applied degradation.
+Increment 230: interior depth likewise -- ``MasterplanSpec``
+has carried ``interior_fitout`` (shell-only massing by default,
+room partitions solved per building when on) but the composition
+could not declare it, so every LLM-planned complex ran shell-only
+whatever the brief said about walk-in interiors, and a decided
+shell-only composition was indistinguishable from an undeclared
+one. The composition may now declare it; omission records
+``None`` and the shell-only default applies without the model's
+say, ``false`` is a decided shell-only composition.
 Increment 229: a bespoke program's declared site footprint was
 silently refit to its layout slot by ``_place_slot`` -- the model
 stated a size, the solver placed a different one, and nothing in
@@ -124,7 +133,8 @@ MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN = (
 _TOP_FIELDS = {"layout", "rationale", "buildings",
                "capability_gaps", "gene_deepening_reports",
                "min_building_spacing_m", "max_coverage_ratio",
-               "skyline_gradient", "principal_lead_m"}
+               "skyline_gradient", "principal_lead_m",
+               "interior_fitout"}
 _BUILDING_FIELDS = {"name", "typology", "style_id",
                     "program_template", "rationale"}
 
@@ -178,6 +188,10 @@ class MasterplanComposition:
     # such, distinct from omission.
     skyline_gradient: Optional[bool] = None
     principal_lead_m: Optional[float] = None
+    # Declared interior depth (increment 230); None = not
+    # declared, shell-only default applies. False is a decided
+    # shell-only composition, distinct from omission.
+    interior_fitout: Optional[bool] = None
 
     def to_dict(self) -> dict:
         return {"schema": "parti-masterplan-composition-v1",
@@ -193,7 +207,8 @@ class MasterplanComposition:
                     self.min_building_spacing_m,
                 "max_coverage_ratio": self.max_coverage_ratio,
                 "skyline_gradient": self.skyline_gradient,
-                "principal_lead_m": self.principal_lead_m}
+                "principal_lead_m": self.principal_lead_m,
+                "interior_fitout": self.interior_fitout}
 
 
 def parse_masterplan_json(text: str) -> MasterplanComposition:
@@ -361,6 +376,19 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
         else:
             principal_lead_m = float(value)
 
+    # Interior depth intent (increment 230): optional, strict
+    # when present -- 1/"true" are named, never coerced, so a
+    # truthy slip cannot switch on room solving the model never
+    # asked for (or a falsy one claim a shell-only decision).
+    interior_fitout = None
+    if "interior_fitout" in data:
+        if isinstance(data["interior_fitout"], bool):
+            interior_fitout = data["interior_fitout"]
+        else:
+            errors.append(
+                f"$.interior_fitout: must be a boolean, got "
+                f"{data['interior_fitout']!r}")
+
     gaps = parse_gaps(data.get("capability_gaps"), errors)
     reports = parse_gene_reports(
         data.get("gene_deepening_reports"), errors)
@@ -373,7 +401,8 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
         min_building_spacing_m=density["min_building_spacing_m"],
         max_coverage_ratio=density["max_coverage_ratio"],
         skyline_gradient=skyline_gradient,
-        principal_lead_m=principal_lead_m)
+        principal_lead_m=principal_lead_m,
+        interior_fitout=interior_fitout)
 
 
 MASTERPLAN_SYSTEM_PROMPT = """\
@@ -399,6 +428,7 @@ Reply with ONE bare JSON object, no markdown fences, no commentary:
   "max_coverage_ratio": optional number in (0, 1],
   "skyline_gradient": optional boolean,
   "principal_lead_m": optional number >= 0,
+  "interior_fitout": optional boolean,
   "capability_gaps": [
     {"kind": "unsupported_feature|ambiguous|missing_info",
      "source_text": "the brief's words",
@@ -458,6 +488,17 @@ rationale that talks hierarchy without declaring it is \
 unenforced. A lead without the gradient governs nothing and is \
 named not applied; street_block frontage is not capped (the \
 solver names it), and single_plot has no hierarchy to govern. \
+Interior depth is likewise your decision: declare \
+"interior_fitout": true when the brief asks for interiors -- \
+walk-in rooms, room layout, partitions -- and the solver then \
+solves each building's program rooms inside its slot instead \
+of shell-only massing; declare "interior_fitout": false when \
+shell-only massing (form and negative space first, interiors \
+deferred) is the design. Omit it only when you make no \
+interior claim -- omission is recorded as not declared and \
+the shell-only default then applies without your say, so a \
+rationale that talks interiors without declaring it is \
+unenforced and every building's rooms stay deferred by name. \
 Rules: every building needs its own rationale tied \
 to its position in the complex. Anything in the brief you cannot \
 express (a layout, a program, a landscape move) goes in \
@@ -749,6 +790,13 @@ def composition_to_spec(composition: MasterplanComposition,
                 f"{composition.principal_lead_m:g} without "
                 "skyline_gradient=true governs nothing (no "
                 "lead check runs); recorded, not applied"))
+    # Declared interior depth (increment 230) reaches the
+    # solver; undeclared leaves the shell-only default in
+    # MasterplanSpec, the one place it lives.
+    interior_kwargs = {}
+    if composition.interior_fitout is not None:
+        interior_kwargs["interior_fitout"] = (
+            composition.interior_fitout)
     spec = MasterplanSpec(
         name=f"parti_{composition.layout}_llm",
         layout=composition.layout,
@@ -765,5 +813,6 @@ def composition_to_spec(composition: MasterplanComposition,
             if b.name in programs),
         **density_kwargs,
         **hierarchy_kwargs,
+        **interior_kwargs,
     )
     return spec, degs

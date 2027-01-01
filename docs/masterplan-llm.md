@@ -96,6 +96,19 @@
   放置（槽位仍由 layout 公式定、模型仍不能逐栋定 footprint），
   直接构造 spec 而不标记的调用方不具名。
 
+- composition 室内深化声明（增量 230）：`MasterplanSpec` 一直有
+  `interior_fitout`（默认关、壳体快速体块，开启逐栋求解房间隔断），
+  但 composition 契约无此字段——LLM 规划的建筑群恒壳体模式，brief
+  说「可走入、要房间布局」无处表达，已决定的壳体与没想过室内也
+  分不清。现 composition 可选声明 `interior_fitout`：`true` 逐栋
+  求解程序房间，`false` 是已决定的壳体模式，省略记未声明
+  （null）且壳体默认生效不冒充模型决定；提示词明说室内深度是
+  规划者决定、谈室内不声明即无执法。解析严格校验（`1`/`"true"`
+  具名拒绝不强转），声明经 `composition_to_spec` 进求解器，
+  `decision.masterplan_composition` 与 assumptions 具名声明/未声明。
+  边界：全栋统一开关、不能逐栋声明室内深度；声明不进
+  eval/推敲链分列。
+
 ## 诚实边界
 - ~~总图 prompt 未供给场地策略与迭代上下文~~ 增量 136 已供给：
   与单体同口径派生/裁剪/回执（`site_strategy_prompt` /

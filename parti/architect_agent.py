@@ -2870,7 +2870,16 @@ class ArchitectSession(DesignStagesMixin):
                    "principal_lead_m not declared"
                    + (", solver default 1.5m lead applies"
                       if composition.skyline_gradient
-                      else "")))
+                      else ""))
+                + "; interior "
+                + (f"interior_fitout="
+                   f"{str(composition.interior_fitout).lower()} "
+                   "declared by the LLM composition"
+                   if composition.interior_fitout
+                   is not None else
+                   "interior_fitout not declared, shell-only "
+                   "default applies and room partitions stay "
+                   "deferred"))
             spec, spec_degs = composition_to_spec(
                 composition, decision.site_width_m,
                 decision.site_depth_m, decision.style_id,

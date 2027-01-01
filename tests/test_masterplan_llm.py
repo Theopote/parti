@@ -1150,5 +1150,87 @@ class BespokeFootprintRefitTests(unittest.TestCase):
                           str(ctx.exception))
 
 
+class InteriorFitoutChannelTests(unittest.TestCase):
+    """Increment 230: composition interior-depth intent.
+
+    MasterplanSpec.interior_fitout defaults to shell-only
+    massing, but the composition contract had no field for it,
+    so an LLM-planned complex always ran shell-only and a
+    decided shell-only composition read the same as an
+    undeclared one.
+    """
+
+    def _street(self, **extra):
+        data = {
+            "layout": "street_block",
+            "rationale": "street wall",
+            "buildings": [
+                {"name": name, "typology": "bar",
+                 "style_id": "neo_chinese",
+                 "program_template": "house",
+                 "rationale": "frontage"}
+                for name in ("A", "B")],
+        }
+        data.update(extra)
+        return data
+
+    def test_declared_true_parses_and_solves_rooms(self):
+        comp = parse_masterplan_json(json.dumps(
+            self._street(interior_fitout=True)))
+        self.assertIs(comp.interior_fitout, True)
+        self.assertIs(comp.to_dict()["interior_fitout"], True)
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 40.0, "neo_chinese")
+        self.assertIs(spec.interior_fitout, True)
+        result = solve_masterplan(spec, seed=0)
+        for b in result.buildings:
+            self.assertTrue(
+                b.typology_plan.floor_plan.rooms, b.name)
+        self.assertFalse(any(
+            "interior room fit-out deferred" in d.detail
+            for d in result.degradations))
+
+    def test_omitted_not_declared_shell_only_default(self):
+        comp = parse_masterplan_json(json.dumps(self._street()))
+        self.assertIsNone(comp.interior_fitout)
+        self.assertIsNone(comp.to_dict()["interior_fitout"])
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 40.0, "neo_chinese")
+        self.assertIs(spec.interior_fitout, False)
+        result = solve_masterplan(spec, seed=0)
+        for b in result.buildings:
+            self.assertEqual(
+                b.typology_plan.floor_plan.rooms, [])
+        # Shell-only is named per building, never silent.
+        self.assertEqual(sum(
+            "interior room fit-out deferred" in d.detail
+            for d in result.degradations), 2)
+
+    def test_declared_false_is_decided_shell_only(self):
+        comp = parse_masterplan_json(json.dumps(
+            self._street(interior_fitout=False)))
+        self.assertIs(comp.interior_fitout, False)
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 40.0, "neo_chinese")
+        self.assertIs(spec.interior_fitout, False)
+
+    def test_invalid_interior_fitout_not_coerced(self):
+        for bad in (1, 0, "true", "false", None):
+            with self.assertRaises(MasterplanParseError) as ctx:
+                parse_masterplan_json(json.dumps(
+                    self._street(interior_fitout=bad)))
+            self.assertIn("$.interior_fitout",
+                          "; ".join(ctx.exception.errors))
+
+    def test_prompt_asks_interior_depth_decision(self):
+        system = build_masterplan_messages(
+            "可走入的街区", 60.0, 40.0)[0]["content"]
+        self.assertIn("Interior depth is likewise your decision",
+                      system)
+        self.assertIn('"interior_fitout"', system)
+        self.assertIn("recorded as not declared", system)
+        self.assertIn("unenforced", system)
+
+
 if __name__ == "__main__":
     unittest.main()
