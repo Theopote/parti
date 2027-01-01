@@ -18,7 +18,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 class ReadmeStatusTests(unittest.TestCase):
     def test_status_date_and_increment_are_current(self):
-        self.assertIn("当前状态（2027-01-01，增量 248）", README)  # inc.248
+        self.assertIn("当前状态（2027-01-02，增量 249）", README)  # inc.249
         self.assertNotIn("当前状态（2026-12-26）", README)
 
     def test_stale_claims_removed(self):
@@ -41,6 +41,17 @@ class ReadmeStatusTests(unittest.TestCase):
         self.assertIn("silent_fallback 0", README)
         for stale in ("同集重跑待充值", "5 例回退待再验"):
             self.assertNotIn(stale, README)
+
+    def test_channel_probe_rerun_recorded_not_pending(self):
+        # Increment 249: formal probe (66/120) plus the 4-case campus
+        # subset rerun (20/36) completed density/declared-vs-actual;
+        # docs must not drift back to "probe not run yet".
+        self.assertIn("九通道探针真跑补齐", README)
+        self.assertIn("density/declared-vs-actual 已验", README)
+        runbook = (ROOT / "docs" / "byok-llm-runbook.md").read_text(
+            encoding="utf-8")
+        self.assertNotIn("判据 233 预写、真跑未跑", runbook)
+        self.assertIn("校园子集 2027-01-02 补跑 20/36", runbook)
 
     def test_verified_milestones_named(self):
         for claim in (

@@ -503,3 +503,18 @@ channel-probe`、`run_channel_probe_eval`）。探针每例只跑一轮
 边界：假 provider/rule 已验接线，真跑待 Navi 经安全入口给
 key（封顶 120、判据不事后放宽）；一轮探针只测声明通道是否
 按预写判据被用，不读作 intent 命中或设计质量。
+
+增量 249：九通道探针真跑已跑完并补齐（DeepSeek，
+deepseek-chat 别名实际返回 deepseek-flash）。正式探针
+2027-01-01（基线增量 245、66/120 调用、¥0.39）：
+brief_required 达成 4、model_spontaneous 6、系统保证 2、
+具名未达成 1（stair_core_evidence 明确例无引述）、
+not_scoreable 5（4 例校园楼梯核心崩溃整例崩，增量 247
+已修；room_floor 明确例回退具名）。4 例校园子集
+2027-01-02 补跑（density/declared-vs-actual 显式+省略，
+封顶 36、实际 20 调用，判据不放宽）：四例全过、崩溃未
+再现，density 明确例 brief_required、省略例
+model_spontaneous，declared-vs-actual 两例回执均在
+（系统保证不记模型功，明确例短缺具名）。边界：单次
+真跑、每通道一对例，只记通道被用与回执一致性，不记
+设计质量；density 为可声明+具名检查档。

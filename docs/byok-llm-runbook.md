@@ -14,7 +14,7 @@ python -m parti --byok-eval-plan --byok-max-calls 115
 # 增量 142；默认 fixed=v1 8 例保留档可比）：
 python -m parti --byok-eval-plan --byok-eval-set extended --byok-max-calls 230
 # 探针集 channel-probe-set-v1-inc224-232（18 例、每例一轮、
-# 最坏 120 次，增量 236；判据 233 预写、真跑未跑）：
+# 最坏 120 次，增量 236；判据 233 预写，正式真跑 2027-01-01 已跑 66/120、校园子集 2027-01-02 补跑 20/36，增量 249）：
 python -m parti --byok-eval-plan --byok-eval-set channel-probe --byok-max-calls 120
 
 # 2) 真跑（key 只经环境变量，绝不入仓、不入日志、不写进命令历史文件）
