@@ -775,6 +775,46 @@ atomic tools. Rules:
 # Multi-tool batch: validate-all-first, transactional by default
 # --------------------------------------------------------------------------
 
+def _batch_shape_errors(calls) -> list:
+    """Entry shape of one tool batch (increment 241).
+
+    The batch is the last gate before execution, and it used to
+    coerce or crash on malformed shape: ``call.get("args") or {}``
+    read a present ``""``/``False``/``None`` args as an empty
+    object (a no-arg tool then applied as if the model had sent
+    ``{}``), unknown call keys (an invented ``auto_execute``) were
+    silently dropped, a non-object call or non-list batch crashed
+    with AttributeError/TypeError and no receipt, and a truthy
+    non-object args crashed _prevalidate's id checks. Shape
+    errors reject the whole batch in both modes -- best_effort
+    partial success is for validation-level rejections, which
+    still get per-call receipts; a call whose shape cannot be
+    read has no honest receipt. Absent args stays absent here
+    and is named downstream (missing required arg / reason);
+    present non-object args is a different statement."""
+    if not isinstance(calls, list):
+        return [f"tool calls must be a list, got {calls!r}"]
+    errors = []
+    for i, call in enumerate(calls):
+        if not isinstance(call, dict):
+            errors.append(
+                f"call[{i}] must be an object with "
+                f"['name', 'args', 'reason'], got {call!r}")
+            continue
+        unknown = sorted(
+            set(call) - {"name", "args", "reason"}, key=repr)
+        if unknown:
+            errors.append(
+                f"call[{i}]: unknown field(s) {unknown}; "
+                "known: ['name', 'args', 'reason'] (unknown "
+                "fields are rejected, never silently dropped)")
+        if "args" in call and not isinstance(call["args"], dict):
+            errors.append(
+                f"call[{i}].args must be an object, got "
+                f"{call['args']!r}; not read as empty")
+    return errors
+
+
 def _prevalidate(session: ToolSession, calls: list) -> list:
     """Every error, collected: unknown tools named (not skipped),
     boundary validation, and id existence against the skeleton."""
@@ -783,7 +823,7 @@ def _prevalidate(session: ToolSession, calls: list) -> list:
     zone_ids = {z.id for z in skeleton.zones}
     errors = []
     for i, call in enumerate(calls):
-        name, args = call.get("name", ""), call.get("args") or {}
+        name, args = call.get("name", ""), call.get("args", {})
         for err in validate_tool_call(name, args, call.get("reason", "")):
             errors.append(f"call[{i}] {name or '?'}: {err}")
         if name == "place_semantic_anchor" \
@@ -824,6 +864,12 @@ def execute_tool_batch(session: ToolSession, calls: list,
     """
     if mode not in ("atomic", "best_effort"):
         raise ValueError(f"unknown batch mode {mode!r}")
+    shape_errors = _batch_shape_errors(calls)
+    if shape_errors:
+        return {"status": "rejected", "mode": mode,
+                "detail": "batch shape invalid; nothing executed",
+                "errors": shape_errors, "receipts": [],
+                "state_version": session.state_version}
     if mode == "atomic":
         errors = _prevalidate(session, calls)
         if errors:
@@ -840,7 +886,7 @@ def execute_tool_batch(session: ToolSession, calls: list,
     receipts = []
     for call in calls:
         r = execute_tool(session, call.get("name", ""),
-                         call.get("args") or {},
+                         call.get("args", {}),
                          reason=call.get("reason", ""))
         receipts.append({"tool": r.tool, "status": r.status,
                          "detail": r.detail, "reason": r.reason,
@@ -933,7 +979,12 @@ def decode_proposed_calls(raw_calls: list) -> list:
     tool/name disagreeing are named errors; a falsy non-object
     args (``false``/``0``/``""``) is not quietly read as ``{}``.
     Absent args with no arguments_json stays ``{}`` here and is
-    named by parse_critique / validate_tool_call downstream."""
+    named by parse_critique / validate_tool_call downstream.
+    Increment 241: present tool/name/reason must be strings (a
+    numeric tool or null reason used to pass through decode
+    untouched), and name selection is by presence, not truthiness
+    (``tool: ""`` no longer falls through to ``name`` silently --
+    it disagrees by name above)."""
     calls, errors = [], []
     if raw_calls is not None and not isinstance(raw_calls, list):
         return [], [f"proposed_tool_calls must be a list, got "
@@ -951,6 +1002,16 @@ def decode_proposed_calls(raw_calls: list) -> list:
                 "known: ['tool', 'name', 'args', "
                 "'arguments_json', 'reason'] (unknown fields "
                 "are rejected, never silently dropped)")
+            continue
+        bad_type = [key for key in ("tool", "name", "reason")
+                    if key in raw
+                    and not isinstance(raw[key], str)]
+        if bad_type:
+            errors.append(
+                f"proposal[{i}]: field(s) {bad_type} must be "
+                f"strings, got "
+                f"{ {k: raw[k] for k in bad_type} !r}; "
+                "not coerced, null is not absent")
             continue
         if "tool" in raw and "name" in raw \
                 and raw["tool"] != raw["name"]:
@@ -982,7 +1043,8 @@ def decode_proposed_calls(raw_calls: list) -> list:
                     f"proposal[{i}] arguments_json must decode "
                     f"to an object, got {args!r}")
                 continue
-        calls.append({"name": raw.get("tool") or raw.get("name", ""),
+        calls.append({"name": raw["tool"] if "tool" in raw
+                      else raw.get("name", ""),
                       "args": args if args is not None else {},
                       "reason": raw.get("reason", "")})
     return calls, errors

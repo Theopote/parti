@@ -256,6 +256,49 @@ class TestBatchTransaction(unittest.TestCase):
         self.assertEqual(s.dna.id, before)
         self.assertEqual(s.state_version, 0)
 
+    def test_batch_shape_named_not_coerced_or_crashed(self):
+        # Increment 241: present falsy args read as {} (no-arg
+        # tool applied), unknown call keys dropped, non-object
+        # call / non-list batch / truthy non-object args crashed
+        # with no receipt.
+        for calls in (
+                [{"name": "query_site_context", "args": "",
+                  "reason": "r"}],
+                [{"name": "query_site_context", "args": None,
+                  "reason": "r"}],
+                [{"name": "query_site_context", "args": False,
+                  "reason": "r"}],
+                [{"name": "query_site_context", "args": {},
+                  "reason": "r", "auto_execute": True}],
+                ["query_site_context"],
+                {"name": "query_site_context"},
+                None,
+                [{"name": "place_semantic_anchor", "args": "x",
+                  "reason": "r"}],
+                [{"name": "blend_style_dna", "args": [1],
+                  "reason": "r"}]):
+            for mode in ("atomic", "best_effort"):
+                s = session()
+                out = execute_tool_batch(s, calls, mode=mode)
+                self.assertEqual(out["status"], "rejected",
+                                 msg=f"{calls!r} {mode}")
+                self.assertTrue(out["errors"],
+                                msg=f"{calls!r} {mode}")
+                self.assertEqual(out["receipts"], [])
+                self.assertEqual(s.state_version, 0)
+        # Absent args is not present-null: still named downstream
+        # (missing required arg), and a well-shaped batch applies.
+        s = session()
+        out = execute_tool_batch(s, [
+            {"name": "switch_style_preset", "reason": "r"}])
+        self.assertEqual(out["status"], "rejected")
+        self.assertTrue(any("preset_id" in e
+                            for e in out["errors"]))
+        out = execute_tool_batch(s, [
+            {"name": "query_site_context", "args": {},
+             "reason": "r"}])
+        self.assertEqual(out["status"], "applied")
+
     def test_best_effort_partial_explicit(self):
         s = session()
         out = execute_tool_batch(s, [
@@ -373,6 +416,25 @@ class TestCritiqueLoop(unittest.TestCase):
             self.assertTrue(errors, msg=str(raw))
         calls, errors = decode_proposed_calls(
             [{"tool": "query_site_context", "args": {},
+              "reason": "r"}])
+        self.assertEqual(errors, [])
+        self.assertEqual(calls[0]["name"], "query_site_context")
+
+    def test_decode_proposed_calls_field_types_named(self):
+        # Increment 241: numeric tool / null-or-numeric reason
+        # passed through decode untouched.
+        for raw in (
+                [{"tool": 123, "args": {}, "reason": "r"}],
+                [{"name": None, "args": {}, "reason": "r"}],
+                [{"tool": "query_site_context", "args": {},
+                  "reason": 123}],
+                [{"tool": "query_site_context", "args": {},
+                  "reason": None}]):
+            calls, errors = decode_proposed_calls(raw)
+            self.assertEqual(calls, [], msg=str(raw))
+            self.assertTrue(errors, msg=str(raw))
+        calls, errors = decode_proposed_calls(
+            [{"name": "query_site_context", "args": {},
               "reason": "r"}])
         self.assertEqual(errors, [])
         self.assertEqual(calls[0]["name"], "query_site_context")
