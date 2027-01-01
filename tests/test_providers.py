@@ -5,7 +5,7 @@ from pathlib import Path
 
 from parti.examples import house
 from parti.ir import BuildingPlan
-from parti.llm import LlmConfigError
+from parti.llm import LlmConfigError, LlmTransportError
 from parti.providers import (
     CritiqueLoop, HttpProvider, MockProvider, ProviderConfig,
     ProviderReply, build_agent_context, build_request,
@@ -149,6 +149,69 @@ class TestWireAdapters(unittest.TestCase):
                 {"functionCall": {"name": "make_pretty",
                                   "args": {"reason": "x"}}}]}}]})
         self.assertEqual(reply.tool_calls[0]["name"], "make_pretty")
+
+    def test_tool_call_args_and_reason_not_coerced(self):
+        # Increment 240: _split_reason coerced -- a list of pairs
+        # became an args object, a numeric/object reason became
+        # design-log text, list args crashed uncaught. Present
+        # non-object args and non-string reason (null included)
+        # are named transport errors on all three wires.
+        bad = [
+            ("openai_compatible", {"choices": [{"message": {
+                "content": "", "tool_calls": [{"function": {
+                    "name": "x",
+                    "arguments": '[["reason", "hi"]]'}}]}}]}),
+            ("openai_compatible", {"choices": [{"message": {
+                "content": "", "tool_calls": [{"function": {
+                    "name": "x", "arguments": ""}}]}}]}),
+            ("gemini", {"candidates": [{"content": {"parts": [
+                {"functionCall": {"name": "x",
+                                  "args": {"reason": 123}}}]}}]}),
+            ("gemini", {"candidates": [{"content": {"parts": [
+                {"functionCall": {"name": "x",
+                                  "args": {"reason": None}}}]}}]}),
+            ("gemini", {"candidates": [{"content": {"parts": [
+                {"functionCall": {"name": "x", "args": None}}]}}]}),
+            ("anthropic", {"content": [
+                {"type": "tool_use", "name": "x",
+                 "input": ["reason"]}]}),
+        ]
+        for provider, data in bad:
+            with self.assertRaises(LlmTransportError, msg=provider):
+                parse_reply(provider, data)
+        # Absent args stays {} for the batch layer to name the
+        # missing reason; absent is not present-but-null.
+        reply = parse_reply("gemini", {"candidates": [{"content": {
+            "parts": [{"functionCall": {"name": "x"}}]}}]})
+        self.assertEqual(reply.tool_calls[0]["args"], {})
+        self.assertEqual(reply.tool_calls[0]["reason"], "")
+
+    def test_reply_containers_and_text_not_coerced(self):
+        # Increment 240: non-object containers crashed with
+        # uncaught AttributeError and a content-parts list landed
+        # in reply.text verbatim. All named; null OpenAI content
+        # beside tool_calls (the wire norm) still parses.
+        bad = [
+            ("anthropic", {"content": ["hi"]}),
+            ("anthropic", {"content": [], "usage": [1]}),
+            ("gemini", {"candidates": [{"content": {"parts": [
+                {"functionCall": "x"}]}}]}),
+            ("gemini", {"candidates": [{"content": {"parts": [
+                {"text": 5}]}}]}),
+            ("openai_compatible", {"choices": [{"message": {
+                "content": [{"type": "text", "text": "hi"}]}}]}),
+            ("openai_compatible", {"choices": [{"message": {
+                "content": "", "tool_calls": [{"function": "x"}]}}]}),
+        ]
+        for provider, data in bad:
+            with self.assertRaises(LlmTransportError, msg=provider):
+                parse_reply(provider, data)
+        reply = parse_reply("openai_compatible", {"choices": [
+            {"message": {"content": None, "tool_calls": [
+                {"function": {"name": "x",
+                              "arguments": '{"reason": "r"}'}}]}}]})
+        self.assertEqual(reply.text, "")
+        self.assertEqual(reply.tool_calls[0]["reason"], "r")
 
     def test_http_provider_injected_transport(self):
         cfg = ProviderConfig(provider="gemini", model="m",

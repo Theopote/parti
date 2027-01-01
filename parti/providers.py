@@ -377,9 +377,65 @@ def build_request(cfg: ProviderConfig, system: str, user: str,
                 "tools": tools})
 
 
-def _split_reason(args: dict) -> tuple:
-    args = dict(args or {})
-    return args, str(args.pop("reason", "") or "")
+_ABSENT = object()
+
+
+def _split_reason(args, where: str) -> tuple:
+    """Tool-call args object -> (args without reason, reason).
+
+    Increment 240: this used to coerce -- dict(args or {}) turned a
+    list of pairs into an args object nobody sent, str(...) turned
+    a numeric/object reason into design-log text the model never
+    wrote, and a list/string args crashed with an uncaught
+    ValueError (parse_reply catches shape errors, not that one).
+    Absent args stays {} so the batch layer names
+    the missing reason/required args; a present non-object, and a
+    present non-string reason (null included), are named transport
+    shape errors -- never coerced, never crashed on."""
+    if args is _ABSENT:
+        return {}, ""
+    if not isinstance(args, dict):
+        raise LlmTransportError(
+            f"{where}: tool-call args must be an object, got "
+            f"{type(args).__name__}; the reply was not executed")
+    args = dict(args)
+    reason = args.pop("reason", "")
+    if not isinstance(reason, str):
+        raise LlmTransportError(
+            f"{where}: tool-call reason must be a string, got "
+            f"{type(reason).__name__}; the reply was not executed")
+    return args, reason
+
+
+def _require_dict(value, where: str) -> dict:
+    if not isinstance(value, dict):
+        raise LlmTransportError(
+            f"{where} must be an object, got "
+            f"{type(value).__name__}; the reply was not executed")
+    return value
+
+
+def _require_list(value, where: str) -> list:
+    if not isinstance(value, list):
+        raise LlmTransportError(
+            f"{where} must be a list, got "
+            f"{type(value).__name__}; the reply was not executed")
+    return value
+
+
+def _require_text(value, where: str) -> str:
+    if not isinstance(value, str):
+        raise LlmTransportError(
+            f"{where} must be a string, got "
+            f"{type(value).__name__}; the reply was not executed")
+    return value
+
+
+def _usage_dict(data: dict, key: str, where: str) -> dict:
+    usage = data.get(key)
+    if usage is None:
+        return {}
+    return _require_dict(usage, f"{where} {key}")
 
 
 def _truncation_signal(provider: str, data: dict):
@@ -436,44 +492,79 @@ def parse_reply(provider: str, data: dict) -> ProviderReply:
     reply = ProviderReply()
     try:
         if provider == "openai_compatible":
-            msg = data["choices"][0]["message"]
-            reply.text = msg.get("content") or ""
-            for call in msg.get("tool_calls") or []:
-                fn = call["function"]
-                raw = fn.get("arguments") or "{}"
-                args = json.loads(raw) if isinstance(raw, str) else raw
-                args, reason = _split_reason(args)
+            msg = _require_dict(data["choices"][0]["message"],
+                                "openai_compatible message")
+            content = msg.get("content")
+            # null content beside tool_calls is the wire norm; a
+            # present non-string (e.g. content-parts list) used to
+            # land in reply.text verbatim, breaking its type.
+            reply.text = "" if content is None else _require_text(
+                content, "openai_compatible message content")
+            calls = msg.get("tool_calls")
+            for call in ([] if calls is None else _require_list(
+                    calls, "openai_compatible tool_calls")):
+                fn = _require_dict(
+                    _require_dict(call, "openai_compatible "
+                                  "tool_call")["function"],
+                    "openai_compatible tool_call function")
+                if "arguments" not in fn:
+                    args = _ABSENT
+                else:
+                    raw = fn["arguments"]
+                    # An empty-string arguments used to read as {}
+                    # via `or "{}"`; present-but-empty is malformed
+                    # JSON and is named as such below.
+                    args = json.loads(raw) \
+                        if isinstance(raw, str) else raw
+                args, reason = _split_reason(
+                    args, "openai_compatible tool_call")
                 reply.tool_calls.append(
                     {"name": fn["name"], "args": args,
                      "reason": reason})
-            u = data.get("usage") or {}
+            u = _usage_dict(data, "usage", "openai_compatible")
             reply.usage = {"input_tokens": u.get("prompt_tokens"),
                            "output_tokens": u.get("completion_tokens")}
         elif provider == "gemini":
-            parts = data["candidates"][0]["content"]["parts"]
+            parts = _require_list(
+                _require_dict(data["candidates"][0]["content"],
+                              "gemini candidate content")["parts"],
+                "gemini candidate parts")
             for part in parts:
+                part = _require_dict(part, "gemini part")
                 if "text" in part:
-                    reply.text += part["text"]
+                    reply.text += _require_text(part["text"],
+                                                "gemini part text")
                 elif "functionCall" in part:
-                    fc = part["functionCall"]
-                    args, reason = _split_reason(fc.get("args"))
+                    fc = _require_dict(part["functionCall"],
+                                       "gemini functionCall")
+                    # Present-but-null args is malformed, not
+                    # absent: only a missing key reads as no args.
+                    args, reason = _split_reason(
+                        fc["args"] if "args" in fc else _ABSENT,
+                        "gemini functionCall")
                     reply.tool_calls.append(
                         {"name": fc["name"], "args": args,
                          "reason": reason})
-            u = data.get("usageMetadata") or {}
+            u = _usage_dict(data, "usageMetadata", "gemini")
             reply.usage = {"input_tokens": u.get("promptTokenCount"),
                            "output_tokens":
                                u.get("candidatesTokenCount")}
         elif provider == "anthropic":
-            for block in data["content"]:
+            for block in _require_list(data["content"],
+                                       "anthropic content"):
+                block = _require_dict(block, "anthropic block")
                 if block.get("type") == "text":
-                    reply.text += block.get("text", "")
+                    reply.text += _require_text(
+                        block["text"] if "text" in block else "",
+                        "anthropic text block text")
                 elif block.get("type") == "tool_use":
-                    args, reason = _split_reason(block.get("input"))
+                    args, reason = _split_reason(
+                        block["input"] if "input" in block
+                        else _ABSENT, "anthropic tool_use")
                     reply.tool_calls.append(
                         {"name": block["name"], "args": args,
                          "reason": reason})
-            u = data.get("usage") or {}
+            u = _usage_dict(data, "usage", "anthropic")
             reply.usage = {"input_tokens": u.get("input_tokens"),
                            "output_tokens": u.get("output_tokens")}
         else:
