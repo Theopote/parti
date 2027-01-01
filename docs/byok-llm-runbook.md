@@ -13,6 +13,9 @@ python -m parti --byok-eval-plan --byok-max-calls 115
 # 扩展集 intent-set-v2-extended（16 例、2 总图、最坏 230 次，
 # 增量 142；默认 fixed=v1 8 例保留档可比）：
 python -m parti --byok-eval-plan --byok-eval-set extended --byok-max-calls 230
+# 探针集 channel-probe-set-v1-inc224-232（18 例、每例一轮、
+# 最坏 120 次，增量 236；判据 233 预写、真跑未跑）：
+python -m parti --byok-eval-plan --byok-eval-set channel-probe --byok-max-calls 120
 
 # 2) 真跑（key 只经环境变量，绝不入仓、不入日志、不写进命令历史文件）
 export PARTI_LLM_BASE_URL=...   # 例 https://api.example.com/v1

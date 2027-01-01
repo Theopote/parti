@@ -487,3 +487,19 @@ interior_fitout 为求解器放置，间距/覆盖率/天际线/廊道/退界为
 真跑选择，真跑待 Navi 经安全入口给 key；bespoke 无 refit
 具名时记录本身分不清占地与槽位一致还是静默 refit，具名
 不读作保证成立或被破。
+
+增量 236：探针集接 BYOK 真跑选择（`--byok-eval-set
+channel-probe`、`run_channel_probe_eval`）。探针每例只跑一轮
+设计（新鲜会话），全集最坏 120 次（6 单体×2 含基因二次供给
++ 12 总图×9）与 233 预声明一致——不走五轮 intent harness，
+否则封顶静默变 600 且留档数字不测通道。`plan_byok_eval`
+新增 `design_rounds_per_case`（默认 5，探针声明 1），封顶
+低于 120 具名 blocked 不截断例集；子集选择封顶按子集重算、
+回执具名 pairing_complete=false 不读作九通道全 verdict，
+未知 id 具名拒绝。逐例 verdict 进留档 `channel_probe` 行、
+汇总进 `summary_by_dimension.channel_probe` 分列不合成；
+回退例 honesty 具名 silent_fallback、verdict not_scoreable，
+错误例具名 error 不丢弃。无 key 整单 blocked 不跑任何一例。
+边界：假 provider/rule 已验接线，真跑待 Navi 经安全入口给
+key（封顶 120、判据不事后放宽）；一轮探针只测声明通道是否
+按预写判据被用，不读作 intent 命中或设计质量。

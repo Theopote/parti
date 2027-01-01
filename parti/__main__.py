@@ -199,15 +199,21 @@ def main(argv=None) -> None:
                              "case) and print the archive JSON; "
                              "blocked by name otherwise, no case run")
     parser.add_argument("--byok-eval-set", default="fixed",
-                        choices=["fixed", "extended"],
-                        help="eval intent set for --byok-eval-plan/"
+                        choices=["fixed", "extended",
+                                 "channel-probe"],
+                        help="eval set for --byok-eval-plan/"
                              "--byok-eval-run: fixed = intent-set-v1 "
                              "(8 cases, worst case 115 calls, the "
                              "default so archived runs stay "
                              "comparable); extended = "
                              "intent-set-v2-extended (16 cases, "
                              "2 masterplan, worst case 230 calls; "
-                             "increment 142, no LLM run yet)")
+                             "increment 142); channel-probe = "
+                             "channel-probe-set-v1-inc224-232 "
+                             "(18 cases, one design round each, "
+                             "worst case 120 calls, increment 236; "
+                             "criteria predeclared in increment "
+                             "233, no LLM run yet)")
     parser.add_argument("--byok-max-calls", type=int, default=None,
                         metavar="N",
                         help="declared call cap for --byok-eval-plan/"
@@ -358,11 +364,15 @@ def main(argv=None) -> None:
         from .byok_eval import (build_blocked_byok_archive,
                                 build_byok_archive, byok_readiness,
                                 plan_byok_eval, select_byok_cases)
-        from .eval_harness import (EVAL_SET_VERSION,
+        from .eval_harness import (CHANNEL_PROBE_SET,
+                                   CHANNEL_PROBE_SET_VERSION,
+                                   EVAL_SET_VERSION,
                                    EXTENDED_EVAL_SET_VERSION,
                                    EXTENDED_INTENT_SET_V2,
                                    FIXED_INTENT_SET,
-                                   intent_set_coverage, run_eval)
+                                   channel_probe_coverage,
+                                   intent_set_coverage,
+                                   run_channel_probe_eval, run_eval)
         readiness = byok_readiness()
         requested = (None if args.byok_case_ids is None else
                      args.byok_case_ids.split(","))
@@ -372,22 +382,46 @@ def main(argv=None) -> None:
             # selection receipt carries the set version and its
             # coverage so an archive can never be read as the
             # other set's result.
-            case_set = (EXTENDED_INTENT_SET_V2
-                        if args.byok_eval_set == "extended"
-                        else FIXED_INTENT_SET)
-            set_version = (EXTENDED_EVAL_SET_VERSION
-                           if args.byok_eval_set == "extended"
-                           else EVAL_SET_VERSION)
+            # Increment 236: channel-probe is its own set with
+            # one design round per case (worst 120 whole-set);
+            # it must never ride the five-round intent harness.
+            probe_mode = args.byok_eval_set == "channel-probe"
+            if probe_mode:
+                case_set = [p.case for p in CHANNEL_PROBE_SET]
+                set_version = CHANNEL_PROBE_SET_VERSION
+                set_label = "channel_probe_set_v1"
+            elif args.byok_eval_set == "extended":
+                case_set = EXTENDED_INTENT_SET_V2
+                set_version = EXTENDED_EVAL_SET_VERSION
+                set_label = "extended_intent_set_v2"
+            else:
+                case_set = FIXED_INTENT_SET
+                set_version = EVAL_SET_VERSION
+                set_label = "fixed_intent_set"
             selected, selection = select_byok_cases(
-                case_set, requested,
-                set_label=("extended_intent_set_v2"
-                           if args.byok_eval_set == "extended"
-                           else "fixed_intent_set"))
+                case_set, requested, set_label=set_label)
             selection = dict(
                 selection, case_set=args.byok_eval_set,
-                eval_set_version=set_version,
-                intent_set_coverage=intent_set_coverage(
-                    case_set, set_version))
+                eval_set_version=set_version)
+            if probe_mode:
+                wanted = set(selection["selected_case_ids"])
+                selected_probes = [
+                    p for p in CHANNEL_PROBE_SET
+                    if p.case.case_id in wanted]
+                selection["channel_probe_coverage"] = (
+                    channel_probe_coverage())
+                selection["pairing_complete"] = (
+                    len(selected_probes)
+                    == len(CHANNEL_PROBE_SET))
+                if not selection["pairing_complete"]:
+                    selection["note"] += (
+                        "; subset of the probe set: pairing "
+                        "incomplete, results do not read as the "
+                        "full nine-channel verdict")
+            else:
+                selected_probes = None
+                selection["intent_set_coverage"] = (
+                    intent_set_coverage(case_set, set_version))
             plan = plan_byok_eval(
                 len(selected), max_calls=args.byok_max_calls,
                 max_cost=args.byok_max_cost,
@@ -399,7 +433,8 @@ def main(argv=None) -> None:
                 # the cap covers the real worst case.
                 masterplan_case_count=sum(
                     1 for c in selected
-                    if c.expected_masterplan is True))
+                    if c.expected_masterplan is True),
+                design_rounds_per_case=1 if probe_mode else 5)
         except ValueError as exc:
             print(json.dumps(
                 {"status": "blocked", "readiness": readiness,
@@ -431,9 +466,12 @@ def main(argv=None) -> None:
                 readiness, plan, selection=selection)
         else:
             archive = build_byok_archive(
+                run_channel_probe_eval(
+                    "llm", probes=selected_probes)
+                if probe_mode else
                 run_eval("llm", cases=selected,
-                         set_version=set_version), readiness, plan,
-                selection=selection)
+                         set_version=set_version),
+                readiness, plan, selection=selection)
         if args.byok_archive_out:
             with open(args.byok_archive_out, "x",
                       encoding="utf-8") as fh:

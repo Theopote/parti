@@ -33,7 +33,8 @@ class ChannelProbeSetTests(unittest.TestCase):
         # most 2 calls (gene re-supply), 12 masterplan at most 9.
         self.assertEqual(
             receipt["worst_case_calls_one_round_per_case"], 120)
-        self.assertFalse(receipt["wired_into_byok_run_selection"])
+        # Increment 236 wired the set into BYOK selection.
+        self.assertTrue(receipt["wired_into_byok_run_selection"])
 
     def test_enforcement_tiers_match_adopted_wording(self):
         tiers = {row["channel"]: row["enforcement_tier"]

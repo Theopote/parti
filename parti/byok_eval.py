@@ -308,14 +308,20 @@ def select_byok_cases(available_cases, requested_ids=None,
 
 def plan_byok_eval(case_count, max_calls=None, max_cost=None,
                    declared_cost_per_call=None, currency=None,
-                   case_ids=None, masterplan_case_count=0) -> dict:
+                   case_ids=None, masterplan_case_count=0,
+                   design_rounds_per_case=
+                   MAX_DESIGN_ROUNDS_PER_CASE) -> dict:
     """Declare the call/cost caps for a real BYOK eval run.
 
     ``max_calls`` must be declared explicitly and cover the worst
     case: ``MAX_CALLS_PER_CASE`` per single-building case plus
     ``MAX_CALLS_PER_MASTERPLAN_CASE`` per declared masterplan
     case (increment 137: composition + per-building bespoke
-    calls). Below that the plan is blocked by name with the two
+    calls). ``design_rounds_per_case`` defaults to the intent
+    harness's five rounds; the channel probe set (increment 236)
+    declares one round per case, so its whole-set worst case is
+    the predeclared 120, not five times that. Below that the
+    plan is blocked by name with the two
     honest options (raise the cap, or explicitly select fewer
     cases) -- cases are never dropped silently. A cost cap needs
     a caller-declared per-call ceiling and currency; Parti
@@ -341,17 +347,29 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
             f"masterplan_case_count must be an int between 0 and "
             f"case_count ({case_count}), got "
             f"{masterplan_case_count!r}")
-    worst = (MAX_CALLS_PER_CASE
+    if (isinstance(design_rounds_per_case, bool)
+            or not isinstance(design_rounds_per_case, int)
+            or design_rounds_per_case <= 0):
+        raise ValueError(
+            f"design_rounds_per_case must be a positive int, "
+            f"got {design_rounds_per_case!r}")
+    max_per_case = (design_rounds_per_case
+                    * MAX_CALLS_PER_SINGLE_DESIGN)
+    max_per_masterplan_case = (
+        design_rounds_per_case
+        * MAX_CALLS_PER_MASTERPLAN_DESIGN)
+    worst = (max_per_case
              * (case_count - masterplan_case_count)
-             + MAX_CALLS_PER_MASTERPLAN_CASE
+             + max_per_masterplan_case
              * masterplan_case_count)
     plan = {
         "case_count": case_count,
         "case_ids": case_ids,
         "masterplan_case_count": masterplan_case_count,
-        "max_calls_per_case": MAX_CALLS_PER_CASE,
+        "design_rounds_per_case": design_rounds_per_case,
+        "max_calls_per_case": max_per_case,
         "max_calls_per_masterplan_case":
-            MAX_CALLS_PER_MASTERPLAN_CASE,
+            max_per_masterplan_case,
         "worst_case_calls": worst,
         "max_calls_declared": max_calls,
         "cost_cap_declared": max_cost,
@@ -361,7 +379,9 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
         "cost_status": "not_declared",
         "status": "blocked",
         "blocked_reasons": [],
-        "note": ("worst case assumes every round consults the LLM; "
+        "note": (f"worst case assumes every one of the "
+                 f"{design_rounds_per_case} design round(s) per "
+                 "case consults the LLM; "
                  "single-building rounds cost 1 call plus at "
                  "most 1 gene re-supply call when the LLM "
                  "changes style (increment 200), "
@@ -385,8 +405,8 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
         if max_calls < worst:
             plan["blocked_reasons"].append(
                 f"max_calls {max_calls} is below the worst case "
-                f"{worst} ({MAX_CALLS_PER_CASE} per single-building "
-                f"case, {MAX_CALLS_PER_MASTERPLAN_CASE} per "
+                f"{worst} ({max_per_case} per single-building "
+                f"case, {max_per_masterplan_case} per "
                 f"masterplan case, {masterplan_case_count} of "
                 f"{case_count} cases declared masterplan); raise "
                 "the cap or explicitly select fewer cases -- the "

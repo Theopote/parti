@@ -408,12 +408,14 @@ def intent_set_coverage(cases, set_version) -> dict:
 # clearance, bespoke footprint refit is named-not-placed, the
 # declared-vs-actual receipt is consistency evidence, and the
 # stair-core evidence face checks citation consistency only.
-# This set is NOT wired into the BYOK run selection yet: scoring
-# landed as its own dimension in increment 235
-# (score_channel_probe), but running the
-# cases through the intent harness would archive numbers that do
-# not measure the channels. No LLM has run this set; a rule-mode
-# pass would prove only that the cases execute.
+# Scoring landed as its own dimension in increment 235
+# (score_channel_probe) and increment 236 wired the set into the
+# BYOK run selection as its own one-round-per-case runner
+# (run_channel_probe_eval) -- never through the five-round intent
+# harness, which would archive numbers that do not measure the
+# channels and cost five times the predeclared ceiling. No LLM
+# has run this set yet; a rule-mode pass proves only that the
+# cases execute.
 CHANNEL_PROBE_SET_VERSION = "channel-probe-set-v1-inc224-232"
 
 # channel -> (increment that landed it, enforcement tier)
@@ -670,7 +672,7 @@ def channel_probe_coverage(cases=CHANNEL_PROBE_SET) -> dict:
         "case_count": len(cases),
         "channels": rows,
         "worst_case_calls_one_round_per_case": worst_case_calls,
-        "wired_into_byok_run_selection": False,
+        "wired_into_byok_run_selection": True,
         "note": ("criteria predeclared before any key is spent; "
                  "explicit-case declarations credit brief_required, "
                  "omitted-case declarations credit "
@@ -964,6 +966,149 @@ def summarize_channel_probe_scores(rows) -> dict:
                  "credit no model decision; no merged probe "
                  "score by design"),
     }
+
+def run_channel_probe_eval(mode: str = "llm", probes=None) -> dict:
+    """Run the channel probe set, one design round per case (236).
+
+    The merged real run predeclared in increment 233 costs at
+    most 120 calls for the whole set (6 single-building cases x
+    at most 2 with gene re-supply, 12 masterplan cases x at most
+    9) -- one round per case. Running the probes through the
+    five-round intent harness instead would silently multiply
+    that ceiling by five and archive intent numbers that do not
+    measure the channels, so this runner is separate: fresh
+    session per case, exactly one design round, graded by
+    score_channel_probe against the predeclared criteria.
+    A selected subset is named as such (pairing_complete False)
+    and never reads as the full nine-channel verdict. In llm
+    mode without PARTI_LLM_* the whole run is blocked by name
+    and no case runs; a case that errors or falls back is named
+    in its row (error text / silent_fallback_detected /
+    not_scoreable verdict), never dropped or read as omission.
+    """
+    if mode not in ("rule", "llm"):
+        raise ValueError(f"unknown eval mode {mode!r}; "
+                         "choose 'rule' (offline baseline) or 'llm'")
+    selected = list(CHANNEL_PROBE_SET if probes is None else probes)
+    if not selected:
+        raise ValueError("channel probe set is empty; "
+                         "nothing to score")
+    ids = [p.case.case_id for p in selected]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"duplicate channel probe case ids: {ids}")
+    for p in selected:
+        if p.channel not in CHANNEL_PROBE_CHANNELS:
+            raise ValueError(
+                f"channel probe case {p.case.case_id!r} names "
+                f"unregistered channel {p.channel!r}")
+    pairing_complete = (
+        {p.case.case_id for p in selected}
+        == {p.case.case_id for p in CHANNEL_PROBE_SET})
+    worst_case_calls = sum(
+        9 if p.case.expected_masterplan else 2 for p in selected)
+    provenance = {
+        "eval_set_version": CHANNEL_PROBE_SET_VERSION,
+        "mode": mode,
+        "planner_label": ("BYOK LLM planner (PARTI_LLM_*)"
+                          if mode == "llm" else
+                          "deterministic rule planner -- offline "
+                          "baseline, NOT an LLM result"),
+        "llm_configured": llm_configured(),
+        "fresh_session_per_case": True,
+        "design_rounds_per_case": 1,
+        "case_count": len(selected),
+        "pairing_complete": pairing_complete,
+        "worst_case_calls": worst_case_calls,
+        "scoring": ("increment 233 predeclared criteria graded by "
+                    "score_channel_probe from the decision record "
+                    "only; verdicts split by channel and credit "
+                    "basis, no merged probe score; explicit-case "
+                    "declarations credit brief_required, "
+                    "omitted-case declarations credit "
+                    "model_spontaneous, omitted-brief omission is "
+                    "accepted and named, system guarantees credit "
+                    "no model decision, fallback/absent records "
+                    "are not_scoreable by name"),
+        "boundary": ("one design round per case measures whether "
+                     "each declaration channel is used as "
+                     "predeclared; it is not the five-round "
+                     "intent harness and its numbers must not be "
+                     "read as intent hits or design quality"),
+    }
+    if mode == "llm" and not llm_configured():
+        return {
+            "status": "blocked",
+            "blocked_reason": ("llm mode requires "
+                               "PARTI_LLM_BASE_URL / "
+                               "PARTI_LLM_API_KEY / "
+                               "PARTI_LLM_MODEL (Navi BYOK key); "
+                               "no probe case was run and the "
+                               "rule planner was not scored under "
+                               "an LLM label"),
+            "provenance": provenance,
+            "cases": [],
+        }
+    cases = []
+    for probe in selected:
+        case = probe.case
+        try:
+            session = ArchitectSession(
+                f"eval-channel-probe-{case.case_id}")
+            result = session.design(DesignBrief(
+                prompt=case.prompt, use_llm=(mode == "llm"),
+                **case.brief_kwargs))
+        except Exception as exc:  # one case must not sink the run
+            cases.append({
+                "case_id": case.case_id, "prompt": case.prompt,
+                "channel": probe.channel,
+                "brief_requirement": probe.brief_requirement,
+                "status": "error",
+                "error": f"{type(exc).__name__}: {exc}",
+                "channel_probe": _probe_not_scoreable(
+                    probe,
+                    "design round raised before a decision "
+                    "record existed; named error, not omission"),
+            })
+            continue
+        d = result.decision
+        cases.append({
+            "case_id": case.case_id, "prompt": case.prompt,
+            "channel": probe.channel,
+            "brief_requirement": probe.brief_requirement,
+            "status": "ok",
+            "channel_probe": score_channel_probe(probe, result),
+            "dimensions": {
+                "honesty": {
+                    "expected_source": (
+                        "llm_planner" if mode == "llm"
+                        else "rule_planner"),
+                    "actual_source": d.source,
+                    "source_matched": d.source == (
+                        "llm_planner" if mode == "llm"
+                        else "rule_planner"),
+                    "silent_fallback_detected": (
+                        mode == "llm"
+                        and d.source != "llm_planner"),
+                    "not_consulted_by_design": False,
+                    "fallback_reasons": [
+                        deg.detail for deg in result.degradations
+                        if "fell back" in deg.detail],
+                    "llm_call_ledger": [
+                        _round_call_ledger(
+                            "channel_probe", result, mode)],
+                },
+            },
+        })
+    rows = [c["channel_probe"] for c in cases]
+    return {
+        "status": "ok",
+        "provenance": provenance,
+        "cases": cases,
+        "summary_by_dimension": {
+            "channel_probe": summarize_channel_probe_scores(rows),
+        },
+    }
+
 
 def _check(field_name, expected, actual):
     return {"field": field_name, "expected": expected,
