@@ -72,6 +72,36 @@ class ParseTests(unittest.TestCase):
         _, gaps = parse_program_json(json.dumps(data))
         self.assertEqual(gaps, [])
 
+    def test_present_null_optional_channels_named_not_omission(self):
+        # Increment 243: stair_core/capability_gaps/
+        # gene_deepening_reports/parti_decision present as null
+        # used to read exactly like omission (empty gaps, no
+        # core, decision withheld with no named reason).
+        for key in ("stair_core", "capability_gaps",
+                    "gene_deepening_reports"):
+            data = json.loads(json.dumps(VALID))
+            data[key] = None
+            with self.assertRaises(ProgramParseError) as ctx:
+                parse_program_json(json.dumps(data))
+            self.assertIn(f"{key}:", "; ".join(ctx.exception.errors))
+            self.assertIn("null is not omission",
+                          "; ".join(ctx.exception.errors))
+        # parti_decision null: program stands, decision withheld
+        # with the reason named (increment 170 channel).
+        data = json.loads(json.dumps(VALID))
+        data["parti_decision"] = None
+        result = parse_program_json(json.dumps(data))
+        self.assertIsNone(result.parti_decision)
+        self.assertEqual(len(result.parti_decision_errors), 1)
+        self.assertIn("null is not omission",
+                      result.parti_decision_errors[0])
+        # Absence still means omission, unchanged.
+        data = {k: v for k, v in VALID.items()
+                if k != "capability_gaps"}
+        result = parse_program_json(json.dumps(data))
+        self.assertEqual(result.capability_gaps, [])
+        self.assertEqual(result.parti_decision_errors, ())
+
     def test_invalid_json_and_fences_rejected(self):
         for text in ("not json", "```json\n{}\n```", "", "[1,2]"):
             with self.assertRaises(ProgramParseError, msg=text):

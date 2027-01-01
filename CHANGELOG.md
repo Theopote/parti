@@ -185,3 +185,7 @@ critique LLM 表面严格化（审计其余 LLM 表面契约 vs IR，承 224–2
 ## 增量 242（2027-01-01）
 
 FormRecipe 声明面严格化（审计 sculpt/FormRecipe 声明面 server 入口，承 238–241）：sculpt 入口本身已严（未知 handle/节点具名 rejected、locked 未知 id 与负 snap 具名拒绝），但 recipe 级声明是 `validate()` 唯一没查的面——负 `max_height_limit_m` 被读作未设、声明的限高静默丢弃，非正 `max_cantilever_ratio` 让一切悬挑超限、无 parent_id 的 cantilever 悬挑比检查整段静默跳过零降级，parent 自指/成环无人具名，空 name/style_id 直通。现 `FormRecipe.validate()`（compile/sculpt/fitout/evaluate 共用背板）逐个具名：限高须有限 ≥0（0=未设仍合法）、悬挑比须有限 >0、cantilever 必须声明 parent_id（支撑体）、parent 链成环具名、name/style_id 非空。旧钉翻转归因：README 增量号与测试计数即本增量。新增 2 测试 1727→1729。边界：只改声明校验纪律、不产生新设计能力；单元已验、真机拖拽未验此面；合并探针真跑待 Navi 经安全入口给 key（封顶 120、判据不放宽）；清单第 5–10 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺。
+
+## 增量 243（2027-01-01）
+
+可选声明通道 present-null 严格化（审计其余 LLM 表面契约 vs IR，承 238–242）：单体 `parse_program_json` 的四个可选通道——`stair_core`、`capability_gaps`、`gene_deepening_reports`、`parti_decision`——此前 present 为 null 时与缺席完全同读（空 gaps、无显式核心、决定被扣下却无具名理由，`parti_decision_errors` 为空），总图共用的 gaps/reports 通道同病，`buildings: null` 还被误报为缺字段；其中 gaps 通道的职责正是具名说不出的意图，null 读作「无缺口」是静默丢弃。现调用方只在字段 present 时调用子解析，present-null 逐个具名「null is not omission」（stair_core/gaps/reports 整份拒绝，parti_decision 仍走增量 170 通道只扣决定、程序保留且理由具名，buildings null 与缺席分列）；缺席语义不变。旧钉翻转归因：README 增量号与测试计数即本增量。新增 2 测试 1729→1731。边界：只改解析纪律、不产生新设计能力；假 provider/单元已验、真模型 present-null 输出未真跑此面；合并探针真跑待 Navi 经安全入口给 key（封顶 120、判据不放宽）；清单第 5–10 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺。

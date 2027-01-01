@@ -733,6 +733,15 @@ def _parse_stair_core(raw, errors: list) -> Optional[StairCore]:
     exceeds site depth is rejected by the IR validate() backstop
     in parse_program_json, by name."""
     if raw is None:
+        # Increment 243: present-null is not omission. The
+        # caller only calls when the field is present; a null
+        # here is a stated-but-empty core decision that used
+        # to read exactly like no core declared, so the
+        # solver default fired with the model's (non)statement
+        # nowhere named. Omit the field for no explicit core.
+        errors.append("stair_core: must be an object, got null "
+                      "(omit the field for no explicit core; "
+                      "null is not omission)")
         return None
     if not isinstance(raw, dict):
         errors.append("stair_core: must be an object")
@@ -852,6 +861,14 @@ def _parse_rooms(raw, errors: list) -> list:
 
 def parse_gaps(raw, errors: list) -> list:
     if raw is None:
+        # Increment 243: present-null is not omission (callers
+        # pass only a present field). A null gaps channel used
+        # to read as "no gaps declared" -- the one channel
+        # whose whole job is naming what could not be
+        # expressed silently reporting nothing.
+        errors.append("capability_gaps: must be an array, got "
+                      "null (omit the field or use [] for no "
+                      "gaps; null is not omission)")
         return []
     if not isinstance(raw, list):
         errors.append("capability_gaps: must be an array")
@@ -886,6 +903,12 @@ def parse_gene_reports(raw, errors: list) -> list:
     module does not know the style; shape violations and
     duplicate gene ids are contract errors here."""
     if raw is None:
+        # Increment 243: present-null is not omission (see
+        # parse_gaps); a null self-report channel read as
+        # "deepened nothing" with the statement unnamed.
+        errors.append("gene_deepening_reports: must be an "
+                      "array, got null (omit the field or use "
+                      "[] for no reports; null is not omission)")
         return []
     if not isinstance(raw, list):
         errors.append("gene_deepening_reports: must be an array")
@@ -915,6 +938,14 @@ def parse_gene_reports(raw, errors: list) -> list:
 
 def _parse_parti_decision(raw, errors: list):
     if raw is None:
+        # Increment 243: present-null is not omission. A null
+        # decision used to leave decision_errors empty, so the
+        # prior was kept with no named reason -- indistinguish-
+        # able from the model simply not deciding. Named here
+        # (decision channel only; the program still stands).
+        errors.append("parti_decision: must be an object, got "
+                      "null (omit the field to make no "
+                      "decision; null is not omission)")
         return None
     if not isinstance(raw, dict):
         errors.append("parti_decision: must be an object")
@@ -990,17 +1021,21 @@ def parse_program_json(text: str) -> ProgramTranslation:
         rooms = _parse_rooms(data["rooms"], errors)
     corridor = _number(data, "corridor_width_m", "$", errors,
                        required=False, minimum=0.0, exclusive=False)
-    stair_core = _parse_stair_core(data.get("stair_core"), errors)
-    gaps = parse_gaps(data.get("capability_gaps"), errors)
-    reports = parse_gene_reports(
-        data.get("gene_deepening_reports"), errors)
+    stair_core = (_parse_stair_core(data["stair_core"], errors)
+                  if "stair_core" in data else None)
+    gaps = (parse_gaps(data["capability_gaps"], errors)
+            if "capability_gaps" in data else [])
+    reports = (parse_gene_reports(
+        data["gene_deepening_reports"], errors)
+        if "gene_deepening_reports" in data else [])
     # Increment 170: parti_decision errors are collected apart
     # from program errors (see ProgramTranslation). Only when
     # the program itself is also invalid do they join the raise,
     # so no error text is ever dropped.
     decision_errors: list = []
-    parti_decision = _parse_parti_decision(
-        data.get("parti_decision"), decision_errors)
+    parti_decision = (_parse_parti_decision(
+        data["parti_decision"], decision_errors)
+        if "parti_decision" in data else None)
     if decision_errors:
         # A malformed decision is not partially applied: the
         # whole choice is withheld, errors named, prior kept.

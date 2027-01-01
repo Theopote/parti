@@ -289,8 +289,13 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
 
     buildings = []
     raw_buildings = data.get("buildings")
-    if raw_buildings is None:
+    if "buildings" not in data:
         errors.append("$.buildings: missing required field")
+    elif raw_buildings is None:
+        # Increment 243: present-null named as such, not
+        # misreported as a missing field.
+        errors.append("$.buildings: must be an array, got null "
+                      "(null is not omission)")
     elif not isinstance(raw_buildings, list):
         errors.append("$.buildings: must be an array")
     else:
@@ -449,9 +454,11 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
         else:
             setback_height_factor = float(value)
 
-    gaps = parse_gaps(data.get("capability_gaps"), errors)
-    reports = parse_gene_reports(
-        data.get("gene_deepening_reports"), errors)
+    gaps = (parse_gaps(data["capability_gaps"], errors)
+            if "capability_gaps" in data else [])
+    reports = (parse_gene_reports(
+        data["gene_deepening_reports"], errors)
+        if "gene_deepening_reports" in data else [])
     if errors:
         raise MasterplanParseError(errors)
     return MasterplanComposition(

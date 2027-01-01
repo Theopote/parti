@@ -61,6 +61,26 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(comp.to_dict()["schema"],
                          "parti-masterplan-composition-v1")
 
+    def test_present_null_channels_named_not_omission(self):
+        # Increment 243: shared gaps/reports channels present
+        # as null used to read as omission; buildings null was
+        # misreported as a missing field.
+        for key in ("capability_gaps", "gene_deepening_reports",
+                    "buildings"):
+            bad = json.loads(json.dumps(_GOOD))
+            bad[key] = None
+            with self.assertRaises(MasterplanParseError) as ctx:
+                parse_masterplan_json(json.dumps(bad))
+            joined = "; ".join(ctx.exception.errors)
+            self.assertIn(key, joined)
+            self.assertIn("null is not omission", joined)
+            self.assertNotIn("missing required field", joined)
+        # Absence still means omission, unchanged.
+        data = {k: v for k, v in _GOOD.items()
+                if k != "capability_gaps"}
+        comp = parse_masterplan_json(json.dumps(data))
+        self.assertEqual(comp.capability_gaps, ())
+
     def test_unknowns_and_duplicates_collected(self):
         bad = json.loads(json.dumps(_GOOD))
         bad["layout"] = "radial_city"
