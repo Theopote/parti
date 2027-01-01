@@ -27,8 +27,9 @@ Capabilities (pure stdlib, deterministic):
   never overhangs a slanted or notched boundary. Utilization ratio
   and any irregular-lot loss are reported as explicit ``Degradation``.
 - Input validation is loud: non-finite coordinates, duplicate
-  consecutive vertices, self-intersecting boundaries, out-of-range
-  street-edge indices and surplus setback entries raise ``ValueError``
+  consecutive vertices, self-intersecting boundaries, empty,
+  duplicate or out-of-range street-edge indices and surplus setback
+  entries raise ``ValueError``
   instead of producing a plausible-looking envelope. A non-zero
   ``north_offset_deg`` is accepted but not yet applied to the solving
   frame; that gap is named in ``degradations`` rather than ignored.
@@ -295,6 +296,59 @@ def segment_crosses_open_rect(p, q, x0, y0, x1, y1) -> bool:
     return x0 + 1e-9 < mx < x1 - 1e-9 and y0 + 1e-9 < my < y1 - 1e-9
 
 
+def _validated_street_edge_indices(plot: PlotPolygon,
+                                   n: int) -> list:
+    """Street edges, present-strict (increment 246).
+
+    An empty tuple used to read as the default edge 0 through
+    ``list(...) or [0]`` in both solvers -- the server even
+    documented ``[]`` as "no street edge" while the envelope
+    silently oriented on edge 0 with zero degradations. The
+    solving frame needs a primary street edge, so empty is
+    named and rejected (omit the field / keep the dataclass
+    default for edge 0); duplicates name the same physical
+    edge twice and are rejected too. Additional distinct
+    edges are valid declarations -- the solvers name them in
+    a degradation, since only the primary orients the frame.
+    """
+    street_in = list(plot.street_edge_indices)
+    if not street_in:
+        raise ValueError(
+            "street_edge_indices must name at least one street "
+            "edge; an empty list is not omission (omit the "
+            "field for the default edge 0)")
+    for idx in street_in:
+        if not isinstance(idx, int) or isinstance(idx, bool) \
+                or not 0 <= idx < n:
+            raise ValueError(
+                f"street_edge_indices entry {idx!r} out of "
+                f"range for {n} edges")
+    if len(set(street_in)) != len(street_in):
+        raise ValueError(
+            f"street_edge_indices {street_in} names the same "
+            "edge more than once; state each street edge once")
+    return street_in
+
+
+def _additional_street_edges_degradation(street_in: list,
+                                         element_id: str):
+    """Named gap for street edges beyond the primary.
+
+    Only ``street_in[0]`` orients the solving frame; further
+    declared edges (a corner lot's second frontage) used to
+    be validated and then silently ignored.
+    """
+    if len(street_in) < 2:
+        return None
+    return Degradation(
+        "capability_gap", element_id,
+        f"street_edge_indices={street_in}: only the primary "
+        f"edge {street_in[0]} orients the solving frame; "
+        f"additional street edge(s) {street_in[1:]} are "
+        "recorded but not applied (no second-frontage "
+        "handling yet)")
+
+
 def solve_plot_polygon(plot: PlotPolygon) -> BuildableEnvelopeResult:
     """Compute setback polygon and largest aligned buildable rectangle."""
     raw = [(float(p[0]), float(p[1])) for p in plot.vertices_m]
@@ -319,16 +373,15 @@ def solve_plot_polygon(plot: PlotPolygon) -> BuildableEnvelopeResult:
         if not math.isfinite(sb) or sb < 0:
             raise ValueError(f"edge {i} setback must be finite and >= 0, got {sb}")
         setbacks_in[i] = sb
-    street_in = list(plot.street_edge_indices) or [0]
-    for idx in street_in:
-        if not isinstance(idx, int) or isinstance(idx, bool) \
-                or not 0 <= idx < n:
-            raise ValueError(
-                f"street_edge_indices entry {idx!r} out of range for {n} edges")
+    street_in = _validated_street_edge_indices(plot, n)
     if not math.isfinite(float(plot.north_offset_deg)):
         raise ValueError("north_offset_deg must be finite")
 
     degs: list[Degradation] = []
+    extra_street = _additional_street_edges_degradation(
+        street_in, "plot:additional_street_edges")
+    if extra_street is not None:
+        degs.append(extra_street)
     if float(plot.north_offset_deg) != 0.0:
         degs.append(Degradation(
             "capability_gap", "plot:north_offset",
@@ -693,16 +746,15 @@ def solve_plot_subdivision(plot: PlotPolygon,
             raise ValueError(f"duplicate consecutive vertices at edge {i}")
     if not is_simple_polygon(raw):
         raise ValueError("PlotPolygon boundary is self-intersecting")
-    street_in = list(plot.street_edge_indices) or [0]
-    for idx in street_in:
-        if not isinstance(idx, int) or isinstance(idx, bool) \
-                or not 0 <= idx < n:
-            raise ValueError(
-                f"street_edge_indices entry {idx!r} out of range for {n} edges")
+    street_in = _validated_street_edge_indices(plot, n)
     if not math.isfinite(float(plot.north_offset_deg)):
         raise ValueError("north_offset_deg must be finite")
 
     degs: list[Degradation] = []
+    extra_street = _additional_street_edges_degradation(
+        street_in, "subdivision:additional_street_edges")
+    if extra_street is not None:
+        degs.append(extra_street)
     if float(plot.north_offset_deg) != 0.0:
         degs.append(Degradation(
             "capability_gap", "subdivision:north_offset",

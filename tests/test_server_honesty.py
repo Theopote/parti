@@ -13,7 +13,8 @@ from parti.examples import house
 from parti.ir import Degradation
 from parti.plan_svg import render_typology_svg
 from parti.architect_agent import DesignBrief, plan_from_brief
-from parti.server import (PartiLocalServer, _design_brief_from_request,
+from parti.server import (POST_CONTEXT_ROUTES, PartiLocalServer,
+                          _design_brief_from_request,
                           _session_id, handle_candidates_request,
                           handle_compile_request, handle_masterplan_request)
 from parti.typology import solve_typology
@@ -116,6 +117,55 @@ class TestPureHandlerValidation(unittest.TestCase):
                                   preferred_style=123)):
             with self.assertRaises(ValueError):
                 plan_from_brief(brief)
+
+
+    def test_site_polygon_present_null_not_defaulted(self):
+        # Increment 246: street/setbacks present-null read as
+        # omission (default edge 0 / no setbacks) and [] was
+        # documented as "no street edge" while the solver
+        # oriented on edge 0 silently. Absent still defaults;
+        # stated empty setbacks still mean none.
+        handler = POST_CONTEXT_ROUTES["/v1/site/polygon"]
+        verts = [[0, 0], [40, 0], [40, 30], [0, 30]]
+        for body in ({"vertices_m": verts,
+                      "street_edge_indices": None},
+                     {"vertices_m": verts,
+                      "street_edge_indices": []},
+                     {"vertices_m": verts, "setbacks_m": None}):
+            with self.assertRaises(ValueError, msg=str(body)):
+                handler(body, None, "/v1/site/polygon")
+        code, payload = handler(
+            {"vertices_m": verts, "setbacks_m": []},
+            None, "/v1/site/polygon")
+        self.assertEqual(code, 200)
+        self.assertEqual(
+            payload["envelope"]["dominant_angle_deg"], 0.0)
+
+    def test_masterplan_plot_polygon_present_null_named(self):
+        # Increment 246: the nested copy read plot_polygon
+        # null as absent (default rectangle substituted),
+        # crashed TypeError on street null, and ignored a
+        # third vertex coordinate; both entries now share
+        # one present-strict parser.
+        big = [[0, 0], [140, 0], [140, 100], [0, 100]]
+        for poly in (None,
+                     {"vertices_m": big,
+                      "street_edge_indices": None},
+                     {"vertices_m": big, "setbacks_m": None},
+                     {"vertices_m": [[0, 0, 9]] + big[1:]}):
+            with self.assertRaisesRegex(
+                    ValueError, "plot_polygon", msg=str(poly)):
+                handle_masterplan_request(
+                    {"layout": "subdivision",
+                     "plot_polygon": poly})
+        out = handle_masterplan_request(
+            {"layout": "subdivision",
+             "plot_polygon": {"vertices_m": big,
+                              "street_edge_indices": [0, 1]}})
+        self.assertTrue(any(
+            str(d.get("element_id", "")).endswith(
+                "additional_street_edges")
+            for d in out["degradations"]))
 
 
 class TestPlanSvgHonesty(unittest.TestCase):

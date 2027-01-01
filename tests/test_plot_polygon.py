@@ -9,7 +9,8 @@ parcels, so both are pinned here.
 import math
 import unittest
 
-from parti.plot_polygon import PlotPolygon, solve_plot_polygon
+from parti.plot_polygon import (PlotPolygon, solve_plot_polygon,
+                               solve_plot_subdivision)
 
 CCW_RECT = ((0, 0), (20, 0), (20, 10), (0, 10))   # edges: S, E, N, W
 CW_RECT = ((0, 0), (0, 10), (20, 10), (20, 0))    # edges: W, N, E, S
@@ -149,6 +150,38 @@ class LoudInputTests(unittest.TestCase):
     def test_negative_setback_rejected(self):
         with self.assertRaises(ValueError):
             solve_plot_polygon(PlotPolygon(CCW_RECT, (0,), (-1, 0, 0, 0)))
+
+    def test_empty_or_duplicate_street_edges_rejected(self):
+        # Increment 246: [] used to read as default edge 0 in
+        # both solvers (``or [0]``), so a stated "no street
+        # edge" silently oriented on edge 0; duplicates named
+        # one physical edge twice with no meaning.
+        for street in ((), (1, 1)):
+            with self.assertRaisesRegex(
+                    ValueError, "street_edge_indices"):
+                solve_plot_polygon(
+                    PlotPolygon(CCW_RECT, street, ()))
+            with self.assertRaisesRegex(
+                    ValueError, "street_edge_indices"):
+                solve_plot_subdivision(PlotPolygon(
+                    ((0, 0), (140, 0), (140, 100), (0, 100)),
+                    street, ()))
+
+    def test_additional_street_edges_named_not_ignored(self):
+        # Only the primary edge orients the frame; a corner
+        # lot's second frontage must be named, not dropped.
+        r = solve_plot_polygon(PlotPolygon(CCW_RECT, (1, 2), ()))
+        self.assertEqual(r.dominant_angle_deg, 90.0)
+        gaps = [d for d in r.degradations
+                if d.element_id
+                == "plot:additional_street_edges"]
+        self.assertEqual(len(gaps), 1)
+        self.assertIn("[2]", gaps[0].detail)
+        single = solve_plot_polygon(
+            PlotPolygon(CCW_RECT, (1,), ()))
+        self.assertNotIn(
+            "plot:additional_street_edges",
+            [d.element_id for d in single.degradations])
 
     def test_north_offset_named_not_ignored(self):
         r = solve_plot_polygon(

@@ -808,6 +808,71 @@ def _required(body: dict, name: str, route: str) -> Any:
     return body[name]
 
 
+def _plot_polygon_from_request(raw: dict, *,
+                               label: str = "") -> PlotPolygon:
+    """Shared plot-polygon parsing (increment 246).
+
+    ``/v1/site/polygon`` and the masterplan subdivision
+    ``plot_polygon`` object parsed the same fields two ways,
+    and both read present-null as omission: street edges
+    null became the default edge 0, setbacks null became no
+    setbacks, and the nested copy crashed with TypeError on
+    null (a 500, not a named rejection) and silently ignored
+    a third vertex coordinate. Present fields now keep their
+    stated type or are named and rejected at either entry;
+    absent street_edge_indices still means edge 0 and absent
+    setbacks_m still means none. An explicit empty street
+    list is rejected by name -- it used to be documented as
+    "no street edge" while the solver oriented on edge 0
+    silently; the solver backstop enforces the same rule
+    for direct PlotPolygon callers.
+    """
+    prefix = f"{label}." if label else ""
+    raw_vertices = _required(raw, "vertices_m", label or "plot")
+    if not isinstance(raw_vertices, list) or not all(
+            isinstance(p, (list, tuple)) and len(p) == 2
+            for p in raw_vertices):
+        raise ValueError(
+            f"{prefix}vertices_m must be a list of [x, y] "
+            f"pairs, got {raw_vertices!r}")
+    if "street_edge_indices" in raw:
+        street = raw["street_edge_indices"]
+        if not isinstance(street, list) or not street:
+            raise ValueError(
+                f"{prefix}street_edge_indices must be a "
+                f"non-empty list of edge indices, got "
+                f"{street!r}; omit the field for the default "
+                "edge 0")
+        street_indices = tuple(
+            _int_field(i, f"{prefix}street_edge_indices entry")
+            for i in street)
+    else:
+        street_indices = (0,)
+    if "setbacks_m" in raw:
+        setbacks = raw["setbacks_m"]
+        if not isinstance(setbacks, list):
+            raise ValueError(
+                f"{prefix}setbacks_m must be a list, got "
+                f"{setbacks!r}; omit the field for no "
+                "setbacks")
+        setback_values = tuple(
+            _num_field(v, f"{prefix}setbacks_m entry")
+            for v in setbacks)
+    else:
+        setback_values = ()
+    return PlotPolygon(
+        vertices_m=tuple(
+            (_num_field(p[0], f"{prefix}vertices_m x"),
+             _num_field(p[1], f"{prefix}vertices_m y"))
+            for p in raw_vertices),
+        street_edge_indices=street_indices,
+        setbacks_m=setback_values,
+        north_offset_deg=_num_field(
+            raw.get("north_offset_deg", 0.0),
+            f"{prefix}north_offset_deg"),
+    )
+
+
 def _program_from_request(body: dict) -> Program:
     name = _str_field(body.get("example", "house"), "example")
     if name not in _EXAMPLES:
@@ -1241,34 +1306,18 @@ def _solve_masterplan_request(body: dict):
 
     mp_name = _str_field(body.get("name", f"masterplan_{layout}"), "name")
     if layout == "subdivision":
-        raw_poly = body.get("plot_polygon")
-        if raw_poly is not None:
+        # Increment 246: present-null plot_polygon used to
+        # read as absent and silently substitute the default
+        # rectangle; only omission may mean that.
+        if "plot_polygon" in body:
+            raw_poly = body["plot_polygon"]
             if not isinstance(raw_poly, dict):
                 raise ValueError(
                     f"plot_polygon must be an object, got {raw_poly!r}")
             _reject_unknown_nested(raw_poly, "plot_polygon",
                                    "plot_polygon")
-            verts_raw = _required(raw_poly, "vertices_m", "plot_polygon")
-            if not isinstance(verts_raw, list) or len(verts_raw) < 3:
-                raise ValueError("plot_polygon.vertices_m must have >= 3 vertices")
-            verts = tuple(
-                (_num_field(pt[0], f"plot_polygon.vertices_m[{k}][0]"),
-                 _num_field(pt[1], f"plot_polygon.vertices_m[{k}][1]"))
-                for k, pt in enumerate(verts_raw)
-            )
-            se_raw = raw_poly.get("street_edge_indices", [0])
-            se_idx = tuple(_int_field(idx, "street_edge_indices") for idx in se_raw)
-            sb_raw = raw_poly.get("setbacks_m", [])
-            sb_vals = tuple(_num_field(s, "setbacks_m") for s in sb_raw)
-            plot = PlotPolygon(
-                vertices_m=verts,
-                street_edge_indices=se_idx,
-                setbacks_m=sb_vals,
-                north_offset_deg=_num_field(
-                    raw_poly.get("north_offset_deg", 0.0),
-                    "plot_polygon.north_offset_deg",
-                ),
-            )
+            plot = _plot_polygon_from_request(
+                raw_poly, label="plot_polygon")
         else:
             plot = PlotPolygon(
                 vertices_m=((0.0, 0.0), (site_w, 0.0), (site_w, site_d), (0.0, site_d)),
@@ -2148,37 +2197,10 @@ def _post_v1_settings_llm_models(body, ctx, route):
 
 def _post_v1_site_polygon(body, ctx, route):
     _reject_unknown_for(body, "/v1/site/polygon")
-    raw_vertices = _required(body, "vertices_m", route)
-    if not isinstance(raw_vertices, list) or not all(
-            isinstance(p, (list, tuple)) and len(p) == 2
-            for p in raw_vertices):
-        raise ValueError(
-            f"vertices_m must be a list of [x, y] pairs, "
-            f"got {raw_vertices!r}")
-    street = body.get("street_edge_indices")
-    if street is not None and not isinstance(street, list):
-        raise ValueError(
-            f"street_edge_indices must be a list, got {street!r}")
-    setbacks = body.get("setbacks_m")
-    if setbacks is not None and not isinstance(setbacks, list):
-        raise ValueError(
-            f"setbacks_m must be a list, got {setbacks!r}")
-    plot = PlotPolygon(
-        vertices_m=tuple(
-            (_num_field(p[0], "vertices_m x"),
-             _num_field(p[1], "vertices_m y"))
-            for p in raw_vertices),
-        # Explicit [] means "no street edge", not default 0.
-        street_edge_indices=tuple(
-            _int_field(i, "street_edge_indices entry")
-            for i in street) if street is not None else (0,),
-        setbacks_m=tuple(
-            _num_field(v, "setbacks_m entry")
-            for v in setbacks) if setbacks is not None else (),
-        north_offset_deg=_num_field(
-            body.get("north_offset_deg", 0.0),
-            "north_offset_deg"),
-    )
+    # Increment 246: shared present-strict parsing with the
+    # masterplan plot_polygon object (see
+    # _plot_polygon_from_request).
+    plot = _plot_polygon_from_request(body)
     env = solve_plot_polygon(plot)
     return (200, {"status": "ok", "envelope": env.to_dict()})
 
