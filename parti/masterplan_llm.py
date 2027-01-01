@@ -108,9 +108,9 @@ from typing import Optional
 from .examples import cafe, house, office, office_two_floor
 from .ir import Degradation
 from .llm import (CapabilityGap, LlmConfig, LlmTransportError,
-                  ProgramParseError, Transport, parse_gaps,
-                  parse_gene_reports, string_field, unknown_fields,
-                  urllib_transport)
+                  ProgramParseError, Transport, extract_llm_content,
+                  parse_gaps, parse_gene_reports, string_field,
+                  unknown_fields, urllib_transport)
 from .masterplan import MASTERPLAN_LAYOUTS, MasterplanSpec
 from .style import PRESETS
 from .style_genes import STYLE_GENE_SETS, gene_index_line
@@ -737,21 +737,13 @@ def translate_masterplan_description(
                    style_context=style_context,
                    site_strategy_context=site_strategy_context,
                    iteration_context=iteration_context),
-               "temperature": 0}
+               "temperature": 0,
+               # Increment 234: explicit output cap, same contract
+               # as the single-building path (see LlmConfig).
+               "max_tokens": cfg.max_output_tokens}
     send = transport if transport is not None else urllib_transport
     response = send(cfg, payload)
-    try:
-        content = response["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError):
-        raise LlmTransportError(
-            "LLM response has no choices[0].message.content; keys "
-            "present: "
-            f"{sorted(response) if isinstance(response, dict) else type(response).__name__}"
-        ) from None
-    if not isinstance(content, str):
-        raise LlmTransportError(
-            "LLM response choices[0].message.content is not a string")
-    return parse_masterplan_json(content)
+    return parse_masterplan_json(extract_llm_content(response))
 
 
 def bespoke_building_brief(composition: MasterplanComposition,

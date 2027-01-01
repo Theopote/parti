@@ -2058,6 +2058,15 @@ class ArchitectSession(DesignStagesMixin):
                 degs.append(Degradation(
                     "capability_gap", "llm_planner",
                     f"LLM planning unavailable ({exc}); fell back to deterministic rule_planner"))
+                # Increment 234: the failure reason itself enters
+                # the decision assumptions verbatim. Before this
+                # the receipt named the fallback (basis flags) but
+                # not its cause -- the 2027-01-01 channel run's
+                # output truncation was only diagnosable from a
+                # side capture, not from the decision record.
+                decision.assumptions.append(
+                    "llm planning failed and the deterministic "
+                    f"rule planner was used instead; reason: {exc}")
                 if decision.gene_selection is not None:
                     # Same honesty as the other prompt
                     # receipts (increment 97): the gene subset
@@ -2366,6 +2375,12 @@ class ArchitectSession(DesignStagesMixin):
                 decision.add_capability_gap(
                     "llm_masterplan_unavailable_fixed_composition",
                     gap_detail)
+                # Increment 234: cause verbatim in assumptions,
+                # same contract as the single-building fallback.
+                decision.assumptions.append(
+                    "llm masterplan planning failed and the fixed "
+                    "rule composition was used instead; "
+                    f"reason: {exc}")
                 if decision.gene_selection is not None:
                     decision.gene_selection[
                         "consumed_by_fallback"] = False
@@ -2491,6 +2506,13 @@ class ArchitectSession(DesignStagesMixin):
                         "source": "template_fallback_named",
                         "program_template": b.program_template,
                         "reason": str(exc)})
+                    # Increment 234: cause verbatim in assumptions
+                    # too, not only in the program row / gap text.
+                    decision.assumptions.append(
+                        f"{b.name}: bespoke llm translation "
+                        f"failed and the {b.program_template!r} "
+                        "example template was used instead; "
+                        f"reason: {exc}")
                     continue
                 prog, prog_gaps = translation
                 bespoke[b.name] = prog

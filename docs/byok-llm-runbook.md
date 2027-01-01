@@ -19,6 +19,7 @@ export PARTI_LLM_BASE_URL=...   # 例 https://api.example.com/v1
 export PARTI_LLM_API_KEY=...    # Navi 的 BYOK key，只进环境
 export PARTI_LLM_MODEL=...
 # 可选：export PARTI_LLM_PROVIDER=openai_compatible|gemini|anthropic
+# 可选：export PARTI_LLM_MAX_TOKENS=8192  # 输出上限（增量 234，默认 8192）
 python -m parti --byok-eval-run --byok-max-calls 115 > byok-archive.json
 
 # 3) 显式子集 + 费用封顶 + 留档落盘（增量 114；子集封顶按子集重算，
@@ -70,7 +71,7 @@ python -m parti --byok-eval-run \
 |---|---|---|
 | connection 连接 | 到不了端点或响应被截断 | 不可达、超时、HTTP 429 限流、5xx；`incomplete_read`：读响应中途连接中断（`http.client.IncompleteRead`，增量 166 起具名包装、旧留档裸文本同法归类；llm 路径不自动重试——重试是另一次计费调用、会突破声明封顶，重跑由人定夺；providers 路径进其既有有界具名重试） |
 | auth 鉴权 | key 被拒 | HTTP 401 / 403 |
-| parse 解析 | 输出破契约 | 非 JSON、响应形状不对、ProgramParseError |
+| parse 解析 | 输出破契约 | 非 JSON、响应形状不对、ProgramParseError；`output_truncated`：输出被 token 上限截断（finish_reason=length，增量 234 起具名、不再读作通用解析失败，与连接截断 incomplete_read 分列） |
 | discipline 纪律 | 跑通了但破纪律 | llm 模式静默回退 rule、自报越界记功 |
 | config 配置 | 调用前被拒 | 缺/坏 PARTI_LLM_*；端点 4xx（多半模型/端点不匹配，具名「多半」不冒充已证） |
 | unknown 未知 | 证据不足以归类 | 不猜、不硬塞进四类 |

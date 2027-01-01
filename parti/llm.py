@@ -227,6 +227,17 @@ class LlmConfig:
     model: str = ""
     api_key: str = field(default="", repr=False)
     timeout_s: float = 60.0
+    # Increment 234: the output-token cap is explicit, not the
+    # provider default. The 2027-01-01 channel run lost a case to
+    # finish_reason=length at 21329 chars -- a long but valid program
+    # (overlong capability_gaps) cut mid-JSON by the provider's
+    # default cap, then filed as a generic parse failure. The cap is
+    # a ceiling, not spend: billing follows actual output tokens.
+    # 8192 sits inside current DeepSeek/Gemini/Claude output limits;
+    # a provider with a lower cap rejects by name (HTTP error lands
+    # in the decision assumptions verbatim) and
+    # PARTI_LLM_MAX_TOKENS lowers it without a code change.
+    max_output_tokens: int = 8192
 
     def __post_init__(self):
         problems = []
@@ -259,6 +270,14 @@ class LlmConfig:
                 and not isinstance(self.timeout_s, bool)
                 and math.isfinite(self.timeout_s) and self.timeout_s > 0):
             problems.append("timeout_s must be a positive number")
+        if (isinstance(self.max_output_tokens, bool)
+                or not isinstance(self.max_output_tokens, int)
+                or not 256 <= self.max_output_tokens <= 131072):
+            problems.append(
+                "max_output_tokens must be an integer in "
+                f"[256, 131072], got {self.max_output_tokens!r} "
+                "(set PARTI_LLM_MAX_TOKENS or pass "
+                "max_output_tokens=); not coerced")
         if problems:
             raise LlmConfigError("LLM configuration incomplete: "
                                  + "; ".join(problems))
@@ -274,9 +293,22 @@ class LlmConfig:
         picked up and sent to a different configured endpoint.
         """
         env = os.environ if env is None else env
+        raw_cap = (env.get("PARTI_LLM_MAX_TOKENS", "") or "").strip()
+        if raw_cap:
+            # Strict: a malformed cap is a named config error before
+            # any call, never silently replaced by the default.
+            if not raw_cap.isdigit():
+                raise LlmConfigError(
+                    "LLM configuration incomplete: "
+                    "PARTI_LLM_MAX_TOKENS must be a positive "
+                    f"integer, got {raw_cap!r}; not coerced")
+            cap = int(raw_cap)
+        else:
+            cap = 8192
         return cls(base_url=env.get("PARTI_LLM_BASE_URL", ""),
                    model=env.get("PARTI_LLM_MODEL", ""),
-                   api_key=env.get("PARTI_LLM_API_KEY", ""))
+                   api_key=env.get("PARTI_LLM_API_KEY", ""),
+                   max_output_tokens=cap)
 
     @property
     def chat_completions_url(self) -> str:
@@ -1174,7 +1206,15 @@ def urllib_transport(config: LlmConfig, payload: dict) -> dict:
             for blk in data["content"]
             if isinstance(blk, dict) and blk.get("type") == "text"
         ]
-        return {"choices": [{"message": {"content": "".join(text_chunks)}}]}
+        # Increment 234: carry stop_reason across the normalization
+        # as finish_reason, so an Anthropic max_tokens cut is named
+        # output_truncated exactly like an OpenAI length cut instead
+        # of surfacing as a generic JSON parse failure.
+        stop = data.get("stop_reason")
+        finish = {"max_tokens": "length",
+                  "end_turn": "stop"}.get(stop, stop)
+        return {"choices": [{"message": {"content": "".join(text_chunks)},
+                             "finish_reason": finish}]}
     return data
 
 
@@ -1333,6 +1373,39 @@ def test_llm_connection(config: Optional[LlmConfig] = None,
         }
 
 
+def extract_llm_content(response) -> str:
+    """choices[0].message.content, with truncation named as such.
+
+    Increment 234: a finish_reason of ``length`` means the provider
+    cut the output at the token cap; the partial text is not a
+    contract violation by the model and must not be filed as a
+    generic parse failure. The partial JSON is never parsed and no
+    retry is made (a retry is another billed call); raising the cap
+    is a human decision via PARTI_LLM_MAX_TOKENS.
+    """
+    try:
+        choice = response["choices"][0]
+        content = choice["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise LlmTransportError(
+            "LLM response has no choices[0].message.content; keys present: "
+            f"{sorted(response) if isinstance(response, dict) else type(response).__name__}"
+        ) from None
+    if not isinstance(content, str):
+        raise LlmTransportError(
+            "LLM response choices[0].message.content is not a string")
+    finish = choice.get("finish_reason") if isinstance(choice, dict) \
+        else None
+    if finish == "length":
+        raise LlmTransportError(
+            "output_truncated: LLM stopped at the output-token cap "
+            f"(finish_reason=length) after {len(content)} chars; "
+            "the partial output was not parsed and no retry was "
+            "made -- raise PARTI_LLM_MAX_TOKENS or shorten the "
+            "brief, then re-run as a human decision")
+    return content
+
+
 def translate_description(description: str,
                           config: Optional[LlmConfig] = None,
                           transport: Optional[Transport] = None,
@@ -1360,20 +1433,11 @@ def translate_description(description: str,
                    site_strategy_context=site_strategy_context,
                    iteration_context=iteration_context,
                    parti_decision_context=parti_decision_context),
-               "temperature": 0}
+               "temperature": 0,
+               "max_tokens": cfg.max_output_tokens}
     send = transport if transport is not None else urllib_transport
     response = send(cfg, payload)
-    try:
-        content = response["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError):
-        raise LlmTransportError(
-            "LLM response has no choices[0].message.content; keys present: "
-            f"{sorted(response) if isinstance(response, dict) else type(response).__name__}"
-        ) from None
-    if not isinstance(content, str):
-        raise LlmTransportError(
-            "LLM response choices[0].message.content is not a string")
-    return parse_program_json(content)
+    return parse_program_json(extract_llm_content(response))
 
 
 _NON_CHAT_MODEL_TOKENS = (

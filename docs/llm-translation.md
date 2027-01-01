@@ -40,6 +40,18 @@ in the request body, logs, or error messages (error excerpts are
 redacted). `base_url` must be http(s) with no embedded credentials or
 query string.
 
+The output-token cap is explicit (`max_tokens`, default 8192,
+`PARTI_LLM_MAX_TOKENS` or `LlmConfig(max_output_tokens=...)` to
+change it; malformed values are named config errors, never coerced).
+Increment 234: the provider default cap cut a long valid program
+mid-JSON (`finish_reason=length`, 21329 chars) and it surfaced as a
+generic parse failure. Now a length cut raises a named
+`output_truncated` transport error -- partial output is never parsed
+and no retry is made -- and every LLM fallback (single building,
+masterplan composition, bespoke building) writes its failure reason
+verbatim into `decision.assumptions`, not only into degradations.
+The cap is a ceiling, not spend; billing follows actual output.
+
 The endpoint must speak the OpenAI chat-completions shape
 (`choices[0].message.content`). No provider-specific structured-output
 feature is relied on — portability across BYOK endpoints matters more,

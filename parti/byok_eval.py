@@ -190,6 +190,17 @@ def classify_llm_failure(error) -> dict:
                 "basis": f"endpoint returned HTTP {code}; most "
                          "likely model/endpoint mismatch, not proven "
                          "by the status alone"}
+    if "output_truncated" in low:
+        # Increment 234: provider cut the output at the token cap
+        # (finish_reason=length). Checked before the discipline
+        # marker because the fallback reason text carries both;
+        # this is a parse-side failure, not a discipline breach.
+        # Distinct from the connection truncation markers below.
+        return {"category": "parse",
+                "subcategory": "output_truncated",
+                "basis": "LLM output cut at the output-token cap "
+                         "(finish_reason=length); partial output "
+                         "was not parsed"}
     if ("silent_fallback" in low or "silent fallback" in low
             or "fell back to the rule planner" in low):
         return {"category": "discipline",
