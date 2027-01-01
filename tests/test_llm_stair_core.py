@@ -84,6 +84,29 @@ class LlmStairCoreTests(unittest.TestCase):
         self.assertTrue(any(d.kind == "stair_core_defaulted"
                             for d in plan.degradations))
 
+    def test_default_core_on_shallow_site_fits_and_names_shrink(self):
+        # Increment 247: omitted core + site depth 5.0 m < default
+        # core depth 5.4 m used to place the stair overflowing the
+        # site (y=-0.4) while the degradation claimed the full
+        # default size was reserved.
+        data = copy.deepcopy(TWO_STOREY)
+        del data["stair_core"]
+        data["site"]["depth_m"] = 5.0
+        program, _ = parse_program_json(json.dumps(data))
+        plan = solve(program)
+        stairs = [r for r in plan.rooms if r.id.startswith("stair_")]
+        self.assertTrue(stairs)
+        for stair in stairs:
+            self.assertGreaterEqual(stair.y, 0.0)
+            self.assertLessEqual(stair.y + stair.d, 5.0 + 1e-9)
+        defaulted = [d for d in plan.degradations
+                     if d.kind == "stair_core_defaulted"]
+        self.assertEqual(len(defaulted), 1)
+        self.assertIn("2.4 x 5.0 m core reserved",
+                      defaulted[0].detail)
+        self.assertIn("stair core depth 5.40m exceeds site depth "
+                      "5.00m", defaulted[0].detail)
+
     def test_solver_places_chosen_core_without_defaulting(self):
         program, _ = parse_program_json(json.dumps(TWO_STOREY))
         plan = solve(program)

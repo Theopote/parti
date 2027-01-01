@@ -7,8 +7,10 @@ absorbed.
 """
 import math
 import unittest
+from dataclasses import replace
 
 from parti.examples import cafe, house
+from parti.ir import StairCore
 from parti.masterplan import MasterplanSpec, TerrainGrid, solve_masterplan
 
 
@@ -99,6 +101,54 @@ class TestMasterplanHonesty(unittest.TestCase):
         self.assertEqual(len(propagated), len(slot_degs))
         self.assertEqual({d.kind for d in propagated},
                          {d.kind for d in slot_degs})
+
+    def test_slot_shallower_than_declared_core_degrades_not_crashes(self):
+        # Increment 247, channel-probe real run: bespoke program
+        # declared a 5.4 m-deep stair core, the courtyard north
+        # slot is 5.0 m deep, and the refit kept the core unchanged
+        # so IR validation raised out of the whole design (4 campus
+        # cases errored). The slot is system-chosen, so the core
+        # fits to it with a named degradation, anchor kept.
+        prog = replace(house(), stair_core=StairCore(
+            width_m=2.4, depth_m=5.4, anchor="west"))
+        mp = solve_masterplan(spec(
+            layout="courtyard_complex",
+            building_programs=[("A", prog, "bar", "")],
+            bespoke_program_buildings=("A",),
+            interior_fitout=True))
+        self.assertEqual(mp.metrics.building_count, 1)
+        shrunk = details(mp, "stair core depth 5.40m exceeds "
+                             "site depth 5.00m")
+        self.assertEqual(len(shrunk), 1)
+        self.assertEqual(shrunk[0].kind, "capability_gap")
+        self.assertIn("not honored as declared", shrunk[0].detail)
+        stairs = [r for r in
+                  mp.buildings[0].typology_plan.floor_plan.rooms
+                  if r.id.startswith("stair_")]
+        self.assertTrue(stairs)
+        for stair in stairs:
+            self.assertGreaterEqual(stair.y, 0.0)
+            self.assertLessEqual(stair.y + stair.d, 5.0 + 1e-9)
+            self.assertEqual(stair.x, 0.0)  # west anchor kept
+
+    def test_slot_narrower_than_declared_core_degrades_not_crashes(self):
+        prog = replace(house(), stair_core=StairCore(
+            width_m=2.4, depth_m=5.4, anchor="east"))
+        mp = solve_masterplan(spec(
+            site_width_m=6.0,
+            building_programs=[("A", prog, "bar", "")]))
+        shrunk = details(mp, "stair core width 2.40m leaves no "
+                             "room width")
+        self.assertEqual(len(shrunk), 1)
+        self.assertIn("shrunk to 1.00m", shrunk[0].detail)
+
+    def test_core_that_fits_slot_is_not_adjusted_or_named(self):
+        prog = replace(house(), stair_core=StairCore(
+            width_m=2.4, depth_m=5.4, anchor="east"))
+        mp = solve_masterplan(spec(
+            building_programs=[("A", prog, "bar", "")]))
+        self.assertEqual(details(mp, "stair core depth"), [])
+        self.assertEqual(details(mp, "stair core width"), [])
 
 
 if __name__ == "__main__":

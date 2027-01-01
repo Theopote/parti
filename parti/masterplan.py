@@ -326,12 +326,28 @@ def _place_slot(
         max_floors=floors,
         floor_height_m=prog.site.floor_height_m,
     )
+    # Increment 247: the slot refit above can shrink a program
+    # below its declared stair core (channel-probe real run:
+    # bespoke core depth 5.4 m, courtyard slot depth 5.0 m); the
+    # unchanged core then failed IR validation inside
+    # solve_typology and the ValueError sank the whole design --
+    # a system-created mismatch crashing instead of degrading by
+    # name. Fit the core to the slot and name every shrink per
+    # building; the anchor (the model's actual decision) is kept.
+    fitted_core = prog.stair_core
+    if fitted_core is not None:
+        fitted_core, core_adjustments = fitted_core.fitted_to(
+            fitted_site)
+        for adjustment in core_adjustments:
+            degs.append(Degradation(
+                "capability_gap", slot_id,
+                f"{name} {adjustment}"))
     fitted_prog = Program(
         building_type=prog.building_type,
         rooms=rooms_in,
         site=fitted_site,
         corridor_width_m=prog.corridor_width_m,
-        stair_core=prog.stair_core,
+        stair_core=fitted_core,
     )
     tp = solve_typology(
         fitted_prog,

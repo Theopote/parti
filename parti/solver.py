@@ -453,13 +453,21 @@ def _solve_multi(program, seed, strategy, trials, avoid) -> FloorPlan:
     base: list = _corridor_gap(program)
     core = program.stair_core
     if core is None:
-        core = StairCore()
-        base.append(Degradation(
-            "stair_core_defaulted", "stair",
+        # Increment 247: the default 2.4 x 5.4 m core on a site
+        # shallower than 5.4 m used to be placed overflowing the
+        # site (stair y < 0) with only the defaulted note, which
+        # claimed the full size was reserved. Fit it and name the
+        # shrink in the same degradation.
+        core, adjustments = StairCore().fitted_to(site)
+        detail = (
             f"multi-floor program gave no stair core; default "
             f"{core.width_m} x {core.depth_m} m core reserved on the "
             f"{core.anchor} strip of every floor — specify stair_core "
-            "to choose it explicitly"))
+            "to choose it explicitly")
+        if adjustments:
+            detail += "; " + "; ".join(adjustments)
+        base.append(Degradation(
+            "stair_core_defaulted", "stair", detail))
     mx, mw = _main_rect(site, core)
     cw = program.corridor_width_m \
         if site.entrance_edge in ("south", "north") else 0.0

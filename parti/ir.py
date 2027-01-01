@@ -128,6 +128,44 @@ class StairCore:
                         f"({self.depth_m} > {site.depth_m} m)")
         return errs
 
+    def fitted_to(self, site: "Site") -> tuple:
+        """Core shrunk to fit ``site``, with each shrink named.
+
+        For system-created mismatches only: a masterplan slot refit
+        that shrinks a program below its declared core, or the
+        solver's default core on a shallow site. A core the model
+        declared against its own site is still rejected by
+        ``validate`` -- this never launders a declared impossibility
+        into a silent fit. Returns ``(core, adjustments)``; the
+        caller must surface every adjustment as a degradation.
+        Depth clamps to the site depth (the strip is full-depth
+        anyway; the landing is what disappears). Width clamps to
+        half the site width so rooms keep a slice beside the strip.
+        A non-positive site dimension is left untouched so
+        ``validate`` still names it.
+        """
+        width_m, depth_m = self.width_m, self.depth_m
+        adjustments = []
+        if site.depth_m > 0 and depth_m > site.depth_m:
+            adjustments.append(
+                f"stair core depth {depth_m:.2f}m exceeds site depth "
+                f"{site.depth_m:.2f}m; core depth shrunk to "
+                f"{site.depth_m:.2f}m (landing strip gone, dog-leg "
+                "footprint compressed -- not honored as declared)")
+            depth_m = site.depth_m
+        if site.width_m > 0 and width_m >= site.width_m:
+            fitted_w = round(site.width_m / 2.0, 3)
+            adjustments.append(
+                f"stair core width {width_m:.2f}m leaves no room "
+                f"width on a {site.width_m:.2f}m site; core width "
+                f"shrunk to {fitted_w:.2f}m -- not honored as "
+                "declared")
+            width_m = fitted_w
+        if not adjustments:
+            return self, []
+        return StairCore(width_m=width_m, depth_m=depth_m,
+                         anchor=self.anchor), adjustments
+
 
 @dataclass
 class Program:
