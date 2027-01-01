@@ -251,6 +251,32 @@ class TestCritiqueLoop(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertEqual(len(errors), 1)
 
+    def test_decode_proposed_calls_no_silent_drops(self):
+        # Increment 238: normalisation dropped unknown keys,
+        # read falsy args as {}, and let args+arguments_json
+        # ambiguity pass silently.
+        for raw in (
+                [{"tool": "query_site_context", "args": {},
+                  "reason": "r", "auto_execute": True}],
+                [{"tool": "query_site_context", "args": False,
+                  "reason": "r"}],
+                [{"tool": "query_site_context", "args": {},
+                  "arguments_json": "{}", "reason": "r"}],
+                [{"tool": "query_site_context",
+                  "name": "switch_style_preset", "args": {},
+                  "reason": "r"}],
+                [{"tool": "query_site_context",
+                  "arguments_json": "[1]", "reason": "r"}],
+                {"tool": "query_site_context"}):
+            calls, errors = decode_proposed_calls(raw)
+            self.assertEqual(calls, [], msg=str(raw))
+            self.assertTrue(errors, msg=str(raw))
+        calls, errors = decode_proposed_calls(
+            [{"tool": "query_site_context", "args": {},
+              "reason": "r"}])
+        self.assertEqual(errors, [])
+        self.assertEqual(calls[0]["name"], "query_site_context")
+
     def test_capture_path_safety(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "captures"

@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 
 from .ir import BuildingPlan, Degradation
 from .skeleton import derive_skeleton
-from .tools import TOOLS
+from .tools import TOOLS, validate_tool_call
 
 RUBRIC_DIMENSIONS = (
     "entrance_presence",     # 主入口仪式感/压抑感
@@ -247,36 +247,68 @@ class CritiqueReceipt:
     dimension_ratings: dict = field(default_factory=dict)
 
 
+CRITIQUE_FIELDS = ("dimension_scores", "dimension_ratings",
+                   "critique_summary", "visual_annotations_3d",
+                   "proposed_tool_calls")
+ANNOTATION_FIELDS = ("target_id", "severity", "label")
+PROPOSAL_FIELDS = ("tool", "args", "reason")
+
+
 def parse_critique(data: dict, mark_targets: dict) -> CritiqueReceipt:
-    """Strict critique schema. Rejects merged grades by name,
-    unknown rubric dimensions, annotations pointing at ids that do
-    not exist in the skeleton marks, and proposed calls to unknown
-    tools or without reasons. Proposals are returned for caller
-    confirmation — this function executes nothing."""
+    """Strict critique schema (increment 238 audit).
+
+    The critique is an LLM surface, so it follows the same
+    unknown-field discipline as the program parser (parti/llm.py):
+    an invented field may carry intent that ignoring it would
+    silently drop, so unknown top-level / annotation / proposal
+    fields are named errors, not quietly discarded. Also named,
+    never coerced or crashed on: merged grades, unknown rubric
+    dimensions, bool/non-finite scores (True is not a score of 1),
+    null in place of an object/list (absent and null are different
+    statements), a non-string summary (no str() coercion),
+    annotations that are not objects / point at unknown marks /
+    lack a label (a pointer with no critique text), and proposed
+    calls whose args fail the same validate_tool_call boundary
+    execution uses -- a pending-confirmation receipt must not
+    present bogus args as validated. Proposals are returned for
+    caller confirmation; this function executes nothing."""
     if not isinstance(data, dict):
         raise ValueError("critique must be a JSON object")
     errs = []
-    for banned in ("overall_score", "pass_threshold", "total_score",
-                   "grade"):
-        if banned in data:
+    banned = ("overall_score", "pass_threshold", "total_score",
+              "grade")
+    for field_name in banned:
+        if field_name in data:
             errs.append(
-                f"{banned!r} rejected: Parti review is itemised, "
+                f"{field_name!r} rejected: Parti review is itemised, "
                 "no merged grade / pass threshold (model taste is "
                 "not a ground truth)")
-    scores = data.get("dimension_scores") or {}
+    for key in sorted(set(data) - set(CRITIQUE_FIELDS) - set(banned),
+                      key=repr):
+        errs.append(
+            f"unknown critique field {key!r}; known: "
+            f"{list(CRITIQUE_FIELDS)} (unknown fields are rejected, "
+            "never silently dropped)")
+    scores = data.get("dimension_scores")
     if not isinstance(scores, dict) or not scores:
         errs.append("dimension_scores must be a non-empty object")
+        scores = {}
     for dim, value in scores.items():
         if dim not in RUBRIC_DIMENSIONS:
             errs.append(f"unknown rubric dimension {dim!r}; "
                         f"known: {list(RUBRIC_DIMENSIONS)}")
-        elif not isinstance(value, (int, float)) \
+        elif isinstance(value, bool) \
+                or not isinstance(value, (int, float)) \
+                or not math.isfinite(value) \
                 or not 0.0 <= value <= 10.0:
-            errs.append(f"dimension_scores[{dim!r}] must lie in "
-                        "[0, 10]")
-    ratings = data.get("dimension_ratings") or {}
+            errs.append(f"dimension_scores[{dim!r}] must be a "
+                        f"number in [0, 10], got {value!r}; "
+                        "not coerced")
+    ratings = data.get("dimension_ratings", {})
     if not isinstance(ratings, dict):
-        errs.append("dimension_ratings must be an object")
+        errs.append("dimension_ratings must be an object, got "
+                    f"{ratings!r}; absent means none sent, null "
+                    "is not absent")
         ratings = {}
     for dim, level in ratings.items():
         if dim not in RUBRIC_DIMENSIONS:
@@ -285,35 +317,82 @@ def parse_critique(data: dict, mark_targets: dict) -> CritiqueReceipt:
         elif level not in RATING_LEVELS:
             errs.append(f"dimension_ratings[{dim!r}] must be one "
                         f"of {list(RATING_LEVELS)}, got {level!r}")
-    annotations = data.get("visual_annotations_3d") or []
-    for ann in annotations:
-        if not isinstance(ann, dict) \
-                or ann.get("target_id") not in mark_targets:
+    summary = data.get("critique_summary", "")
+    if not isinstance(summary, str):
+        errs.append("critique_summary must be a string, got "
+                    f"{summary!r}; not coerced")
+        summary = ""
+    annotations = data.get("visual_annotations_3d", [])
+    if not isinstance(annotations, list):
+        errs.append("visual_annotations_3d must be a list, got "
+                    f"{annotations!r}; absent means none sent, "
+                    "null is not absent")
+        annotations = []
+    for i, ann in enumerate(annotations):
+        if not isinstance(ann, dict):
+            errs.append(f"visual_annotations_3d[{i}] must be an "
+                        f"object with {list(ANNOTATION_FIELDS)}, "
+                        f"got {ann!r}")
+            continue
+        for key in sorted(set(ann) - set(ANNOTATION_FIELDS),
+                          key=repr):
+            errs.append(f"visual_annotations_3d[{i}]: unknown "
+                        f"field {key!r}; known: "
+                        f"{list(ANNOTATION_FIELDS)}")
+        if ann.get("target_id") not in mark_targets:
             errs.append(
-                f"annotation target {ann.get('target_id')!r} is not "
-                "a skeleton mark id (Set-of-Mark anchoring required)")
-        elif ann.get("severity") not in ("low", "medium", "high"):
+                f"annotation target {ann.get('target_id')!r} is "
+                "not a skeleton mark id (Set-of-Mark anchoring "
+                "required)")
+        if ann.get("severity") not in ("low", "medium", "high"):
             errs.append("annotation severity must be "
                         "low|medium|high")
-    proposals = data.get("proposed_tool_calls") or []
-    for call in proposals:
-        if not isinstance(call, dict) \
-                or call.get("tool") not in TOOLS:
-            errs.append(f"proposed tool {call.get('tool')!r} unknown")
-        elif not str(call.get("reason", "")).strip():
-            errs.append(f"proposed tool {call['tool']!r} lacks the "
-                        "mandatory reason")
-        elif TOOLS[call["tool"]].status == "rejected":
-            errs.append(f"proposed tool {call['tool']!r} is rejected "
+        if not isinstance(ann.get("label"), str) \
+                or not ann["label"].strip():
+            errs.append(f"visual_annotations_3d[{i}].label must "
+                        "be non-empty text (a pointer with no "
+                        "critique text names nothing)")
+    proposals = data.get("proposed_tool_calls", [])
+    if not isinstance(proposals, list):
+        errs.append("proposed_tool_calls must be a list, got "
+                    f"{proposals!r}; absent means none sent, "
+                    "null is not absent")
+        proposals = []
+    for i, call in enumerate(proposals):
+        if not isinstance(call, dict):
+            errs.append(f"proposed_tool_calls[{i}] must be an "
+                        f"object with {list(PROPOSAL_FIELDS)}, "
+                        f"got {call!r}")
+            continue
+        for key in sorted(set(call) - set(PROPOSAL_FIELDS),
+                          key=repr):
+            errs.append(f"proposed_tool_calls[{i}]: unknown "
+                        f"field {key!r}; known: "
+                        f"{list(PROPOSAL_FIELDS)}")
+        tool = call.get("tool")
+        if tool not in TOOLS:
+            errs.append(f"proposed tool {tool!r} unknown")
+            continue
+        if TOOLS[tool].status == "rejected":
+            errs.append(f"proposed tool {tool!r} is rejected "
                         "by standing decision")
+        if "args" not in call:
+            errs.append(f"proposed_tool_calls[{i}] ({tool!r}) "
+                        "lacks args; send args explicitly "
+                        "(empty object when the tool takes none)")
+            continue
+        for err in validate_tool_call(tool, call["args"],
+                                      call.get("reason", "")):
+            errs.append(f"proposed_tool_calls[{i}] ({tool!r}): "
+                        f"{err}")
     if errs:
         raise ValueError("invalid critique: " + "; ".join(errs))
     return CritiqueReceipt(
         dimension_scores=dict(scores),
         dimension_ratings=dict(ratings),
-        critique_summary=str(data.get("critique_summary", "")),
-        annotations=list(annotations),
-        proposed_tool_calls=list(proposals))
+        critique_summary=summary,
+        annotations=[dict(a) for a in annotations],
+        proposed_tool_calls=[dict(c) for c in proposals])
 
 
 def check_oscillation(history: list, proposals: list) -> list:
@@ -975,9 +1054,11 @@ def build_visual_review_prompt(style_intent=None,
         "(dimension -> score), dimension_ratings (dimension -> "
         "strong|acceptable|weak, the anchor you judged against), "
         "critique_summary, visual_annotations_3d (each with a "
-        "Set-of-Mark target_id from the labelled image and "
-        "severity low|medium|high), proposed_tool_calls (each "
-        "with tool, args and a mandatory reason). Proposals are "
+        "Set-of-Mark target_id from the labelled image, severity "
+        "low|medium|high and a non-empty label naming the "
+        "finding), proposed_tool_calls (each with tool, args "
+        "and a mandatory reason). Unknown fields anywhere are "
+        "rejected by name, never silently dropped. Proposals are "
         "not executed; the architect confirms before anything "
         "changes.")
     return {

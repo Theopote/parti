@@ -105,6 +105,74 @@ class TestCritiqueSchema(unittest.TestCase):
             parse_critique(
                 {"dimension_scores": {"vibes": 9.0}}, self.marks)
 
+    def test_unknown_fields_and_coercions_rejected_by_name(self):
+        # Increment 238: the critique is an LLM surface; unknown
+        # fields used to be silently dropped, True scored as 1,
+        # a non-string summary was str()-coerced, and null read
+        # as absent.
+        base = {"dimension_scores": {"proportion": 7},
+                "critique_summary": "ok"}
+        for data, needle in (
+                ({**base, "surprise_intent": "taller"},
+                 "unknown critique field"),
+                ({"dimension_scores": {"proportion": True}},
+                 "not coerced"),
+                ({"dimension_scores": {"proportion": float("nan")}},
+                 "not coerced"),
+                ({**base, "critique_summary": 123}, "not coerced"),
+                ({**base, "visual_annotations_3d": None},
+                 "null is not absent"),
+                ({**base, "dimension_ratings": None},
+                 "null is not absent"),
+                ({**base, "proposed_tool_calls": None},
+                 "null is not absent")):
+            with self.assertRaises(ValueError, msg=str(data)) as ctx:
+                parse_critique(data, self.marks)
+            self.assertIn(needle, str(ctx.exception))
+
+    def test_malformed_annotations_named_not_crash(self):
+        # Increment 238: a string/dict annotation used to crash
+        # with AttributeError instead of a named rejection, and
+        # a label-less annotation was accepted.
+        base = {"dimension_scores": {"proportion": 7}}
+        for anns in (["seg1"], {"target_id": self.seg},
+                     [{"target_id": self.seg, "severity": "low"}],
+                     [{"target_id": self.seg, "severity": "low",
+                       "label": "  "}],
+                     [{"target_id": self.seg, "severity": "low",
+                       "label": "x", "move_to": [1, 2]}]):
+            with self.assertRaises(ValueError, msg=str(anns)):
+                parse_critique(
+                    {**base, "visual_annotations_3d": anns},
+                    self.marks)
+
+    def test_proposal_args_validated_at_parse(self):
+        # Increment 238: proposal args were not validated until
+        # confirm-time execution, so pending_confirmation could
+        # present bogus args as validated.
+        base = {"dimension_scores": {"proportion": 7}}
+        for call in (
+                {"tool": "switch_style_preset", "reason": "r"},
+                {"tool": "switch_style_preset",
+                 "args": {"preset_id": 123}, "reason": "r"},
+                {"tool": "switch_style_preset",
+                 "args": {"preset_id": "plain", "bogus": 1},
+                 "reason": "r"},
+                {"tool": "query_site_context", "args": {},
+                 "reason": "r", "auto_execute": True},
+                {"tool": "query_site_context", "args": {},
+                 "reason": "  "},
+                "switch_style_preset"):
+            with self.assertRaises(ValueError, msg=str(call)):
+                parse_critique(
+                    {**base, "proposed_tool_calls": [call]},
+                    self.marks)
+        receipt = parse_critique(
+            {**base, "proposed_tool_calls": [
+                {"tool": "query_site_context", "args": {},
+                 "reason": "check site"}]}, self.marks)
+        self.assertEqual(len(receipt.proposed_tool_calls), 1)
+
     def test_oscillation_flagged(self):
         history = [{"tool": "patch_style_dna", "target": "eave",
                     "direction": 1}]

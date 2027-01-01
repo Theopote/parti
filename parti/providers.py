@@ -814,13 +814,52 @@ def decode_proposed_calls(raw_calls: list) -> list:
     (``arguments_json``) and are decoded + re-validated here. The
     string trick is adopted; what it must not become is a bypass —
     decoded args go through the same batch validation as any call.
-    Decode failures are collected, not printed and skipped."""
+    Decode failures are collected, not printed and skipped.
+
+    Increment 238: normalisation must not silently drop intent
+    either. Unknown proposal keys (e.g. an invented
+    ``auto_execute``), args and arguments_json both present
+    (ambiguous which the model meant), a non-object args, and
+    tool/name disagreeing are named errors; a falsy non-object
+    args (``false``/``0``/``""``) is not quietly read as ``{}``.
+    Absent args with no arguments_json stays ``{}`` here and is
+    named by parse_critique / validate_tool_call downstream."""
     calls, errors = [], []
+    if raw_calls is not None and not isinstance(raw_calls, list):
+        return [], [f"proposed_tool_calls must be a list, got "
+                    f"{raw_calls!r}"]
     for i, raw in enumerate(raw_calls or []):
         if not isinstance(raw, dict):
             errors.append(f"proposal[{i}]: not an object")
             continue
+        unknown = sorted(
+            set(raw) - {"tool", "name", "args", "arguments_json",
+                        "reason"}, key=repr)
+        if unknown:
+            errors.append(
+                f"proposal[{i}]: unknown field(s) {unknown}; "
+                "known: ['tool', 'name', 'args', "
+                "'arguments_json', 'reason'] (unknown fields "
+                "are rejected, never silently dropped)")
+            continue
+        if "tool" in raw and "name" in raw \
+                and raw["tool"] != raw["name"]:
+            errors.append(
+                f"proposal[{i}]: tool {raw['tool']!r} and name "
+                f"{raw['name']!r} disagree; send one")
+            continue
+        if "args" in raw and "arguments_json" in raw:
+            errors.append(
+                f"proposal[{i}]: both args and arguments_json "
+                "present; ambiguous which the model meant, "
+                "send one")
+            continue
         args = raw.get("args")
+        if "args" in raw and not isinstance(args, dict):
+            errors.append(
+                f"proposal[{i}].args must be an object, got "
+                f"{args!r}; not read as empty")
+            continue
         if args is None and "arguments_json" in raw:
             try:
                 args = json.loads(raw["arguments_json"])
@@ -828,8 +867,13 @@ def decode_proposed_calls(raw_calls: list) -> list:
                 errors.append(
                     f"proposal[{i}] arguments_json undecodable: {exc}")
                 continue
+            if not isinstance(args, dict):
+                errors.append(
+                    f"proposal[{i}] arguments_json must decode "
+                    f"to an object, got {args!r}")
+                continue
         calls.append({"name": raw.get("tool") or raw.get("name", ""),
-                      "args": args or {},
+                      "args": args if args is not None else {},
                       "reason": raw.get("reason", "")})
     return calls, errors
 
