@@ -80,6 +80,22 @@
   不封顶沿用求解器既有具名。声明经 `composition_to_spec` 进求解器，
   `decision.masterplan_composition` 与 assumptions 具名声明/未声明。
 
+- bespoke 声明 footprint refit 具名（增量 229）：逐栋 bespoke
+  程序自带模型声明的 `site.width_m/depth_m`，但 `_place_slot`
+  把每栋程序 refit 到布局槽位时静默覆盖声明尺寸——模型说
+  12×10m、求解器放 26×20.8m，回执只字不提。模板程序的 site
+  尺寸是占位、同样被 refit，但无人声明过它，具名会把占位
+  误报成决定。现 `composition_to_spec` 把 bespoke 栋名记入
+  `MasterplanSpec.bespoke_program_buildings`（未知/重复/非字符串
+  标记在求解入口具名拒绝），`_place_slot` 对标记栋在声明与
+  槽位差超 0.01m（只吸收槽位舍入）时逐栋具名 degradation
+  （声明尺寸、槽位尺寸、房间按槽位求解、声明 footprint 未按
+  声明放置）；声明与槽位一致不报，模板栋不报。bespoke 简报
+  同步事先告诉模型槽位由求解器按 layout/场地分配、refit 会
+  具名、房间设计须能承受邻近 footprint。边界：只具名不改变
+  放置（槽位仍由 layout 公式定、模型仍不能逐栋定 footprint），
+  直接构造 spec 而不标记的调用方不具名。
+
 ## 诚实边界
 - ~~总图 prompt 未供给场地策略与迭代上下文~~ 增量 136 已供给：
   与单体同口径派生/裁剪/回执（`site_strategy_prompt` /

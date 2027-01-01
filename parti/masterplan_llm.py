@@ -68,6 +68,14 @@ the gradient stays off (capping floors is a design decision,
 never a silent default). A lead declared without the gradient,
 and a gradient declared for single_plot, are named not applied;
 street_block keeps the solver's own named not-applied degradation.
+Increment 229: a bespoke program's declared site footprint was
+silently refit to its layout slot by ``_place_slot`` -- the model
+stated a size, the solver placed a different one, and nothing in
+the receipt said so (template programs' placeholder sizes refit
+the same way, but nobody declared those). ``composition_to_spec``
+now marks bespoke buildings on the spec so the solver names each
+refit that changes the declared footprint, and the bespoke brief
+tells the model up front that the slot is solver-assigned.
 """
 from __future__ import annotations
 
@@ -648,7 +656,14 @@ def bespoke_building_brief(composition: MasterplanComposition,
         f"{siblings}\n"
         f"The composition assigned the {building.program_template!r} "
         f"example template as a stand-in; replace it with a bespoke "
-        f"program fitted to this building's role. Anything you "
+        f"program fitted to this building's role. The building's "
+        f"footprint slot is assigned by the deterministic solver "
+        f"from the layout and site size, not by your program: "
+        f"declare the site width/depth your program is designed "
+        f"for, and if the slot differs the refit is named in the "
+        f"receipt -- design rooms that still work refit to a "
+        f"neighbouring footprint rather than assuming your exact "
+        f"declared size is placed. Anything you "
         f"cannot express belongs in capability_gaps.")
 
 
@@ -741,6 +756,13 @@ def composition_to_spec(composition: MasterplanComposition,
         site_depth_m=site_depth_m,
         style_family=style_family,
         building_programs=spec_programs,
+        # Increment 229: bespoke programs carry a declared
+        # footprint; template stand-ins do not. Marking only the
+        # bespoke names lets the solver name refits of a stated
+        # size without reporting placeholder refits as decisions.
+        bespoke_program_buildings=tuple(
+            b.name for b in composition.buildings
+            if b.name in programs),
         **density_kwargs,
         **hierarchy_kwargs,
     )

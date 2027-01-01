@@ -1046,5 +1046,109 @@ class SkylineChannelTests(unittest.TestCase):
         self.assertIn("unenforced", system)
 
 
+class BespokeFootprintRefitTests(unittest.TestCase):
+    """Increment 229: bespoke declared footprint refit named.
+
+    _place_slot refits every program to its layout slot, silently
+    overwriting a bespoke program's declared site width/depth.
+    Template placeholder sizes refit the same way but nobody
+    declared them, so only bespoke buildings are marked and named.
+    """
+
+    def _street(self, names=("A", "B")):
+        return parse_masterplan_json(json.dumps({
+            "layout": "street_block",
+            "rationale": "street wall",
+            "buildings": [
+                {"name": name, "typology": "bar",
+                 "style_id": "neo_chinese",
+                 "program_template": "house",
+                 "rationale": "frontage"}
+                for name in names]}))
+
+    def _single(self):
+        return parse_masterplan_json(json.dumps({
+            "layout": "single_plot",
+            "rationale": "one house",
+            "buildings": [
+                {"name": "A", "typology": "bar",
+                 "style_id": "neo_chinese",
+                 "program_template": "house",
+                 "rationale": "the house"}]}))
+
+    def test_bespoke_refit_named_template_not_named(self):
+        comp = self._street()
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 40.0, "neo_chinese",
+            programs={"A": house()})
+        result = solve_masterplan(spec, seed=0)
+        refits = [d.detail for d in result.degradations
+                  if "refit to masterplan slot" in d.detail]
+        # house() declares 12x10m; the street slot is 26x20.8m.
+        self.assertEqual(len(refits), 1)
+        self.assertIn("A bespoke program declared footprint "
+                      "12.00x10.00m", refits[0])
+        self.assertIn("26.00x20.80m", refits[0])
+        self.assertIn("not honored as placed", refits[0])
+        # B kept the house template: its placeholder refit is not
+        # reported as a decision nobody made.
+        self.assertFalse(any(d.startswith("B bespoke")
+                             for d in refits))
+
+    def test_exact_declared_footprint_no_refit_named(self):
+        comp = self._single()
+        spec, _degs = composition_to_spec(
+            comp, 16.0, 14.0, "neo_chinese",
+            programs={"A": house()})
+        result = solve_masterplan(spec, seed=0)
+        self.assertEqual(
+            [(b.w_m, b.d_m) for b in result.buildings],
+            [(12.0, 10.0)])
+        self.assertFalse(any(
+            "refit to masterplan slot" in d.detail
+            for d in result.degradations))
+
+    def test_single_plot_clipped_footprint_named(self):
+        comp = self._single()
+        spec, _degs = composition_to_spec(
+            comp, 14.0, 12.0, "neo_chinese",
+            programs={"A": house()})
+        result = solve_masterplan(spec, seed=0)
+        self.assertTrue(any(
+            "declared footprint 12.00x10.00m refit to "
+            "masterplan slot 10.00x8.00m" in d.detail
+            for d in result.degradations))
+
+    def test_only_bespoke_buildings_marked_on_spec(self):
+        comp = self._street()
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 40.0, "neo_chinese",
+            programs={"B": house()})
+        self.assertEqual(spec.bespoke_program_buildings, ("B",))
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 40.0, "neo_chinese")
+        self.assertEqual(spec.bespoke_program_buildings, ())
+
+    def test_bespoke_brief_tells_model_slot_is_assigned(self):
+        comp = self._street()
+        brief = bespoke_building_brief(
+            comp, comp.buildings[0], "临街小店")
+        self.assertIn("footprint slot is assigned by the "
+                      "deterministic solver", brief)
+        self.assertIn("refit is named in the receipt", brief)
+
+    def test_invalid_bespoke_marking_refused_by_name(self):
+        comp = self._street()
+        for marking in (("Nope",), ("A", "A"), "A", (1,)):
+            spec, _degs = composition_to_spec(
+                comp, 60.0, 40.0, "neo_chinese",
+                programs={"A": house()})
+            spec.bespoke_program_buildings = marking
+            with self.assertRaises(ValueError) as ctx:
+                solve_masterplan(spec, seed=0)
+            self.assertIn("bespoke_program_buildings",
+                          str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

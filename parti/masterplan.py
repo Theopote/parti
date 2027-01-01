@@ -186,6 +186,15 @@ class MasterplanSpec:
     # space first; interior room slicing deferred unless explicitly enabled).
     interior_fitout: bool = False
     building_programs: list = field(default_factory=list)  # list[tuple[name, Program, typology, style_id]]
+    # Increment 229: names whose program site width/depth are a
+    # declared footprint (LLM bespoke program), not an example
+    # template's placeholder size. _place_slot refits every program
+    # to its layout slot; for these buildings a refit that changes
+    # the declared footprint is named as a degradation instead of
+    # silently overwriting the model's stated size. Template
+    # programs stay unlisted: their site size is a stand-in, and
+    # naming its refit would report a decision nobody made.
+    bespoke_program_buildings: tuple = ()
 
 
 @dataclass
@@ -295,6 +304,21 @@ def _place_slot(
                     degs[-1].detail
                     + f" (remapped all rooms onto floor {floors - 1})",
                 )
+    # Increment 229: a bespoke program's declared footprint is
+    # refit to the layout slot (the composition never promised the
+    # model a slot size); name the change per building so the
+    # receipt never presents the slot as the declared size.
+    # Tolerance 0.01m absorbs slot rounding only.
+    if name in spec.bespoke_program_buildings and (
+            abs(prog.site.width_m - w) > 0.01
+            or abs(prog.site.depth_m - d) > 0.01):
+        degs.append(Degradation(
+            "capability_gap", slot_id,
+            f"{name} bespoke program declared footprint "
+            f"{prog.site.width_m:.2f}x{prog.site.depth_m:.2f}m "
+            f"refit to masterplan slot {w:.2f}x{d:.2f}m; rooms "
+            f"and areas are solved in the slot, the declared "
+            f"footprint is not honored as placed"))
     fitted_site = Site(
         width_m=round(w, 3),
         depth_m=round(d, 3),
@@ -506,6 +530,27 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         raise ValueError(f"unknown masterplan layout {spec.layout!r}")
     if not spec.building_programs:
         raise ValueError("MasterplanSpec requires at least one building program")
+    # Increment 229: bespoke marking must name real buildings --
+    # an unknown or duplicate name would silently lose the refit
+    # naming it exists to trigger.
+    _bespoke = spec.bespoke_program_buildings
+    if (not isinstance(_bespoke, (tuple, list))
+            or any(not isinstance(n, str) or not n
+                   for n in _bespoke)):
+        raise ValueError(
+            "bespoke_program_buildings must be a tuple of "
+            f"building names, got {_bespoke!r}")
+    _known_names = [e[0] for e in spec.building_programs]
+    _unknown_bespoke = sorted(set(_bespoke) - set(_known_names))
+    if _unknown_bespoke:
+        raise ValueError(
+            f"bespoke_program_buildings names unknown buildings "
+            f"{_unknown_bespoke}; building_programs are "
+            f"{_known_names}")
+    if len(set(_bespoke)) != len(_bespoke):
+        raise ValueError(
+            f"bespoke_program_buildings has duplicate names: "
+            f"{list(_bespoke)}")
     for name, value in (("site_width_m", spec.site_width_m),
                         ("site_depth_m", spec.site_depth_m)):
         if not math.isfinite(value) or value <= 0:
