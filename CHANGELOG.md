@@ -101,3 +101,7 @@ ArchitectSession 状态容器抽取（Mlin 2026-12-31 队列第三项，先抽�
 ## 增量 221（2026-12-31）
 
 会话状态层下沉子模块（队列「design 阶段函数下沉子模块」先行状态层）：`PartiDecision`/`LockedElement`/`DesignSnapshot`/`ArchitectSessionState` 及严格版本化 JSON 导出/恢复（增量 218/219）从 `parti/architect_agent.py`（4342 行）逐字抽入新模块 `parti/session_state.py`（694 行），`architect_agent` 降至 3677 行并再导出同名类，既有导入（含 `parti` 包导出与测试 patch `agent.MAX_SNAPSHOTS` 的收尾淘汰路径）不变；依赖单向——`session_state` 不导入 `architect_agent`，状态文档可脱离设计流水线校验，机检钉住。schema 标签、严格恢复与快照上限 50 均不变，旧断言未改。边界：只改代码归属、不产生新设计能力；design 阶段函数本体仍在 `architect_agent`，清单第 5–10 项待 Navi 真机逐项 verdict（唯一外部欠账），bespoke 换风格二次供给与同一 session_id 会话合并待定夺。
+
+## 增量 222（2027-01-01）
+
+design 阶段函数下沉子模块第一步（队列候选）：会话上下文携带阶段（增量 185）、disposition 回执阶段（增量 186，场地策略/冲突提案/partial focus 三回执）及其唯一助手 `attach_site_strategies`（增量 86，下沉时提升公开名、旧私有名为别名，避免新增跨模块私有导入）从 `parti/architect_agent.py`（3677 行）逐字抽入新模块 `parti/design_stages.py`（467 行，`DesignStagesMixin`），`architect_agent` 降至 3248 行，`ArchitectSession` 继承 mixin、再导出助手，既有调用不变；依赖单向——`design_stages` 运行时不导入 `architect_agent`（`DesignBrief` 仅注解），机检钉住。回执 basis 与措辞不变，旧断言未改。边界：只改代码归属、不产生新设计能力；`_finalize_design`/`_plan_single_building`/`_plan_masterplan` 本体仍在 `architect_agent`，清单第 5–10 项待 Navi 真机逐项 verdict（唯一外部欠账），bespoke 换风格二次供给与同一 session_id 会话合并待定夺。
