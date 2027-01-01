@@ -45,10 +45,23 @@ compact culture-gene index per style (index only, never the
 full brief, and an indexed gene is NOT "supplied" for the
 self-report channel); the receipt rides on the decision record
 and a fixed-composition fallback marks it not consumed.
+Increment 227: density is a site-planning decision the
+composition could not express -- ``MasterplanSpec`` has carried
+``min_building_spacing_m`` (placement gap in courtyard/street/
+hillside anchors, pairwise checked) and ``max_coverage_ratio``
+(checked cap) since the solver landed, but the composition
+contract had no field for either, so every LLM-planned complex
+silently ran the 4.0m / 0.55 defaults whatever the brief said
+about a dense street wall or a spacious campus. The composition
+may now declare both; omission keeps the solver defaults and
+records ``None`` (not declared), never a value the model did not
+state. Coverage stays a checked cap, not placement enforcement:
+exceeding it is a named degradation, buildings are not shrunk.
 """
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from typing import Optional
 
@@ -90,7 +103,8 @@ MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN = (
     1 + MAX_BUILDINGS_PER_COMPOSITION)
 
 _TOP_FIELDS = {"layout", "rationale", "buildings",
-               "capability_gaps", "gene_deepening_reports"}
+               "capability_gaps", "gene_deepening_reports",
+               "min_building_spacing_m", "max_coverage_ratio"}
 _BUILDING_FIELDS = {"name", "typology", "style_id",
                     "program_template", "rationale"}
 
@@ -133,6 +147,11 @@ class MasterplanComposition:
     capability_gaps: tuple = ()   # tuple[CapabilityGap, ...]
     # tuple[GeneDeepeningReport, ...] (increment 139)
     gene_deepening_reports: tuple = ()
+    # Declared density intent (increment 227); None = not
+    # declared, solver defaults (4.0m / 0.55) apply and the
+    # record says so instead of implying a model decision.
+    min_building_spacing_m: Optional[float] = None
+    max_coverage_ratio: Optional[float] = None
 
     def to_dict(self) -> dict:
         return {"schema": "parti-masterplan-composition-v1",
@@ -143,7 +162,10 @@ class MasterplanComposition:
                                     for g in self.capability_gaps],
                 "gene_deepening_reports": [
                     r.to_dict()
-                    for r in self.gene_deepening_reports]}
+                    for r in self.gene_deepening_reports],
+                "min_building_spacing_m":
+                    self.min_building_spacing_m,
+                "max_coverage_ratio": self.max_coverage_ratio}
 
 
 def parse_masterplan_json(text: str) -> MasterplanComposition:
@@ -251,6 +273,37 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
                     f"{len(raw_buildings)}; compose within the "
                     "bound instead of relying on solver truncation")
 
+    # Density intent (increment 227): optional, strict when
+    # present -- bool/string/non-finite/out-of-range are named
+    # contract errors collected with the rest, never coerced.
+    # Ranges mirror solve_masterplan's own spec validation.
+    density = {}
+    for key, lo, hi, lo_open in (
+            ("min_building_spacing_m", 0.0, None, False),
+            ("max_coverage_ratio", 0.0, 1.0, True)):
+        if key not in data:
+            density[key] = None
+            continue
+        value = data[key]
+        if isinstance(value, bool) or not isinstance(
+                value, (int, float)) or not math.isfinite(value):
+            errors.append(
+                f"$.{key}: must be a finite number, got "
+                f"{value!r}")
+            density[key] = None
+            continue
+        if value < lo or (lo_open and value == lo) or (
+                hi is not None and value > hi):
+            bound = (f"({lo:g}, {hi:g}]" if hi is not None
+                     else f">= {lo:g}")
+            errors.append(
+                f"$.{key}: {value!r} outside {bound}; state a "
+                "density the solver can check instead of one "
+                "it must reject")
+            density[key] = None
+            continue
+        density[key] = float(value)
+
     gaps = parse_gaps(data.get("capability_gaps"), errors)
     reports = parse_gene_reports(
         data.get("gene_deepening_reports"), errors)
@@ -259,7 +312,9 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
     return MasterplanComposition(
         layout=layout, rationale=rationale,
         buildings=tuple(buildings), capability_gaps=tuple(gaps),
-        gene_deepening_reports=tuple(reports))
+        gene_deepening_reports=tuple(reports),
+        min_building_spacing_m=density["min_building_spacing_m"],
+        max_coverage_ratio=density["max_coverage_ratio"])
 
 
 MASTERPLAN_SYSTEM_PROMPT = """\
@@ -281,6 +336,8 @@ Reply with ONE bare JSON object, no markdown fences, no commentary:
      "program_template": one of the templates below,
      "rationale": "why this building, in this position, in the complex"}
   ],
+  "min_building_spacing_m": optional number >= 0,
+  "max_coverage_ratio": optional number in (0, 1],
   "capability_gaps": [
     {"kind": "unsupported_feature|ambiguous|missing_info",
      "source_text": "the brief's words",
@@ -313,8 +370,20 @@ pick the closest and state the substitution in capability_gaps):
 - office: one-storey small office program
 - office2: two-storey office program
 
-Rules: every building needs its own rationale tied to its \
-position in the complex. Anything in the brief you cannot \
+Density is your decision as the site planner, not a default: \
+declare "min_building_spacing_m" (the minimum gap between \
+buildings the solver uses when placing courtyard/street/ \
+hillside anchors and then checks pairwise -- a dense street \
+wall wants a small gap, a spacious campus a large one) and \
+"max_coverage_ratio" (the footprint/site cap the solver \
+checks; exceeding it is reported by name, buildings are NOT \
+shrunk to fit, so compose within your own cap). Omit a field \
+only when the solver default (4.0m spacing, 0.55 coverage) \
+genuinely fits the brief -- omission is recorded as not \
+declared, and the default then applies without your say. \
+Spacing has no pair to govern in single_plot; do not declare \
+it there. Rules: every building needs its own rationale tied \
+to its position in the complex. Anything in the brief you cannot \
 express (a layout, a program, a landscape move) goes in \
 capability_gaps -- never silently drop it, never invent fields. \
 Unknown fields are rejected. gene_deepening_reports is a \
@@ -553,6 +622,23 @@ def composition_to_spec(composition: MasterplanComposition,
             f"{b.program_template!r} example template chosen by "
             "the LLM planner, not a bespoke program for this "
             "building"))
+    # Declared density (increment 227) reaches the solver;
+    # undeclared fields are left to MasterplanSpec defaults so
+    # the default lives in exactly one place.
+    density_kwargs = {}
+    if composition.min_building_spacing_m is not None:
+        density_kwargs["min_building_spacing_m"] = (
+            composition.min_building_spacing_m)
+        if composition.layout == "single_plot":
+            degs.append(Degradation(
+                "capability_gap", "masterplan_llm:spacing",
+                f"declared min_building_spacing_m="
+                f"{composition.min_building_spacing_m:g} has no "
+                "building pair to govern in single_plot; "
+                "recorded, not applied"))
+    if composition.max_coverage_ratio is not None:
+        density_kwargs["max_coverage_ratio"] = (
+            composition.max_coverage_ratio)
     spec = MasterplanSpec(
         name=f"parti_{composition.layout}_llm",
         layout=composition.layout,
@@ -560,5 +646,6 @@ def composition_to_spec(composition: MasterplanComposition,
         site_depth_m=site_depth_m,
         style_family=style_family,
         building_programs=spec_programs,
+        **density_kwargs,
     )
     return spec, degs

@@ -2837,7 +2837,22 @@ class ArchitectSession(DesignStagesMixin):
                 f"per building otherwise "
                 f"(decision.masterplan_building_programs); "
                 f"placement/spacing/coverage measured by "
-                f"solve_masterplan")
+                f"solve_masterplan; density "
+                + (f"min_building_spacing_m="
+                   f"{composition.min_building_spacing_m:g} "
+                   "declared by the LLM composition"
+                   if composition.min_building_spacing_m
+                   is not None else
+                   "min_building_spacing_m not declared, "
+                   "solver default 4.0m applies")
+                + ", "
+                + (f"max_coverage_ratio="
+                   f"{composition.max_coverage_ratio:g} "
+                   "declared by the LLM composition"
+                   if composition.max_coverage_ratio
+                   is not None else
+                   "max_coverage_ratio not declared, "
+                   "solver default 0.55 applies"))
             spec, spec_degs = composition_to_spec(
                 composition, decision.site_width_m,
                 decision.site_depth_m, decision.style_id,

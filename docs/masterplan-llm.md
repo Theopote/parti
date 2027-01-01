@@ -1,4 +1,4 @@
-# LLM 总图规划（增量 135 第一步、136 供给上下文、137 每栋定制程序、139 composition 基因自报）
+# LLM 总图规划（增量 135 第一步、136 供给上下文、137 每栋定制程序、139 composition 基因自报、227 composition 密度声明）
 
 ## 为什么
 
@@ -53,6 +53,19 @@
   真在输出 composition，不证深化属实），七个 program 面读
   program_unavailable 并具名不适用；逐栋定制自报仍只计数
   不记功（不同 prompt、不同供给集）。
+
+- composition 密度声明（增量 227）：`MasterplanSpec` 自求解器落地起
+  就有 `min_building_spacing_m`（合院/街区/山地锚点放置间距 +
+  两两检查）与 `max_coverage_ratio`（覆盖率检查上限），但
+  composition 契约无此二字段，LLM 规划的建筑群恒静默跑默认
+  4.0m/0.55，brief 说「密集街墙」或「宽松校园」都无处表达。现
+  composition 可选声明二者，提示词明说密度是总图规划者的决定、
+  省略记未声明且默认生效不冒充模型决定；解析严格校验
+  （bool/字符串/非有限/越界具名收集不强转，范围与求解器 spec
+  校验同口径），声明值经 `composition_to_spec` 进求解器，
+  `decision.masterplan_composition` 与 assumptions 具名声明/默认。
+  覆盖率仍只是检查上限不是放置执法：超限具名降级、建筑不被
+  缩小迁就；`single_plot` 声明间距无楼对可管，具名记录不应用。
 
 ## 诚实边界
 - ~~总图 prompt 未供给场地策略与迭代上下文~~ 增量 136 已供给：

@@ -805,5 +805,113 @@ class BespokeGeneReportDispositionTests(unittest.TestCase):
                          "llm_bespoke")
 
 
+class DensityChannelTests(unittest.TestCase):
+    """Increment 227: composition density intent.
+
+    MasterplanSpec always honoured min_building_spacing_m /
+    max_coverage_ratio, but the composition contract had no
+    field for either, so LLM-planned complexes silently ran
+    the 4.0m / 0.55 defaults. Declared values must reach the
+    solver, omission must record not-declared, and invalid
+    values are collected contract errors, never coerced.
+    """
+
+    def _street(self, **extra):
+        data = {
+            "layout": "street_block",
+            "rationale": "dense street wall",
+            "buildings": [
+                {"name": name, "typology": "bar",
+                 "style_id": "neo_chinese",
+                 "program_template": "cafe",
+                 "rationale": "frontage"}
+                for name in ("A", "B")],
+        }
+        data.update(extra)
+        return data
+
+    def test_declared_density_parses_and_reaches_spec(self):
+        comp = parse_masterplan_json(json.dumps(self._street(
+            min_building_spacing_m=10, max_coverage_ratio=0.3)))
+        self.assertEqual(comp.min_building_spacing_m, 10.0)
+        self.assertEqual(comp.max_coverage_ratio, 0.3)
+        self.assertEqual(
+            comp.to_dict()["min_building_spacing_m"], 10.0)
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 42.0, "neo_chinese")
+        self.assertEqual(spec.min_building_spacing_m, 10.0)
+        self.assertEqual(spec.max_coverage_ratio, 0.3)
+
+    def test_omitted_density_is_not_declared_defaults_apply(self):
+        comp = parse_masterplan_json(
+            json.dumps(self._street()))
+        self.assertIsNone(comp.min_building_spacing_m)
+        self.assertIsNone(comp.max_coverage_ratio)
+        self.assertIsNone(
+            comp.to_dict()["max_coverage_ratio"])
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 42.0, "neo_chinese")
+        self.assertEqual(spec.min_building_spacing_m, 4.0)
+        self.assertEqual(spec.max_coverage_ratio, 0.55)
+
+    def test_invalid_density_collected_not_coerced(self):
+        bad = self._street(min_building_spacing_m=True,
+                           max_coverage_ratio=1.5)
+        with self.assertRaises(MasterplanParseError) as ctx:
+            parse_masterplan_json(json.dumps(bad))
+        joined = "; ".join(ctx.exception.errors)
+        self.assertIn("$.min_building_spacing_m", joined)
+        self.assertIn("$.max_coverage_ratio", joined)
+        for extra in ({"min_building_spacing_m": -1},
+                      {"min_building_spacing_m": "wide"},
+                      {"max_coverage_ratio": 0}):
+            with self.assertRaises(MasterplanParseError):
+                parse_masterplan_json(
+                    json.dumps(self._street(**extra)))
+        # 1e999 parses to inf in Python json; finite check names it.
+        raw = json.dumps(self._street()).replace(
+            '"rationale": "dense street wall"',
+            '"rationale": "x", '
+            '"min_building_spacing_m": 1e999')
+        with self.assertRaises(MasterplanParseError) as ctx:
+            parse_masterplan_json(raw)
+        self.assertIn("finite", "; ".join(ctx.exception.errors))
+
+    def test_declared_spacing_moves_geometry_coverage_named(self):
+        comp = parse_masterplan_json(json.dumps(self._street(
+            min_building_spacing_m=10, max_coverage_ratio=0.3)))
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        slots = {b.name: b for b in result.buildings}
+        # Default 4m gap gives 26m slots; declared 10m gap
+        # narrows slots to 23m and pushes B east.
+        self.assertEqual(slots["A"].w_m, 23.0)
+        self.assertEqual(slots["B"].x_m, 35.0)
+        self.assertTrue(any(
+            "exceeds max_coverage_ratio" in d.detail
+            for d in result.degradations))
+
+    def test_single_plot_spacing_named_not_applied(self):
+        data = self._street(min_building_spacing_m=9)
+        data["layout"] = "single_plot"
+        data["buildings"] = data["buildings"][:1]
+        comp = parse_masterplan_json(json.dumps(data))
+        _spec, degs = composition_to_spec(
+            comp, 40.0, 36.0, "neo_chinese")
+        self.assertTrue(any(
+            "no building pair to govern in single_plot"
+            in d.detail for d in degs))
+
+    def test_prompt_asks_density_decision_with_defaults(self):
+        system = build_masterplan_messages(
+            "宽松校园", 60.0, 50.0)[0]["content"]
+        self.assertIn("Density is your decision", system)
+        self.assertIn('"min_building_spacing_m"', system)
+        self.assertIn('"max_coverage_ratio"', system)
+        self.assertIn("4.0m spacing, 0.55 coverage", system)
+        self.assertIn("recorded as not declared", system)
+
+
 if __name__ == "__main__":
     unittest.main()
