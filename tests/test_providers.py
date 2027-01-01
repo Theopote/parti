@@ -42,6 +42,43 @@ class TestSchemaExport(unittest.TestCase):
         with self.assertRaises(LlmConfigError):
             export_tool_schemas("some_vendor")
 
+    def test_schema_matches_validate_boundary(self):
+        # Increment 239: schema properties/required must equal the
+        # ToolSpec required+optional (+reason) the boundary enforces,
+        # so following the schema cannot earn "unknown arg" and the
+        # schema cannot understate what validation demands.
+        from parti.providers import TOOL_ARG_SCHEMAS
+        from parti.tools import validate_tool_call
+        self.assertEqual(set(TOOL_ARG_SCHEMAS), set(TOOLS))
+        for name, spec in TOOLS.items():
+            schema = TOOL_ARG_SCHEMAS[name]
+            self.assertEqual(
+                set(schema["properties"]),
+                set(spec.required_args) | set(spec.optional_args)
+                | {"reason"}, name)
+            self.assertEqual(set(schema["required"]),
+                             set(spec.required_args) | {"reason"},
+                             name)
+            self.assertFalse(schema["additionalProperties"], name)
+        # Enum/range mirrors the boundary enforces.
+        self.assertEqual(
+            TOOL_ARG_SCHEMAS["place_semantic_anchor"]
+            ["properties"]["kind"]["enum"],
+            ["entrance", "window_zone"])
+        height = TOOL_ARG_SCHEMAS["update_level_heights"][
+            "properties"]["height_m"]
+        self.assertEqual((height["minimum"], height["maximum"]),
+                         (2.4, 6.0))
+        self.assertTrue(validate_tool_call(
+            "update_level_heights",
+            {"level": "L1", "height_m": 7.0}, "r"))
+        patch_item = TOOL_ARG_SCHEMAS["patch_style_dna"][
+            "properties"]["patch"]["items"]
+        self.assertIn("/window_ratio_target",
+                      patch_item["properties"]["path"]["enum"])
+        self.assertEqual(
+            patch_item["properties"]["value"]["type"], "number")
+
 
 class TestProviderConfig(unittest.TestCase):
     def test_key_bound_to_provider(self):

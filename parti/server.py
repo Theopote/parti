@@ -569,7 +569,7 @@ NESTED_FIELD_REGISTRY = {
     "command.payload.user_directive.tool_calls[].args":
         _open_nested(
             "fields are per tool; unknown args are named "
-            "against TOOLS[name].required_args in "
+            "against TOOLS[name].required_args + optional_args in "
             "parti.tools.validate_tool_call",
             used_by="/v1/command"),
     "masterplan": _open_nested(

@@ -55,6 +55,14 @@ localhost HTTP、拒流式建模指令/LangGraph）评估，落地
 | run_physical_compliance_check | massing/openings 评估 | 已实现（明示非规范合规声称） |
 | capture_critique_views | UE 侧 spike | gap（契约：固定机位+文件路径） |
 
+增量 239 起导出 wire schema 与 `validate_tool_call` 边界机检对齐：
+schema 许诺的可选声明参数（sculpt 的 `level_id`、zone 的
+`function`/`daylight_priority`/`privacy_level`）在边界接受并在
+gap 回执具名声明值与当前派生值（声明≠已应用）；axis/operation/
+kind/daylight/privacy 的 enum 与 height_m 范围两侧同源，照
+schema 发调用不再被「unknown arg」拒绝、越界值也不再靠回执回显
+冒充已理解。
+
 每工具 **reason 必填**采纳：无 reason 拒绝执行；设计日志 =
 tool+reason+outcome 的真实轨迹。thought_stream 若做，播的是这份
 日志，不是模型内心戏——表演性思考流拒绝，真实轨迹回放采纳。

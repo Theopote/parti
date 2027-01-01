@@ -43,7 +43,8 @@ from dataclasses import dataclass, field
 from .ir import BuildingPlan, Degradation
 from .massing import derive_massing
 from .openings import evaluate_openings, generate_openings
-from .skeleton import derive_skeleton
+from .skeleton import (DAYLIGHT_PRIORITIES, PRIVACY_LEVELS,
+                       derive_skeleton)
 from .style import (PRESETS, StyleDNA, apply_style, blend_styles,
                     parse_style_dna, translate_style)
 
@@ -67,6 +68,13 @@ class ToolSpec:
     description: str
     required_args: tuple = ()
     status: str = "implemented"   # implemented | gap | rejected
+    # Optional declaration args (increment 239): the exported wire
+    # schema has long promised these, but validate_tool_call used to
+    # reject them as unknown, so a model following the schema was
+    # refused for declaring intent. They are accepted, validated,
+    # and named in the receipt as declared-not-applied where the
+    # tool itself is still a gap -- never silently dropped.
+    optional_args: tuple = ()
 
 
 TOOLS = {spec.name: spec for spec in [
@@ -78,10 +86,11 @@ TOOLS = {spec.name: spec for spec in [
              "confirmation)", ("level", "height_m"), "gap"),
     ToolSpec("sculpt_slab_massing", "skeleton",
              "expand_cantilever | setback_terrace | carve_void",
-             ("operation",), "gap"),
+             ("operation",), "gap", ("level_id",)),
     ToolSpec("assign_spatial_zone", "skeleton",
              "Reassign a zone's function/daylight/privacy semantics",
-             ("zone_id",), "implemented"),
+             ("zone_id",), "implemented",
+             ("function", "daylight_priority", "privacy_level")),
     ToolSpec("place_semantic_anchor", "skeleton",
              "Place an entrance/window-zone anchor on a segment",
              ("segment_id", "kind", "u_position"), "implemented"),
@@ -161,16 +170,40 @@ def envelope(msg_type: str, action: str, payload: dict,
 # recorded as if the backend understood it.
 ANCHOR_KINDS = ("entrance", "window_zone")
 
+# Enum-typed args, single source for the validate boundary and the
+# exported wire schema (providers.TOOL_ARG_SCHEMAS). Increment 239:
+# axis/operation enums existed only in the schema, so axis="z" and
+# operation="explode" passed validation and were echoed in gap
+# receipts as if understood.
+GRID_AXES = ("x", "y")
+SCULPT_OPERATIONS = ("expand_cantilever", "setback_terrace",
+                     "carve_void")
+
 # String-typed args per tool: an unhashable/wrong-typed id used to
 # crash execute_tool with no receipt at all (increment 41).
 _STRING_ARGS = {
-    "assign_spatial_zone": ("zone_id",),
+    "assign_spatial_zone": ("zone_id", "function",
+                            "daylight_priority", "privacy_level"),
     "place_semantic_anchor": ("segment_id", "kind"),
     "switch_style_preset": ("preset_id",),
     "blend_style_dna": ("preset_a", "preset_b"),
     "request_bespoke_genai_asset": ("anchor",),
-    "sculpt_slab_massing": ("operation",),
+    "sculpt_slab_massing": ("operation", "level_id"),
     "modify_structural_grid": ("axis",),
+    # level was string-typed only in the wire schema; a list/dict
+    # level passed validation untouched (increment 239).
+    "update_level_heights": ("level",),
+}
+
+# (tool, arg) -> allowed values. The wire schema exports the same
+# enums; test_providers pins schema and boundary to each other.
+_ENUM_ARGS = {
+    ("modify_structural_grid", "axis"): GRID_AXES,
+    ("sculpt_slab_massing", "operation"): SCULPT_OPERATIONS,
+    ("place_semantic_anchor", "kind"): ANCHOR_KINDS,
+    ("assign_spatial_zone", "daylight_priority"):
+        DAYLIGHT_PRIORITIES,
+    ("assign_spatial_zone", "privacy_level"): PRIVACY_LEVELS,
 }
 
 
@@ -195,11 +228,13 @@ def validate_tool_call(name: str, args: dict, reason: str) -> list:
         if req not in args:
             errs.append(f"missing required arg {req!r}")
     # Unknown args are named, not silently ignored: a typo'd key
-    # otherwise looks exactly like a successful call.
-    for key in sorted(set(args) - set(TOOLS[name].required_args),
-                      key=repr):
+    # otherwise looks exactly like a successful call. Allowed is
+    # required + optional declaration args (increment 239) -- the
+    # same set the exported wire schema promises.
+    allowed = TOOLS[name].required_args + TOOLS[name].optional_args
+    for key in sorted(set(args) - set(allowed), key=repr):
         errs.append(f"unknown arg {key!r} for {name}; "
-                    f"allowed: {list(TOOLS[name].required_args)}")
+                    f"allowed: {list(allowed)}")
     for key in _STRING_ARGS.get(name, ()):
         if key in args and not isinstance(args[key], str):
             errs.append(f"arg {key!r} must be a string, "
@@ -218,11 +253,13 @@ def validate_tool_call(name: str, args: dict, reason: str) -> list:
                 errs.append(f"{key} must be a number in "
                             f"[{lo}, {hi}]{note}, "
                             f"got {args[key]!r}")
-    if name == "place_semantic_anchor" \
-            and isinstance(args.get("kind"), str) \
-            and args["kind"] not in ANCHOR_KINDS:
-        errs.append(f"unknown anchor kind {args['kind']!r}; "
-                    f"known: {list(ANCHOR_KINDS)}")
+    for (tool, key), values in sorted(_ENUM_ARGS.items()):
+        if name == tool and isinstance(args.get(key), str) \
+                and args[key] not in values:
+            # kind keeps its pre-239 wording ("unknown anchor kind").
+            label = "anchor kind" if key == "kind" else key
+            errs.append(f"unknown {label} {args[key]!r} for {name}; "
+                        f"known: {list(values)}")
     if name == "modify_structural_grid" and "index" in args:
         if not isinstance(args["index"], int) \
                 or isinstance(args["index"], bool):
@@ -364,14 +401,32 @@ def execute_tool(session: ToolSession, name: str, args: dict = None,
         if zone is None:
             return finish("rejected",
                           f"unknown zone {args['zone_id']!r}")
+        # Declared semantics (increment 239) are named beside the
+        # derived current values, never applied and never dropped:
+        # omission stays distinguishable from a declaration.
+        declared = {key: args[key] for key in
+                    ("function", "daylight_priority", "privacy_level")
+                    if key in args}
+        current = {"function": zone.use,
+                   "daylight_priority": zone.daylight_priority,
+                   "privacy_level": zone.privacy_level}
+        declared_note = (
+            "; declared " + ", ".join(
+                f"{key}={value!r} (current {current[key]!r})"
+                for key, value in declared.items())
+            + " — declared, not applied" if declared else
+            "; no function/daylight/privacy declared")
         return finish(
             "capability_gap",
             f"zone {zone.id} semantics are derived from program use "
             f"({zone.use}); reassigning function is a program edit "
-            "(re-solve), not a skeleton patch — recorded, not applied",
+            "(re-solve), not a skeleton patch — recorded, not applied"
+            + declared_note,
             degradations=[Degradation(
                 "capability_gap", zone.id,
-                "zone reassignment needs program edit + re-solve")])
+                "zone reassignment needs program edit + re-solve")],
+            data={"zone": zone.id, "declared": declared,
+                  "current": current})
     if name == "place_semantic_anchor":
         skeleton = derive_skeleton(plan)
         seg = skeleton.segment(args["segment_id"])
@@ -430,7 +485,11 @@ def execute_tool(session: ToolSession, name: str, args: dict = None,
             "storey height is program; changing it needs user "
             "confirmation and re-derivation, never agent-silent",
         "sculpt_slab_massing":
-            f"operation {args.get('operation')!r}: multi-box "
+            f"operation {args.get('operation')!r}"
+            + (f" on declared level {args['level_id']!r}"
+               if "level_id" in args else
+               " (no level_id declared)")
+            + ": multi-box "
             "massing v0 can state/measure cantilever/setback/void, "
             "but this tool does not yet reshape the plan/skeleton "
             "to the stack, so it stays a named gap",

@@ -118,6 +118,63 @@ class TestToolRegistry(unittest.TestCase):
         with self.assertRaises(ValueError):
             envelope("SHOUT", "x", {}, msg_id="m", timestamp="t")
 
+    def test_optional_declaration_args_named_not_dropped(self):
+        # Increment 239: the wire schema always promised level_id /
+        # function / daylight_priority / privacy_level, but the
+        # boundary rejected them as unknown args.
+        s = session()
+        r = execute_tool(
+            s, "assign_spatial_zone",
+            {"zone_id": "living", "function": "study",
+             "daylight_priority": "diffused_only",
+             "privacy_level": "private"},
+            reason="reading room wants diffuse light")
+        self.assertEqual(r.status, "capability_gap")
+        self.assertIn("declared function='study' "
+                      "(current 'living')", r.detail)
+        self.assertIn("declared, not applied", r.detail)
+        self.assertEqual(r.data["declared"]["privacy_level"],
+                         "private")
+        self.assertEqual(r.data["current"]["daylight_priority"],
+                         "high")
+        r = execute_tool(s, "assign_spatial_zone",
+                         {"zone_id": "living"}, reason="probe")
+        self.assertIn("no function/daylight/privacy declared",
+                      r.detail)
+        self.assertEqual(r.data["declared"], {})
+        r = execute_tool(
+            s, "sculpt_slab_massing",
+            {"operation": "carve_void", "level_id": "L2"},
+            reason="void over the entry")
+        self.assertEqual(r.status, "capability_gap")
+        self.assertIn("declared level 'L2'", r.detail)
+        self.assertEqual(s.state_version, 0)
+
+    def test_enum_and_level_type_boundary(self):
+        # Increment 239: axis/operation enums lived only in the
+        # schema; level was string-typed only there too.
+        s = session()
+        for name, args, needle in (
+                ("modify_structural_grid",
+                 {"axis": "z", "index": 1, "position_m": 4.0},
+                 "unknown axis 'z'"),
+                ("sculpt_slab_massing", {"operation": "explode"},
+                 "unknown operation 'explode'"),
+                ("update_level_heights",
+                 {"level": ["L1"], "height_m": 3.0},
+                 "arg 'level' must be a string"),
+                ("assign_spatial_zone",
+                 {"zone_id": "living",
+                  "daylight_priority": "blinding"},
+                 "unknown daylight_priority 'blinding'"),
+                ("assign_spatial_zone",
+                 {"zone_id": "living", "privacy_level": "secret"},
+                 "unknown privacy_level 'secret'")):
+            r = execute_tool(s, name, args, reason="probe")
+            self.assertEqual(r.status, "rejected", name)
+            self.assertIn(needle, r.detail)
+        self.assertEqual(s.state_version, 0)
+
     def test_design_log_records_every_call(self):
         s = session()
         execute_tool(s, "query_site_context", {}, reason="a")

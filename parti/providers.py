@@ -69,9 +69,12 @@ from urllib.parse import urlparse
 
 from .llm import LlmConfigError, LlmTransportError
 from .review import MAX_ROUNDS, estimate_review_cost, parse_critique
-from .skeleton import derive_skeleton
+from .skeleton import (DAYLIGHT_PRIORITIES, PRIVACY_LEVELS,
+                       derive_skeleton)
 from .style import PRESETS
-from .tools import TOOLS, ToolSession, validate_tool_call, execute_tool
+from .tools import (ANCHOR_KINDS, GRID_AXES, PATCHABLE_PATHS,
+                    SCULPT_OPERATIONS, TOOLS, ToolSession,
+                    validate_tool_call, execute_tool)
 
 # --------------------------------------------------------------------------
 # Tool argument schemas — single source, exported per provider
@@ -92,25 +95,38 @@ _REASON = {"reason": {"type": "string",
                       "description": "architectural rationale; shown "
                                      "in the design log / viewport"}}
 
+# Increment 239: every enum/range below mirrors validate_tool_call
+# exactly (same constants where one exists), and the optional
+# declaration args the schema always promised (level_id, zone
+# function/daylight/privacy) are now in ToolSpec.optional_args, so
+# following the schema can no longer earn an "unknown arg" refusal.
+# test_providers pins properties == required+optional+reason and
+# required == required+reason per tool, so the two cannot drift.
 TOOL_ARG_SCHEMAS = {
     "modify_structural_grid": _obj(
-        {"axis": {"type": "string", "enum": ["x", "y"]},
+        {"axis": {"type": "string", "enum": list(GRID_AXES)},
          "index": {"type": "integer"}, "position_m": _N, **_REASON},
         ["axis", "index", "position_m", "reason"]),
     "update_level_heights": _obj(
-        {"level": _S, "height_m": _N, **_REASON},
+        {"level": _S,
+         "height_m": {"type": "number", "minimum": 2.4,
+                      "maximum": 6.0}, **_REASON},
         ["level", "height_m", "reason"]),
     "sculpt_slab_massing": _obj(
         {"operation": {"type": "string",
-                       "enum": ["expand_cantilever",
-                                "setback_terrace", "carve_void"]},
+                       "enum": list(SCULPT_OPERATIONS)},
          "level_id": _S, **_REASON}, ["operation", "reason"]),
     "assign_spatial_zone": _obj(
         {"zone_id": _S, "function": _S,
-         "daylight_priority": _S, "privacy_level": _S, **_REASON},
+         "daylight_priority": {"type": "string",
+                               "enum": list(DAYLIGHT_PRIORITIES)},
+         "privacy_level": {"type": "string",
+                           "enum": list(PRIVACY_LEVELS)},
+         **_REASON},
         ["zone_id", "reason"]),
     "place_semantic_anchor": _obj(
-        {"segment_id": _S, "kind": _S,
+        {"segment_id": _S,
+         "kind": {"type": "string", "enum": list(ANCHOR_KINDS)},
          "u_position": {"type": "number", "minimum": 0, "maximum": 1},
          **_REASON}, ["segment_id", "kind", "u_position", "reason"]),
     "switch_style_preset": _obj(
@@ -119,10 +135,13 @@ TOOL_ARG_SCHEMAS = {
     "patch_style_dna": _obj(
         {"patch": {"type": "array", "items": _obj(
             {"op": {"type": "string", "enum": ["replace", "add"]},
-             "path": _S, "value": {}}, ["op", "path", "value"])},
+             "path": {"type": "string",
+                      "enum": sorted(PATCHABLE_PATHS)},
+             "value": _N}, ["op", "path", "value"])},
          **_REASON}, ["patch", "reason"]),
     "blend_style_dna": _obj(
-        {"preset_a": _S, "preset_b": _S,
+        {"preset_a": {"type": "string", "enum": sorted(PRESETS)},
+         "preset_b": {"type": "string", "enum": sorted(PRESETS)},
          "t": {"type": "number", "minimum": 0, "maximum": 1},
          **_REASON}, ["preset_a", "preset_b", "t", "reason"]),
     "request_bespoke_genai_asset": _obj(
