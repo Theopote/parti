@@ -648,6 +648,31 @@ def _str_field(value: Any, name: str) -> str:
     return value
 
 
+def _optional_str_field(source: dict, name: str, default,
+                        *, label: str = None,
+                        non_empty: bool = False):
+    """Optional string field, present-strict (increment 245).
+
+    Absent returns ``default``; present must be a string --
+    present null/false/0 used to read as omission through
+    ``body.get(name) or default`` in the settings/critique
+    handlers, silently substituting a default the caller never
+    stated. ``non_empty`` fields (provider, scene/typology/
+    style names) also reject "" (omit the field instead);
+    fields whose empty string is a stated value (base_url/
+    model/api_key clearing, prompt) keep it.
+    """
+    label = label or name
+    if name not in source:
+        return default
+    value = _str_field(source[name], label)
+    if non_empty and not value:
+        raise ValueError(
+            f"{label} must be a non-empty string when "
+            "present; omit the field to state no value")
+    return value
+
+
 def _external_asset_mapping(body: dict):
     """WP-9 declared mapping (increment 157).
 
@@ -2079,16 +2104,19 @@ def _post_v1_settings_llm(body, ctx, route):
     if not isinstance(clear, bool):
         raise ValueError(
             f"clear must be a boolean, got {clear!r}")
-    api_key = body.get("api_key")
-    if api_key is not None:
-        _str_field(api_key, "api_key")
+    # Increment 245: present null/false/0 is not omission --
+    # it used to become the default provider / empty endpoint
+    # silently, and api_key null read as "not supplied" (the
+    # keep-old-key path) instead of a stated value. Absent
+    # api_key still means not supplied; "" is the panel's
+    # stated empty key and still clears.
     stat = configure_llm_settings(
-        provider=_str_field(body.get("provider")
-                            or "openai_compatible", "provider"),
-        base_url=_str_field(body.get("base_url") or "",
-                            "base_url"),
-        model=_str_field(body.get("model") or "", "model"),
-        api_key=body.get("api_key"),
+        provider=_optional_str_field(
+            body, "provider", "openai_compatible",
+            non_empty=True),
+        base_url=_optional_str_field(body, "base_url", ""),
+        model=_optional_str_field(body, "model", ""),
+        api_key=_optional_str_field(body, "api_key", None),
         clear=clear,
     )
     return (200, {"status": "ok", "llm": stat})
@@ -2157,21 +2185,26 @@ def _post_v1_site_polygon(body, ctx, route):
 
 def _post_v1_critique(body, ctx, route):
     _reject_unknown_for(body, "/v1/critique")
-    raw_caps = body.get("captures")
-    if raw_caps is not None and not isinstance(raw_caps, list):
+    # Increment 245: present-null captures/semantic_tags/
+    # degradations read as absent/empty; only omission may
+    # mean that now. Degradation *entries* stay open by
+    # design (registry): malformed entries are counted and
+    # named in the critique notes, not rejected here.
+    if "captures" in body and not isinstance(
+            body["captures"], list):
         raise ValueError(
-            f"captures must be a list, got {raw_caps!r}")
+            f"captures must be a list, got {body['captures']!r}")
     caps = []
-    for i, c in enumerate(raw_caps or []):
+    for i, c in enumerate(body.get("captures") or []):
         if not isinstance(c, dict):
             raise ValueError(
                 f"captures[{i}] must be an object, got {c!r}")
         _reject_unknown_nested(
             c, "captures[]", f"captures[{i}]")
         tags = c.get("semantic_tags")
-        if tags is not None and (not isinstance(tags, list)
-                                 or not all(isinstance(t, str)
-                                            for t in tags)):
+        if "semantic_tags" in c and (
+                not isinstance(tags, list)
+                or not all(isinstance(t, str) for t in tags)):
             raise ValueError(
                 f"captures[{i}].semantic_tags must be a "
                 f"list of strings, got {tags!r}")
@@ -2182,22 +2215,22 @@ def _post_v1_critique(body, ctx, route):
                 c.get("image_path", ""), "image_path"),
             semantic_tags=tuple(tags or ()),
         ))
-    degradations = body.get("degradations")
-    if degradations is not None and not isinstance(
-            degradations, list):
+    if "degradations" in body and not isinstance(
+            body["degradations"], list):
         raise ValueError(
-            f"degradations must be a list, got {degradations!r}")
+            "degradations must be a list, got "
+            f"{body['degradations']!r}")
     rep = run_architectural_critique(
         session_id=_session_id(body),
-        scene_name=_str_field(
-            body.get("scene_name") or "parti_building",
-            "scene_name"),
-        typology=_str_field(body.get("typology") or "bar",
-                            "typology"),
-        style_id=_str_field(body.get("style_id") or "plain",
-                            "style_id"),
+        scene_name=_optional_str_field(
+            body, "scene_name", "parti_building",
+            non_empty=True),
+        typology=_optional_str_field(
+            body, "typology", "bar", non_empty=True),
+        style_id=_optional_str_field(
+            body, "style_id", "plain", non_empty=True),
         captures=caps,
-        degradations=degradations or [],
+        degradations=body.get("degradations") or [],
     )
     return (200, {"status": "ok", "critique": rep.to_dict()})
 
@@ -2212,15 +2245,21 @@ def _post_v1_critique_apply(body, ctx, route):
             "detail": "critique proposals require explicit confirmed=true from the architect",
         })
     sess = ctx.get_session(_session_id(body))
-    action = _str_field(body.get("action") or "", "action")
+    # Increment 245: present null/false/0 action/prompt read
+    # as "" (action then misreported as unknown ''), args
+    # null read as {}, and typology/style_id from args or
+    # body entered the brief untyped -- non-strings were only
+    # named downstream as preferred_* by the design backstop
+    # (sess.design -> plan_from_brief), present-null/"" read
+    # as no preference. Present fields are named here, at
+    # their stated source, even when the other source wins.
+    action = _optional_str_field(body, "action", "")
     if action not in ("change_typology", "switch_style",
                       "adjust_seed"):
         raise ValueError(
             f"unknown critique action {action!r}; choose from "
             f"['adjust_seed', 'change_typology', 'switch_style']")
-    args = body.get("args")
-    if args is None:
-        args = {}
+    args = body.get("args", {})
     if not isinstance(args, dict):
         raise ValueError(f"args must be an object, got {args!r}")
     # Per-action args (increment 172): a
@@ -2229,10 +2268,24 @@ def _post_v1_critique_apply(body, ctx, route):
     _reject_unknown_nested(
         args, f"args:{action}",
         f"args for {action}")
+    body_typology = _optional_str_field(
+        body, "typology", None, non_empty=True)
+    body_style = _optional_str_field(
+        body, "style_id", None, non_empty=True)
+    args_typology = _optional_str_field(
+        args, "typology", None, label="args.typology",
+        non_empty=True)
+    args_style = _optional_str_field(
+        args, "style_id", None, label="args.style_id",
+        non_empty=True)
     brief = DesignBrief(
-        prompt=_str_field(body.get("prompt") or "", "prompt"),
-        preferred_typology=args.get("typology") if action == "change_typology" else body.get("typology"),
-        preferred_style=args.get("style_id") if action == "switch_style" else body.get("style_id"),
+        prompt=_optional_str_field(body, "prompt", ""),
+        preferred_typology=(args_typology
+                            if action == "change_typology"
+                            else body_typology),
+        preferred_style=(args_style
+                         if action == "switch_style"
+                         else body_style),
         seed=_seed(body) + (_int_field(args.get("seed_delta", 0), "args.seed_delta") if action == "adjust_seed" else 0),
         # Increment 160: critique-apply redesigns
         # through design(); a declared mapping

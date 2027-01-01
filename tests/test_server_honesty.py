@@ -216,6 +216,82 @@ class TestHttpReceipts(unittest.TestCase):
         self.assertEqual(code, 422)
         self.assertIn("clear", body["detail"])
 
+    def test_settings_present_falsy_not_defaulted(self):
+        # Increment 245: provider/base_url/model null/false/0
+        # silently became defaults; api_key null read as not
+        # supplied (keep-old-key) instead of a stated value.
+        for payload, field in (
+                ({"provider": None}, "provider"),
+                ({"provider": False}, "provider"),
+                ({"provider": ""}, "provider"),
+                ({"base_url": 0}, "base_url"),
+                ({"model": None}, "model"),
+                ({"api_key": None}, "api_key"),
+                ({"api_key": 123}, "api_key")):
+            code, body = self._post("/v1/settings/llm", payload)
+            self.assertEqual(code, 422, payload)
+            self.assertIn(field, body["detail"], payload)
+        # Absent still defaults; stated empty base_url/model/
+        # api_key is the panel's clearing form and still works.
+        code, _ = self._post("/v1/settings/llm", {
+            "provider": "openai_compatible", "base_url": "",
+            "model": "", "api_key": ""})
+        self.assertEqual(code, 200)
+        code, _ = self._post("/v1/settings/llm", {"clear": True})
+        self.assertEqual(code, 200)
+
+    def test_critique_present_falsy_not_defaulted(self):
+        # Increment 245: scene/typology/style null/false/0/""
+        # became defaults; captures/semantic_tags/degradations
+        # null read as absent/empty.
+        for payload, field in (
+                ({"scene_name": None}, "scene_name"),
+                ({"typology": False}, "typology"),
+                ({"style_id": ""}, "style_id"),
+                ({"captures": None}, "captures"),
+                ({"captures": [{"semantic_tags": None}]},
+                 "semantic_tags"),
+                ({"captures": [{"view_name": None}]},
+                 "view_name"),
+                ({"degradations": None}, "degradations")):
+            code, body = self._post("/v1/critique", payload)
+            self.assertEqual(code, 422, payload)
+            self.assertIn(field, body["detail"], payload)
+        # Absent still defaults; malformed degradation entries
+        # stay a named critique note, not a boundary rejection
+        # (open nested field by design).
+        code, body = self._post("/v1/critique", {
+            "degradations": ["junk", {"detail": "no kind"}]})
+        self.assertEqual(code, 200, body)
+        self.assertIn("malformed", json.dumps(body))
+
+    def test_critique_apply_present_falsy_not_coerced(self):
+        # Increment 245: action/prompt null/false/0 read as "",
+        # args null as {}, typology/style_id untyped into the
+        # brief (null/"" as no preference).
+        base = {"confirmed": True, "action": "adjust_seed",
+                "args": {}}
+        for extra, field in (
+                ({"action": None}, "action"),
+                ({"action": 0}, "action"),
+                ({"prompt": False}, "prompt"),
+                ({"args": None}, "args"),
+                ({"typology": None}, "typology"),
+                ({"style_id": 123}, "style_id"),
+                ({"action": "change_typology",
+                  "args": {"typology": ""}}, "args.typology"),
+                ({"action": "switch_style",
+                  "args": {"style_id": None}}, "args.style_id")):
+            code, body = self._post(
+                "/v1/critique/apply", {**base, **extra})
+            self.assertEqual(code, 422, extra)
+            self.assertIn(field, body["detail"], extra)
+        # Absent args/prompt/preferences still apply cleanly.
+        code, body = self._post("/v1/critique/apply", {
+            "confirmed": True, "action": "adjust_seed",
+            "session_id": "inc245-apply"})
+        self.assertEqual(code, 200, body)
+
 
 if __name__ == "__main__":
     unittest.main()
