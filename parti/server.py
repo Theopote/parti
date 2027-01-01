@@ -681,10 +681,100 @@ def _external_asset_mapping(body: dict):
 
 
 def _session_id(body: dict) -> str:
-    sid = body.get("session_id")
-    if sid is None:
+    # Increment 244: absent session_id means the default session;
+    # present-null/empty is not omission -- it used to merge the
+    # caller silently into the default (or an unnamed empty-id)
+    # session, sharing locks/snapshots with whoever else landed
+    # there.
+    if "session_id" not in body:
         return "default"
-    return _str_field(sid, "session_id")
+    sid = _str_field(body["session_id"], "session_id")
+    if not sid:
+        raise ValueError(
+            "session_id must be a non-empty string when present; "
+            "omit the field for the default session")
+    return sid
+
+
+def _aliased_preference(body: dict, primary: str, alias: str):
+    """One preference stated under either of two field names
+    (increment 244).
+
+    ``style_id``/``preferred_style`` and ``typology``/
+    ``preferred_typology`` are the same declaration; the old
+    ``body.get(primary) or body.get(alias)`` silently dropped a
+    conflicting alias, read present-null/falsy as unstated, and
+    passed non-strings through to be named only as an unknown
+    preference downstream. Present fields must be non-empty
+    strings (omit the field to state no preference); both
+    present must agree.
+    """
+    stated = {}
+    for name in (primary, alias):
+        if name in body:
+            value = _str_field(body[name], name)
+            if not value:
+                raise ValueError(
+                    f"{name} must be a non-empty string when "
+                    "present; omit the field to state no "
+                    "preference")
+            stated[name] = value
+    if len(set(stated.values())) > 1:
+        raise ValueError(
+            f"conflicting {primary}/{alias}: {stated}; state "
+            "the preference once")
+    return next(iter(stated.values()), None)
+
+
+def _design_brief_from_request(body: dict, **overrides) -> DesignBrief:
+    """Shared /v1/design + /v1/design/candidates brief parsing
+    (increment 244).
+
+    Present fields keep their stated type or are named and
+    rejected: prompt null/false/0 used to read as an empty
+    prompt, ``is_masterplan: "false"`` (truthy string) planned a
+    masterplan, and non-string preferences/layout passed
+    through unchecked. Absent prompt still means empty and
+    absent is_masterplan still means infer from the prompt.
+    Numeric fields are validated by _validate_explicit_brief in
+    the planner (the shared backstop).
+    """
+    if "prompt" in body:
+        prompt = _str_field(body["prompt"], "prompt")
+    else:
+        prompt = ""
+    is_masterplan = body.get("is_masterplan")
+    if is_masterplan is not None and not isinstance(
+            is_masterplan, bool):
+        raise ValueError(
+            "is_masterplan must be a boolean when present, got "
+            f"{is_masterplan!r}; omit the field to infer it "
+            "from the prompt")
+    masterplan_layout = None
+    if "masterplan_layout" in body:
+        masterplan_layout = _str_field(
+            body["masterplan_layout"], "masterplan_layout")
+        if not masterplan_layout:
+            raise ValueError(
+                "masterplan_layout must be a non-empty string "
+                "when present; omit the field to state no "
+                "preference")
+    return DesignBrief(
+        prompt=prompt,
+        site_width_m=body.get("site_width_m"),
+        site_depth_m=body.get("site_depth_m"),
+        max_floors=body.get("max_floors"),
+        preferred_style=_aliased_preference(
+            body, "style_id", "preferred_style"),
+        preferred_typology=_aliased_preference(
+            body, "typology", "preferred_typology"),
+        is_masterplan=is_masterplan,
+        masterplan_layout=masterplan_layout,
+        seed=_seed(body),
+        external_asset_mapping=_external_asset_mapping(body),
+        **_site_strategy_kwargs(body),
+        **overrides,
+    )
 
 
 def _required(body: dict, name: str, route: str) -> Any:
@@ -1851,19 +1941,7 @@ def _post_v1_command(body, ctx, route):
 def _post_v1_design(body, ctx, route):
     _reject_unknown_for(body, "/v1/design")
     sess = ctx.get_session(_session_id(body))
-    brief = DesignBrief(
-        prompt=_str_field(body.get("prompt") or "", "prompt"),
-        site_width_m=body.get("site_width_m"),
-        site_depth_m=body.get("site_depth_m"),
-        max_floors=body.get("max_floors"),
-        preferred_style=body.get("style_id") or body.get("preferred_style"),
-        preferred_typology=body.get("typology") or body.get("preferred_typology"),
-        is_masterplan=body.get("is_masterplan"),
-        masterplan_layout=body.get("masterplan_layout"),
-        seed=_seed(body),
-        external_asset_mapping=_external_asset_mapping(body),
-        **_site_strategy_kwargs(body),
-    )
+    brief = _design_brief_from_request(body)
     res = sess.design(brief)
     return (200, {"status": "ok", **res.to_dict()})
 
@@ -1871,20 +1949,7 @@ def _post_v1_design(body, ctx, route):
 def _post_v1_design_candidates(body, ctx, route):
     _reject_unknown_for(body, "/v1/design/candidates")
     sess = ctx.get_session(_session_id(body))
-    brief = DesignBrief(
-        prompt=_str_field(body.get("prompt") or "", "prompt"),
-        site_width_m=body.get("site_width_m"),
-        site_depth_m=body.get("site_depth_m"),
-        max_floors=body.get("max_floors"),
-        preferred_style=body.get("style_id") or body.get("preferred_style"),
-        preferred_typology=body.get("typology") or body.get("preferred_typology"),
-        is_masterplan=body.get("is_masterplan"),
-        masterplan_layout=body.get("masterplan_layout"),
-        seed=_seed(body),
-        use_llm=False,
-        external_asset_mapping=_external_asset_mapping(body),
-        **_site_strategy_kwargs(body),
-    )
+    brief = _design_brief_from_request(body, use_llm=False)
     selected = body.get("selected_candidate_id")
     if selected is not None:
         _str_field(selected, "selected_candidate_id")

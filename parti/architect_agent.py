@@ -398,6 +398,25 @@ def _validate_explicit_brief(brief: DesignBrief) -> None:
             or not isinstance(brief.max_floors, int)
             or brief.max_floors < 1):
         raise ValueError(f"max_floors must be a positive integer, got {brief.max_floors!r}")
+    # Increment 244: type backstop for the non-numeric explicit
+    # fields, for direct DesignBrief callers as well as the HTTP
+    # boundary. A truthy non-bool is_masterplan ("false", 1)
+    # used to plan a masterplan; non-string preferences were
+    # only named downstream as unknown values.
+    if not isinstance(brief.prompt, str):
+        raise ValueError(f"prompt must be a string, got {brief.prompt!r}")
+    if brief.is_masterplan is not None and not isinstance(
+            brief.is_masterplan, bool):
+        raise ValueError(
+            "is_masterplan must be a boolean or None, got "
+            f"{brief.is_masterplan!r}")
+    for label, value in (
+            ("preferred_style", brief.preferred_style),
+            ("preferred_typology", brief.preferred_typology),
+            ("masterplan_layout", brief.masterplan_layout)):
+        if value is not None and not isinstance(value, str):
+            raise ValueError(
+                f"{label} must be a string or None, got {value!r}")
 
 
 def plan_from_brief(

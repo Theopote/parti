@@ -12,7 +12,9 @@ import urllib.request
 from parti.examples import house
 from parti.ir import Degradation
 from parti.plan_svg import render_typology_svg
-from parti.server import (PartiLocalServer, handle_candidates_request,
+from parti.architect_agent import DesignBrief, plan_from_brief
+from parti.server import (PartiLocalServer, _design_brief_from_request,
+                          _session_id, handle_candidates_request,
                           handle_compile_request, handle_masterplan_request)
 from parti.typology import solve_typology
 
@@ -54,6 +56,66 @@ class TestPureHandlerValidation(unittest.TestCase):
                                   "cell_size_m": "10"}}):
             with self.assertRaises(ValueError, msg=str(body)):
                 handle_masterplan_request(body)
+
+
+    def test_design_brief_present_fields_not_coerced(self):
+        # Increment 244: falsy prompt read as empty, the truthy
+        # string "false" planned a masterplan, non-string
+        # preferences passed through unnamed as types.
+        for body, field in (
+                ({"prompt": None}, "prompt"),
+                ({"prompt": False}, "prompt"),
+                ({"prompt": 0}, "prompt"),
+                ({"is_masterplan": "false"}, "is_masterplan"),
+                ({"is_masterplan": 1}, "is_masterplan"),
+                ({"style_id": 123}, "style_id"),
+                ({"preferred_style": None}, "preferred_style"),
+                ({"typology": ""}, "typology"),
+                ({"masterplan_layout": None}, "masterplan_layout")):
+            with self.assertRaisesRegex(ValueError, field,
+                                        msg=str(body)):
+                _design_brief_from_request(body)
+        brief = _design_brief_from_request({})
+        self.assertEqual(brief.prompt, "")
+        self.assertIsNone(brief.is_masterplan)
+        brief = _design_brief_from_request(
+            {"prompt": "house", "is_masterplan": False,
+             "style_id": "neo_chinese"})
+        self.assertFalse(brief.is_masterplan)
+        self.assertEqual(brief.preferred_style, "neo_chinese")
+
+    def test_design_alias_conflict_named_not_dropped(self):
+        # Increment 244: style_id silently won over a conflicting
+        # preferred_style (same for typology).
+        for body in (
+                {"style_id": "neo_chinese",
+                 "preferred_style": "kyoto_machiya"},
+                {"typology": "bar",
+                 "preferred_typology": "l_wing"}):
+            with self.assertRaisesRegex(ValueError, "conflicting"):
+                _design_brief_from_request(body)
+        brief = _design_brief_from_request(
+            {"style_id": "neo_chinese",
+             "preferred_style": "neo_chinese"})
+        self.assertEqual(brief.preferred_style, "neo_chinese")
+
+    def test_session_id_present_null_not_default_session(self):
+        # Increment 244: present-null/empty merged the caller
+        # into the default/unnamed session; absent still does.
+        self.assertEqual(_session_id({}), "default")
+        self.assertEqual(_session_id({"session_id": "s1"}), "s1")
+        for bad in (None, "", 123):
+            with self.assertRaisesRegex(ValueError, "session_id"):
+                _session_id({"session_id": bad})
+
+    def test_brief_type_backstop_for_direct_callers(self):
+        for brief in (DesignBrief(prompt=None),
+                      DesignBrief(prompt="house",
+                                  is_masterplan="false"),
+                      DesignBrief(prompt="house",
+                                  preferred_style=123)):
+            with self.assertRaises(ValueError):
+                plan_from_brief(brief)
 
 
 class TestPlanSvgHonesty(unittest.TestCase):
