@@ -448,3 +448,24 @@ partial，LLM 是否按语法陈述待 BYOK key 真跑。
 以记录的 `program_stair_core`（含 `"absent"`）重算
 逐报告核对，只篡改计数或单行也具名。边界同上：
 只核声明一致性、不记深化之功。
+
+增量 233：224–232 新通道合并真跑探针集预写
+（`channel-probe-set-v1-inc224-232`，`CHANNEL_PROBE_SET`）。
+九通道（room_floor/stair_core/stair_core_evidence/
+density_spacing_coverage/skyline_hierarchy/
+bespoke_footprint_refit/interior_fitout/
+declared_vs_actual_receipt/corridor_setback_checks）各一例
+brief 明确要求 + 一例 brief 不提，判据在花 key 前写死：
+明确例声明记 brief_required（只证按要求能用，不证自发判断）、
+不提例声明记 model_spontaneous、不提例省略被接受且具名未声明、
+不算失败。执法档位按已采纳三档口径：floor/stair_core/
+interior_fitout 为求解器放置，间距/覆盖率/天际线/廊道/退界为
+可声明+具名检查（不读成模型能控密度高度净空），bespoke refit
+为具名不放置，声明—实际回执为一致性证据，stair_core 证据面
+只核引述一致性。`channel_probe_coverage()` 机检配对完整性
+（缺成员/标记不分离两例/明确例冒充自发记功/未知通道具名拒绝）
+并预先声明单轮最坏调用数 120（6 单体例至多 2 次含基因二次
+供给、12 总图例至多 9 次）。边界：探针集尚未接进 BYOK 真跑
+选择——给声明打分需要自己的维度，拿 intent harness 跑只会
+留档不测通道的数字；真跑时机待 Navi 经安全入口给 key，
+判据不得在看到输出后放宽。

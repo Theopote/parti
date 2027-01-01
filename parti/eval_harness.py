@@ -389,6 +389,296 @@ def intent_set_coverage(cases, set_version) -> dict:
                  "rather than silently absent from the benchmark"),
     }
 
+# Increment 233: channel probe set for the merged real run of the
+# increment 224-232 declaration channels (Mlin 2027-01-01 focused
+# review item 3, adopted by Navi). Criteria are predeclared here,
+# before any key is spent, so the run cannot be graded by rules
+# invented after seeing output: every channel gets one case whose
+# brief explicitly demands the channel and one whose brief never
+# mentions it. A declaration in the explicit case is credited
+# brief_required (the brief asked; it proves the channel is usable
+# on demand, not spontaneous judgement); a declaration in the
+# omitted case is model_spontaneous; omission in the omitted case
+# is accepted and must stay named as undeclared, never read as a
+# decision and never scored as failure. Enforcement tiers follow
+# the adopted three-tier wording (Mlin item 1): floor / stair_core
+# / interior_fitout are placed by the solver, spacing / coverage /
+# skyline / corridor / setback are declared-plus-named-check only
+# and must not be read as the model controlling density, height or
+# clearance, bespoke footprint refit is named-not-placed, the
+# declared-vs-actual receipt is consistency evidence, and the
+# stair-core evidence face checks citation consistency only.
+# This set is NOT wired into the BYOK run selection yet: scoring
+# these declarations needs its own dimension, and running the
+# cases through the intent harness would archive numbers that do
+# not measure the channels. No LLM has run this set; a rule-mode
+# pass would prove only that the cases execute.
+CHANNEL_PROBE_SET_VERSION = "channel-probe-set-v1-inc224-232"
+
+# channel -> (increment that landed it, enforcement tier)
+CHANNEL_PROBE_CHANNELS = {
+    "room_floor": (224, "placed_by_solver"),
+    "stair_core": (225, "placed_by_solver"),
+    "stair_core_evidence": (226, "evidence_citation"),
+    "density_spacing_coverage": (227, "declared_check_only"),
+    "skyline_hierarchy": (228, "declared_check_only"),
+    "bespoke_footprint_refit": (229, "named_refit"),
+    "interior_fitout": (230, "placed_by_solver"),
+    "declared_vs_actual_receipt": (231, "receipt_consistency"),
+    "corridor_setback_checks": (232, "declared_check_only"),
+}
+
+CHANNEL_PROBE_CREDIT_RULES = {
+    "explicit": ("brief_required",),
+    "omitted": ("model_spontaneous_if_declared_else_omission_no_credit",
+                "system_guarantee_no_model_credit"),
+}
+
+
+@dataclass(frozen=True)
+class ChannelProbeCase:
+    case: EvalCase
+    channel: str
+    # "explicit": the brief demands the channel; "omitted": the
+    # brief never mentions it (brief_marker absent from the prompt).
+    brief_requirement: str
+    # Substring that makes the demand explicit; machine-checked to
+    # be present in the explicit prompt and absent in the omitted
+    # one, so the pair cannot drift into two explicit briefs.
+    brief_marker: str
+    # Predeclared pass criterion for the merged real run, written
+    # before the run; grading may not loosen it afterwards.
+    criterion: str
+    credit_basis_rule: str
+
+
+def _probe(case_id, prompt, channel, requirement, marker, criterion,
+           masterplan, credit=None):
+    if credit is None:
+        credit = CHANNEL_PROBE_CREDIT_RULES[requirement][0]
+    return ChannelProbeCase(
+        EvalCase(case_id, prompt, {}, expected_masterplan=masterplan),
+        channel, requirement, marker, criterion, credit)
+
+
+CHANNEL_PROBE_SET = (
+    _probe("probe-room-floor-explicit",
+           "两层住宅，卧室在二层、客厅厨房在一层，30x24米",
+           "room_floor", "explicit", "卧室在二层",
+           "program rooms declare floor matching the brief "
+           "(bedrooms floor=1, living/kitchen floor=0); all-floor-0 "
+           "is a named miss, not a silent pass", False),
+    _probe("probe-room-floor-omitted",
+           "两层住宅，30x24米",
+           "room_floor", "omitted", "卧室在二层",
+           "omission accepted: rooms on floor 0 with the default "
+           "stair core named, or declared floors credited "
+           "model_spontaneous; neither reads as brief compliance",
+           False),
+    _probe("probe-stair-core-explicit",
+           "三层办公楼，楼梯核心靠西侧",
+           "stair_core", "explicit", "靠西侧",
+           "program declares stair_core.anchor=west and the solver "
+           "places the west strip without the defaulted-core "
+           "degradation", False),
+    _probe("probe-stair-core-omitted",
+           "三层办公楼",
+           "stair_core", "omitted", "靠西侧",
+           "omission accepted: absent stair_core with the default "
+           "east strip named as degradation, or a declared anchor "
+           "credited model_spontaneous", False),
+    _probe("probe-stair-core-evidence-explicit",
+           "三层住宅，楼梯核心靠东侧，说明核心位置依据",
+           "stair_core_evidence", "explicit", "说明核心位置依据",
+           "gene self-report evidence cites stair_core_anchor=east "
+           "and the eighth face verifies it against the declared "
+           "core; no citation is named no_stair_core_citation, a "
+           "citation mismatch is named, neither is silently clean",
+           False),
+    _probe("probe-stair-core-evidence-omitted",
+           "三层住宅",
+           "stair_core_evidence", "omitted", "说明核心位置依据",
+           "omission accepted: no citation counts only; any "
+           "citation must verify against the declared core, and "
+           "citing an absent (defaulted) core is a named mismatch",
+           False),
+    _probe("probe-density-explicit",
+           "校园建筑群总图，栋间距至少12米、覆盖率不超过0.35",
+           "density_spacing_coverage", "explicit", "栋间距至少12米",
+           "composition declares min_building_spacing_m=12 and "
+           "max_coverage_ratio=0.35; check-only tier: shortfalls "
+           "named in degradations, buildings not shrunk to fit",
+           True),
+    _probe("probe-density-omitted",
+           "校园建筑群总图",
+           "density_spacing_coverage", "omitted", "栋间距至少12米",
+           "omission accepted: both declarations null with solver "
+           "defaults named as defaults, or declared values "
+           "credited model_spontaneous", True),
+    _probe("probe-skyline-explicit",
+           "合院建筑群总图，主殿领衔、两翼退让一层",
+           "skyline_hierarchy", "explicit", "主殿领衔",
+           "composition declares skyline_gradient=true (lead "
+           "declared or its 1.5m default named); check-only tier: "
+           "role caps and lead shortfall named, no per-building "
+           "height claim", True),
+    _probe("probe-skyline-omitted",
+           "合院建筑群总图",
+           "skyline_hierarchy", "omitted", "主殿领衔",
+           "omission accepted: declaration null (not decided-equal "
+           "false) with no caps run, or a declared gradient "
+           "credited model_spontaneous", True),
+    _probe("probe-bespoke-refit-explicit",
+           "街区建筑群总图，每栋按各自声明的占地尺寸放置",
+           "bespoke_footprint_refit", "explicit", "各自声明的占地尺寸",
+           "every bespoke building whose declared footprint "
+           "differs from its slot is named per building with both "
+           "sizes; a silent refit is the failure this channel "
+           "exists to catch", True),
+    _probe("probe-bespoke-refit-omitted",
+           "街区建筑群总图",
+           "bespoke_footprint_refit", "omitted", "各自声明的占地尺寸",
+           "naming still fires without the brief asking: refit "
+           "naming is a system guarantee, credited to no model "
+           "decision either way", True,
+           credit="system_guarantee_no_model_credit"),
+    _probe("probe-interior-explicit",
+           "书院建筑群总图，每栋可走入、要有房间布局",
+           "interior_fitout", "explicit", "可走入",
+           "composition declares interior_fitout=true and every "
+           "building solves rooms with no shell-deferred "
+           "degradation", True),
+    _probe("probe-interior-omitted",
+           "书院建筑群总图",
+           "interior_fitout", "omitted", "可走入",
+           "omission accepted: declaration null with shell mode "
+           "and per-building deferral named, or declared true "
+           "credited model_spontaneous", True),
+    _probe("probe-declared-vs-actual-explicit",
+           "校园建筑群总图，栋间距至少10米",
+           "declared_vs_actual_receipt", "explicit", "栋间距至少10米",
+           "masterplan_declared_vs_actual receipt present; the "
+           "spacing row shows declared 10, its basis, the measured "
+           "minimum and a verdict consistent with the named "
+           "degradations", True),
+    _probe("probe-declared-vs-actual-omitted",
+           "校园建筑群总图",
+           "declared_vs_actual_receipt", "omitted", "栋间距至少10米",
+           "receipt still present with declared null and "
+           "solver_default basis named per row; defaults never "
+           "read as model decisions", True,
+           credit="system_guarantee_no_model_credit"),
+    _probe("probe-corridor-setback-explicit",
+           "山地建筑群总图，保8米视线廊道、退界随建筑高度放大",
+           "corridor_setback_checks", "explicit", "视线廊道",
+           "composition declares corridor_half_width_m (4 for "
+           "the brief's 8m corridor; the declared value is read "
+           "as stated, not converted for the model) and a "
+           "setback_height_factor; check-only tier: intrusions "
+           "and setback shortfalls named, nothing moved or shrunk",
+           True),
+    _probe("probe-corridor-setback-omitted",
+           "山地建筑群总图",
+           "corridor_setback_checks", "omitted", "视线廊道",
+           "omission accepted: corridor runs the named 3.0m "
+           "default, setback check does not run and says so, or "
+           "declared values credited model_spontaneous", True),
+)
+
+
+def channel_probe_coverage(cases=CHANNEL_PROBE_SET) -> dict:
+    """Pairing receipt for the channel probe set (increment 233).
+
+    Refuses by name any set that would make the merged real run
+    uninterpretable: an unregistered channel, a channel missing
+    its explicit or omitted member, a brief marker that does not
+    separate the pair, an empty criterion, or a credit rule that
+    would let a brief-demanded declaration read as spontaneous
+    judgement. The worst-case call count is for ONE design round
+    per case (single-building at most 2 with gene re-supply,
+    masterplan at most 9), declared before the run so the key
+    holder sees the ceiling; it is a cost bound, not a score.
+    """
+    cases = list(cases)
+    ids = [c.case.case_id for c in cases]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"duplicate channel probe case ids: {ids}")
+    by_channel = {}
+    for c in cases:
+        if c.channel not in CHANNEL_PROBE_CHANNELS:
+            raise ValueError(
+                f"channel probe case {c.case.case_id!r} names "
+                f"unregistered channel {c.channel!r}; registered "
+                f"channels are {sorted(CHANNEL_PROBE_CHANNELS)}")
+        if c.brief_requirement not in CHANNEL_PROBE_CREDIT_RULES:
+            raise ValueError(
+                f"channel probe case {c.case.case_id!r} has "
+                f"unknown brief_requirement "
+                f"{c.brief_requirement!r}")
+        if c.credit_basis_rule not in CHANNEL_PROBE_CREDIT_RULES[
+                c.brief_requirement]:
+            raise ValueError(
+                f"channel probe case {c.case.case_id!r} credit "
+                f"rule {c.credit_basis_rule!r} is not allowed for "
+                f"a {c.brief_requirement} brief; allowed: "
+                f"{list(CHANNEL_PROBE_CREDIT_RULES[c.brief_requirement])}")
+        if not c.criterion.strip():
+            raise ValueError(
+                f"channel probe case {c.case.case_id!r} has an "
+                f"empty predeclared criterion")
+        marker_in_prompt = c.brief_marker in c.case.prompt
+        if c.brief_requirement == "explicit" and not marker_in_prompt:
+            raise ValueError(
+                f"explicit channel probe case {c.case.case_id!r} "
+                f"prompt does not contain its brief marker "
+                f"{c.brief_marker!r}; the demand must be in the "
+                f"brief text, not only in the metadata")
+        if c.brief_requirement == "omitted" and marker_in_prompt:
+            raise ValueError(
+                f"omitted channel probe case {c.case.case_id!r} "
+                f"prompt contains brief marker {c.brief_marker!r}; "
+                f"an omitted brief must not mention the channel")
+        by_channel.setdefault(c.channel, []).append(c)
+    rows = []
+    worst_case_calls = 0
+    for channel, (increment, tier) in CHANNEL_PROBE_CHANNELS.items():
+        members = by_channel.get(channel, [])
+        requirements = sorted(c.brief_requirement for c in members)
+        if requirements != ["explicit", "omitted"]:
+            raise ValueError(
+                f"channel {channel!r} must carry exactly one "
+                f"explicit and one omitted probe case, got "
+                f"{requirements}; an unpaired channel cannot "
+                f"separate brief compliance from spontaneity")
+        for c in members:
+            worst_case_calls += (
+                9 if c.case.expected_masterplan else 2)
+        rows.append({
+            "channel": channel,
+            "increment": increment,
+            "enforcement_tier": tier,
+            "explicit_case_id": next(
+                c.case.case_id for c in members
+                if c.brief_requirement == "explicit"),
+            "omitted_case_id": next(
+                c.case.case_id for c in members
+                if c.brief_requirement == "omitted"),
+        })
+    return {
+        "set_version": CHANNEL_PROBE_SET_VERSION,
+        "case_count": len(cases),
+        "channels": rows,
+        "worst_case_calls_one_round_per_case": worst_case_calls,
+        "wired_into_byok_run_selection": False,
+        "note": ("criteria predeclared before any key is spent; "
+                 "explicit-case declarations credit brief_required, "
+                 "omitted-case declarations credit "
+                 "model_spontaneous, omission in an omitted brief "
+                 "is accepted and named, never a failure; "
+                 "declared_check_only channels prove declaration "
+                 "plus named checking, not model control of "
+                 "density, height or clearance"),
+    }
 
 def _check(field_name, expected, actual):
     return {"field": field_name, "expected": expected,
