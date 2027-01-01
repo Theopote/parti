@@ -28,8 +28,9 @@ Honesty rules, same as the rest of Parti:
   recorded.
 - A rule_planner round says so; the trace never dresses a
   deterministic resolution up as LLM deliberation. Whether an
-  LLM actually deliberates this way is what the BYOK true run
-  (queue item 1, waiting on Navi's key) will measure.
+  LLM actually deliberates this way was not measured by the
+  BYOK extended-set true run closed 2026-12-31 (pipeline and
+  discipline evidence only).
 - Malformed records are refused by name (duplicate candidate ids,
   a selected id not among the candidates, a loser with no
   recorded non-selection reason) instead of being presented as a

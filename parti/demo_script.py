@@ -33,8 +33,9 @@ Honesty rules, same as the rest of Parti:
   is labelled as such -- the demo never dresses a deterministic
   resolution up as LLM deliberation. Candidate generation never
   consults the LLM either way (named in the comparison basis);
-  whether an LLM deliberates well is what the BYOK true run
-  (queue item 1, waiting on Navi's key) will measure.
+  the BYOK extended-set true run closed 2026-12-31 (pipeline
+  and discipline evidence only); deliberation quality is not
+  thereby measured.
 - The walk-in volume is the compiled shells' axis-aligned
   bounding box, named as an approximation; neighbours were not
   scanned, so no neighbour clearance is claimed. A scene with
@@ -231,7 +232,9 @@ def _honesty_segment(result):
         f"{len(result.degradations)} 条，逐条在记录里具名，"
         f"不静默降级。",
         "本脚本是记录组装、非渲染视频；UE 面板同步呈现与真机"
-        "录制仍待做，LLM 推敲质量待 BYOK 真跑（等 key）。",
+        "录制仍待做；BYOK 扩展集真跑已于 2026-12-31 定论"
+        "（16/16 consulted、silent_fallback 0，单次真跑），"
+        "只证管道与纪律、不构成推敲质量结论。",
     ]
     return _segment("honesty_close", "recorded", lines, {
         "capability_gaps": copy.deepcopy(gaps),
@@ -322,8 +325,10 @@ def build_demo_script(prompt, *, selected_candidate_id=None,
             "merged score or ranking justifies the selection",
             "absent_named segments keep their planned time "
             "windows and invent no pick, walk-in or close",
-            "rule_planner rounds are labelled as such; LLM "
-            "deliberation quality awaits the BYOK true run",
+            "rule_planner rounds are labelled as such; the BYOK "
+            "extended-set true run closed 2026-12-31 (pipeline/"
+            "discipline evidence, not a deliberation-quality "
+            "verdict)",
         ],
     }
     validate_demo_script(script)

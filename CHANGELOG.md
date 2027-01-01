@@ -105,3 +105,7 @@ ArchitectSession 状态容器抽取（Mlin 2026-12-31 队列第三项，先抽�
 ## 增量 222（2027-01-01）
 
 design 阶段函数下沉子模块第一步（队列候选）：会话上下文携带阶段（增量 185）、disposition 回执阶段（增量 186，场地策略/冲突提案/partial focus 三回执）及其唯一助手 `attach_site_strategies`（增量 86，下沉时提升公开名、旧私有名为别名，避免新增跨模块私有导入）从 `parti/architect_agent.py`（3677 行）逐字抽入新模块 `parti/design_stages.py`（467 行，`DesignStagesMixin`），`architect_agent` 降至 3248 行，`ArchitectSession` 继承 mixin、再导出助手，既有调用不变；依赖单向——`design_stages` 运行时不导入 `architect_agent`（`DesignBrief` 仅注解），机检钉住。回执 basis 与措辞不变，旧断言未改。边界：只改代码归属、不产生新设计能力；`_finalize_design`/`_plan_single_building`/`_plan_masterplan` 本体仍在 `architect_agent`，清单第 5–10 项待 Navi 真机逐项 verdict（唯一外部欠账），bespoke 换风格二次供给与同一 session_id 会话合并待定夺。
+
+## 增量 223（2027-01-01）
+
+过期 BYOK 声称清扫（Mlin 2026-12-31 边际递减判语下转做实际残留，不再下沉架构）：扩展集真跑已于 2026-12-31 定论、Gemini 第二 provider 已于 2026-12-30 同集跑完，但现行面仍有过期声称——`parti/demo_script.py` 收尾行与 notes、`parti/deliberation.py` 模块说明仍说推敲质量「等 key / waiting on Navi's key」，`docs/eval-harness.md` 仍说「扩展集尚未有 LLM 真跑（等 key 插队）」，`docs/masterplan-llm.md` 仍说「未做真实 LLM 总图真跑」且下一步候选仍列等 key 插队。现逐处改为已定论口径（16/16 consulted、silent_fallback 0、单次真跑、只证管道与纪律不构成设计/推敲质量结论），新增 `tests/test_stale_byok_claims.py` 机检钉住现行代码与两份文档不再出现过期措辞；CHANGELOG 历史条目原文保留不追改（机检同时钉住历史未被改写）。旧断言未改。边界：只改声称与记账、不产生新设计能力，清单第 5–10 项待 Navi 真机逐项 verdict（唯一外部欠账），bespoke 换风格二次供给与同一 session_id 会话合并待定夺。
