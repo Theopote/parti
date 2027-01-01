@@ -57,6 +57,17 @@ may now declare both; omission keeps the solver defaults and
 records ``None`` (not declared), never a value the model did not
 state. Coverage stays a checked cap, not placement enforcement:
 exceeding it is a named degradation, buildings are not shrunk.
+Increment 228: hierarchy likewise -- the solver has honoured
+``skyline_gradient`` / ``principal_lead_m`` (role floor caps in
+courtyard/hillside plus an absolute-eave lead check) since WP-2,
+but the composition could not declare either, so a rationale
+talking hierarchy was never enforced and equal eaves were
+indistinguishable from a decided equal-height frontage. The
+composition may now declare both; omission records ``None`` and
+the gradient stays off (capping floors is a design decision,
+never a silent default). A lead declared without the gradient,
+and a gradient declared for single_plot, are named not applied;
+street_block keeps the solver's own named not-applied degradation.
 """
 from __future__ import annotations
 
@@ -104,7 +115,8 @@ MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN = (
 
 _TOP_FIELDS = {"layout", "rationale", "buildings",
                "capability_gaps", "gene_deepening_reports",
-               "min_building_spacing_m", "max_coverage_ratio"}
+               "min_building_spacing_m", "max_coverage_ratio",
+               "skyline_gradient", "principal_lead_m"}
 _BUILDING_FIELDS = {"name", "typology", "style_id",
                     "program_template", "rationale"}
 
@@ -152,6 +164,12 @@ class MasterplanComposition:
     # record says so instead of implying a model decision.
     min_building_spacing_m: Optional[float] = None
     max_coverage_ratio: Optional[float] = None
+    # Declared skyline hierarchy (increment 228); None = not
+    # declared, gradient stays off and no lead is checked.
+    # False is a decided equal-height composition, recorded as
+    # such, distinct from omission.
+    skyline_gradient: Optional[bool] = None
+    principal_lead_m: Optional[float] = None
 
     def to_dict(self) -> dict:
         return {"schema": "parti-masterplan-composition-v1",
@@ -165,7 +183,9 @@ class MasterplanComposition:
                     for r in self.gene_deepening_reports],
                 "min_building_spacing_m":
                     self.min_building_spacing_m,
-                "max_coverage_ratio": self.max_coverage_ratio}
+                "max_coverage_ratio": self.max_coverage_ratio,
+                "skyline_gradient": self.skyline_gradient,
+                "principal_lead_m": self.principal_lead_m}
 
 
 def parse_masterplan_json(text: str) -> MasterplanComposition:
@@ -304,6 +324,35 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
             continue
         density[key] = float(value)
 
+    # Skyline hierarchy intent (increment 228): optional,
+    # strict when present. skyline_gradient must be a real
+    # boolean (1/"true" are named, never coerced -- a coerced
+    # truthy would cap floors the model never asked to cap);
+    # principal_lead_m mirrors the solver's finite >= 0 check.
+    skyline_gradient = None
+    if "skyline_gradient" in data:
+        if isinstance(data["skyline_gradient"], bool):
+            skyline_gradient = data["skyline_gradient"]
+        else:
+            errors.append(
+                f"$.skyline_gradient: must be a boolean, got "
+                f"{data['skyline_gradient']!r}")
+    principal_lead_m = None
+    if "principal_lead_m" in data:
+        value = data["principal_lead_m"]
+        if isinstance(value, bool) or not isinstance(
+                value, (int, float)) or not math.isfinite(value):
+            errors.append(
+                f"$.principal_lead_m: must be a finite number, "
+                f"got {value!r}")
+        elif value < 0:
+            errors.append(
+                f"$.principal_lead_m: {value!r} outside >= 0; "
+                "state a lead the solver can check instead of "
+                "one it must reject")
+        else:
+            principal_lead_m = float(value)
+
     gaps = parse_gaps(data.get("capability_gaps"), errors)
     reports = parse_gene_reports(
         data.get("gene_deepening_reports"), errors)
@@ -314,7 +363,9 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
         buildings=tuple(buildings), capability_gaps=tuple(gaps),
         gene_deepening_reports=tuple(reports),
         min_building_spacing_m=density["min_building_spacing_m"],
-        max_coverage_ratio=density["max_coverage_ratio"])
+        max_coverage_ratio=density["max_coverage_ratio"],
+        skyline_gradient=skyline_gradient,
+        principal_lead_m=principal_lead_m)
 
 
 MASTERPLAN_SYSTEM_PROMPT = """\
@@ -338,6 +389,8 @@ Reply with ONE bare JSON object, no markdown fences, no commentary:
   ],
   "min_building_spacing_m": optional number >= 0,
   "max_coverage_ratio": optional number in (0, 1],
+  "skyline_gradient": optional boolean,
+  "principal_lead_m": optional number >= 0,
   "capability_gaps": [
     {"kind": "unsupported_feature|ambiguous|missing_info",
      "source_text": "the brief's words",
@@ -382,7 +435,22 @@ only when the solver default (4.0m spacing, 0.55 coverage) \
 genuinely fits the brief -- omission is recorded as not \
 declared, and the default then applies without your say. \
 Spacing has no pair to govern in single_plot; do not declare \
-it there. Rules: every building needs its own rationale tied \
+it there. Hierarchy is likewise your decision: declare \
+"skyline_gradient": true when the principal building (courtyard \
+north hall / hillside top row) must lead the skyline -- the \
+solver then caps secondary floors one below the principal and \
+tertiary two below, and checks the principal eave stays \
+"principal_lead_m" metres (default 1.5 when you declare the \
+gradient without a lead) above every other eave, naming any \
+inversion instead of silently flattening it. Declare \
+"skyline_gradient": false when equal eaves are the design; omit \
+both fields only when you make no hierarchy claim -- omission is \
+recorded as not declared and no cap or lead check runs, so a \
+rationale that talks hierarchy without declaring it is \
+unenforced. A lead without the gradient governs nothing and is \
+named not applied; street_block frontage is not capped (the \
+solver names it), and single_plot has no hierarchy to govern. \
+Rules: every building needs its own rationale tied \
 to its position in the complex. Anything in the brief you cannot \
 express (a layout, a program, a landscape move) goes in \
 capability_gaps -- never silently drop it, never invent fields. \
@@ -639,6 +707,33 @@ def composition_to_spec(composition: MasterplanComposition,
     if composition.max_coverage_ratio is not None:
         density_kwargs["max_coverage_ratio"] = (
             composition.max_coverage_ratio)
+    # Declared hierarchy (increment 228) reaches the solver;
+    # undeclared fields leave the gradient off. A lead without
+    # the gradient and a gradient in single_plot govern
+    # nothing and are named, never silently dropped;
+    # street_block's not-applied naming stays the solver's.
+    hierarchy_kwargs = {}
+    if composition.skyline_gradient is not None:
+        hierarchy_kwargs["skyline_gradient"] = (
+            composition.skyline_gradient)
+        if (composition.skyline_gradient
+                and composition.layout == "single_plot"):
+            degs.append(Degradation(
+                "capability_gap", "masterplan_llm:skyline",
+                "declared skyline_gradient=true has no "
+                "hierarchy to govern in single_plot (one "
+                "building, no secondary eave); recorded, "
+                "not applied"))
+    if composition.principal_lead_m is not None:
+        hierarchy_kwargs["principal_lead_m"] = (
+            composition.principal_lead_m)
+        if composition.skyline_gradient is not True:
+            degs.append(Degradation(
+                "capability_gap", "masterplan_llm:skyline_lead",
+                f"declared principal_lead_m="
+                f"{composition.principal_lead_m:g} without "
+                "skyline_gradient=true governs nothing (no "
+                "lead check runs); recorded, not applied"))
     spec = MasterplanSpec(
         name=f"parti_{composition.layout}_llm",
         layout=composition.layout,
@@ -647,5 +742,6 @@ def composition_to_spec(composition: MasterplanComposition,
         style_family=style_family,
         building_programs=spec_programs,
         **density_kwargs,
+        **hierarchy_kwargs,
     )
     return spec, degs

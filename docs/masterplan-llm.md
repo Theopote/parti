@@ -67,6 +67,19 @@
   覆盖率仍只是检查上限不是放置执法：超限具名降级、建筑不被
   缩小迁就；`single_plot` 声明间距无楼对可管，具名记录不应用。
 
+- composition 天际线层级声明（增量 228）：求解器自 WP-2 起就支持
+  `skyline_gradient`/`principal_lead_m`（合院/山地按角色封顶楼层 +
+  主殿檐口须领先的绝对高程检查），但 composition 契约无此二字段，
+  rationale 谈层级从无执法、等高檐口也分不清是决定还是没想。现
+  composition 可选声明二者：`skyline_gradient=true` 触发封顶与檐口
+  领先检查（`principal_lead_m` 省略走默认 1.5m 并具名），
+  `false` 是已决定的等高构图、与省略（记未声明、恒不封顶）分列；
+  解析严格校验（`1`/`"true"` 不强转成真值去封顶模型没要求封的
+  楼层，lead 非有限/为负具名收集）。只声明 lead 不声明梯度、
+  `single_plot` 声明梯度均无物可管，具名记录不应用；`street_block`
+  不封顶沿用求解器既有具名。声明经 `composition_to_spec` 进求解器，
+  `decision.masterplan_composition` 与 assumptions 具名声明/未声明。
+
 ## 诚实边界
 - ~~总图 prompt 未供给场地策略与迭代上下文~~ 增量 136 已供给：
   与单体同口径派生/裁剪/回执（`site_strategy_prompt` /

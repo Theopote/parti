@@ -2852,7 +2852,25 @@ class ArchitectSession(DesignStagesMixin):
                    if composition.max_coverage_ratio
                    is not None else
                    "max_coverage_ratio not declared, "
-                   "solver default 0.55 applies"))
+                   "solver default 0.55 applies")
+                + "; skyline "
+                + (f"skyline_gradient="
+                   f"{str(composition.skyline_gradient).lower()} "
+                   "declared by the LLM composition"
+                   if composition.skyline_gradient
+                   is not None else
+                   "skyline_gradient not declared, no floor "
+                   "cap or eave-lead check runs")
+                + ", "
+                + (f"principal_lead_m="
+                   f"{composition.principal_lead_m:g} "
+                   "declared by the LLM composition"
+                   if composition.principal_lead_m
+                   is not None else
+                   "principal_lead_m not declared"
+                   + (", solver default 1.5m lead applies"
+                      if composition.skyline_gradient
+                      else "")))
             spec, spec_degs = composition_to_spec(
                 composition, decision.site_width_m,
                 decision.site_depth_m, decision.style_id,

@@ -913,5 +913,138 @@ class DensityChannelTests(unittest.TestCase):
         self.assertIn("recorded as not declared", system)
 
 
+
+class SkylineChannelTests(unittest.TestCase):
+    """Increment 228: composition skyline hierarchy intent.
+
+    The solver has honoured skyline_gradient/principal_lead_m
+    since WP-2, but the composition contract had no field for
+    either, so hierarchy rationale was never enforced and equal
+    eaves could not be told from a decided equal-height design.
+    """
+
+    def _courtyard(self, **extra):
+        data = {
+            "layout": "courtyard_complex",
+            "rationale": "north hall leads, wings step down",
+            "buildings": [
+                {"name": name, "typology": "bar",
+                 "style_id": "neo_chinese",
+                 "program_template": "office2",
+                 "rationale": "hierarchy"}
+                for name in ("Hall", "West", "East", "Gate")],
+        }
+        data.update(extra)
+        return data
+
+    def test_declared_hierarchy_parses_and_reaches_spec(self):
+        comp = parse_masterplan_json(json.dumps(self._courtyard(
+            skyline_gradient=True, principal_lead_m=2.5)))
+        self.assertIs(comp.skyline_gradient, True)
+        self.assertEqual(comp.principal_lead_m, 2.5)
+        self.assertIs(
+            comp.to_dict()["skyline_gradient"], True)
+        spec, _degs = composition_to_spec(
+            comp, 80.0, 70.0, "neo_chinese")
+        self.assertIs(spec.skyline_gradient, True)
+        self.assertEqual(spec.principal_lead_m, 2.5)
+
+    def test_omitted_hierarchy_not_declared_gradient_off(self):
+        comp = parse_masterplan_json(
+            json.dumps(self._courtyard()))
+        self.assertIsNone(comp.skyline_gradient)
+        self.assertIsNone(comp.principal_lead_m)
+        self.assertIsNone(comp.to_dict()["skyline_gradient"])
+        spec, degs = composition_to_spec(
+            comp, 80.0, 70.0, "neo_chinese")
+        self.assertIs(spec.skyline_gradient, False)
+        self.assertEqual(spec.principal_lead_m, 1.5)
+        self.assertFalse(any(
+            "skyline" in d.detail for d in degs))
+
+    def test_declared_false_is_decided_equal_height(self):
+        comp = parse_masterplan_json(json.dumps(self._courtyard(
+            skyline_gradient=False)))
+        self.assertIs(comp.skyline_gradient, False)
+        spec, _degs = composition_to_spec(
+            comp, 80.0, 70.0, "neo_chinese")
+        self.assertIs(spec.skyline_gradient, False)
+        result = solve_masterplan(spec, seed=0)
+        # No cap: every office2 keeps both floors.
+        self.assertEqual(
+            [b.max_floors for b in result.buildings],
+            [2, 2, 2, 2])
+
+    def test_invalid_hierarchy_collected_not_coerced(self):
+        bad = self._courtyard(skyline_gradient=1,
+                              principal_lead_m=-1)
+        with self.assertRaises(MasterplanParseError) as ctx:
+            parse_masterplan_json(json.dumps(bad))
+        joined = "; ".join(ctx.exception.errors)
+        self.assertIn("$.skyline_gradient", joined)
+        self.assertIn("$.principal_lead_m", joined)
+        for extra in ({"skyline_gradient": "true"},
+                      {"principal_lead_m": True},
+                      {"principal_lead_m": "high"}):
+            with self.assertRaises(MasterplanParseError):
+                parse_masterplan_json(
+                    json.dumps(self._courtyard(**extra)))
+        raw = json.dumps(self._courtyard()).replace(
+            '"rationale": "north hall leads, wings step down"',
+            '"rationale": "x", "principal_lead_m": 1e999')
+        with self.assertRaises(MasterplanParseError) as ctx:
+            parse_masterplan_json(raw)
+        self.assertIn("finite", "; ".join(ctx.exception.errors))
+
+    def test_declared_gradient_caps_floors_lead_named(self):
+        comp = parse_masterplan_json(json.dumps(self._courtyard(
+            skyline_gradient=True, principal_lead_m=4.0)))
+        spec, _degs = composition_to_spec(
+            comp, 80.0, 70.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        # Principal keeps 2 floors; secondary capped to 1,
+        # tertiary floored at 1 -- caps named, not silent.
+        self.assertEqual(
+            [b.max_floors for b in result.buildings],
+            [2, 1, 1, 1])
+        self.assertTrue(any(
+            "skyline gradient caps West" in d.detail
+            for d in result.degradations))
+        # Declared 4.0m lead exceeds the actual 3.0m eave
+        # difference: inversion named per building.
+        self.assertTrue(any(
+            "skyline hierarchy inverted: West" in d.detail
+            and "4.00m" in d.detail
+            for d in result.degradations))
+
+    def test_lead_without_gradient_and_single_plot_named(self):
+        comp = parse_masterplan_json(json.dumps(self._courtyard(
+            principal_lead_m=3.0)))
+        _spec, degs = composition_to_spec(
+            comp, 80.0, 70.0, "neo_chinese")
+        self.assertTrue(any(
+            "without skyline_gradient=true governs nothing"
+            in d.detail for d in degs))
+        data = self._courtyard(skyline_gradient=True)
+        data["layout"] = "single_plot"
+        data["buildings"] = data["buildings"][:1]
+        comp = parse_masterplan_json(json.dumps(data))
+        _spec, degs = composition_to_spec(
+            comp, 40.0, 36.0, "neo_chinese")
+        self.assertTrue(any(
+            "no hierarchy to govern in single_plot"
+            in d.detail for d in degs))
+
+    def test_prompt_asks_hierarchy_decision(self):
+        system = build_masterplan_messages(
+            "合院主殿领衔", 80.0, 70.0)[0]["content"]
+        self.assertIn("Hierarchy is likewise your decision",
+                      system)
+        self.assertIn('"skyline_gradient"', system)
+        self.assertIn('"principal_lead_m"', system)
+        self.assertIn("recorded as not declared", system)
+        self.assertIn("unenforced", system)
+
+
 if __name__ == "__main__":
     unittest.main()
