@@ -39,10 +39,12 @@ from enum import Enum
 from typing import Callable, Optional
 from urllib.parse import urlparse
 
-from .ir import BuildingPlan, Program, RoomProgram, RoomUse, Site, Source
+from .ir import (BuildingPlan, Program, RoomProgram, RoomUse, Site,
+                 Source, StairCore)
 
 BUILDING_TYPES = ("house", "cafe", "small_office")
 ENTRANCE_EDGES = ("south", "north", "east", "west")
+STAIR_CORE_ANCHORS = ("east", "west")
 
 
 class GapKind(str, Enum):
@@ -307,6 +309,17 @@ PROGRAM_JSON_SCHEMA = {
             },
         },
         "corridor_width_m": {"type": "number", "minimum": 0},
+        "stair_core": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["anchor"],
+            "properties": {
+                "anchor": {"type": "string",
+                           "enum": list(STAIR_CORE_ANCHORS)},
+                "width_m": {"type": "number", "exclusiveMinimum": 0},
+                "depth_m": {"type": "number", "exclusiveMinimum": 0},
+            },
+        },
         "rooms": {
             "type": "array", "minItems": 1,
             "items": {
@@ -385,8 +398,8 @@ Rules:
   only reference ids of rooms in your own output, never the room itself.
 - Emit every field you can determine, including optional ones
   (min_width_m, needs_daylight, floor, adjacent_to, corridor_width_m,
-  entrance_edge, max_floors, floor_height_m). Bathrooms, WCs, storage and
-  utility rooms normally have needs_daylight=false.
+  stair_core, entrance_edge, max_floors, floor_height_m). Bathrooms, WCs,
+  storage and utility rooms normally have needs_daylight=false.
 - Vertical organisation is yours to decide like an architect: each
   room's "floor" is its storey (0 = ground, the default when omitted).
   Put public/day rooms and private/night rooms on the storeys the
@@ -396,16 +409,25 @@ Rules:
   adjacent_to between rooms on the SAME floor -- a shared wall cannot
   span storeys, so a cross-floor relationship (hall below, gallery
   above) is not adjacency; if the brief leans on one, name it in
-  capability_gaps instead of declaring it. Exact stair position,
-  split levels and double-height voids are not expressible: record
-  those in capability_gaps when the brief asks for them.
+  capability_gaps instead of declaring it. When any room is above
+  ground, also decide the stair core like an architect and emit
+  "stair_core": {{"anchor": "east"|"west"}} for the side strip the
+  vertical core reserves on every floor (choose by entrance, room
+  organisation and daylight; width_m/depth_m optional, defaulting
+  to a 2.4 x 5.4 m dog-leg footprint). Omit stair_core for a
+  single-storey program. Omitting it on a multi-storey program
+  leaves the choice to a named solver default, not to you. The
+  exact stair position within that strip, split levels and
+  double-height voids are not expressible: record those in
+  capability_gaps when the brief asks for them.
 - capability_gaps is mandatory honesty, not an error: list EVERY part of
   the request you cannot express in this schema, one entry per item,
   quoting the user's words in "source_text" and explaining in "detail"
   (in the user's language). Kinds:
   * "unsupported_feature": e.g. curved walls, roof form, style, materials,
     furniture, exact room dimensions (only area + min width exist),
-    exact stair position, split levels, double-height voids,
+    exact stair position beyond the east/west core strip, split
+    levels, double-height voids,
     views/orientation beyond entrance_edge/daylight,
     a room use or building type outside the enums (then use the closest
     enum value AND record the substitution here).
@@ -570,8 +592,9 @@ def build_messages(description: str,
 # --------------------------------------------------------------------------
 
 _TOP_FIELDS = {"building_type", "site", "rooms", "corridor_width_m",
-               "capability_gaps", "gene_deepening_reports",
-               "parti_decision"}
+               "stair_core", "capability_gaps",
+               "gene_deepening_reports", "parti_decision"}
+_STAIR_CORE_FIELDS = {"anchor", "width_m", "depth_m"}
 _PARTI_DECISION_FIELDS = {"style_id", "typology", "rationale"}
 _REPORT_FIELDS = {"gene_id", "deepening", "program_evidence"}
 _SITE_FIELDS = {"width_m", "depth_m", "entrance_edge", "max_floors",
@@ -648,6 +671,48 @@ def _parse_site(raw, errors: list) -> Optional[Site]:
                 entrance_edge=entrance or "south", max_floors=max_floors,
                 floor_height_m=floor_height if floor_height is not None
                 else 3.0)
+
+
+def _parse_stair_core(raw, errors: list) -> Optional[StairCore]:
+    """Increment 225: the stair-core side decision. The IR/solver
+    have carried ``Program.stair_core`` (anchor east|west strip,
+    width/depth) since the multi-floor examples, and the solver's
+    ``stair_core_defaulted`` degradation even tells the author to
+    "specify stair_core to choose it explicitly" -- but the LLM
+    contract had no such field, so every multi-storey model
+    program triggered that default and the model could never
+    decide which side the vertical core takes. Omitted entirely =
+    no explicit core (back-compatible; the solver default stays
+    named). Present = an architect decision, so ``anchor`` is
+    required: an empty object must not masquerade as a chosen
+    core and suppress the defaulted degradation. width/depth
+    omitted take the IR dog-leg defaults; stated values are
+    strict numbers, and a core that leaves no room width or
+    exceeds site depth is rejected by the IR validate() backstop
+    in parse_program_json, by name."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        errors.append("stair_core: must be an object")
+        return None
+    unknown_fields(raw, _STAIR_CORE_FIELDS, "stair_core", errors)
+    anchor = string_field(raw, "anchor", "stair_core", errors)
+    if anchor is not None and anchor not in STAIR_CORE_ANCHORS:
+        errors.append(f"stair_core.anchor: {anchor!r} not one of "
+                      f"{list(STAIR_CORE_ANCHORS)} (the core reserves "
+                      "an east or west strip; a north/south or exact "
+                      "stair position belongs in capability_gaps)")
+        anchor = None
+    width = _number(raw, "width_m", "stair_core", errors,
+                    required=False)
+    depth = _number(raw, "depth_m", "stair_core", errors,
+                    required=False)
+    if anchor is None:
+        return None
+    return StairCore(
+        width_m=width if width is not None else 2.4,
+        depth_m=depth if depth is not None else 5.4,
+        anchor=anchor)
 
 
 def _parse_rooms(raw, errors: list) -> list:
@@ -883,6 +948,7 @@ def parse_program_json(text: str) -> ProgramTranslation:
         rooms = _parse_rooms(data["rooms"], errors)
     corridor = _number(data, "corridor_width_m", "$", errors,
                        required=False, minimum=0.0, exclusive=False)
+    stair_core = _parse_stair_core(data.get("stair_core"), errors)
     gaps = parse_gaps(data.get("capability_gaps"), errors)
     reports = parse_gene_reports(
         data.get("gene_deepening_reports"), errors)
@@ -902,7 +968,8 @@ def parse_program_json(text: str) -> ProgramTranslation:
         raise ProgramParseError(errors + decision_errors)
     program = Program(building_type=building_type, rooms=rooms, site=site,
                       corridor_width_m=corridor if corridor is not None
-                      else 1.2)
+                      else 1.2,
+                      stair_core=stair_core)
     # Backstop: the IR's own validation must agree before this Program is
     # allowed anywhere near the solver.
     ir_errors = program.validate()
