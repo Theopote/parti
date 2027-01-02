@@ -441,7 +441,13 @@ Rules:
   adjacent_to between rooms on the SAME floor -- a shared wall cannot
   span storeys, so a cross-floor relationship (hall below, gallery
   above) is not adjacency; if the brief leans on one, name it in
-  capability_gaps instead of declaring it. When any room is above
+  capability_gaps instead of declaring it. The stair trap, named:
+  a stair or landing room is an ordinary single-floor room in this
+  schema, so never declare adjacent_to between a ground-floor stair
+  and an upper landing or corridor (or the reverse) -- the vertical
+  connection is the stair_core below, not adjacency, and that one
+  declaration invalidates the whole program. A landing declares
+  adjacency only to rooms on its own floor. When any room is above
   ground, also decide the stair core like an architect and emit
   "stair_core": {{"anchor": "east"|"west"}} for the side strip the
   vertical core reserves on every floor (choose by entrance, room

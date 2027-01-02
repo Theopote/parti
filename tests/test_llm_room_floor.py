@@ -53,6 +53,20 @@ class LlmRoomFloorTests(unittest.TestCase):
         self.assertNotIn("multi-floor layout", SYSTEM_PROMPT)
         self.assertIn("split levels", SYSTEM_PROMPT)
 
+    def test_prompt_names_the_stair_landing_adjacency_trap(self):
+        # Increment 266: footprint-reallocation real runs kept
+        # losing bespoke programs to one declaration -- stair
+        # (floor 0) adjacent_to corridor/landing (floor 1) --
+        # despite the same-floor rule, because a stair feels
+        # like it connects storeys. The prompt now names that
+        # exact trap and routes vertical connection to
+        # stair_core, not adjacency.
+        self.assertIn("stair trap", SYSTEM_PROMPT)
+        self.assertIn("ordinary single-floor room", SYSTEM_PROMPT)
+        self.assertIn("vertical\n  connection is the stair_core",
+                      SYSTEM_PROMPT)
+        self.assertIn("invalidates the whole program", SYSTEM_PROMPT)
+
     def test_two_storey_program_floors_preserved(self):
         program, gaps = parse_program_json(json.dumps(TWO_STOREY))
         self.assertEqual(
