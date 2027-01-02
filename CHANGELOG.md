@@ -312,3 +312,7 @@ composition 完整性历史复算（队列第一项可独立步，离线未真�
 ## 增量 270（2027-01-02）
 
 composition 完整性进活回执（队列第一项可独立步；footprint 收尾/完整性 graded 仍待 Navi/Mlin 定夺、不预判定）：268/269 的栋数/缺失锚点只活在探针留档，活设计回执从不具名——用户拿到两栋合院时回执不说缺东翼/门房。现 declared_vs_actual_receipt 新增 completeness 段：layout、composition/placed/未声明 footprint 栋数、逐栋位置/名/锚点角色/placed/声明与否、missing_anchor_roles 与 verdict（missing_anchor_roles_named_not_graded / all_courtyard_anchor_roles_present_not_graded / 非合院 no_fixed_anchor_roles_for_layout_named 不读作完整），assumptions 文本同步具名；锚点角色常量 COURTYARD_ANCHOR_ROLES 单源于 masterplan_llm，eval 探针改读同一常量防漂移。边界：只呈现不打分、不改求解器/提示词/257 判据，未真跑；清单第 5–10 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺。旧钉翻转归因：README 增量号/计数即本增量。新增 2 测试，1811→1813。
+
+## 增量 271（2027-01-02）
+
+footprint 线收尾 / composition 完整性 graded 定夺简报（队列第一项可独立步；未定夺、未生效、不预判定）：268–270 证据已备但选项未并列成文，Navi/Mlin 定夺时须跨三增量拼证据。现 docs/eval-harness.md 新增定夺简报：证据汇总（三布局连续两跑全达成、八跑未声明栋 0、合院缺锚点仅 267 一次、提示词明说合院少于 4 栋合法即缺锚点非纪律失败）；选项 A 收尾+呈现-only（建议，理由边际递减与停跑判据、活回执常驻具名、真实例重开）、选项 B graded 通道（预写判据草案：明确例 brief 写死四锚点判 missing 为空、省略例 2–4 栋接受具名、封顶配对至多 10 次、不得事后改判 257/267）、选项 C 无改动复跑（不建议）。边界：只落文档与机检，不改求解器/提示词/判据，未真跑；清单第 5–10 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺。旧钉翻转归因：README 增量号/计数即本增量。新增 1 测试，1813→1814。

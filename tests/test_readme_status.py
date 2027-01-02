@@ -18,7 +18,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 class ReadmeStatusTests(unittest.TestCase):
     def test_status_date_and_increment_are_current(self):
-        self.assertIn("当前状态（2027-01-02，增量 270）", README)  # inc.270
+        self.assertIn("当前状态（2027-01-02，增量 271）", README)  # inc.271
         self.assertNotIn("当前状态（2026-12-26）", README)
 
     def test_stale_claims_removed(self):
@@ -73,6 +73,18 @@ class ReadmeStatusTests(unittest.TestCase):
         # as discussable, not as design quality or a closed line.
         self.assertIn("三布局连续第二跑全达成", README)
         self.assertIn("footprint 线可议收尾、不记设计质量", README)
+
+    def test_footprint_closeout_brief_undecided(self):
+        # Increment 271: close-out / graded-completeness options are
+        # briefed with a recommendation, not decided; docs must not
+        # drift into claiming the line closed or completeness graded
+        # before Navi/Mlin decide.
+        self.assertIn("271 收尾/graded 定夺简报备选项、未定夺", README)
+        harness = (ROOT / "docs" / "eval-harness.md").read_text(
+            encoding="utf-8")
+        for marker in ("选项 A（建议）", "选项 B", "选项 C",
+                       "未定夺、未生效", "不得事后改判"):
+            self.assertIn(marker, harness)
 
     def test_verified_milestones_named(self):
         for claim in (
