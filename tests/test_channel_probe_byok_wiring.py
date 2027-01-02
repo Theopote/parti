@@ -1,9 +1,10 @@
 """Channel probe BYOK wiring (increment 236).
 
 Increment 233 predeclared the probe criteria with a one-round
-worst case of 120 calls; 235 landed the scoring. This pins the
-run selection: --byok-eval-set channel-probe plans at the
-predeclared 120 (not five intent-harness rounds = 600), a cap
+worst case of 120 calls (138 since increment 253 added the
+footprint pair as set v2); 235 landed the scoring. This pins
+the run selection: --byok-eval-set channel-probe plans at the
+predeclared 138 (not five intent-harness rounds), a cap
 below that blocks by name, subsets recompute and name their
 incomplete pairing, unknown ids are refused, and the runner
 executes exactly one design round per case with the probe
@@ -43,26 +44,26 @@ def _plan(selected, max_calls):
 
 
 class ChannelProbeByokWiringTests(unittest.TestCase):
-    def test_whole_set_plan_is_predeclared_120_not_600(self):
+    def test_whole_set_plan_is_predeclared_138_not_five_rounds(self):
         cases = [p.case for p in CHANNEL_PROBE_SET]
         selected, selection = select_byok_cases(
-            cases, None, set_label="channel_probe_set_v1")
+            cases, None, set_label="channel_probe_set_v2")
         self.assertEqual(selection["selection"],
-                         "all_channel_probe_set_v1")
-        plan = _plan(selected, 120)
-        self.assertEqual(plan["worst_case_calls"], 120)
+                         "all_channel_probe_set_v2")
+        plan = _plan(selected, 138)
+        self.assertEqual(plan["worst_case_calls"], 138)
         self.assertEqual(plan["design_rounds_per_case"], 1)
         self.assertEqual(plan["status"], "ready")
-        below = _plan(selected, 119)
+        below = _plan(selected, 137)
         self.assertEqual(below["status"], "blocked")
-        self.assertIn("120", below["blocked_reasons"][0])
+        self.assertIn("138", below["blocked_reasons"][0])
 
     def test_subset_recomputes_cap_and_unknown_id_refused(self):
         cases = [p.case for p in CHANNEL_PROBE_SET]
         selected, selection = select_byok_cases(
             cases, ["probe-density-explicit",
                     "probe-room-floor-explicit"],
-            set_label="channel_probe_set_v1")
+            set_label="channel_probe_set_v2")
         # Fixed probe-set order regardless of request order.
         self.assertEqual(
             selection["selected_case_ids"],
@@ -73,7 +74,7 @@ class ChannelProbeByokWiringTests(unittest.TestCase):
                          11)
         with self.assertRaises(ValueError):
             select_byok_cases(cases, ["probe-nope"],
-                              set_label="channel_probe_set_v1")
+                              set_label="channel_probe_set_v2")
 
     def test_runner_one_round_per_case_rule_mode_named(self):
         probes = CHANNEL_PROBE_SET[:2]
@@ -102,7 +103,7 @@ class ChannelProbeByokWiringTests(unittest.TestCase):
         self.assertEqual(result["status"], "blocked")
         self.assertEqual(result["cases"], [])
         self.assertEqual(
-            result["provenance"]["worst_case_calls"], 120)
+            result["provenance"]["worst_case_calls"], 138)
         self.assertTrue(result["provenance"]["pairing_complete"])
 
     def test_fake_provider_probe_archive_carries_verdict(self):
@@ -145,17 +146,17 @@ class ChannelProbeByokWiringTests(unittest.TestCase):
         self.assertNotIn("fake-key-for-tests",
                          json.dumps(archive))
 
-    def test_cli_plan_channel_probe_120(self):
+    def test_cli_plan_channel_probe_138(self):
         env = {k: v for k, v in os.environ.items()
                if not k.startswith("PARTI_LLM_")}
         out = subprocess.run(
             [sys.executable, "-m", "parti", "--byok-eval-plan",
              "--byok-eval-set", "channel-probe",
-             "--byok-max-calls", "120"],
+             "--byok-max-calls", "138"],
             capture_output=True, text=True, env=env, timeout=120)
         self.assertEqual(out.returncode, 0, out.stderr)
         payload = json.loads(out.stdout)
-        self.assertEqual(payload["plan"]["worst_case_calls"], 120)
+        self.assertEqual(payload["plan"]["worst_case_calls"], 138)
         self.assertEqual(payload["plan"]["status"], "ready")
         selection = payload["case_selection"]
         self.assertEqual(selection["case_set"], "channel-probe")

@@ -413,10 +413,14 @@ def intent_set_coverage(cases, set_version) -> dict:
 # BYOK run selection as its own one-round-per-case runner
 # (run_channel_probe_eval) -- never through the five-round intent
 # harness, which would archive numbers that do not measure the
-# channels and cost five times the predeclared ceiling. No LLM
-# has run this set yet; a rule-mode pass proves only that the
-# cases execute.
-CHANNEL_PROBE_SET_VERSION = "channel-probe-set-v1-inc224-232"
+# channels and cost five times the predeclared ceiling. The
+# nine v1 channels ran for real in increments 249 (formal run
+# plus campus subset); increment 253 adds the building_footprint
+# pair (252) as set v2 with its criteria predeclared here
+# before that pair spends any key, whole-set worst case now
+# 138 (subset runs recompute). A rule-mode pass proves only
+# that the cases execute.
+CHANNEL_PROBE_SET_VERSION = "channel-probe-set-v2-inc224-252"
 
 # channel -> (increment that landed it, enforcement tier)
 CHANNEL_PROBE_CHANNELS = {
@@ -429,6 +433,10 @@ CHANNEL_PROBE_CHANNELS = {
     "interior_fitout": (230, "placed_by_solver"),
     "declared_vs_actual_receipt": (231, "receipt_consistency"),
     "corridor_setback_checks": (232, "declared_check_only"),
+    # Increment 252 footprint: honoured exactly inside the
+    # layout anchor, capped-and-named beyond it -- neither
+    # plain placed_by_solver nor check-only.
+    "building_footprint": (252, "placed_or_capped_named"),
 }
 
 CHANNEL_PROBE_CREDIT_RULES = {
@@ -586,6 +594,23 @@ CHANNEL_PROBE_SET = (
            "omission accepted: corridor runs the named 3.0m "
            "default, setback check does not run and says so, or "
            "declared values credited model_spontaneous", True),
+    _probe("probe-building-footprint-explicit",
+           "校园建筑群总图，主楼占地24x16米、副楼占地12x10米",
+           "building_footprint", "explicit", "主楼占地24x16米",
+           "composition declares per-building footprints "
+           "24x16m and 12x10m (footprint_width_m/depth_m on two "
+           "buildings, read as stated); placement honoured "
+           "inside the layout anchor or capped-and-named in the "
+           "receipt -- a cap names the anchor limit and does "
+           "not fail the declaration criterion, a silent resize "
+           "would", True),
+    _probe("probe-building-footprint-omitted",
+           "校园建筑群总图",
+           "building_footprint", "omitted", "主楼占地24x16米",
+           "omission accepted: no building declares a footprint "
+           "and layout slots apply named not-declared, or "
+           "declared footprints credited model_spontaneous",
+           True),
 )
 
 
@@ -901,6 +926,56 @@ def score_channel_probe(probe, result) -> dict:
              f"{spacing.get('declared_m')!r} basis="
              f"{spacing.get('effective_basis')!r}"])
 
+    if channel == "building_footprint":
+        comp = getattr(d, "masterplan_composition", None)
+        if not isinstance(comp, dict):
+            return _probe_not_scoreable(
+                probe,
+                "decision.masterplan_composition absent "
+                f"(source={d.source!r}); no LLM composition "
+                "declaration was recorded to grade")
+        buildings = comp.get("buildings")
+        if not isinstance(buildings, list):
+            return _probe_not_scoreable(
+                probe,
+                "masterplan_composition carries no buildings "
+                "list; per-building footprint declarations "
+                "cannot be graded from this record")
+        declared = [
+            {"name": b.get("name"),
+             "footprint_width_m": b.get("footprint_width_m"),
+             "footprint_depth_m": b.get("footprint_depth_m")}
+            for b in buildings if isinstance(b, dict)
+            and b.get("footprint_width_m") is not None]
+        values = {"declared_footprints": declared,
+                  "building_count": len(buildings)}
+        if not declared:
+            return _probe_omitted(
+                probe, values,
+                ["no building declares footprint_width_m/"
+                 "footprint_depth_m; layout slots apply and "
+                 "are not model decisions"])
+        sizes = {(b["footprint_width_m"],
+                  b["footprint_depth_m"]) for b in declared}
+        receipt = getattr(
+            d, "masterplan_declared_vs_actual", None)
+        placement = []
+        if isinstance(receipt, dict):
+            placement = [
+                f"{row.get('name')}: {row.get('verdict')}"
+                for row in receipt.get("footprints") or []
+                if isinstance(row, dict)
+                and row.get("declared_width_m") is not None]
+        return _probe_declared(
+            probe, values,
+            [f"declared footprints {sorted(sizes)}; placement "
+             f"receipt: {placement or 'absent from record'} "
+             "(honoured inside the anchor or capped-and-named; "
+             "the cap is the anchor limit, not a silent "
+             "resize)"],
+            {(24, 16), (12, 10)} <= sizes
+            or {(24.0, 16.0), (12.0, 10.0)} <= sizes)
+
     # Remaining channels declare on the composition record.
     comp = getattr(d, "masterplan_composition", None)
     if not isinstance(comp, dict):
@@ -971,9 +1046,9 @@ def run_channel_probe_eval(mode: str = "llm", probes=None) -> dict:
     """Run the channel probe set, one design round per case (236).
 
     The merged real run predeclared in increment 233 costs at
-    most 120 calls for the whole set (6 single-building cases x
-    at most 2 with gene re-supply, 12 masterplan cases x at most
-    9) -- one round per case. Running the probes through the
+    most 138 calls for the whole v2 set (6 single-building cases
+    x at most 2 with gene re-supply, 14 masterplan cases x at
+    most 9; v1 was 120) -- one round per case. Running the probes through the
     five-round intent harness instead would silently multiply
     that ceiling by five and archive intent numbers that do not
     measure the channels, so this runner is separate: fresh

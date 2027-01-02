@@ -518,3 +518,20 @@ model_spontaneous，declared-vs-actual 两例回执均在
 （系统保证不记模型功，明确例短缺具名）。边界：单次
 真跑、每通道一对例，只记通道被用与回执一致性，不记
 设计质量；density 为可声明+具名检查档。
+
+增量 253：探针集升 v2（`channel-probe-set-v2-inc224-252`），
+加第十通道 building_footprint（增量 252 逐栋 footprint 声明）
+明确/省略配对，判据在该配对真跑前预写：明确例 brief 写死
+主楼 24x16 米、副楼 12x10 米，composition 须在两栋上声明
+footprint_width_m/depth_m 原值（记 brief_required）；放置
+锚区内精确落槽或超锚区钳制具名进回执，钳制是锚区上限具名、
+不判声明失败，静默改尺寸才破；省略例不声明被接受具名
+（layout 槽不冒充决定），自发声明记 model_spontaneous。
+执法档 placed_or_capped_named（锚区内真放置、超限钳制具名，
+不读成任意定尺寸/位置）。打分读 composition buildings 与
+声明—实际回执 footprints 判定；无 composition 记录具名
+not_scoreable。全集 20 例最坏 138 次（v1 为 120），只跑
+footprint 配对子集封顶 18、pairing_complete=false 具名不读作
+十通道全 verdict。边界：判据预写与假 provider 打分已验，
+footprint 配对尚未真跑；真跑按 Navi「抽空跑不用问」在封顶内
+执行、判据不放宽、跑完汇报提醒轮换。

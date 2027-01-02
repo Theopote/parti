@@ -22,17 +22,18 @@ from parti.eval_harness import (
 class ChannelProbeSetTests(unittest.TestCase):
     def test_every_channel_paired_explicit_and_omitted(self):
         receipt = channel_probe_coverage()
-        self.assertEqual(receipt["case_count"], 18)
+        self.assertEqual(receipt["case_count"], 20)
         self.assertEqual(
             [row["channel"] for row in receipt["channels"]],
             list(CHANNEL_PROBE_CHANNELS))
         self.assertEqual(
             [row["increment"] for row in receipt["channels"]],
-            list(range(224, 233)))
+            list(range(224, 233)) + [252])
         # One design round per case: 6 single-building cases at
-        # most 2 calls (gene re-supply), 12 masterplan at most 9.
+        # most 2 calls (gene re-supply), 14 masterplan at most 9
+        # (increment 253 added the footprint pair; v1 was 120).
         self.assertEqual(
-            receipt["worst_case_calls_one_round_per_case"], 120)
+            receipt["worst_case_calls_one_round_per_case"], 138)
         # Increment 236 wired the set into BYOK selection.
         self.assertTrue(receipt["wired_into_byok_run_selection"])
 
@@ -52,6 +53,8 @@ class ChannelProbeSetTests(unittest.TestCase):
                          "receipt_consistency")
         self.assertEqual(tiers["stair_core_evidence"],
                          "evidence_citation")
+        self.assertEqual(tiers["building_footprint"],
+                         "placed_or_capped_named")
 
     def test_brief_markers_separate_the_pairs(self):
         for probe in CHANNEL_PROBE_SET:

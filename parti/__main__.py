@@ -209,11 +209,12 @@ def main(argv=None) -> None:
                              "intent-set-v2-extended (16 cases, "
                              "2 masterplan, worst case 230 calls; "
                              "increment 142); channel-probe = "
-                             "channel-probe-set-v1-inc224-232 "
-                             "(18 cases, one design round each, "
-                             "worst case 120 calls, increment 236; "
-                             "criteria predeclared in increment "
-                             "233, no LLM run yet)")
+                             "channel-probe-set-v2-inc224-252 "
+                             "(20 cases, one design round each, "
+                             "worst case 138 calls; criteria "
+                             "predeclared in increments 233/253, "
+                             "v1 nine channels ran in 249, "
+                             "footprint pair not yet run)")
     parser.add_argument("--byok-max-calls", type=int, default=None,
                         metavar="N",
                         help="declared call cap for --byok-eval-plan/"
@@ -383,13 +384,13 @@ def main(argv=None) -> None:
             # coverage so an archive can never be read as the
             # other set's result.
             # Increment 236: channel-probe is its own set with
-            # one design round per case (worst 120 whole-set);
+            # one design round per case (worst 138 whole-set);
             # it must never ride the five-round intent harness.
             probe_mode = args.byok_eval_set == "channel-probe"
             if probe_mode:
                 case_set = [p.case for p in CHANNEL_PROBE_SET]
                 set_version = CHANNEL_PROBE_SET_VERSION
-                set_label = "channel_probe_set_v1"
+                set_label = "channel_probe_set_v2"
             elif args.byok_eval_set == "extended":
                 case_set = EXTENDED_INTENT_SET_V2
                 set_version = EXTENDED_EVAL_SET_VERSION

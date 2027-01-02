@@ -320,7 +320,8 @@ def plan_byok_eval(case_count, max_calls=None, max_cost=None,
     calls). ``design_rounds_per_case`` defaults to the intent
     harness's five rounds; the channel probe set (increment 236)
     declares one round per case, so its whole-set worst case is
-    the predeclared 120, not five times that. Below that the
+    the predeclared 138 (v2 set, increment 253), not five times
+    that. Below that the
     plan is blocked by name with the two
     honest options (raise the cap, or explicitly select fewer
     cases) -- cases are never dropped silently. A cost cap needs

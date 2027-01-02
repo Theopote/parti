@@ -253,5 +253,69 @@ class ChannelProbeScoringTests(unittest.TestCase):
                          "criterion_met_brief_required")
 
 
+    def test_building_footprint_pair_graded_from_record(self):
+        # Increment 253: footprint pair predeclared before its
+        # real run; scoring reads composition buildings plus the
+        # declared-vs-actual placement verdicts.
+        comp = {"buildings": [
+            {"name": "main", "footprint_width_m": 24.0,
+             "footprint_depth_m": 16.0},
+            {"name": "annex", "footprint_width_m": 12.0,
+             "footprint_depth_m": 10.0},
+            {"name": "gate", "footprint_width_m": None,
+             "footprint_depth_m": None}]}
+        receipt = {"footprints": [
+            {"name": "main", "declared_width_m": 24.0,
+             "verdict": "honored_as_declared"},
+            {"name": "annex", "declared_width_m": 12.0,
+             "verdict":
+             "capped_to_anchor_named_in_degradations"}]}
+        row = score_channel_probe(
+            PROBES["probe-building-footprint-explicit"],
+            _result(masterplan_composition=comp,
+                    masterplan_declared_vs_actual=receipt))
+        self.assertEqual(row["verdict"],
+                         "criterion_met_brief_required")
+        self.assertEqual(row["credit_basis"], "brief_required")
+        self.assertEqual(row["enforcement_tier"],
+                         "placed_or_capped_named")
+        self.assertIn("capped_to_anchor", row["evidence"][0])
+        wrong = {"buildings": [
+            {"name": "main", "footprint_width_m": 20.0,
+             "footprint_depth_m": 16.0}]}
+        miss = score_channel_probe(
+            PROBES["probe-building-footprint-explicit"],
+            _result(masterplan_composition=wrong))
+        self.assertEqual(
+            miss["verdict"],
+            "declared_but_criterion_not_met_named")
+        none_declared = {"buildings": [
+            {"name": "main", "footprint_width_m": None,
+             "footprint_depth_m": None}]}
+        omitted_miss = score_channel_probe(
+            PROBES["probe-building-footprint-explicit"],
+            _result(masterplan_composition=none_declared))
+        self.assertEqual(
+            omitted_miss["verdict"],
+            "omitted_despite_explicit_brief_named_miss")
+        accepted = score_channel_probe(
+            PROBES["probe-building-footprint-omitted"],
+            _result(masterplan_composition=none_declared))
+        self.assertEqual(
+            accepted["verdict"],
+            "omission_accepted_named_not_a_decision")
+        spontaneous = score_channel_probe(
+            PROBES["probe-building-footprint-omitted"],
+            _result(masterplan_composition=comp))
+        self.assertEqual(spontaneous["credit_basis"],
+                         "model_spontaneous")
+        absent = score_channel_probe(
+            PROBES["probe-building-footprint-explicit"],
+            _result(source="rule_planner"))
+        self.assertEqual(
+            absent["verdict"],
+            "not_scoreable_record_absent_named")
+
+
 if __name__ == "__main__":
     unittest.main()

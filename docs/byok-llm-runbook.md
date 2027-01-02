@@ -13,9 +13,13 @@ python -m parti --byok-eval-plan --byok-max-calls 115
 # 扩展集 intent-set-v2-extended（16 例、2 总图、最坏 230 次，
 # 增量 142；默认 fixed=v1 8 例保留档可比）：
 python -m parti --byok-eval-plan --byok-eval-set extended --byok-max-calls 230
-# 探针集 channel-probe-set-v1-inc224-232（18 例、每例一轮、
-# 最坏 120 次，增量 236；判据 233 预写，正式真跑 2027-01-01 已跑 66/120、校园子集 2027-01-02 补跑 20/36，增量 249）：
-python -m parti --byok-eval-plan --byok-eval-set channel-probe --byok-max-calls 120
+# 探针集 channel-probe-set-v2-inc224-252（20 例、每例一轮、
+# 最坏 138 次；v1 九通道判据 233 预写、正式真跑 2027-01-01 已跑 66/120、校园子集 2027-01-02 补跑 20/36，增量 249；
+# 增量 253 加 building_footprint 配对判据预写、尚未真跑，只跑该配对用子集封顶 18）：
+python -m parti --byok-eval-plan --byok-eval-set channel-probe --byok-max-calls 138
+python -m parti --byok-eval-plan --byok-eval-set channel-probe \
+  --byok-case-ids probe-building-footprint-explicit,probe-building-footprint-omitted \
+  --byok-max-calls 18
 
 # 2) 真跑（key 只经环境变量，绝不入仓、不入日志、不写进命令历史文件）
 export PARTI_LLM_BASE_URL=...   # 例 https://api.example.com/v1
