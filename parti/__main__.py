@@ -214,7 +214,7 @@ def main(argv=None) -> None:
                              "worst case 138 calls; criteria "
                              "predeclared in increments 233/253, "
                              "v1 nine channels ran in 249, "
-                             "footprint pair not yet run)")
+                             "footprint pair ran 2027-01-02, 10/18 calls)")
     parser.add_argument("--byok-max-calls", type=int, default=None,
                         metavar="N",
                         help="declared call cap for --byok-eval-plan/"

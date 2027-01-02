@@ -18,7 +18,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 class ReadmeStatusTests(unittest.TestCase):
     def test_status_date_and_increment_are_current(self):
-        self.assertIn("当前状态（2027-01-02，增量 253）", README)  # inc.253
+        self.assertIn("当前状态（2027-01-02，增量 254）", README)  # inc.254
         self.assertNotIn("当前状态（2026-12-26）", README)
 
     def test_stale_claims_removed(self):
@@ -52,6 +52,19 @@ class ReadmeStatusTests(unittest.TestCase):
             encoding="utf-8")
         self.assertNotIn("判据 233 预写、真跑未跑", runbook)
         self.assertIn("校园子集 2027-01-02 补跑 20/36", runbook)
+
+    def test_footprint_pair_run_recorded_not_pending(self):
+        # Increment 254: footprint pair ran 10/18 (explicit
+        # brief_required, omitted model_spontaneous; 3/4 buildings
+        # capped to anchor named in both cases); docs must not drift
+        # back to "footprint pair not yet run".
+        self.assertIn("footprint 探针判据预写并真跑 10/18", README)
+        self.assertIn("超锚区钳制具名", README)
+        runbook = (ROOT / "docs" / "byok-llm-runbook.md").read_text(
+            encoding="utf-8")
+        self.assertNotIn("building_footprint 配对判据预写、尚未真跑",
+                         runbook)
+        self.assertIn("254 配对真跑 10/18", runbook)
 
     def test_verified_milestones_named(self):
         for claim in (

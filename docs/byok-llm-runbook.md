@@ -15,7 +15,7 @@ python -m parti --byok-eval-plan --byok-max-calls 115
 python -m parti --byok-eval-plan --byok-eval-set extended --byok-max-calls 230
 # 探针集 channel-probe-set-v2-inc224-252（20 例、每例一轮、
 # 最坏 138 次；v1 九通道判据 233 预写、正式真跑 2027-01-01 已跑 66/120、校园子集 2027-01-02 补跑 20/36，增量 249；
-# 增量 253 加 building_footprint 配对判据预写、尚未真跑，只跑该配对用子集封顶 18）：
+# 增量 253 加 building_footprint 配对判据预写、254 配对真跑 10/18（明确 brief_required、省略自发声明），只跑该配对用子集封顶 18）：
 python -m parti --byok-eval-plan --byok-eval-set channel-probe --byok-max-calls 138
 python -m parti --byok-eval-plan --byok-eval-set channel-probe \
   --byok-case-ids probe-building-footprint-explicit,probe-building-footprint-omitted \

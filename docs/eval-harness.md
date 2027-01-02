@@ -533,5 +533,18 @@ footprint_width_m/depth_m 原值（记 brief_required）；放置
 not_scoreable。全集 20 例最坏 138 次（v1 为 120），只跑
 footprint 配对子集封顶 18、pairing_complete=false 具名不读作
 十通道全 verdict。边界：判据预写与假 provider 打分已验，
-footprint 配对尚未真跑；真跑按 Navi「抽空跑不用问」在封顶内
-执行、判据不放宽、跑完汇报提醒轮换。
+footprint 配对当时尚未真跑。
+
+增量 254：footprint 配对真跑完成（DeepSeek，基线增量 253、
+封顶 18、实际 10 调用，判据按 253 预写不放宽，留档
+byok-llm-run-2027-01-02-channel-probe-footprint-pair-deepseek.json
+仓外 goals hidden_files）。明确例 criterion_met_brief_required：
+主楼声明 24x16、两翼各 12x10 原值（另自发门房 8x4）；省略例
+declared_model_spontaneous：四栋全自发声明 footprint
+（30x12/10x22/10x22/12x6）。silent_fallback 与 not_consulted
+均空。放置面信号：两例各 3/4 栋 capped_to_anchor 钳制具名、
+仅门房 honored_as_declared——声明通道被模型使用，但 layout
+锚区上限钳掉多数声明尺寸；按预写判据钳制具名不判声明失败，
+锚区尺寸与声明 footprint 的关系是下一推理层信号。边界：单次
+真跑一对例，只记通道被用与回执一致性，不记设计质量，
+不读成模型可任意定尺寸。
