@@ -598,7 +598,18 @@ undeclared neighbours and depth from the rear garden, \
 hillside rows yield step and anchors widen toward the view \
 spine outside the protected corridor -- and only what the \
 site still cannot hold is capped to its anchor and named in \
-the receipt, so compose sizes the site can hold. Omit both fields only when the layout formula's slot \
+the receipt, so compose sizes the site can hold. In \
+courtyard_complex the three depth bands share the site depth: \
+hall depth + wing depth (which is the plaza depth) + \
+gatehouse depth + twice your declared spacing + 4m of edge \
+margins must fit the site depth for every declared depth to \
+be honoured, and the solver reserves the hall depth first \
+and a declared gatehouse depth next, so the wing/plaza \
+depth takes what remains (floor 6m) -- a gatehouse sized \
+generously is paid for by the wings, so when the brief \
+fixes the hall and wing depths, size the gatehouse to the \
+residual (an undeclared gatehouse still reserves a 4.5m \
+band). Omit both fields only when the layout formula's slot \
 genuinely fits -- omission is recorded as not declared and \
 the formula slot then applies without your say, so a \
 rationale that talks building sizes without declaring them \

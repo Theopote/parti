@@ -1330,6 +1330,60 @@ class DeclaredFootprintChannelTests(unittest.TestCase):
         self.assertGreaterEqual(plaza.w_m, 8.0)
         self.assertGreaterEqual(plaza.d_m, 6.0)
 
+    def test_courtyard_depth_budget_named_when_wings_yield(self):
+        # Increment 260: the increment-259 rerun declarations
+        # (hall 24x16, wings 12x10, spontaneous gatehouse 8x6)
+        # sum to 32m of depth bands against 30m available on
+        # the default 48x42m site; the gatehouse reserve is
+        # paid before the wing depth, so the wings cap to
+        # 12x8m -- and the reallocation receipt now names that
+        # arithmetic instead of leaving the cap unexplained.
+        comp = self._comp([
+            self._building("Hall", footprint_width_m=24,
+                           footprint_depth_m=16),
+            self._building("West", footprint_width_m=12,
+                           footprint_depth_m=10),
+            self._building("East", footprint_width_m=12,
+                           footprint_depth_m=10),
+            self._building("Gate", footprint_width_m=8,
+                           footprint_depth_m=6)],
+            layout="courtyard_complex")
+        spec, _degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        self.assertEqual(
+            [(b.w_m, b.d_m) for b in result.buildings],
+            [(24.0, 16.0), (12.0, 8.0), (12.0, 8.0),
+             (8.0, 6.0)])
+        self.assertTrue(any(
+            d.element_id
+            == "masterplan:courtyard_plaza_reallocation"
+            and "depth budget: hall depth 16.00m + wing depth "
+                "10.00m + gatehouse reserve 6.00m = 32.00m "
+                "against 30.00m available" in d.detail
+            and "gatehouse reserve is paid before the "
+                "wing/plaza depth" in d.detail
+            for d in result.degradations))
+
+    def test_courtyard_depth_budget_in_prompt(self):
+        # Increment 260: the composition prompt tells the
+        # model the courtyard depth budget and the reserve
+        # priority before it sizes a gatehouse, so a brief
+        # fixing hall/wing depths can be met by sizing the
+        # gatehouse to the residual (8x4m in the 255 case).
+        system = build_masterplan_messages(
+            "合院建筑群总图", 48.0, 42.0)[0]["content"]
+        self.assertIn(
+            "hall depth + wing depth (which is the plaza "
+            "depth) + gatehouse depth + twice your declared "
+            "spacing + 4m of edge margins must fit the site "
+            "depth", system)
+        self.assertIn(
+            "size the gatehouse to the residual", system)
+        self.assertIn(
+            "an undeclared gatehouse still reserves a 4.5m "
+            "band", system)
+
     def test_courtyard_formula_anchors_unchanged_without_excess(
             self):
         # Increment 255: declarations inside the formula

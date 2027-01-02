@@ -874,6 +874,27 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
             if _plaza_w_new < _min_plaza_w:
                 _plaza_w_new = _min_plaza_w
                 _wing_w = (_avail_w - _plaza_w_new) / 2.0
+            # Increment 260: name the depth-budget arithmetic
+            # when the wing/plaza band is the one that yields.
+            # The increment-259 rerun declared hall 16m + wing
+            # 10m + a spontaneous gatehouse 6m = 32m against
+            # 30m available on the default site, and the wings
+            # capped to 8m; the receipt named the cap but not
+            # that the gatehouse reserve is paid before the
+            # wing depth, so the shortfall read as arbitrary.
+            _budget_note = ""
+            if _plaza_d_new < _wing_depth_need - 0.01:
+                _budget_note = (
+                    f"; depth budget: hall depth "
+                    f"{_north_d:.2f}m + wing depth "
+                    f"{_wing_depth_need:.2f}m + gatehouse "
+                    f"reserve {_min_gate_d:.2f}m = "
+                    f"{_north_d + _wing_depth_need + _min_gate_d:.2f}m "
+                    f"against {_avail_d:.2f}m available "
+                    f"(site depth less 4m margins and twice "
+                    f"the spacing), and the gatehouse reserve "
+                    f"is paid before the wing/plaza depth, so "
+                    f"the wings take the remainder")
             degs.append(Degradation(
                 "capability_gap",
                 "masterplan:courtyard_plaza_reallocation",
@@ -884,7 +905,7 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
                 f"declared sizes fit their anchors (plaza "
                 f"floors {_min_plaza_w:.0f}x{_min_plaza_d:.0f}m; "
                 f"anything still oversize is capped and named "
-                f"per building)"))
+                f"per building){_budget_note}"))
             plaza_w = round(_plaza_w_new, 3)
             plaza_d = round(_plaza_d_new, 3)
             px = round(2.0 + gap + _wing_w, 3)
