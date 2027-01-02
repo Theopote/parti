@@ -47,7 +47,7 @@ class FootprintReallocationProbeTests(unittest.TestCase):
         self.assertEqual(
             receipt["worst_case_calls_one_round_per_case"],
             27)
-        self.assertFalse(
+        self.assertTrue(
             receipt["wired_into_byok_run_selection"])
         for probe in FOOTPRINT_REALLOCATION_PROBE_SET:
             self.assertIn(probe.brief_marker,

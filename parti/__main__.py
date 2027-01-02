@@ -200,7 +200,8 @@ def main(argv=None) -> None:
                              "blocked by name otherwise, no case run")
     parser.add_argument("--byok-eval-set", default="fixed",
                         choices=["fixed", "extended",
-                                 "channel-probe"],
+                                 "channel-probe",
+                                 "footprint-reallocation"],
                         help="eval set for --byok-eval-plan/"
                              "--byok-eval-run: fixed = intent-set-v1 "
                              "(8 cases, worst case 115 calls, the "
@@ -214,7 +215,14 @@ def main(argv=None) -> None:
                              "worst case 138 calls; criteria "
                              "predeclared in increments 233/253, "
                              "v1 nine channels ran in 249, "
-                             "footprint pair ran 2027-01-02, 10/18 calls)")
+                             "footprint pair ran 2027-01-02, 10/18 "
+                             "calls); footprint-reallocation = "
+                             "footprint-reallocation-probe-set-v1-"
+                             "inc257 (3 cases, one explicit case "
+                             "per layout, one design round each, "
+                             "worst case 27 calls; criteria "
+                             "predeclared in increment 257, wired "
+                             "in increment 258)")
     parser.add_argument("--byok-max-calls", type=int, default=None,
                         metavar="N",
                         help="declared call cap for --byok-eval-plan/"
@@ -365,15 +373,16 @@ def main(argv=None) -> None:
         from .byok_eval import (build_blocked_byok_archive,
                                 build_byok_archive, byok_readiness,
                                 plan_byok_eval, select_byok_cases)
-        from .eval_harness import (CHANNEL_PROBE_SET,
-                                   CHANNEL_PROBE_SET_VERSION,
-                                   EVAL_SET_VERSION,
-                                   EXTENDED_EVAL_SET_VERSION,
-                                   EXTENDED_INTENT_SET_V2,
-                                   FIXED_INTENT_SET,
-                                   channel_probe_coverage,
-                                   intent_set_coverage,
-                                   run_channel_probe_eval, run_eval)
+        from .eval_harness import (
+            CHANNEL_PROBE_SET, CHANNEL_PROBE_SET_VERSION,
+            EVAL_SET_VERSION, EXTENDED_EVAL_SET_VERSION,
+            EXTENDED_INTENT_SET_V2, FIXED_INTENT_SET,
+            FOOTPRINT_REALLOCATION_PROBE_SET,
+            FOOTPRINT_REALLOCATION_SET_VERSION,
+            channel_probe_coverage,
+            footprint_reallocation_coverage,
+            intent_set_coverage, run_channel_probe_eval,
+            run_eval, run_footprint_reallocation_eval)
         readiness = byok_readiness()
         requested = (None if args.byok_case_ids is None else
                      args.byok_case_ids.split(","))
@@ -387,10 +396,21 @@ def main(argv=None) -> None:
             # one design round per case (worst 138 whole-set);
             # it must never ride the five-round intent harness.
             probe_mode = args.byok_eval_set == "channel-probe"
+            footprint_mode = (
+                args.byok_eval_set == "footprint-reallocation")
+            # Increment 258: both probe sets run one design
+            # round per case; neither rides the five-round
+            # intent harness.
+            one_round_mode = probe_mode or footprint_mode
             if probe_mode:
                 case_set = [p.case for p in CHANNEL_PROBE_SET]
                 set_version = CHANNEL_PROBE_SET_VERSION
                 set_label = "channel_probe_set_v2"
+            elif footprint_mode:
+                case_set = [p.case for p in
+                            FOOTPRINT_REALLOCATION_PROBE_SET]
+                set_version = FOOTPRINT_REALLOCATION_SET_VERSION
+                set_label = "footprint_reallocation_probe_set_v1"
             elif args.byok_eval_set == "extended":
                 case_set = EXTENDED_INTENT_SET_V2
                 set_version = EXTENDED_EVAL_SET_VERSION
@@ -404,6 +424,8 @@ def main(argv=None) -> None:
             selection = dict(
                 selection, case_set=args.byok_eval_set,
                 eval_set_version=set_version)
+            selected_probes = None
+            selected_footprint_probes = None
             if probe_mode:
                 wanted = set(selection["selected_case_ids"])
                 selected_probes = [
@@ -419,8 +441,22 @@ def main(argv=None) -> None:
                         "; subset of the probe set: pairing "
                         "incomplete, results do not read as the "
                         "full nine-channel verdict")
+            elif footprint_mode:
+                wanted = set(selection["selected_case_ids"])
+                selected_footprint_probes = [
+                    p for p in FOOTPRINT_REALLOCATION_PROBE_SET
+                    if p.case.case_id in wanted]
+                selection["footprint_reallocation_coverage"] = (
+                    footprint_reallocation_coverage())
+                selection["layouts_complete"] = (
+                    len(selected_footprint_probes)
+                    == len(FOOTPRINT_REALLOCATION_PROBE_SET))
+                if not selection["layouts_complete"]:
+                    selection["note"] += (
+                        "; subset of the footprint reallocation "
+                        "set: layouts incomplete, results do not "
+                        "read as the three-layout verdict")
             else:
-                selected_probes = None
                 selection["intent_set_coverage"] = (
                     intent_set_coverage(case_set, set_version))
             plan = plan_byok_eval(
@@ -435,7 +471,7 @@ def main(argv=None) -> None:
                 masterplan_case_count=sum(
                     1 for c in selected
                     if c.expected_masterplan is True),
-                design_rounds_per_case=1 if probe_mode else 5)
+                design_rounds_per_case=1 if one_round_mode else 5)
         except ValueError as exc:
             print(json.dumps(
                 {"status": "blocked", "readiness": readiness,
@@ -470,6 +506,9 @@ def main(argv=None) -> None:
                 run_channel_probe_eval(
                     "llm", probes=selected_probes)
                 if probe_mode else
+                run_footprint_reallocation_eval(
+                    "llm", probes=selected_footprint_probes)
+                if footprint_mode else
                 run_eval("llm", cases=selected,
                          set_version=set_version),
                 readiness, plan, selection=selection)

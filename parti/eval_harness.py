@@ -726,8 +726,8 @@ def channel_probe_coverage(cases=CHANNEL_PROBE_SET) -> dict:
 # honoured on the default 48x42m site, so a cap now means
 # the declaration set as a whole did not fit, named per
 # building. Worst case 3 masterplan cases x 9 = 27 calls,
-# one round per case. Not yet wired into BYOK run
-# selection; that wiring plus the run are the next step.
+# one round per case. Wired into BYOK run selection in
+# increment 258 (--byok-eval-set footprint-reallocation).
 FOOTPRINT_REALLOCATION_SET_VERSION = (
     "footprint-reallocation-probe-set-v1-inc257")
 
@@ -828,7 +828,7 @@ def footprint_reallocation_coverage(
         "case_count": len(cases),
         "layouts": layouts,
         "worst_case_calls_one_round_per_case": 9 * len(cases),
-        "wired_into_byok_run_selection": False,
+        "wired_into_byok_run_selection": True,
         "note": ("new criteria for the post-255/256 rerun; "
                  "the increment 253 pair criterion is "
                  "unchanged and its 254 result is not "
@@ -1415,6 +1415,157 @@ def run_channel_probe_eval(mode: str = "llm", probes=None) -> dict:
         "cases": cases,
         "summary_by_dimension": {
             "channel_probe": summarize_channel_probe_scores(rows),
+        },
+    }
+
+
+def run_footprint_reallocation_eval(mode: str = "llm",
+                                    probes=None) -> dict:
+    """Run the footprint reallocation rerun set (increment 258).
+
+    Wires the increment 257 predeclared criteria into BYOK run
+    selection: one design round per case, fresh session, worst
+    case 9 calls per masterplan case (27 for the whole set).
+    A subset is named layouts_complete False and never reads
+    as the three-layout verdict. In llm mode without
+    PARTI_LLM_* the run is blocked by name and no case runs;
+    an errored or fallback case is named in its row
+    (not_scoreable / silent_fallback_detected), never dropped
+    or read as a cap-rate result.
+    """
+    if mode not in ("rule", "llm"):
+        raise ValueError(f"unknown eval mode {mode!r}; "
+                         "choose 'rule' (offline baseline) or 'llm'")
+    selected = list(FOOTPRINT_REALLOCATION_PROBE_SET
+                    if probes is None else probes)
+    if not selected:
+        raise ValueError("footprint reallocation probe set is "
+                         "empty; nothing to score")
+    ids = [p.case.case_id for p in selected]
+    if len(set(ids)) != len(ids):
+        raise ValueError(
+            f"duplicate footprint reallocation case ids: {ids}")
+    layouts = [p.layout for p in selected]
+    if len(set(layouts)) != len(layouts):
+        raise ValueError(
+            "footprint reallocation probe set must carry at "
+            f"most one case per layout, got {layouts}")
+    layouts_complete = (
+        set(ids) == {p.case.case_id
+                     for p in FOOTPRINT_REALLOCATION_PROBE_SET})
+    worst_case_calls = 9 * len(selected)
+    provenance = {
+        "eval_set_version": FOOTPRINT_REALLOCATION_SET_VERSION,
+        "mode": mode,
+        "planner_label": ("BYOK LLM planner (PARTI_LLM_*)"
+                          if mode == "llm" else
+                          "deterministic rule planner -- offline "
+                          "baseline, NOT an LLM result"),
+        "llm_configured": llm_configured(),
+        "fresh_session_per_case": True,
+        "design_rounds_per_case": 1,
+        "case_count": len(selected),
+        "layouts": layouts,
+        "layouts_complete": layouts_complete,
+        "worst_case_calls": worst_case_calls,
+        "scoring": ("increment 257 predeclared criteria graded "
+                    "by score_footprint_reallocation_probe from "
+                    "the decision record only; cap rate per "
+                    "layout, brief_required credit only, no "
+                    "merged design-quality score; the increment "
+                    "253 pair criterion is unchanged and its "
+                    "254 result is not regraded"),
+        "boundary": ("one explicit case per layout measures "
+                     "whether declared footprints are honored "
+                     "after anchor reallocation; only courtyard "
+                     "has a measured pre-reallocation baseline, "
+                     "street/hillside baselines are formula "
+                     "audits; not design quality"),
+    }
+    if mode == "llm" and not llm_configured():
+        return {
+            "status": "blocked",
+            "blocked_reason": ("llm mode requires "
+                               "PARTI_LLM_BASE_URL / "
+                               "PARTI_LLM_API_KEY / "
+                               "PARTI_LLM_MODEL (Navi BYOK key); "
+                               "no probe case was run and the "
+                               "rule planner was not scored under "
+                               "an LLM label"),
+            "provenance": provenance,
+            "cases": [],
+        }
+    cases = []
+    for probe in selected:
+        case = probe.case
+        try:
+            session = ArchitectSession(
+                f"eval-footprint-reallocation-{case.case_id}")
+            result = session.design(DesignBrief(
+                prompt=case.prompt, use_llm=(mode == "llm"),
+                **case.brief_kwargs))
+        except Exception as exc:  # one case must not sink the run
+            cases.append({
+                "case_id": case.case_id, "prompt": case.prompt,
+                "layout": probe.layout,
+                "status": "error",
+                "error": f"{type(exc).__name__}: {exc}",
+                "footprint_reallocation": {
+                    "case_id": case.case_id,
+                    "layout": probe.layout,
+                    "criterion": probe.criterion,
+                    "baseline": probe.baseline,
+                    "credit_basis": "brief_required",
+                    "verdict": "not_scoreable",
+                    "declared_count": None,
+                    "honored_count": None,
+                    "capped_count": None,
+                    "cap_rate": None,
+                    "evidence": [
+                        "design round raised before a decision "
+                        "record existed; named error, not a "
+                        "cap-rate result"],
+                },
+            })
+            continue
+        d = result.decision
+        cases.append({
+            "case_id": case.case_id, "prompt": case.prompt,
+            "layout": probe.layout,
+            "status": "ok",
+            "footprint_reallocation":
+                score_footprint_reallocation_probe(probe, result),
+            "dimensions": {
+                "honesty": {
+                    "expected_source": (
+                        "llm_planner" if mode == "llm"
+                        else "rule_planner"),
+                    "actual_source": d.source,
+                    "source_matched": d.source == (
+                        "llm_planner" if mode == "llm"
+                        else "rule_planner"),
+                    "silent_fallback_detected": (
+                        mode == "llm"
+                        and d.source != "llm_planner"),
+                    "not_consulted_by_design": False,
+                    "fallback_reasons": [
+                        deg.detail for deg in result.degradations
+                        if "fell back" in deg.detail],
+                    "llm_call_ledger": [
+                        _round_call_ledger(
+                            "footprint_reallocation", result,
+                            mode)],
+                },
+            },
+        })
+    rows = [c["footprint_reallocation"] for c in cases]
+    return {
+        "status": "ok",
+        "provenance": provenance,
+        "cases": cases,
+        "summary_by_dimension": {
+            "footprint_reallocation":
+                summarize_footprint_reallocation_scores(rows),
         },
     }
 
