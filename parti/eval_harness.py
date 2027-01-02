@@ -903,6 +903,20 @@ def score_footprint_reallocation_probe(probe, result) -> dict:
     # each declared building's name, declared vs actual
     # size and verdict are recorded verbatim from the
     # receipt (no new judgement).
+    # Increment 264: record the spacing the budget actually
+    # ran with. The inc264 rerun repeated inc263 exactly
+    # (courtyard wings 12x10 capped to 12x9.5) while inc262
+    # honored identical declared sizes; the depth budget
+    # 16+10+4.5+2*spacing+4 fits the 42m site only when
+    # spacing <= 3.75m, so the 262 run must have declared a
+    # smaller spacing and 263/264 ran the 4.0m solver
+    # default -- but no archive recorded spacing, so that
+    # attribution was inference, not evidence. Declared and
+    # effective spacing now ride in the score row.
+    declared_spacing = comp.get("min_building_spacing_m")
+    effective_spacing = (declared_spacing
+                         if declared_spacing is not None
+                         else 4.0)
     buildings = [{
         "name": r.get("name"),
         "declared_width_m": r.get("declared_width_m"),
@@ -920,7 +934,10 @@ def score_footprint_reallocation_probe(probe, result) -> dict:
             f"{b['name']} {b['declared_width_m']}x"
             f"{b['declared_depth_m']} -> "
             f"{b['actual_width_m']}x{b['actual_depth_m']} "
-            f"[{b['verdict']}]" for b in buildings)]
+            f"[{b['verdict']}]" for b in buildings)
+        + f"; spacing declared={declared_spacing} "
+          f"effective={effective_spacing}m "
+          f"({'declared' if declared_spacing is not None else 'solver default, omission recorded'})"]
     if layout_ok and required_present and declared \
             and capped == 0 and not_placed == 0:
         verdict = "criterion_met_brief_required"
@@ -939,6 +956,8 @@ def score_footprint_reallocation_probe(probe, result) -> dict:
             "not_placed_count": not_placed,
             "cap_rate": cap_rate,
             "buildings": buildings,
+            "declared_spacing_m": declared_spacing,
+            "effective_spacing_m": effective_spacing,
             "evidence": evidence}
 
 

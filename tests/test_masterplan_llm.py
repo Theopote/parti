@@ -1380,9 +1380,12 @@ class DeclaredFootprintChannelTests(unittest.TestCase):
             "合院建筑群总图", 48.0, 42.0)[0]["content"]
         self.assertIn(
             "hall depth + wing depth (which is the plaza "
-            "depth) + gatehouse depth + twice your declared "
-            "spacing + 4m of edge margins must fit the site "
-            "depth", system)
+            "depth) + gatehouse depth + twice the spacing "
+            "(your declared min_building_spacing_m, or the "
+            "4.0m solver default each way when you omit it "
+            "-- omission does not make spacing free) + 4m "
+            "of edge margins must fit the site depth",
+            system)
         self.assertIn(
             "size the gatehouse to the residual", system)
         self.assertIn(

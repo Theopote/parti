@@ -22,11 +22,12 @@ from parti.eval_harness import (
 )
 
 
-def _result(layout, rows, source="llm_planner"):
+def _result(layout, rows, source="llm_planner", spacing=None):
     decision = types.SimpleNamespace(
         source=source,
-        masterplan_composition={"layout": layout,
-                                "buildings": []},
+        masterplan_composition={
+            "layout": layout, "buildings": [],
+            "min_building_spacing_m": spacing},
         masterplan_declared_vs_actual={"footprints": rows})
     return types.SimpleNamespace(decision=decision)
 
@@ -111,6 +112,29 @@ class FootprintReallocationProbeTests(unittest.TestCase):
                 "capped_to_anchor_named_in_degradations"})
         self.assertIn("Wing 12x10 -> 9.5x10",
                       row["evidence"][0])
+
+    def test_score_records_declared_and_effective_spacing(self):
+        # Increment 264: identical declared sizes honored in
+        # inc262 but capped in inc263/264; the depth budget
+        # only fits when spacing <= 3.75m, so the archive
+        # must record declared vs effective spacing instead
+        # of leaving the variance to inference.
+        probe = FOOTPRINT_REALLOCATION_PROBE_SET[0]
+        rows = [_row("Main", 24, 16, "honored_as_declared"),
+                _row("Wing", 12, 10,
+                     "capped_to_anchor_named_in_degradations",
+                     ad=9.5)]
+        omitted = score_footprint_reallocation_probe(
+            probe, _result("courtyard_complex", rows))
+        self.assertIsNone(omitted["declared_spacing_m"])
+        self.assertEqual(omitted["effective_spacing_m"], 4.0)
+        self.assertIn("solver default, omission recorded",
+                      omitted["evidence"][0])
+        declared = score_footprint_reallocation_probe(
+            probe, _result("courtyard_complex", rows,
+                           spacing=3.0))
+        self.assertEqual(declared["declared_spacing_m"], 3.0)
+        self.assertEqual(declared["effective_spacing_m"], 3.0)
 
     def test_hillside_requires_two_of_size(self):
         probe = FOOTPRINT_REALLOCATION_PROBE_SET[2]

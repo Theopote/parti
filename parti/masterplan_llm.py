@@ -609,8 +609,10 @@ site still cannot hold is capped to its anchor and named in \
 the receipt, so compose sizes the site can hold. In \
 courtyard_complex the three depth bands share the site depth: \
 hall depth + wing depth (which is the plaza depth) + \
-gatehouse depth + twice your declared spacing + 4m of edge \
-margins must fit the site depth for every declared depth to \
+gatehouse depth + twice the spacing (your declared \
+min_building_spacing_m, or the 4.0m solver default each way \
+when you omit it -- omission does not make spacing free) + \
+4m of edge margins must fit the site depth for every declared depth to \
 be honoured, and the solver reserves the hall depth first \
 and a declared gatehouse depth next, so the wing/plaza \
 depth takes what remains (floor 6m) -- a gatehouse sized \
