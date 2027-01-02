@@ -567,9 +567,17 @@ Layouts (building order is placement order):
 - single_plot (exactly 1): one building + front garden.
 - courtyard_complex (2-4): central plaza framed by buildings in \
 order north main hall, west wing, east wing, south gatehouse; \
-with fewer than 4 the later anchors stay empty.
+with fewer than 4 the later anchors stay empty. Choose it when \
+the brief frames buildings around a plaza or courtyard \
+(合院/院落/广场), not merely because it names a principal \
+building (主楼): every layout below can carry one.
 - street_block (1-8): street promenade on the south edge, \
-buildings west to east behind it, shared rear garden.
+buildings west to east behind it, shared rear garden. A \
+street brief (街区/商业街/沿街) belongs here even when it \
+names a principal building (主楼): the principal sits in the \
+frontage row like any street building, made principal by its \
+declared footprint and floors, not by moving it to a courtyard \
+north anchor.
 - hillside_cluster (1-8): contour terraces filled bottom row to \
 top row, two per row; the top row reads as principal.
 
@@ -751,7 +759,8 @@ def build_masterplan_messages(description: str, site_width_m: float,
                               site_depth_m: float,
                               style_context: Optional[str] = None,
                               site_strategy_context: Optional[str] = None,
-                              iteration_context: Optional[str] = None
+                              iteration_context: Optional[str] = None,
+                              layout_prior: Optional[str] = None
                               ) -> list:
     """Messages for one masterplan translation (increment 136 adds
     the site-strategy and iteration briefs the single-building
@@ -762,6 +771,12 @@ def build_masterplan_messages(description: str, site_width_m: float,
     _checked_context("style_context", style_context)
     _checked_context("site_strategy_context", site_strategy_context)
     _checked_context("iteration_context", iteration_context)
+    if layout_prior is not None and layout_prior not in \
+            LAYOUT_BUILDING_BOUNDS:
+        raise ValueError(
+            f"layout_prior must be one of "
+            f"{sorted(LAYOUT_BUILDING_BOUNDS)} or None, got "
+            f"{layout_prior!r}")
     system = (MASTERPLAN_SYSTEM_PROMPT
               .replace("__TYPOLOGIES__", typology_catalogue()[0])
               .replace("__STYLES__", masterplan_style_catalogue()[0]))
@@ -798,6 +813,26 @@ def build_masterplan_messages(description: str, site_width_m: float,
     user = (f"Site: {site_width_m:g}m wide (west-east) x "
             f"{site_depth_m:g}m deep (south-north), street edge "
             f"south.\nBrief: {description}")
+    if layout_prior is not None:
+        # Increment 261: the rule-resolved layout prior reaches
+        # the composition call as a check, the same contract
+        # single-building style/typology priors have carried
+        # since increment 169. Before this the prior was only
+        # named after the fact when the composition disagreed,
+        # so a brief whose layout keyword and principal-building
+        # wording pulled opposite ways (街区 + 主楼, footprint
+        # rerun 259: courtyard chosen in both runs) gave the
+        # model no signal which cue the brief led with.
+        user += (
+            f"\nLayout keyword prior (check only, resolved "
+            f"from the brief's layout words before this call): "
+            f"{layout_prior}. Follow it unless the brief's "
+            f"spatial idea clearly is another layout; if you "
+            f"choose another layout, name the disagreement and "
+            f"its reason in your rationale -- never silently "
+            f"override the brief's layout words, and never let "
+            f"a principal building (主楼) alone pull a street "
+            f"or hillside brief into courtyard_complex.")
     return [{"role": "system", "content": system},
             {"role": "user", "content": user}]
 
@@ -808,7 +843,8 @@ def translate_masterplan_description(
         transport: Optional[Transport] = None,
         style_context: Optional[str] = None,
         site_strategy_context: Optional[str] = None,
-        iteration_context: Optional[str] = None
+        iteration_context: Optional[str] = None,
+        layout_prior: Optional[str] = None
         ) -> MasterplanComposition:
     """Translate a brief into a MasterplanComposition via BYOK LLM.
 
@@ -825,7 +861,8 @@ def translate_masterplan_description(
                    description, site_width_m, site_depth_m,
                    style_context=style_context,
                    site_strategy_context=site_strategy_context,
-                   iteration_context=iteration_context),
+                   iteration_context=iteration_context,
+                   layout_prior=layout_prior),
                "temperature": 0,
                # Increment 234: explicit output cap, same contract
                # as the single-building path (see LlmConfig).

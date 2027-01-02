@@ -629,6 +629,15 @@ def plan_from_brief(
             "typology": typology,
             "typology_source": ("lock" if "typology" in _locked
                                 else _prior_sources.get("typology")),
+            # Increment 261: the layout prior joins the record
+            # so the composition call's check-only prior (and a
+            # disagreement with it) is auditable, not only
+            # named after the fact. None off-masterplan: no
+            # layout was resolved for a single building.
+            "masterplan_layout": mp_layout if is_mp else None,
+            "masterplan_layout_source": (
+                _prior_sources.get("masterplan_layout")
+                if is_mp else None),
         },
         "explicit_preferred": {
             "style_id": (brief.preferred_style
@@ -2450,7 +2459,8 @@ class ArchitectSession(DesignStagesMixin):
                     decision.site_depth_m,
                     style_context=style_context,
                     site_strategy_context=site_strategy_context,
-                    iteration_context=iteration_context)
+                    iteration_context=iteration_context,
+                    layout_prior=decision.masterplan_layout)
             except (LlmConfigError, LlmTransportError,
                     ProgramParseError) as exc:
                 _llm_attempt_failed = True

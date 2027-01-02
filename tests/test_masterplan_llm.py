@@ -282,7 +282,8 @@ class ContextSupplyTests(unittest.TestCase):
 
         def fake(prompt, w, d, style_context=None,
                  site_strategy_context=None,
-                 iteration_context=None):
+                 iteration_context=None, layout_prior=None):
+            captured["layout_prior"] = layout_prior
             captured["site"] = site_strategy_context
             captured["iter"] = iteration_context
             return comp
@@ -296,6 +297,10 @@ class ContextSupplyTests(unittest.TestCase):
                 site_context=self._ctx(), site_neighbors=[tower],
                 entrance_edge="south", view_compass="S"))
         self.assertIn("borrow_view_s_blocked", captured["site"])
+        # Increment 261: rule-resolved layout prior supplied
+        # to the composition call as a check.
+        self.assertEqual(captured["layout_prior"],
+                         "courtyard_complex")
         self.assertIsNotNone(r.decision.site_strategy_prompt)
         disp = r.decision.site_strategy_disposition
         self.assertEqual(
@@ -309,7 +314,7 @@ class ContextSupplyTests(unittest.TestCase):
 
         def fake(prompt, w, d, style_context=None,
                  site_strategy_context=None,
-                 iteration_context=None):
+                 iteration_context=None, layout_prior=None):
             captured.append(iteration_context)
             return comp
 
@@ -1984,6 +1989,52 @@ class DeclaredVsActualTests(unittest.TestCase):
                         site_width_m=48.0, site_depth_m=42.0))
         self.assertIsNone(
             r2.decision.masterplan_declared_vs_actual)
+
+
+class LayoutPriorPromptTests(unittest.TestCase):
+    """Increment 261: street layout choice audit (259 rerun).
+
+    Both footprint-reallocation runs read "街区建筑群总图，
+    主楼占地14x24米" as courtyard_complex: the catalogue gave
+    the principal building (主楼) a home only in the courtyard
+    north anchor, and the rule-resolved layout prior
+    (street_block, from 街区) never reached the composition
+    call -- it was only named after the fact on disagreement.
+    The prior now reaches the call as a check (the increment
+    169 single-building contract) and the catalogue states a
+    principal building does not by itself make a courtyard.
+    The probe brief is unchanged: it is realistic user wording,
+    and rewriting it to pass would game the criterion.
+    """
+
+    def test_prior_reaches_user_message_as_check(self):
+        msgs = build_masterplan_messages(
+            "街区建筑群总图，主楼占地14x24米", 48.0, 42.0,
+            layout_prior="street_block")
+        user = msgs[1]["content"]
+        self.assertIn("Layout keyword prior (check only", user)
+        self.assertIn("street_block", user)
+        self.assertIn("name the disagreement", user)
+        self.assertIn("主楼", user)
+
+    def test_no_prior_no_prior_line(self):
+        msgs = build_masterplan_messages("校园", 80.0, 60.0)
+        self.assertNotIn("Layout keyword prior",
+                         msgs[1]["content"])
+
+    def test_unknown_prior_refused_by_name(self):
+        with self.assertRaises(ValueError) as ctx:
+            build_masterplan_messages(
+                "校园", 80.0, 60.0, layout_prior="plaza")
+        self.assertIn("layout_prior", str(ctx.exception))
+
+    def test_catalogue_principal_building_not_courtyard(self):
+        system = build_masterplan_messages(
+            "校园", 80.0, 60.0)[0]["content"]
+        self.assertIn("not merely because it names a principal",
+                      system)
+        self.assertIn("街区/商业街/沿街", system)
+        self.assertIn("frontage row", system)
 
 
 if __name__ == "__main__":
