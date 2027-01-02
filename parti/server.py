@@ -83,12 +83,63 @@ _MAX_BODY_BYTES = 16 * 1024 * 1024
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
-def _host_header_hostname(host: str) -> str:
-    host = (host or "").strip().lower()
-    if host.startswith("["):
-        end = host.find("]")
-        return host[1:end] if end > 0 else host
-    return host.rsplit(":", 1)[0] if ":" in host else host
+def _loopback_authority_ok(authority: str) -> bool:
+    """Exact loopback authority: one of _LOOPBACK_HOSTS (IPv6 in
+    brackets) with an optional numeric port 1-65535, nothing else.
+
+    Increment 250 (Host-whitelist confirmation, the 181/182
+    residual): the previous parser took the text before the last
+    colon / inside the first brackets, so malformed authorities
+    passed as loopback -- "[::1]evil", "[::1] :18765",
+    "localhost:abc", "localhost:", "localhost:99999" and the
+    unbracketed "::1:18765" all passed. A browser sets Host from
+    the URL authority and would not send those, but the guard is
+    the named boundary and must not certify a malformed authority
+    as loopback. Deliberately still rejected (named, not silent):
+    "localhost." (trailing-dot FQDN), "127.1" and hex/octal IPv4
+    spellings, "sub.localhost" -- only the three exact names the
+    UE plugin and CLI actually send are loopback here.
+    """
+    if not authority or any(
+            c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F
+            for c in authority):
+        return False
+    authority = authority.lower()
+    if authority.startswith("["):
+        end = authority.find("]")
+        if end < 0:
+            return False
+        host, rest = authority[1:end], authority[end + 1:]
+        if rest and not rest.startswith(":"):
+            return False
+        port = rest[1:] if rest else None
+    else:
+        if authority.count(":") > 1:
+            return False
+        host, sep, port = authority.partition(":")
+        if not sep:
+            port = None
+    if host not in _LOOPBACK_HOSTS:
+        return False
+    if port is None:
+        return True
+    return port.isdigit() and 1 <= int(port) <= 65535
+
+
+def _loopback_origin_ok(origin: str) -> bool:
+    """Serialized loopback origin: http(s)://<loopback authority>.
+
+    A real Origin header is exactly that -- no userinfo, path,
+    query or fragment. The previous urlparse check accepted
+    "http://localhost/path" and, because urlparse strips tabs,
+    "http://local\thost"; both are now rejected by construction
+    instead of by parser leniency.
+    """
+    origin = origin.strip(" \t")
+    scheme, sep, authority = origin.partition("://")
+    if not sep or scheme.lower() not in ("http", "https"):
+        return False
+    return _loopback_authority_ok(authority)
 
 
 def request_guard_rejection(method: str, headers) -> tuple | None:
@@ -97,18 +148,25 @@ def request_guard_rejection(method: str, headers) -> tuple | None:
     ``headers`` is any mapping with .get (email.message.Message
     in the handler, a plain dict in tests).
     """
+    # A duplicated guard header is ambiguous (the mapping .get
+    # returns the first), so it is rejected by name rather than
+    # judged on whichever copy happens to come first.
+    get_all = getattr(headers, "get_all", None)
+    if callable(get_all):
+        for name in ("Host", "Origin", "Content-Type"):
+            if len(get_all(name) or []) > 1:
+                return (403, f"rejected: duplicate {name} headers; "
+                             "the Parti backend only serves local "
+                             "clients sending one of each")
     host = headers.get("Host")
-    if not host or _host_header_hostname(host) not in _LOOPBACK_HOSTS:
+    if (not isinstance(host, str)
+            or not _loopback_authority_ok(host.strip(" \t"))):
         return (403, f"rejected: Host header {host!r} is not a "
                      "loopback host; the Parti backend only "
                      "serves local clients")
     origin = headers.get("Origin")
     if origin:
-        from urllib.parse import urlparse
-        parsed = urlparse(origin.strip())
-        if (parsed.scheme not in ("http", "https")
-                or (parsed.hostname or "").lower()
-                not in _LOOPBACK_HOSTS):
+        if not isinstance(origin, str) or not _loopback_origin_ok(origin):
             return (403, f"rejected: Origin {origin!r} is not a "
                          "loopback origin; cross-site requests "
                          "to the local backend are refused")
@@ -2511,6 +2569,18 @@ class PartiLocalServer:
     def __init__(self, host: str = "127.0.0.1", port: int = 18765,
                  backend: Optional[Backend] = None,
                  auth_token: Optional[str] = None):
+        # Increment 250: the class promises "127.0.0.1 only" but
+        # host was passed straight to the socket, so a caller
+        # could silently bind 0.0.0.0 and expose the backend to
+        # the LAN (where any client can send a loopback Host
+        # header by hand). Non-loopback binds are refused by
+        # name; there is no supported public-bind mode.
+        if not isinstance(host, str) or host.lower() not in (
+                "127.0.0.1", "localhost"):
+            raise ValueError(
+                f"PartiLocalServer host {host!r} is not a loopback "
+                "bind address; only '127.0.0.1' or 'localhost' "
+                "are supported (no public-bind mode)")
         self.host = host
         self.backend = backend or Backend()
         # Explicit token wins; otherwise the UE panel's

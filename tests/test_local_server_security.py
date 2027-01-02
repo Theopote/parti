@@ -269,3 +269,64 @@ class TestBackendToken(unittest.TestCase):
         create_args = launch.split(
             "FPlatformProcess::CreateProc(")[1].split(");")[0]
         self.assertNotIn("BackendToken", create_args)
+
+
+class TestHostWhitelistConfirmation(unittest.TestCase):
+    """Increment 250: Host-whitelist confirmation (181/182 residual).
+
+    The 181 parser took the text before the last colon / inside
+    the first brackets, so malformed authorities passed as
+    loopback; and PartiLocalServer(host=...) bound whatever it
+    was given despite the "127.0.0.1 only" promise.
+    """
+
+    def test_malformed_host_authorities_rejected(self):
+        for host in ("[::1]evil", "[::1] :18765", "[::1]:abc",
+                     "[::1]:", "localhost:abc", "localhost:",
+                     "localhost:0", "localhost:99999",
+                     "localhost:-1", "localhost:+80",
+                     "localhost: 18765", "::1:18765", "::1",
+                     "localhost.:18765", "127.1:18765",
+                     "0x7f000001:18765", "sub.localhost:18765",
+                     "localhost@evil.com"):
+            rejection = request_guard_rejection("GET", {"Host": host})
+            self.assertIsNotNone(rejection, host)
+            self.assertEqual(rejection[0], 403, host)
+            self.assertIn("Host", rejection[1], host)
+
+    def test_exact_loopback_authorities_pass(self):
+        for host in ("127.0.0.1", "127.0.0.1:18765", "localhost",
+                     "LOCALHOST:18765", "[::1]", "[::1]:18765"):
+            self.assertIsNone(
+                request_guard_rejection("GET", {"Host": host}), host)
+
+    def test_origin_must_be_serialized_loopback_origin(self):
+        for origin in ("http://localhost/path",
+                       "http://localhost?x", "http://localhost#x",
+                       "http://evil.com@localhost",
+                       "http://local\thost", "http://localhost.",
+                       "http://sub.localhost",
+                       "http://localhost:abc"):
+            rejection = request_guard_rejection("GET", {
+                "Host": "127.0.0.1", "Origin": origin})
+            self.assertIsNotNone(rejection, origin)
+            self.assertEqual(rejection[0], 403, origin)
+            self.assertIn("Origin", rejection[1], origin)
+        for origin in ("http://localhost:18765", "http://[::1]",
+                       "https://127.0.0.1:18765"):
+            self.assertIsNone(request_guard_rejection("GET", {
+                "Host": "127.0.0.1", "Origin": origin}), origin)
+
+    def test_duplicate_guard_headers_and_non_loopback_bind(self):
+        from email.message import Message
+        headers = Message()
+        headers["Host"] = "127.0.0.1"
+        headers["Host"] = "evil.example.com"
+        rejection = request_guard_rejection("GET", headers)
+        self.assertIsNotNone(rejection)
+        self.assertEqual(rejection[0], 403)
+        self.assertIn("duplicate Host", rejection[1])
+        for host in ("0.0.0.0", "192.168.1.5", "::1", ""):
+            with self.assertRaises(ValueError, msg=host) as ctx:
+                PartiLocalServer(host=host, port=0)
+            self.assertIn("loopback", str(ctx.exception), host)
