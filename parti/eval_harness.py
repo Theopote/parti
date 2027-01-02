@@ -709,6 +709,240 @@ def channel_probe_coverage(cases=CHANNEL_PROBE_SET) -> dict:
     }
 
 
+# Increment 257: footprint reallocation rerun criteria,
+# predeclared before the rerun spends any key. Increments
+# 255/256 let declared footprints reallocate the formula
+# anchors (courtyard plaza yields, street cells / hillside
+# rows yield to named floors); increment 254's real run is
+# the only measured baseline (courtyard pair, 3/4 declared
+# capped in each case) and street/hillside have only the
+# formula audit, no real-run baseline -- the criteria below
+# say so instead of inventing one. This is a NEW set with
+# NEW criteria (cap rate per layout is now the graded
+# signal); the increment 253 pair and its criterion --
+# capped-and-named does not fail the declaration -- are
+# untouched and not retroactively regraded. One explicit
+# case per layout, sizes are the ones 255/256 verified
+# honoured on the default 48x42m site, so a cap now means
+# the declaration set as a whole did not fit, named per
+# building. Worst case 3 masterplan cases x 9 = 27 calls,
+# one round per case. Not yet wired into BYOK run
+# selection; that wiring plus the run are the next step.
+FOOTPRINT_REALLOCATION_SET_VERSION = (
+    "footprint-reallocation-probe-set-v1-inc257")
+
+
+@dataclass(frozen=True)
+class FootprintReallocationProbeCase:
+    case: EvalCase
+    layout: str
+    # (width_m, depth_m) sizes the brief demands, with
+    # multiplicity (hillside demands two 18x12 buildings).
+    required_sizes: tuple
+    brief_marker: str
+    criterion: str
+    baseline: str
+
+
+def _reallocation_probe(case_id, prompt, layout, sizes,
+                        marker, baseline):
+    return FootprintReallocationProbeCase(
+        EvalCase(case_id, prompt, {},
+                 expected_masterplan=True),
+        layout, tuple(sizes), marker,
+        "composition layout is " + layout + " and declares "
+        "the brief footprint sizes as stated; every declared "
+        "footprint is honored_as_declared in the receipt "
+        "(cap rate 0 among declared) -- any "
+        "capped_to_anchor or not-placed declared building is "
+        "a named miss for this rerun, unlike increment 253 "
+        "where a named cap did not fail the declaration",
+        baseline)
+
+
+FOOTPRINT_REALLOCATION_PROBE_SET = (
+    _reallocation_probe(
+        "probe-footprint-reallocation-courtyard",
+        "合院建筑群总图，主楼占地24x16米、副楼占地12x10米",
+        "courtyard_complex", ((24, 16), (12, 10)),
+        "主楼占地24x16米",
+        "increment 254 explicit case measured 3/4 declared "
+        "capped before reallocation; same brief sizes"),
+    _reallocation_probe(
+        "probe-footprint-reallocation-street",
+        "街区建筑群总图，主楼占地14x24米",
+        "street_block", ((14, 24),),
+        "主楼占地14x24米",
+        "no real-run baseline; increment 256 formula audit "
+        "only (8m formula cells on the default site)"),
+    _reallocation_probe(
+        "probe-footprint-reallocation-hillside",
+        "山地建筑群总图，山顶两栋各占地18x12米",
+        "hillside_cluster", ((18, 12), (18, 12)),
+        "山顶两栋各占地18x12米",
+        "no real-run baseline; increment 256 formula audit "
+        "only (8.67m formula rows on the default site)"),
+)
+
+
+def footprint_reallocation_coverage(
+        cases=FOOTPRINT_REALLOCATION_PROBE_SET) -> dict:
+    """Predeclared receipt for the rerun set (increment 257).
+
+    Refuses by name a set that would make the rerun
+    uninterpretable: a missing/duplicated layout, a brief
+    marker absent from its prompt, or a non-positive
+    required size. The 27-call ceiling is declared before
+    the run; it is a cost bound, not a score.
+    """
+    cases = list(cases)
+    layouts = [c.layout for c in cases]
+    expected = ["courtyard_complex", "street_block",
+                "hillside_cluster"]
+    if sorted(layouts) != sorted(expected):
+        raise ValueError(
+            f"footprint reallocation probe set must carry "
+            f"exactly one case per layout {expected}, got "
+            f"{layouts}")
+    for c in cases:
+        if c.brief_marker not in c.case.prompt:
+            raise ValueError(
+                f"footprint reallocation case "
+                f"{c.case.case_id!r} prompt does not contain "
+                f"its brief marker {c.brief_marker!r}")
+        if not c.required_sizes or any(
+                w <= 0 or d <= 0
+                for w, d in c.required_sizes):
+            raise ValueError(
+                f"footprint reallocation case "
+                f"{c.case.case_id!r} required_sizes must be "
+                f"positive (width, depth) pairs, got "
+                f"{c.required_sizes!r}")
+        if not c.criterion.strip() or not c.baseline.strip():
+            raise ValueError(
+                f"footprint reallocation case "
+                f"{c.case.case_id!r} has an empty criterion "
+                f"or baseline")
+    return {
+        "set_version": FOOTPRINT_REALLOCATION_SET_VERSION,
+        "case_count": len(cases),
+        "layouts": layouts,
+        "worst_case_calls_one_round_per_case": 9 * len(cases),
+        "wired_into_byok_run_selection": False,
+        "note": ("new criteria for the post-255/256 rerun; "
+                 "the increment 253 pair criterion is "
+                 "unchanged and its 254 result is not "
+                 "regraded; only courtyard has a measured "
+                 "cap-rate baseline, street/hillside "
+                 "baselines are formula audits named as "
+                 "such; cap rate is per layout, never a "
+                 "merged design-quality score"),
+    }
+
+
+def score_footprint_reallocation_probe(probe, result) -> dict:
+    """Grade one rerun case from the decision record only.
+
+    Reads composition layout/buildings plus the
+    declared-vs-actual footprints receipt, so the archive
+    can be recomputed after the fact. A record without an
+    LLM composition or receipt is not_scoreable by name,
+    never read as a cap-rate result.
+    """
+    d = result.decision
+    base = {
+        "case_id": probe.case.case_id,
+        "layout": probe.layout,
+        "criterion": probe.criterion,
+        "baseline": probe.baseline,
+        "credit_basis": "brief_required",
+    }
+    comp = getattr(d, "masterplan_composition", None)
+    receipt = getattr(d, "masterplan_declared_vs_actual",
+                      None)
+    if not isinstance(comp, dict) or not isinstance(
+            receipt, dict):
+        return {**base, "verdict": "not_scoreable",
+                "declared_count": None, "honored_count": None,
+                "capped_count": None, "cap_rate": None,
+                "evidence": [
+                    "decision record lacks an LLM composition "
+                    "or declared-vs-actual receipt "
+                    f"(source={d.source!r}); no cap rate can "
+                    "be graded from this record"]}
+    rows = [r for r in receipt.get("footprints") or []
+            if isinstance(r, dict)
+            and r.get("declared_width_m") is not None]
+    declared = len(rows)
+    honored = sum(1 for r in rows
+                  if r.get("verdict") == "honored_as_declared")
+    capped = sum(
+        1 for r in rows if r.get("verdict")
+        == "capped_to_anchor_named_in_degradations")
+    not_placed = declared - honored - capped
+    cap_rate = (capped / declared) if declared else None
+    sizes = [(r.get("declared_width_m"),
+              r.get("declared_depth_m")) for r in rows]
+    remaining = list(sizes)
+    required_present = True
+    for size in probe.required_sizes:
+        match = next(
+            (s for s in remaining
+             if float(s[0]) == size[0]
+             and float(s[1]) == size[1]), None)
+        if match is None:
+            required_present = False
+            break
+        remaining.remove(match)
+    layout_ok = comp.get("layout") == probe.layout
+    evidence = [
+        f"composition layout={comp.get('layout')!r} "
+        f"(expected {probe.layout!r}); declared footprints "
+        f"{sizes}; honored {honored}/{declared}, capped "
+        f"{capped}, not placed {not_placed}, cap_rate "
+        f"{cap_rate}"]
+    if layout_ok and required_present and declared \
+            and capped == 0 and not_placed == 0:
+        verdict = "criterion_met_brief_required"
+    elif not layout_ok:
+        verdict = "layout_mismatch_named"
+    elif not declared:
+        verdict = "omitted_named"
+    elif not required_present:
+        verdict = "declared_but_brief_sizes_missing_named"
+    else:
+        verdict = "capped_named_cap_rate_above_zero"
+    return {**base, "verdict": verdict,
+            "declared_count": declared,
+            "honored_count": honored,
+            "capped_count": capped,
+            "not_placed_count": not_placed,
+            "cap_rate": cap_rate,
+            "evidence": evidence}
+
+
+def summarize_footprint_reallocation_scores(rows) -> dict:
+    """Per-layout cap rates plus totals; no merged score."""
+    scoreable = [r for r in rows
+                 if r.get("declared_count") is not None]
+    declared = sum(r["declared_count"] for r in scoreable)
+    capped = sum(r["capped_count"] for r in scoreable)
+    return {
+        "by_layout": {
+            r["layout"]: {
+                "verdict": r["verdict"],
+                "declared_count": r["declared_count"],
+                "capped_count": r["capped_count"],
+                "cap_rate": r["cap_rate"],
+            } for r in rows},
+        "declared_total": declared,
+        "capped_total": capped,
+        "cap_rate_total": (capped / declared)
+        if declared else None,
+        "not_scoreable_count": len(rows) - len(scoreable),
+    }
+
+
 # Increment 235: channel probe scoring dimension. Increment 233
 # predeclared the criteria; this grades one design result against
 # them by reading the decision record only (plus degradations for

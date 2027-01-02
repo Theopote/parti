@@ -1,0 +1,144 @@
+"""Footprint reallocation rerun criteria (increment 257).
+
+Increments 255/256 let declared footprints reallocate the
+formula anchors; before the rerun spends key, the new
+criteria are fixed in code: one explicit case per layout,
+cap rate among declared footprints is the graded signal,
+27-call ceiling predeclared. The increment 253 pair and
+its criterion (named cap does not fail the declaration)
+stay untouched -- this set does not regrade increment
+254's result, it only uses it as the courtyard baseline.
+"""
+
+import types
+import unittest
+
+from parti.eval_harness import (
+    CHANNEL_PROBE_SET,
+    FOOTPRINT_REALLOCATION_PROBE_SET,
+    footprint_reallocation_coverage,
+    score_footprint_reallocation_probe,
+    summarize_footprint_reallocation_scores,
+)
+
+
+def _result(layout, rows, source="llm_planner"):
+    decision = types.SimpleNamespace(
+        source=source,
+        masterplan_composition={"layout": layout,
+                                "buildings": []},
+        masterplan_declared_vs_actual={"footprints": rows})
+    return types.SimpleNamespace(decision=decision)
+
+
+def _row(name, w, d, verdict):
+    return {"name": name, "declared_width_m": w,
+            "declared_depth_m": d, "verdict": verdict}
+
+
+class FootprintReallocationProbeTests(unittest.TestCase):
+    def test_coverage_three_layouts_cap_27(self):
+        receipt = footprint_reallocation_coverage()
+        self.assertEqual(receipt["case_count"], 3)
+        self.assertEqual(
+            receipt["layouts"],
+            ["courtyard_complex", "street_block",
+             "hillside_cluster"])
+        self.assertEqual(
+            receipt["worst_case_calls_one_round_per_case"],
+            27)
+        self.assertFalse(
+            receipt["wired_into_byok_run_selection"])
+        for probe in FOOTPRINT_REALLOCATION_PROBE_SET:
+            self.assertIn(probe.brief_marker,
+                          probe.case.prompt)
+            self.assertTrue(probe.case.expected_masterplan)
+
+    def test_increment_253_pair_criterion_untouched(self):
+        # The rerun set is separate; the 253 explicit case
+        # still grades a named cap as not failing the
+        # declaration, and the channel set stays 20 cases.
+        self.assertEqual(len(CHANNEL_PROBE_SET), 20)
+        explicit = next(
+            p for p in CHANNEL_PROBE_SET
+            if p.case.case_id
+            == "probe-building-footprint-explicit")
+        self.assertIn("does not fail the declaration",
+                      explicit.criterion)
+
+    def test_score_met_when_all_declared_honored(self):
+        probe = FOOTPRINT_REALLOCATION_PROBE_SET[0]
+        row = score_footprint_reallocation_probe(probe, _result(
+            "courtyard_complex", [
+                _row("Main", 24, 16, "honored_as_declared"),
+                _row("Wing", 12, 10, "honored_as_declared"),
+                _row("Gate", None, None,
+                     "not_declared_layout_slot_applies")]))
+        self.assertEqual(row["verdict"],
+                         "criterion_met_brief_required")
+        self.assertEqual(row["declared_count"], 2)
+        self.assertEqual(row["cap_rate"], 0.0)
+
+    def test_score_capped_named_with_rate(self):
+        probe = FOOTPRINT_REALLOCATION_PROBE_SET[1]
+        row = score_footprint_reallocation_probe(probe, _result(
+            "street_block", [
+                _row("Main", 14, 24,
+                     "capped_to_anchor_named_in_degradations"),
+                _row("B", 10, 10, "honored_as_declared")]))
+        self.assertEqual(
+            row["verdict"], "capped_named_cap_rate_above_zero")
+        self.assertEqual(row["cap_rate"], 0.5)
+
+    def test_hillside_requires_two_of_size(self):
+        probe = FOOTPRINT_REALLOCATION_PROBE_SET[2]
+        row = score_footprint_reallocation_probe(probe, _result(
+            "hillside_cluster", [
+                _row("A", 18, 12, "honored_as_declared")]))
+        self.assertEqual(
+            row["verdict"],
+            "declared_but_brief_sizes_missing_named")
+
+    def test_layout_mismatch_and_not_scoreable_named(self):
+        probe = FOOTPRINT_REALLOCATION_PROBE_SET[0]
+        row = score_footprint_reallocation_probe(probe, _result(
+            "street_block", [
+                _row("Main", 24, 16, "honored_as_declared"),
+                _row("Wing", 12, 10, "honored_as_declared")]))
+        self.assertEqual(row["verdict"],
+                         "layout_mismatch_named")
+        bare = types.SimpleNamespace(decision=types.SimpleNamespace(
+            source="rule_fallback",
+            masterplan_composition=None,
+            masterplan_declared_vs_actual=None))
+        row = score_footprint_reallocation_probe(probe, bare)
+        self.assertEqual(row["verdict"], "not_scoreable")
+        self.assertIsNone(row["cap_rate"])
+
+    def test_summary_per_layout_no_merged_score(self):
+        rows = [
+            score_footprint_reallocation_probe(
+                FOOTPRINT_REALLOCATION_PROBE_SET[0], _result(
+                    "courtyard_complex", [
+                        _row("Main", 24, 16,
+                             "honored_as_declared"),
+                        _row("Wing", 12, 10,
+                             "honored_as_declared")])),
+            score_footprint_reallocation_probe(
+                FOOTPRINT_REALLOCATION_PROBE_SET[1], _result(
+                    "street_block", [
+                        _row("Main", 14, 24,
+                             "capped_to_anchor_named_in_"
+                             "degradations")]))]
+        summary = summarize_footprint_reallocation_scores(rows)
+        self.assertEqual(summary["declared_total"], 3)
+        self.assertEqual(summary["capped_total"], 1)
+        self.assertAlmostEqual(summary["cap_rate_total"],
+                               1 / 3)
+        self.assertEqual(
+            summary["by_layout"]["courtyard_complex"]
+            ["cap_rate"], 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
