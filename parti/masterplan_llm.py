@@ -96,7 +96,16 @@ site facts, not planner choices, and the layouts do not honour
 non-default values yet, so opening them as declarations would
 let the model state a fact the solver then silently assumes
 away; the prompt says so and routes conflicts to
-capability_gaps.
+capability_gaps. Increment 252 opens the per-building
+footprint declaration the 229 boundary named as missing: each
+composition building may declare ``footprint_width_m`` /
+``footprint_depth_m`` (both or neither), the solver honours
+the declared size exactly inside the building's layout anchor
+and caps-and-names a declaration larger than the anchor, and
+the bespoke brief carries the declared size so the per-building
+program is designed for the footprint the composition chose
+instead of discovering the slot afterwards. Omission keeps
+the layout formula's slot, recorded as not declared.
 """
 from __future__ import annotations
 
@@ -149,7 +158,8 @@ _TOP_FIELDS = {"layout", "rationale", "buildings",
                "interior_fitout", "corridor_half_width_m",
                "setback_height_factor"}
 _BUILDING_FIELDS = {"name", "typology", "style_id",
-                    "program_template", "rationale"}
+                    "program_template", "rationale",
+                    "footprint_width_m", "footprint_depth_m"}
 
 
 class MasterplanParseError(ProgramParseError):
@@ -174,12 +184,20 @@ class MasterplanBuildingIntent:
     style_id: str
     program_template: str
     rationale: str
+    # Declared footprint (increment 252); both None = not
+    # declared, the layout formula's slot applies. Both set =
+    # the planner's stated building size, honoured inside the
+    # layout anchor or capped-and-named by the solver.
+    footprint_width_m: Optional[float] = None
+    footprint_depth_m: Optional[float] = None
 
     def to_dict(self) -> dict:
         return {"name": self.name, "typology": self.typology,
                 "style_id": self.style_id,
                 "program_template": self.program_template,
-                "rationale": self.rationale}
+                "rationale": self.rationale,
+                "footprint_width_m": self.footprint_width_m,
+                "footprint_depth_m": self.footprint_depth_m}
 
 
 @dataclass(frozen=True)
@@ -332,11 +350,42 @@ def parse_masterplan_json(text: str) -> MasterplanComposition:
                     "per-building programs are not expressible yet; "
                     "state the substitution in capability_gaps)")
             b_rationale = string_field(item, "rationale", path, errors)
+            # Declared footprint (increment 252): both axes or
+            # neither -- a width without a depth is half a
+            # decision the solver would have to invent the rest
+            # of. Present values are strict (bool/string/null/
+            # non-finite/non-positive named, never coerced).
+            footprint = {}
+            for key in ("footprint_width_m", "footprint_depth_m"):
+                if key not in item:
+                    footprint[key] = None
+                    continue
+                value = item[key]
+                if (isinstance(value, bool)
+                        or not isinstance(value, (int, float))
+                        or not math.isfinite(value) or value <= 0):
+                    errors.append(
+                        f"{path}.{key}: must be a finite number "
+                        f"> 0, got {value!r}")
+                    footprint[key] = None
+                else:
+                    footprint[key] = float(value)
+            if (("footprint_width_m" in item)
+                    != ("footprint_depth_m" in item)):
+                errors.append(
+                    f"{path}: footprint_width_m and "
+                    "footprint_depth_m must be declared together "
+                    "or both omitted; half a footprint is not a "
+                    "size the solver can honour")
             if None not in (name, typology, style_id, template,
                             b_rationale):
                 buildings.append(MasterplanBuildingIntent(
                     name=name, typology=typology, style_id=style_id,
-                    program_template=template, rationale=b_rationale))
+                    program_template=template, rationale=b_rationale,
+                    footprint_width_m=footprint[
+                        "footprint_width_m"],
+                    footprint_depth_m=footprint[
+                        "footprint_depth_m"]))
         if layout in LAYOUT_BUILDING_BOUNDS:
             lo, hi = LAYOUT_BUILDING_BOUNDS[layout]
             if not lo <= len(raw_buildings) <= hi:
@@ -491,7 +540,9 @@ Reply with ONE bare JSON object, no markdown fences, no commentary:
      "typology": one of the typologies below,
      "style_id": one of the style ids below,
      "program_template": one of the templates below,
-     "rationale": "why this building, in this position, in the complex"}
+     "rationale": "why this building, in this position, in the complex",
+     "footprint_width_m": optional number > 0,
+     "footprint_depth_m": optional number > 0}
   ],
   "min_building_spacing_m": optional number >= 0,
   "max_coverage_ratio": optional number in (0, 1],
@@ -532,6 +583,21 @@ pick the closest and state the substitution in capability_gaps):
 - office: one-storey small office program
 - office2: two-storey office program
 
+Each building's footprint size is likewise your decision: \
+declare "footprint_width_m" and "footprint_depth_m" together \
+on a building when its size carries the design (a principal \
+hall wider than its wings, a narrow gatehouse, a deep street \
+shop) -- the solver honours the declared size exactly inside \
+that building's layout anchor, positioned against the public \
+space the anchor frames, and the per-building program is then \
+designed for that size. A declaration larger than the anchor \
+is capped to the anchor and named in the receipt, never \
+enlarged into a neighbour, so compose sizes the site can \
+hold. Omit both fields only when the layout formula's slot \
+genuinely fits -- omission is recorded as not declared and \
+the formula slot then applies without your say, so a \
+rationale that talks building sizes without declaring them \
+is unenforced. \
 Density is your decision as the site planner, not a default: \
 declare "min_building_spacing_m" (the minimum gap between \
 buildings the solver uses when placing courtyard/street/ \
@@ -769,6 +835,31 @@ def bespoke_building_brief(composition: MasterplanComposition,
     siblings = ", ".join(
         f"{b.name} ({b.typology})" for b in composition.buildings
         if b.name != building.name) or "none"
+    # Increment 252: a composition-declared footprint is the
+    # size this program is designed for; undeclared keeps the
+    # increment-229 solver-assigned-slot wording.
+    if building.footprint_width_m is not None:
+        footprint_text = (
+            f"The composition declared this building's "
+            f"footprint {building.footprint_width_m:g}x"
+            f"{building.footprint_depth_m:g}m: declare your "
+            f"program site width/depth exactly that size and "
+            f"design the rooms for it. The solver honours the "
+            f"declared footprint inside the building's layout "
+            f"anchor; if the anchor is smaller the slot is "
+            f"capped and named in the receipt, so rooms should "
+            f"still work refit somewhat smaller rather than "
+            f"assuming the full declared size is placed. ")
+    else:
+        footprint_text = (
+            "The building's footprint slot is assigned by the "
+            "deterministic solver from the layout and site "
+            "size, not by your program: declare the site "
+            "width/depth your program is designed for, and if "
+            "the slot differs the refit is named in the "
+            "receipt -- design rooms that still work refit to "
+            "a neighbouring footprint rather than assuming "
+            "your exact declared size is placed. ")
     return (
         f"Design the interior program for ONE building of a "
         f"masterplan complex.\n"
@@ -782,15 +873,10 @@ def bespoke_building_brief(composition: MasterplanComposition,
         f"{siblings}\n"
         f"The composition assigned the {building.program_template!r} "
         f"example template as a stand-in; replace it with a bespoke "
-        f"program fitted to this building's role. The building's "
-        f"footprint slot is assigned by the deterministic solver "
-        f"from the layout and site size, not by your program: "
-        f"declare the site width/depth your program is designed "
-        f"for, and if the slot differs the refit is named in the "
-        f"receipt -- design rooms that still work refit to a "
-        f"neighbouring footprint rather than assuming your exact "
-        f"declared size is placed. Anything you "
-        f"cannot express belongs in capability_gaps.")
+        f"program fitted to this building's role. "
+        + footprint_text
+        + "Anything you cannot express belongs in "
+        "capability_gaps.")
 
 
 def composition_to_spec(composition: MasterplanComposition,
@@ -926,6 +1012,13 @@ def composition_to_spec(composition: MasterplanComposition,
         bespoke_program_buildings=tuple(
             b.name for b in composition.buildings
             if b.name in programs),
+        # Increment 252: composition-declared footprints reach
+        # the solver; undeclared buildings keep the layout
+        # formula's slot.
+        declared_footprints=tuple(
+            (b.name, b.footprint_width_m, b.footprint_depth_m)
+            for b in composition.buildings
+            if b.footprint_width_m is not None),
         **density_kwargs,
         **hierarchy_kwargs,
         **interior_kwargs,
@@ -1091,6 +1184,32 @@ def declared_vs_actual_receipt(composition, spec, result):
         "actual_named_shortfall_count": setback_actual,
         "verdict": setback_verdict,
     }
+    # Per-building footprints (increment 252): declared size
+    # beside the placed slot per building. Honoured means the
+    # slot equals the declaration (0.01m slot-rounding
+    # tolerance, same as the bespoke refit naming); capped
+    # points at the solver degradation naming the anchor.
+    slots_by_name = {s.name: s for s in result.buildings}
+    footprints = []
+    for b in composition.buildings:
+        slot = slots_by_name.get(b.name)
+        if b.footprint_width_m is None:
+            verdict = "not_declared_layout_slot_applies"
+        elif slot is None:
+            verdict = "declared_building_not_placed_named"
+        elif (abs(slot.w_m - b.footprint_width_m) <= 0.01
+              and abs(slot.d_m - b.footprint_depth_m) <= 0.01):
+            verdict = "honored_as_declared"
+        else:
+            verdict = "capped_to_anchor_named_in_degradations"
+        footprints.append({
+            "name": b.name,
+            "declared_width_m": b.footprint_width_m,
+            "declared_depth_m": b.footprint_depth_m,
+            "actual_width_m": slot.w_m if slot else None,
+            "actual_depth_m": slot.d_m if slot else None,
+            "verdict": verdict,
+        })
     receipt = {
         "schema": "parti-masterplan-declared-vs-actual-v1",
         "basis": ("declared values are the LLM composition's; "
@@ -1108,9 +1227,24 @@ def declared_vs_actual_receipt(composition, spec, result):
         "skyline": skyline,
         "corridor": corridor,
         "setback": setback,
+        "footprints": footprints,
     }
     def _num(value, unit=""):
         return "n/a" if value is None else f"{value:g}{unit}"
+    _fp_declared = [f for f in footprints
+                    if f["declared_width_m"] is not None]
+    footprint_text = (
+        "footprints declared for "
+        + (", ".join(
+            f"{f['name']} {f['declared_width_m']:g}x"
+            f"{f['declared_depth_m']:g}m vs actual "
+            f"{_num(f['actual_width_m'])}x"
+            f"{_num(f['actual_depth_m'])}m [{f['verdict']}]"
+            for f in _fp_declared)
+           if _fp_declared else
+           "no building (layout slots apply undeclared)")
+        + f"; {len(footprints) - len(_fp_declared)} building(s) "
+        "not declared")
     text = (
         "masterplan declared vs actual: spacing declared "
         f"{_num(spacing_declared, 'm')} (effective "
@@ -1137,6 +1271,7 @@ def declared_vs_actual_receipt(composition, spec, result):
         f"{_num(setback_declared)} vs actual named "
         f"shortfalls {_num(setback_actual)} "
         f"[{setback_verdict}]; "
+        f"{footprint_text}; "
         "structured receipt in decision."
         "masterplan_declared_vs_actual")
     return receipt, text

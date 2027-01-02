@@ -195,6 +195,16 @@ class MasterplanSpec:
     # programs stay unlisted: their site size is a stand-in, and
     # naming its refit would report a decision nobody made.
     bespoke_program_buildings: tuple = ()
+    # Increment 252: per-building footprint declarations from
+    # the LLM composition, as (name, width_m, depth_m) triples.
+    # The layout formulas still own each building's anchor
+    # envelope (where it may sit); a declared footprint is
+    # honoured exactly inside that envelope, and a declaration
+    # larger than the envelope is capped to it with a named
+    # degradation -- never silently enlarged into a neighbour's
+    # anchor, never silently shrunk. Buildings absent here keep
+    # the layout formula's slot size.
+    declared_footprints: tuple = ()
 
 
 @dataclass
@@ -540,6 +550,55 @@ def check_skyline_gradient(slots: list, lead_m: float = 1.5) -> list:
     return degs
 
 
+def _fit_declared_footprint(spec: MasterplanSpec, name: str,
+                            slot_id: str,
+                            anchor: tuple, degs: list,
+                            align_x: str = "center",
+                            align_y: str = "center") -> tuple:
+    """Fit a declared footprint (increment 252) into its anchor.
+
+    ``anchor`` is the layout formula's (x, y, w, d) envelope for
+    this building. No declaration -> the anchor unchanged. A
+    declaration that fits is honoured exactly, positioned by
+    the layout's alignment (street frontage, plaza edge, view
+    spine) so a smaller building still addresses the public
+    space its anchor frames. A declaration larger than the
+    envelope is capped per axis and named: the solver does not
+    steal a neighbour's anchor to honour it."""
+    declared = None
+    for entry in spec.declared_footprints:
+        if entry[0] == name:
+            declared = (float(entry[1]), float(entry[2]))
+            break
+    if declared is None:
+        return anchor
+    ax, ay, aw, ad = anchor
+    dw, dd = declared
+    w = round(min(dw, aw), 3)
+    d = round(min(dd, ad), 3)
+    if dw > aw + 0.01 or dd > ad + 0.01:
+        degs.append(Degradation(
+            "capability_gap", slot_id,
+            f"{name} declared footprint {dw:.2f}x{dd:.2f}m "
+            f"exceeds its layout anchor {aw:.2f}x{ad:.2f}m; "
+            f"slot capped to {w:.2f}x{d:.2f}m inside the "
+            f"anchor, the declared footprint is not honored "
+            f"as declared"))
+    if align_x == "west":
+        x = ax
+    elif align_x == "east":
+        x = ax + aw - w
+    else:
+        x = ax + (aw - w) / 2.0
+    if align_y == "south":
+        y = ay
+    elif align_y == "north":
+        y = ay + ad - d
+    else:
+        y = ay + (ad - d) / 2.0
+    return (round(x, 3), round(y, 3), w, d)
+
+
 def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
     """Deterministically lay out axes, public spaces, and buildings on a site."""
     if spec.layout not in MASTERPLAN_LAYOUTS:
@@ -567,6 +626,40 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         raise ValueError(
             f"bespoke_program_buildings has duplicate names: "
             f"{list(_bespoke)}")
+    # Increment 252: declared footprints must name real
+    # buildings with finite positive sizes -- an unknown,
+    # duplicate or malformed declaration would silently lose
+    # the placement it exists to govern.
+    _declared = spec.declared_footprints
+    if not isinstance(_declared, (tuple, list)):
+        raise ValueError(
+            "declared_footprints must be a tuple of "
+            f"(name, width_m, depth_m) triples, got {_declared!r}")
+    _declared_names = []
+    for _entry in _declared:
+        if (not isinstance(_entry, (tuple, list))
+                or len(_entry) != 3
+                or not isinstance(_entry[0], str) or not _entry[0]
+                or any(isinstance(v, bool)
+                       or not isinstance(v, (int, float))
+                       or not math.isfinite(v) or v <= 0
+                       for v in _entry[1:])):
+            raise ValueError(
+                "declared_footprints entries must be "
+                "(name, width_m, depth_m) with a non-empty name "
+                f"and finite sizes > 0, got {_entry!r}")
+        _declared_names.append(_entry[0])
+    _unknown_declared = sorted(
+        set(_declared_names) - set(_known_names))
+    if _unknown_declared:
+        raise ValueError(
+            f"declared_footprints names unknown buildings "
+            f"{_unknown_declared}; building_programs are "
+            f"{_known_names}")
+    if len(set(_declared_names)) != len(_declared_names):
+        raise ValueError(
+            f"declared_footprints has duplicate names: "
+            f"{_declared_names}")
     for name, value in (("site_width_m", spec.site_width_m),
                         ("site_depth_m", spec.site_depth_m)):
         if not math.isfinite(value) or value <= 0:
@@ -627,6 +720,16 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         bd = min(prog.site.depth_m, D - 4.0)
         bx = round((W - bw) / 2.0, 3)
         by = round(D - bd - 2.0, 3)
+        # Increment 252: a declared footprint's anchor is the
+        # whole buildable inset; it hugs the north edge so the
+        # front garden keeps the south.
+        _anchor = (bx, by, bw, bd)
+        if any(e[0] == name for e in spec.declared_footprints):
+            _anchor = (2.0, 2.0, round(W - 4.0, 3),
+                       round(D - 4.0, 3))
+        bx, by, bw, bd = _fit_declared_footprint(
+            spec, name, "bldg_0", _anchor, degs,
+            align_x="center", align_y="north")
         axes.append(UrbanAxis("axis_entry", "pedestrian", (W / 2.0, 0.0), (W / 2.0, by)))
         public_spaces.append(_public_space(
             spec, degs, "front_garden", "garden",
@@ -663,10 +766,18 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
              round(W * 0.48, 3), round(max(4.5, py - gap - 2.0), 3)),
         ]
         roles = ["principal", "secondary", "secondary", "tertiary"]
+        # Increment 252: a smaller declared footprint hugs the
+        # plaza edge its anchor frames (north hall south, west
+        # wing east, east wing west, gatehouse north).
+        anchor_align = [("center", "south"), ("east", "center"),
+                        ("west", "center"), ("center", "north")]
         principal_floors = spec.building_programs[0][1].site.max_floors
         for i, entry in enumerate(spec.building_programs[:len(anchors)]):
             name, prog, typ, sid = entry
-            ax, ay, aw, ad = anchors[i]
+            ax, ay, aw, ad = _fit_declared_footprint(
+                spec, name, f"bldg_{i}", anchors[i], degs,
+                align_x=anchor_align[i][0],
+                align_y=anchor_align[i][1])
             slots.append(_place_slot(
                 spec, f"bldg_{i}", name, ax, ay, aw, ad, prog, typ, sid,
                 seed + i, degs, role=roles[i],
@@ -699,7 +810,13 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
                 "the programs if a stepped skyline is wanted"))
         for i, (name, prog, typ, sid) in enumerate(spec.building_programs):
             bx = round(2.0 + i * (slot_w + gap), 3)
-            slots.append(_place_slot(spec, f"bldg_{i}", name, bx, street_d + 1.0, slot_w, slot_d, prog, typ, sid, seed + i, degs))
+            # Increment 252: declared footprint centred in its
+            # street cell, frontage line (south edge) kept.
+            bx, by, bw, bd = _fit_declared_footprint(
+                spec, name, f"bldg_{i}",
+                (bx, street_d + 1.0, slot_w, slot_d), degs,
+                align_x="center", align_y="south")
+            slots.append(_place_slot(spec, f"bldg_{i}", name, bx, by, bw, bd, prog, typ, sid, seed + i, degs))
 
     elif spec.layout == "hillside_cluster":
         # Staggered contour terraces preserving south view corridors
@@ -722,6 +839,12 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
             bd = round(max(5.5, row_step - gap), 3)
             bx = round(2.0 if col == 0 else W - bw - 2.0, 3)
             by = round(2.0 + row * row_step + (1.5 if col == 1 else 0.0), 3)
+            # Increment 252: declared footprint hugs the view
+            # spine (west column east edge, east column west).
+            bx, by, bw, bd = _fit_declared_footprint(
+                spec, name, f"bldg_{i}", (bx, by, bw, bd), degs,
+                align_x="east" if col == 0 else "west",
+                align_y="center")
             slots.append(_place_slot(
                 spec, f"bldg_{i}", name, bx, by, bw, bd, prog, typ, sid,
                 seed + i, degs, role=role,

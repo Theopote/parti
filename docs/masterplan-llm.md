@@ -1,4 +1,4 @@
-# LLM 总图规划（增量 135 第一步、136 供给上下文、137 每栋定制程序、139 composition 基因自报、227 composition 密度声明）
+# LLM 总图规划（增量 135 第一步、136 供给上下文、137 每栋定制程序、139 composition 基因自报、227 composition 密度声明、252 逐栋 footprint 声明）
 
 ## 为什么
 
@@ -92,9 +92,9 @@
   （声明尺寸、槽位尺寸、房间按槽位求解、声明 footprint 未按
   声明放置）；声明与槽位一致不报，模板栋不报。bespoke 简报
   同步事先告诉模型槽位由求解器按 layout/场地分配、refit 会
-  具名、房间设计须能承受邻近 footprint。边界：只具名不改变
-  放置（槽位仍由 layout 公式定、模型仍不能逐栋定 footprint），
-  直接构造 spec 而不标记的调用方不具名。
+  具名、房间设计须能承受邻近 footprint。边界（增量 252 前）：
+  只具名不改变放置；逐栋定 footprint 已由增量 252 打开
+  （见下），直接构造 spec 而不标记的调用方仍不具名。
 
 - composition 室内深化声明（增量 230）：`MasterplanSpec` 一直有
   `interior_fitout`（默认关、壳体快速体块，开启逐栋求解房间隔断），
@@ -139,6 +139,22 @@
   composition 字段：是场地事实非规划者决定、且 layout
   尚未执法非默认值，开成声明会让模型陈述求解器随后假设
   掉的事实；提示词明说冲突走 capability_gaps。
+
+- composition 逐栋 footprint 声明（增量 252，承 229 边界）：
+  每栋可选声明 `footprint_width_m`/`footprint_depth_m`（双字段
+  同现或同省，半个 footprint 具名拒绝；bool/字符串/null/非有限/
+  非正具名不强转）。layout 公式仍定每栋锚区（可坐落范围），
+  声明尺寸在锚区内精确落槽、贴锚区所框公共空间边（街区贴
+  临街线、合院贴广场边、山地贴视线脊、单栋贴北留前院）；
+  声明大于锚区逐轴钳到锚区并具名 degradation，不侵占邻栋
+  锚区、不静默缩小。省略记未声明、layout 公式槽生效不冒充
+  模型决定。bespoke 简报带声明尺寸要求程序 site 恰按此声明
+  设计（未声明栋沿用 229 槽位分配口径）；声明—实际回执逐栋
+  并列声明/实际与判定（honored_as_declared / capped 具名 /
+  not_declared）。执法档：锚区内真放置执法、超锚区钳制具名，
+  不读成模型可任意定尺寸或位置。边界：锚区本身仍由 layout
+  公式定、声明不改变栋数/顺序/锚区划分，subdivision 路径
+  不接受声明；假 provider/单元已验、真跑未验此通道。
 
 ## 诚实边界
 - ~~总图 prompt 未供给场地策略与迭代上下文~~ 增量 136 已供给：

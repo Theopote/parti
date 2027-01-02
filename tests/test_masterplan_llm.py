@@ -1171,6 +1171,143 @@ class BespokeFootprintRefitTests(unittest.TestCase):
                           str(ctx.exception))
 
 
+class DeclaredFootprintChannelTests(unittest.TestCase):
+    """Increment 252: per-building footprint declaration.
+
+    Composition buildings may declare footprint_width_m /
+    footprint_depth_m; the solver honours the size inside the
+    layout anchor, caps-and-names an oversize declaration, and
+    omission keeps the layout slot recorded as not declared.
+    """
+
+    def _comp(self, buildings, layout="street_block"):
+        return parse_masterplan_json(json.dumps({
+            "layout": layout, "rationale": "idea",
+            "buildings": buildings}))
+
+    def _building(self, name, **extra):
+        building = {"name": name, "typology": "bar",
+                    "style_id": "neo_chinese",
+                    "program_template": "house",
+                    "rationale": "role"}
+        building.update(extra)
+        return building
+
+    def test_declared_footprint_honored_on_street_frontage(self):
+        comp = self._comp([
+            self._building("A", footprint_width_m=14,
+                           footprint_depth_m=12),
+            self._building("B")])
+        self.assertEqual(comp.buildings[0].footprint_width_m, 14.0)
+        self.assertIsNone(comp.buildings[1].footprint_width_m)
+        self.assertEqual(comp.to_dict()["buildings"][0][
+            "footprint_depth_m"], 12.0)
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 40.0, "neo_chinese")
+        self.assertEqual(spec.declared_footprints,
+                         (("A", 14.0, 12.0),))
+        result = solve_masterplan(spec, seed=0)
+        a, b = result.buildings
+        # Centred in its 26m street cell, frontage line kept.
+        self.assertEqual((a.x_m, a.y_m, a.w_m, a.d_m),
+                         (8.0, 5.0, 14.0, 12.0))
+        self.assertEqual((b.w_m, b.d_m), (26.0, 20.8))
+        receipt, text = declared_vs_actual_receipt(
+            comp, spec, result)
+        self.assertEqual(
+            [f["verdict"] for f in receipt["footprints"]],
+            ["honored_as_declared",
+             "not_declared_layout_slot_applies"])
+        self.assertIn("A 14x12m vs actual 14x12m", text)
+
+    def test_oversize_declaration_capped_and_named(self):
+        comp = self._comp([
+            self._building("A", footprint_width_m=40,
+                           footprint_depth_m=30),
+            self._building("B")])
+        spec, _degs = composition_to_spec(
+            comp, 60.0, 40.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        self.assertEqual(
+            (result.buildings[0].w_m, result.buildings[0].d_m),
+            (26.0, 20.8))
+        self.assertTrue(any(
+            "A declared footprint 40.00x30.00m exceeds its "
+            "layout anchor 26.00x20.80m; slot capped" in d.detail
+            for d in result.degradations))
+        receipt, _text = declared_vs_actual_receipt(
+            comp, spec, result)
+        self.assertEqual(receipt["footprints"][0]["verdict"],
+                         "capped_to_anchor_named_in_degradations")
+
+    def test_courtyard_declared_footprint_hugs_plaza(self):
+        comp = self._comp([
+            self._building("Hall", footprint_width_m=20,
+                           footprint_depth_m=8),
+            self._building("West", footprint_width_m=8,
+                           footprint_depth_m=12)],
+            layout="courtyard_complex")
+        spec, _degs = composition_to_spec(
+            comp, 80.0, 60.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        hall, west = result.buildings
+        # North anchor y=46.6: smaller hall hugs its south
+        # (plaza) edge; west anchor x=2 w=16.4: wing hugs its
+        # east (plaza) edge, centred along the plaza depth.
+        self.assertEqual((hall.y_m, hall.w_m, hall.d_m),
+                         (46.6, 20.0, 8.0))
+        self.assertEqual((west.x_m, west.y_m, west.w_m, west.d_m),
+                         (10.4, 24.0, 8.0, 12.0))
+
+    def test_invalid_footprint_collected_not_coerced(self):
+        for extra in (
+                {"footprint_width_m": 14},
+                {"footprint_depth_m": 12},
+                {"footprint_width_m": True,
+                 "footprint_depth_m": 12},
+                {"footprint_width_m": "14",
+                 "footprint_depth_m": 12},
+                {"footprint_width_m": None,
+                 "footprint_depth_m": 12},
+                {"footprint_width_m": 14,
+                 "footprint_depth_m": 0},
+                {"footprint_width_m": -3,
+                 "footprint_depth_m": 12}):
+            with self.assertRaises(MasterplanParseError) as ctx:
+                self._comp([self._building("A", **extra)])
+            self.assertIn("footprint", str(ctx.exception))
+
+    def test_bespoke_brief_and_prompt_carry_declaration(self):
+        comp = self._comp([
+            self._building("A", footprint_width_m=14,
+                           footprint_depth_m=12)])
+        brief = bespoke_building_brief(
+            comp, comp.buildings[0], "临街小店")
+        self.assertIn("declared this building's footprint "
+                      "14x12m", brief)
+        self.assertIn("exactly that size", brief)
+        messages = build_masterplan_messages("校园", 80.0, 60.0)
+        system = messages[0]["content"]
+        self.assertIn('"footprint_width_m"', system)
+        self.assertIn("honours the declared size exactly",
+                      system)
+
+    def test_invalid_declared_footprints_refused_by_name(self):
+        comp = self._comp([self._building("A")])
+        for marking in ((("Nope", 10.0, 8.0),),
+                        (("A", 10.0, 8.0), ("A", 9.0, 8.0)),
+                        (("A", 0.0, 8.0),),
+                        (("A", "10", 8.0),),
+                        "A"):
+            spec, _degs = composition_to_spec(
+                comp, 60.0, 40.0, "neo_chinese")
+            spec.declared_footprints = marking
+            with self.assertRaises(ValueError) as ctx:
+                solve_masterplan(spec, seed=0)
+            self.assertIn("declared_footprints",
+                          str(ctx.exception))
+
+
 class InteriorFitoutChannelTests(unittest.TestCase):
     """Increment 230: composition interior-depth intent.
 
