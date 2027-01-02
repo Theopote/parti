@@ -304,3 +304,7 @@ footprint 三布局同判据再复跑验合院间距调小稳定性与 266 楼�
 ## 增量 268（2027-01-02）
 
 composition 栋数/角色完整性审计（队列第一项，267 观察落地）：267 合院只声明两栋（主楼+一翼，266 为四栋）仍 criterion_met，因 257 判据只钉 brief 尺寸原值与已声明全 honored、不钉栋数/角色。审计实证：composition 无显式 role 字段、角色为位置语义（合院四锚点北主楼/西翼/东翼/南门房，2 栋即北+西、东翼与门房缺席且求解器仍预留门房带与对称翼宽、无降级具名）；declared_count 只数已声明 footprint，未声明的 composition 栋在探针留档不可见。现 score_footprint_reallocation_probe 留档新增 composition_building_count/undeclared_count/composition_buildings（位置/名/typology/锚点角色/声明尺寸或 None）/missing_anchor_roles，汇总 by_layout 同步，evidence 明说完整性只记录不按 257 判据打分。判定不变、不事后改判 267；完整性是否成 graded 通道（钉角色/栋数下限）须新集预写判据、待 Navi/Mlin 定夺，footprint 线是否收尾同待定夺。边界：只改 eval 记账、不改求解器与提示词，未真跑；清单第 5–10 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺。旧钉翻转归因：README 增量号/计数即本增量。新增 2 测试，1806→1808。
+
+## 增量 269（2027-01-02）
+
+composition 完整性历史复算（队列第一项可独立步，离线未真跑、不预判定）：268 之前的 footprint 留档无 composition 栋数/未声明数/缺失锚点字段，但栋数可由 honesty 调用账本精确反推——llm_calls_spent 按构造为 1+composition 栋数，账本 actual_calls 复制该值且留档时已与 bespoke 程序行数对账。新增 recompute_footprint_completeness_from_archive 逐例复算八份三布局留档（259 首跑/复跑、262–267）：24/24 例可复算、未声明栋总数 0（每例 declared_count 等于 composition 栋数，268 担心的未声明栋留档不可见在历史跑中未实际发生）；合院布局 10 例中 9 例 4 栋、仅 267 合院 2 栋缺 east_wing/south_gatehouse（判定不事后改判），street_block 实际布局 3 栋×5+4 栋×1，hillside 2/4/5/4/4/4/4/4 栋。汇总证据写入 docs/eval-harness.md 供 Navi/Mlin 定夺完整性是否成 graded 通道与 footprint 线是否收尾。边界：复算只恢复栋数与合院锚点尾缺失，未声明栋>0 时逐栋位置具名 unknown 不按楼名猜，259–263 留档无逐栋行楼名不可复算；账本不合规/内部不一致具名 not_recomputable 不读作 0；清单第 5–10 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺。旧钉翻转归因：README 增量号/计数即本增量。新增 3 测试，1808→1811。

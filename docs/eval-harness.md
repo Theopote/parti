@@ -548,3 +548,33 @@ declared_model_spontaneous：四栋全自发声明 footprint
 锚区尺寸与声明 footprint 的关系是下一推理层信号。边界：单次
 真跑一对例，只记通道被用与回执一致性，不记设计质量，
 不读成模型可任意定尺寸。
+
+增量 269：composition 完整性历史复算（离线，未真跑）。
+增量 268 之前的 footprint 留档没有 composition 栋数/
+未声明数/缺失锚点字段，但栋数可由 honesty 调用账本精确
+反推：`llm_calls_spent` 按构造为 1 + composition 栋数
+（architect_agent），账本 actual_calls 复制该值且留档时已
+与 bespoke 程序行数对账（mismatches 具名）。新增
+`recompute_footprint_completeness_from_archive` 对既有八份
+三布局留档（259 首跑/复跑、262–267，仓外 goals
+hidden_files 的 byok-llm-run-2027-01-02-footprint-
+reallocation*.json）逐例复算：24/24 例可复算（账本均单条
+masterplan 记录、mismatches 均空），**未声明栋总数为 0**
+——每跑每例 declared_count 都等于 composition 栋数，
+268 担心的「未声明栋留档不可见」在历史跑中没有实际
+发生（只记这八跑，不证将来不发生）。composition 栋数：
+合院布局共 10 例（259 两跑街区例 layout 选合院计入），
+9 例 4 栋、仅 267 合院 2 栋（缺 east_wing 与
+south_gatehouse，其 criterion_met 判定不事后改判）；
+street_block 实际布局 6 例为 3 栋（262–266）与 4 栋
+（267）；hillside 8 例为 2/4/5/4/4/4/4/4 栋。逐跑合院/
+街区/山地 composition 栋数：259 首跑 4/4（选合院）/2、
+259 复跑 4/4（选合院）/4、262 为 4/3/5、263–266 各
+4/3/4、267 为 2/4/4。边界：复算只恢复栋数与合院位置
+锚点尾缺失；未声明栋为 0 时逐栋锚点按回执顺序成立，
+若将来出现未声明栋，其间位置不可由留档恢复、函数具名
+unknown 不按楼名猜；259–263 留档无逐栋 buildings 行
+（263 起才有），楼名不可复算。完整性是否成 graded
+通道、footprint 线是否收尾，仍待 Navi/Mlin 定夺——本
+复算给的证据是：完整性缺失在八跑中只出现 1 次
+（267 合院 2 栋），且从未以未声明栋形态出现。

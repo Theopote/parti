@@ -1054,6 +1054,174 @@ def summarize_footprint_reallocation_scores(rows) -> dict:
     }
 
 
+_COURTYARD_ANCHOR_ROLES = ("north_main_hall", "west_wing",
+                           "east_wing", "south_gatehouse")
+
+
+def recompute_footprint_completeness_from_archive(archive):
+    """Offline completeness recompute over a footprint archive.
+
+    Increment 269: archives written before increment 268 carry
+    no composition_building_count / undeclared_count /
+    missing_anchor_roles, so whether the 257-era runs hid
+    undeclared composition buildings could not be read off the
+    score rows. The count is still recoverable exactly, from
+    the honesty call ledger: llm_calls_spent is constructed as
+    1 + len(composition.buildings) (architect_agent) and the
+    ledger copies it as actual_calls after cross-checking it
+    against the bespoke program rows (mismatches named). So a
+    single masterplan ledger entry with an int actual_calls
+    and no mismatches gives composition count = actual_calls
+    - 1, and undeclared = composition - declared_count.
+    Courtyard anchor roles are positional, so the missing
+    tail follows from the count alone; per-building anchor
+    roles are only assigned when undeclared == 0 (receipt
+    order then equals composition order) -- with undeclared
+    buildings interleaved, declared positions are unknown and
+    named as such, never guessed from building names. The
+    archived verdict is copied verbatim (regraded=False):
+    this recompute informs whether completeness should
+    become a graded channel, it does not regrade 257/266/267.
+    Anything the archive cannot support is not_recomputable
+    by name, never read as zero.
+    """
+    rows = []
+    cases = archive.get("cases") if isinstance(
+        archive, dict) else None
+    for case in cases if isinstance(cases, list) else []:
+        if not isinstance(case, dict):
+            continue
+        score = case.get("footprint_reallocation")
+        if not isinstance(score, dict):
+            continue
+        row = {
+            "case_id": case.get("case_id"),
+            "expected_layout": case.get("layout"),
+            "composition_layout": None,
+            "verdict": score.get("verdict"),
+            "regraded": False,
+            "declared_count": score.get("declared_count"),
+            "composition_building_count": None,
+            "undeclared_count": None,
+            "anchor_roles_present": [],
+            "missing_anchor_roles": [],
+            "declared_buildings": [],
+            "recompute_status": "not_recomputable_named",
+            "basis": None,
+        }
+        evidence = score.get("evidence") or []
+        first = evidence[0] if evidence else ""
+        prefix = "composition layout='"
+        if isinstance(first, str) and first.startswith(prefix):
+            row["composition_layout"] = first[
+                len(prefix):].split("'", 1)[0]
+        ledger = ((case.get("dimensions") or {})
+                  .get("honesty") or {}).get(
+                      "llm_call_ledger") or []
+        entry = ledger[0] if len(ledger) == 1 else None
+        actual = (entry.get("actual_calls")
+                  if isinstance(entry, dict) else None)
+        if (not isinstance(entry, dict)
+                or entry.get("channel")
+                != "masterplan_llm_composition_and_bespoke"
+                or not isinstance(actual, int)
+                or isinstance(actual, bool)
+                or entry.get("mismatches")):
+            row["basis"] = (
+                "honesty ledger lacks a single mismatch-free "
+                "masterplan composition entry with int "
+                "actual_calls; composition count cannot be "
+                "recovered from this archive")
+            rows.append(row)
+            continue
+        composition_count = actual - 1
+        declared = score.get("declared_count")
+        if not isinstance(declared, int) or isinstance(
+                declared, bool):
+            row["basis"] = (
+                "archived declared_count is not an int; "
+                "undeclared count cannot be recomputed")
+            rows.append(row)
+            continue
+        undeclared = composition_count - declared
+        if undeclared < 0:
+            row["basis"] = (
+                f"ledger composition count "
+                f"{composition_count} is below archived "
+                f"declared_count {declared}; archive is "
+                f"internally inconsistent, named not "
+                f"reconciled")
+            rows.append(row)
+            continue
+        row["composition_building_count"] = composition_count
+        row["undeclared_count"] = undeclared
+        if row["composition_layout"] == "courtyard_complex":
+            row["anchor_roles_present"] = list(
+                _COURTYARD_ANCHOR_ROLES[:composition_count])
+            row["missing_anchor_roles"] = list(
+                _COURTYARD_ANCHOR_ROLES[composition_count:])
+        buildings = score.get("buildings")
+        if isinstance(buildings, list) and buildings:
+            for i, b in enumerate(buildings):
+                role = None
+                if (undeclared == 0
+                        and row["composition_layout"]
+                        == "courtyard_complex"
+                        and i < len(_COURTYARD_ANCHOR_ROLES)):
+                    role = _COURTYARD_ANCHOR_ROLES[i]
+                row["declared_buildings"].append({
+                    "name": (b.get("name")
+                             if isinstance(b, dict) else None),
+                    "anchor_role": role,
+                    "anchor_role_basis": (
+                        "receipt order equals composition "
+                        "order (undeclared_count 0)"
+                        if role else
+                        "position unknown: undeclared "
+                        "buildings may interleave, or layout "
+                        "has no named anchors"),
+                })
+        row["recompute_status"] = "recomputed_from_ledger"
+        row["basis"] = (
+            "composition count = honesty ledger actual_calls "
+            "- 1 (llm_calls_spent is constructed as 1 + "
+            "composition buildings and cross-checked against "
+            "bespoke program rows at archive time); "
+            "undeclared = composition - declared_count; "
+            "courtyard missing roles are the positional "
+            "anchor tail; verdict copied, not regraded")
+        rows.append(row)
+    recomputed = [r for r in rows
+                  if r["recompute_status"]
+                  == "recomputed_from_ledger"]
+    return {
+        "rows": rows,
+        "summary": {
+            "case_count": len(rows),
+            "recomputed_count": len(recomputed),
+            "not_recomputable_count":
+                len(rows) - len(recomputed),
+            "undeclared_total": sum(
+                r["undeclared_count"] for r in recomputed),
+            "cases_with_undeclared": [
+                r["case_id"] for r in recomputed
+                if r["undeclared_count"]],
+            "courtyard_cases_with_missing_anchor_roles": [
+                {"case_id": r["case_id"],
+                 "composition_building_count":
+                     r["composition_building_count"],
+                 "missing_anchor_roles":
+                     r["missing_anchor_roles"]}
+                for r in recomputed
+                if r["missing_anchor_roles"]],
+            "basis": ("offline recompute over archived score "
+                      "rows plus honesty ledger; no verdict "
+                      "regraded, completeness still ungraded "
+                      "pending a prewritten criterion"),
+        },
+    }
+
+
 # Increment 235: channel probe scoring dimension. Increment 233
 # predeclared the criteria; this grades one design result against
 # them by reading the decision record only (plus degradations for

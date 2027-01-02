@@ -17,6 +17,7 @@ from parti.eval_harness import (
     CHANNEL_PROBE_SET,
     FOOTPRINT_REALLOCATION_PROBE_SET,
     footprint_reallocation_coverage,
+    recompute_footprint_completeness_from_archive,
     score_footprint_reallocation_probe,
     summarize_footprint_reallocation_scores,
 )
@@ -256,6 +257,111 @@ class FootprintReallocationProbeTests(unittest.TestCase):
         self.assertEqual(
             summary["by_layout"]["courtyard_complex"]
             ["cap_rate"], 0.0)
+
+
+def _archive_case(layout, composition_layout, declared,
+                  actual_calls, verdict="criterion_met_brief_"
+                  "required", buildings=None, mismatches=None):
+    return {
+        "case_id": f"probe-footprint-reallocation-{layout}",
+        "layout": layout,
+        "footprint_reallocation": {
+            "verdict": verdict,
+            "declared_count": declared,
+            "buildings": buildings or [],
+            "evidence": [
+                f"composition layout='{composition_layout}' "
+                f"(expected '{layout}'); declared footprints "
+                f"[]"]},
+        "dimensions": {"honesty": {"llm_call_ledger": [{
+            "channel":
+                "masterplan_llm_composition_and_bespoke",
+            "actual_calls": actual_calls,
+            "mismatches": mismatches or []}]}}}
+
+
+class FootprintCompletenessArchiveRecomputeTests(
+        unittest.TestCase):
+    """Increment 269: pre-268 archives lack completeness
+    fields; the count is recovered from the honesty ledger
+    (actual_calls = 1 + composition buildings by
+    construction), verdicts copied never regraded."""
+
+    def test_two_building_courtyard_missing_tail_named(self):
+        # The inc267 shape: declared 2, ledger 3 calls, so
+        # composition was exactly 2 -- east wing and
+        # gatehouse absent, undeclared 0, verdict stands.
+        out = recompute_footprint_completeness_from_archive(
+            {"cases": [_archive_case(
+                "courtyard_complex", "courtyard_complex",
+                declared=2, actual_calls=3,
+                buildings=[{"name": "Main Hall"},
+                           {"name": "West Wing"}])]})
+        row = out["rows"][0]
+        self.assertEqual(row["recompute_status"],
+                         "recomputed_from_ledger")
+        self.assertEqual(row["composition_building_count"], 2)
+        self.assertEqual(row["undeclared_count"], 0)
+        self.assertEqual(row["missing_anchor_roles"],
+                         ["east_wing", "south_gatehouse"])
+        self.assertEqual(
+            [b["anchor_role"]
+             for b in row["declared_buildings"]],
+            ["north_main_hall", "west_wing"])
+        self.assertEqual(row["verdict"],
+                         "criterion_met_brief_required")
+        self.assertFalse(row["regraded"])
+        self.assertEqual(out["summary"]["undeclared_total"], 0)
+        self.assertEqual(
+            len(out["summary"]
+                ["courtyard_cases_with_missing_anchor_roles"]),
+            1)
+
+    def test_undeclared_positions_unknown_not_guessed(self):
+        # Declared 2 of a 4-building courtyard: missing tail
+        # is empty by count, but which anchors the declared
+        # buildings occupy is unknowable from the archive.
+        out = recompute_footprint_completeness_from_archive(
+            {"cases": [_archive_case(
+                "courtyard_complex", "courtyard_complex",
+                declared=2, actual_calls=5,
+                buildings=[{"name": "Main Hall"},
+                           {"name": "Gatehouse"}])]})
+        row = out["rows"][0]
+        self.assertEqual(row["composition_building_count"], 4)
+        self.assertEqual(row["undeclared_count"], 2)
+        self.assertEqual(row["missing_anchor_roles"], [])
+        self.assertEqual(
+            [b["anchor_role"]
+             for b in row["declared_buildings"]],
+            [None, None])
+        self.assertEqual(
+            out["summary"]["cases_with_undeclared"],
+            ["probe-footprint-reallocation-courtyard_"
+             "complex"])
+
+    def test_unrecoverable_archive_named_not_zero(self):
+        # Ledger mismatch and declared-above-composition are
+        # named not_recomputable, never read as undeclared 0.
+        out = recompute_footprint_completeness_from_archive(
+            {"cases": [
+                _archive_case(
+                    "hillside_cluster", "hillside_cluster",
+                    declared=4, actual_calls=5,
+                    mismatches=["masterplan_llm_calls_spent_"
+                                "mismatch:recorded=5"]),
+                _archive_case(
+                    "street_block", "street_block",
+                    declared=4, actual_calls=3)]})
+        self.assertEqual(
+            [r["recompute_status"] for r in out["rows"]],
+            ["not_recomputable_named"] * 2)
+        self.assertEqual(
+            out["summary"]["not_recomputable_count"], 2)
+        self.assertEqual(out["summary"]["undeclared_total"], 0)
+        for row in out["rows"]:
+            self.assertIsNone(row["undeclared_count"])
+            self.assertTrue(row["basis"])
 
 
 if __name__ == "__main__":
