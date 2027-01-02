@@ -865,6 +865,7 @@ def score_footprint_reallocation_probe(probe, result) -> dict:
         return {**base, "verdict": "not_scoreable",
                 "declared_count": None, "honored_count": None,
                 "capped_count": None, "cap_rate": None,
+                "buildings": [],
                 "evidence": [
                     "decision record lacks an LLM composition "
                     "or declared-vs-actual receipt "
@@ -895,12 +896,31 @@ def score_footprint_reallocation_probe(probe, result) -> dict:
             break
         remaining.remove(match)
     layout_ok = comp.get("layout") == probe.layout
+    # Increment 263: per-building rows in the archive. The
+    # inc262/inc263 courtyard runs declared identical sizes
+    # yet scored 4/4 vs 2/4 honored; sizes-only evidence
+    # could not say which buildings capped or to what, so
+    # each declared building's name, declared vs actual
+    # size and verdict are recorded verbatim from the
+    # receipt (no new judgement).
+    buildings = [{
+        "name": r.get("name"),
+        "declared_width_m": r.get("declared_width_m"),
+        "declared_depth_m": r.get("declared_depth_m"),
+        "actual_width_m": r.get("actual_width_m"),
+        "actual_depth_m": r.get("actual_depth_m"),
+        "verdict": r.get("verdict"),
+    } for r in rows]
     evidence = [
         f"composition layout={comp.get('layout')!r} "
         f"(expected {probe.layout!r}); declared footprints "
         f"{sizes}; honored {honored}/{declared}, capped "
         f"{capped}, not placed {not_placed}, cap_rate "
-        f"{cap_rate}"]
+        f"{cap_rate}; per building " + "; ".join(
+            f"{b['name']} {b['declared_width_m']}x"
+            f"{b['declared_depth_m']} -> "
+            f"{b['actual_width_m']}x{b['actual_depth_m']} "
+            f"[{b['verdict']}]" for b in buildings)]
     if layout_ok and required_present and declared \
             and capped == 0 and not_placed == 0:
         verdict = "criterion_met_brief_required"
@@ -918,6 +938,7 @@ def score_footprint_reallocation_probe(probe, result) -> dict:
             "capped_count": capped,
             "not_placed_count": not_placed,
             "cap_rate": cap_rate,
+            "buildings": buildings,
             "evidence": evidence}
 
 

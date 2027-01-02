@@ -31,9 +31,11 @@ def _result(layout, rows, source="llm_planner"):
     return types.SimpleNamespace(decision=decision)
 
 
-def _row(name, w, d, verdict):
+def _row(name, w, d, verdict, aw=None, ad=None):
     return {"name": name, "declared_width_m": w,
-            "declared_depth_m": d, "verdict": verdict}
+            "declared_depth_m": d, "verdict": verdict,
+            "actual_width_m": w if aw is None else aw,
+            "actual_depth_m": d if ad is None else ad}
 
 
 class FootprintReallocationProbeTests(unittest.TestCase):
@@ -89,6 +91,26 @@ class FootprintReallocationProbeTests(unittest.TestCase):
         self.assertEqual(
             row["verdict"], "capped_named_cap_rate_above_zero")
         self.assertEqual(row["cap_rate"], 0.5)
+
+    def test_score_records_per_building_rows(self):
+        # Increment 263: identical declared sizes scored
+        # differently across runs; the archive must name
+        # which building capped and to what actual size.
+        probe = FOOTPRINT_REALLOCATION_PROBE_SET[0]
+        row = score_footprint_reallocation_probe(probe, _result(
+            "courtyard_complex", [
+                _row("Main", 24, 16, "honored_as_declared"),
+                _row("Wing", 12, 10,
+                     "capped_to_anchor_named_in_degradations",
+                     aw=9.5, ad=10)]))
+        self.assertEqual(row["buildings"][1], {
+            "name": "Wing", "declared_width_m": 12,
+            "declared_depth_m": 10, "actual_width_m": 9.5,
+            "actual_depth_m": 10,
+            "verdict":
+                "capped_to_anchor_named_in_degradations"})
+        self.assertIn("Wing 12x10 -> 9.5x10",
+                      row["evidence"][0])
 
     def test_hillside_requires_two_of_size(self):
         probe = FOOTPRINT_REALLOCATION_PROBE_SET[2]
