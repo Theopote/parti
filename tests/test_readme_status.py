@@ -18,7 +18,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 class ReadmeStatusTests(unittest.TestCase):
     def test_status_date_and_increment_are_current(self):
-        self.assertIn("当前状态（2027-01-02，增量 266）", README)  # inc.266
+        self.assertIn("当前状态（2027-01-02，增量 267）", README)  # inc.267
         self.assertNotIn("当前状态（2026-12-26）", README)
 
     def test_stale_claims_removed(self):
@@ -65,6 +65,14 @@ class ReadmeStatusTests(unittest.TestCase):
         self.assertNotIn("building_footprint 配对判据预写、尚未真跑",
                          runbook)
         self.assertIn("254 配对真跑 10/18", runbook)
+
+    def test_footprint_line_closeout_not_overclaimed(self):
+        # Increment 267: footprint three-layout probe met criteria a
+        # second consecutive run (13/27, courtyard spacing 3.0 m, no
+        # bespoke cross-floor fallback); README records the close-out
+        # as discussable, not as design quality or a closed line.
+        self.assertIn("三布局连续第二跑全达成", README)
+        self.assertIn("footprint 线可议收尾、不记设计质量", README)
 
     def test_verified_milestones_named(self):
         for claim in (

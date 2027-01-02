@@ -3,7 +3,7 @@
 > *Parti*：建筑学中指“形式之前的空间组织母题（Organizing Idea）”。
 > Parti 不是市面上常见的“参数排列组合 PCG 插件”，而是一款面向 **Unreal Engine 5（Lumen + Nanite）** 的 AI 建筑设计插件：让 AI 像建筑师一样理解场地、规划体块原型与功能平面、运用全球建构风格语法，目标是输出可走入、可编辑、可烘焙为原生 Nanite 资产的单体建筑与建筑群（烘焙含 ISM、灯光不进；拔插件重开截图待补）。
 
-> **当前状态（2027-01-02，增量 266）**：纲领 WP-1 → WP-12 已走完，Python 侧 1805 测试分片全过。UE 5.8.4 真机二次复验多项通过；CompiledGeometry 维持冻结走 Hybrid（诉求关闭）。BYOK 真实 LLM 首跑已完成一次（单体 7/7 无静默回退、总图 1 例当时按设计未咨询 LLM；DeepSeek 同集重跑已于 2026-12-31 定论关闭：16/16、silent_fallback 0、intent 38/39 单次边界，第二 provider 同集零回退）——只证管道与纪律，不构成「像建筑师」的结论。确定性美学检查只出具名警告、不合成总分。诚实边界：WP-6 拖拽、面板状态枚举、WP-9 材质绑定等 C++ 尚未编译进真机（宿主机差分契约已验）、验收清单第 5–10 项待逐项 verdict，M1 仍未完成；session_id 合并待定夺；增量 224–226 起 LLM 契约带房间 floor/stair_core（模型决定楼层与核心锚边、非法值具名拒绝、基因自报补 stair_core 面）；增量 227/228/230/232 起 composition 可声明密度/层级/室内/廊道与退界检查（省略未声明）、229 bespoke refit 具名、231 回执并列声明与实际（233–246 探针判据/打分/运行器、截断与入口畸形具名、schema 对齐；247 修探针楼梯崩溃；248 Apache-2.0；249 九通道探针真跑补齐（66/120+子集 20/36，density/declared-vs-actual 已验）；250 Host 白名单；251 状态只读视图；252 逐栋 footprint 声明；253/254 footprint 探针判据预写并真跑 10/18（两例各 3/4 超锚区钳制具名；255 courtyard 锚区再分配、256 street/hillside 同法、257 三布局复跑判据预写封顶 27、258 接 BYOK 运行选择、259 三布局真跑抓到占地误读场地、修复复跑山地钳制率 0、合院 2/4 钳制、街区 layout 两跑选合院未达成、260 合院纵深预算告知、261 街区 layout 先验供给 composition 校验、262 三布局同判据复跑合院/街区达成山地行深超预算钳制 4/5 并补山地/街区预算告知、263–265 再复跑山地/街区达成、合院两翼钳 9.5m（265 证显式 4.0m 间距）、间距为决策变量、266 再复跑三布局全达成（合院声明间距 2.0m、四栋全 honored，单次信号）并具名楼梯—上层走廊跨层邻接陷阱））；eval 留档记账非质量。逐增量编年见 [CHANGELOG.md](CHANGELOG.md)，证据等级见 [路线图与里程碑控制](docs/roadmap-and-milestones.md)，未验收项不算完成。
+> **当前状态（2027-01-02，增量 267）**：纲领 WP-1 → WP-12 已走完，Python 侧 1806 测试分片全过。UE 5.8.4 真机二次复验多项通过；CompiledGeometry 维持冻结走 Hybrid（诉求关闭）。BYOK 真实 LLM 首跑已完成一次（单体 7/7 无静默回退、总图 1 例当时按设计未咨询 LLM；DeepSeek 同集重跑已于 2026-12-31 定论关闭：16/16、silent_fallback 0、intent 38/39 单次边界，第二 provider 同集零回退）——只证管道与纪律，不构成「像建筑师」的结论。确定性美学检查只出具名警告、不合成总分。诚实边界：WP-6 拖拽、面板状态枚举、WP-9 材质绑定等 C++ 尚未编译进真机（宿主机差分契约已验）、验收清单第 5–10 项待逐项 verdict，M1 仍未完成；session_id 合并待定夺；增量 224–226 起 LLM 契约带房间 floor/stair_core（模型决定楼层与核心锚边、非法值具名拒绝、基因自报补 stair_core 面）；增量 227/228/230/232 起 composition 可声明密度/层级/室内/廊道与退界检查（省略未声明）、229 bespoke refit 具名、231 回执并列声明与实际（233–246 探针判据/打分/运行器、截断与入口畸形具名、schema 对齐；247 修探针楼梯崩溃；248 Apache-2.0；249 九通道探针真跑补齐（66/120+子集 20/36，density/declared-vs-actual 已验）；250 Host 白名单；251 状态只读视图；252 逐栋 footprint 声明；253/254 footprint 探针判据预写并真跑 10/18（两例各 3/4 超锚区钳制具名；255 courtyard 锚区再分配、256 street/hillside 同法、257 三布局复跑判据预写封顶 27、258 接 BYOK 运行选择、259 三布局真跑抓到占地误读场地、修复复跑山地钳制率 0、合院 2/4 钳制、街区 layout 两跑选合院未达成、260 合院纵深预算告知、261 街区 layout 先验供给 composition 校验、262 三布局同判据复跑合院/街区达成山地行深超预算钳制 4/5 并补山地/街区预算告知、263–265 再复跑山地/街区达成、合院两翼钳 9.5m（265 证显式 4.0m 间距）、间距为决策变量、266 再复跑三布局全达成并具名楼梯跨层邻接陷阱、267 再复跑 13/27 三布局连续第二跑全达成（合院间距 3.0m 全 honored、bespoke 跨层回退未现，footprint 线可议收尾、不记设计质量）））；eval 留档记账非质量。逐增量编年见 [CHANGELOG.md](CHANGELOG.md)，证据等级见 [路线图与里程碑控制](docs/roadmap-and-milestones.md)，未验收项不算完成。
 
 ---
 
@@ -61,7 +61,7 @@ python -m parti house --typology u_courtyard --style neo_chinese --hybrid
 # 终端快速体验多栋建筑群（总图）
 python -m parti --masterplan courtyard_complex --style mediterranean_villa
 
-# 运行自动化测试套件（全量，1805 测试；分片跑亦可）
+# 运行自动化测试套件（全量，1806 测试；分片跑亦可）
 python -m unittest discover -s tests
 ```
 
