@@ -276,3 +276,7 @@ brief 围合广场/院落），先验值与来源入决策记录 prior 分列
 边界：提示词效果未真跑，下一轮 footprint 三布局同判据复跑
 （封顶 27）同时验 260 纵深预算与本增量 layout 先验；单次每
 布局一例不记设计质量。旧钉翻转归因：README 增量号与两个 fake 签名即本增量。新增 4 测试，1796→1800，全量六分片 450+218+357+252+238+285。
+
+## 增量 262（2027-01-02）
+
+footprint 三布局同判据复跑（队列第一项，验 260 合院纵深预算与 261 layout 先验；DeepSeek 已连接经安全入口 surrogate、封顶 27 实际 15 调用 5+4+6，余额 ¥6.22 前后显示未变不虚构花费，留档 byok-llm-run-2027-01-02-footprint-reallocation-inc262-deepseek.json 仓外 goals hidden_files、核实无 key）：合院 criterion_met_brief_required（24x16/12x10/12x10/门房 8x4.5 全 honored、钳制率 0——260 预算告知后门房按残余定尺寸，259 复跑 2/4 钳制本轮未现；一栋 bespoke 程序跨层邻接无效具名回退模板、非静默），街区 criterion_met_brief_required（layout 选 street_block、14x24/10x16/10x16 全 honored——261 先验供给后两跑选合院本轮未现），山地 capped_named_cap_rate_above_zero（layout 对、两栋 18x12 原值声明，但模型自发五栋三行、行深需求超场地可用深度、行步距按比例缩、4/5 钳制；259 复跑山地曾钳制率 0，本轮回归成因是栋数/行深预算而非锚区公式）。silent/not_consulted 均空。审计：提示词只给了合院纵深预算、从未给山地行深预算（两栋一行按 composition 顺序配对、逐行最深声明+间距求和+4m 边距须 fit 场地深，第五栋开第三行须以更浅行深支付）与街区临街面/进深预算；现三布局预算并列告知、机检钉住。边界：单次每布局一例只记钳制率与 layout 选择、不记设计质量，合院/街区达成是单次信号不记关闭；山地预算提示词效果未真跑（下一轮同判据复跑封顶 27 验）；清单第 5–10 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺；真跑已用 key、提醒轮换（未确认）。旧钉翻转归因：README 增量号与测试计数即本增量。新增 1 测试，1800→1801。

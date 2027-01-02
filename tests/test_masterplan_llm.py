@@ -1389,6 +1389,25 @@ class DeclaredFootprintChannelTests(unittest.TestCase):
             "an undeclared gatehouse still reserves a 4.5m "
             "band", system)
 
+    def test_hillside_and_street_budgets_in_prompt(self):
+        # Increment 262: the footprint rerun met courtyard
+        # (260 budget) and street (261 layout prior) but the
+        # hillside case declared five buildings whose three
+        # row depths overran the site depth and capped 4/5 --
+        # the prompt had never stated the row budget. It now
+        # states hillside row pairing/budget and the street
+        # frontage/depth budget beside the courtyard one.
+        system = build_masterplan_messages(
+            "山地建筑群总图", 48.0, 42.0)[0]["content"]
+        self.assertIn(
+            "buildings pair into rows in composition order, "
+            "two per row", system)
+        self.assertIn(
+            "a fifth building opens a third row", system)
+        self.assertIn(
+            "declared depth expands into the rear garden "
+            "only to site depth - 13m", system)
+
     def test_courtyard_formula_anchors_unchanged_without_excess(
             self):
         # Increment 255: declarations inside the formula

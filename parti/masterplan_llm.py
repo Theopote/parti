@@ -617,7 +617,19 @@ depth takes what remains (floor 6m) -- a gatehouse sized \
 generously is paid for by the wings, so when the brief \
 fixes the hall and wing depths, size the gatehouse to the \
 residual (an undeclared gatehouse still reserves a 4.5m \
-band). Omit both fields only when the layout formula's slot \
+band). In hillside_cluster buildings pair into rows in \
+composition order, two per row, and the rows share the site \
+depth: the sum over rows of (deepest declared depth in the \
+row + your declared spacing) + 4m of edge margins must fit \
+the site depth, or every row step shrinks proportionally and \
+declared depths cap -- so a fifth building opens a third row \
+that must be paid for by shallower rows, and pairing a deep \
+building with a shallow one wastes the shallow one's row. \
+In street_block the declared widths plus spacing between \
+cells + 4m of edge margins must fit the site width \
+(undeclared cells yield to a 6m floor), and declared depth \
+expands into the rear garden only to site depth - 13m. \
+Omit both fields only when the layout formula's slot \
 genuinely fits -- omission is recorded as not declared and \
 the formula slot then applies without your say, so a \
 rationale that talks building sizes without declaring them \
