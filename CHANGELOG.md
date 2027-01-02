@@ -308,3 +308,7 @@ composition 栋数/角色完整性审计（队列第一项，267 观察落地）
 ## 增量 269（2027-01-02）
 
 composition 完整性历史复算（队列第一项可独立步，离线未真跑、不预判定）：268 之前的 footprint 留档无 composition 栋数/未声明数/缺失锚点字段，但栋数可由 honesty 调用账本精确反推——llm_calls_spent 按构造为 1+composition 栋数，账本 actual_calls 复制该值且留档时已与 bespoke 程序行数对账。新增 recompute_footprint_completeness_from_archive 逐例复算八份三布局留档（259 首跑/复跑、262–267）：24/24 例可复算、未声明栋总数 0（每例 declared_count 等于 composition 栋数，268 担心的未声明栋留档不可见在历史跑中未实际发生）；合院布局 10 例中 9 例 4 栋、仅 267 合院 2 栋缺 east_wing/south_gatehouse（判定不事后改判），street_block 实际布局 3 栋×5+4 栋×1，hillside 2/4/5/4/4/4/4/4 栋。汇总证据写入 docs/eval-harness.md 供 Navi/Mlin 定夺完整性是否成 graded 通道与 footprint 线是否收尾。边界：复算只恢复栋数与合院锚点尾缺失，未声明栋>0 时逐栋位置具名 unknown 不按楼名猜，259–263 留档无逐栋行楼名不可复算；账本不合规/内部不一致具名 not_recomputable 不读作 0；清单第 5–10 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺。旧钉翻转归因：README 增量号/计数即本增量。新增 3 测试，1808→1811。
+
+## 增量 270（2027-01-02）
+
+composition 完整性进活回执（队列第一项可独立步；footprint 收尾/完整性 graded 仍待 Navi/Mlin 定夺、不预判定）：268/269 的栋数/缺失锚点只活在探针留档，活设计回执从不具名——用户拿到两栋合院时回执不说缺东翼/门房。现 declared_vs_actual_receipt 新增 completeness 段：layout、composition/placed/未声明 footprint 栋数、逐栋位置/名/锚点角色/placed/声明与否、missing_anchor_roles 与 verdict（missing_anchor_roles_named_not_graded / all_courtyard_anchor_roles_present_not_graded / 非合院 no_fixed_anchor_roles_for_layout_named 不读作完整），assumptions 文本同步具名；锚点角色常量 COURTYARD_ANCHOR_ROLES 单源于 masterplan_llm，eval 探针改读同一常量防漂移。边界：只呈现不打分、不改求解器/提示词/257 判据，未真跑；清单第 5–10 项待 Navi 真机逐项 verdict，bespoke 换风格二次供给与同一 session_id 会话合并待定夺。旧钉翻转归因：README 增量号/计数即本增量。新增 2 测试，1811→1813。

@@ -151,6 +151,14 @@ MAX_BUILDINGS_PER_COMPOSITION = max(
 MAX_LLM_CALLS_PER_MASTERPLAN_DESIGN = (
     1 + MAX_BUILDINGS_PER_COMPOSITION)
 
+# Courtyard anchor roles by composition position (increment
+# 268 audit, named in the live receipt from increment 270):
+# the composition carries no explicit role field, so position
+# is the role -- a two-building courtyard is north hall + west
+# wing, with east wing and south gatehouse absent.
+COURTYARD_ANCHOR_ROLES = ("north_main_hall", "west_wing",
+                          "east_wing", "south_gatehouse")
+
 _TOP_FIELDS = {"layout", "rationale", "buildings",
                "capability_gaps", "gene_deepening_reports",
                "min_building_spacing_m", "max_coverage_ratio",
@@ -1283,6 +1291,54 @@ def declared_vs_actual_receipt(composition, spec, result):
             "actual_depth_m": slot.d_m if slot else None,
             "verdict": verdict,
         })
+    # Composition completeness (increment 270): increments
+    # 268/269 recorded building count / missing courtyard
+    # anchors only in the probe archive, so a live two-building
+    # courtyard receipt never named the absent east wing /
+    # gatehouse to the user who received it. The receipt now
+    # carries the same facts live: composition vs placed
+    # counts, undeclared-footprint count, per-building anchor
+    # role (courtyard positional semantics), and missing
+    # anchor roles. Presentation only -- whether completeness
+    # becomes a graded channel is still an undecided
+    # prewritten-criterion question, and no verdict here
+    # grades the composition. Non-courtyard layouts have no
+    # fixed anchor roles, named as such rather than reading
+    # as complete.
+    is_courtyard = composition.layout == "courtyard_complex"
+    completeness_buildings = [{
+        "position": i,
+        "name": b.name,
+        "anchor_role": (COURTYARD_ANCHOR_ROLES[i]
+                        if is_courtyard
+                        and i < len(COURTYARD_ANCHOR_ROLES)
+                        else None),
+        "placed": b.name in slots_by_name,
+        "footprint_declared": b.footprint_width_m is not None,
+    } for i, b in enumerate(composition.buildings)]
+    missing_anchor_roles = (
+        list(COURTYARD_ANCHOR_ROLES[
+            len(composition.buildings):])
+        if is_courtyard else [])
+    completeness = {
+        "layout": composition.layout,
+        "composition_building_count":
+            len(composition.buildings),
+        "placed_building_count": sum(
+            1 for row in completeness_buildings
+            if row["placed"]),
+        "undeclared_footprint_count": sum(
+            1 for row in completeness_buildings
+            if not row["footprint_declared"]),
+        "buildings": completeness_buildings,
+        "missing_anchor_roles": missing_anchor_roles,
+        "verdict": (
+            "missing_anchor_roles_named_not_graded"
+            if missing_anchor_roles else
+            "all_courtyard_anchor_roles_present_not_graded"
+            if is_courtyard else
+            "no_fixed_anchor_roles_for_layout_named"),
+    }
     receipt = {
         "schema": "parti-masterplan-declared-vs-actual-v1",
         "basis": ("declared values are the LLM composition's; "
@@ -1301,6 +1357,7 @@ def declared_vs_actual_receipt(composition, spec, result):
         "corridor": corridor,
         "setback": setback,
         "footprints": footprints,
+        "completeness": completeness,
     }
     def _num(value, unit=""):
         return "n/a" if value is None else f"{value:g}{unit}"
@@ -1345,6 +1402,12 @@ def declared_vs_actual_receipt(composition, spec, result):
         f"shortfalls {_num(setback_actual)} "
         f"[{setback_verdict}]; "
         f"{footprint_text}; "
+        f"composition {completeness['composition_building_count']} "
+        f"building(s), {completeness['placed_building_count']} "
+        f"placed, {completeness['undeclared_footprint_count']} "
+        "without declared footprint, missing anchor roles "
+        f"{missing_anchor_roles or 'none'} "
+        f"[{completeness['verdict']}]; "
         "structured receipt in decision."
         "masterplan_declared_vs_actual")
     return receipt, text

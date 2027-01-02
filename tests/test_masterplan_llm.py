@@ -1225,6 +1225,69 @@ class DeclaredFootprintChannelTests(unittest.TestCase):
              "not_declared_layout_slot_applies"])
         self.assertIn("A 14x12m vs actual 14x12m", text)
 
+    def test_live_receipt_names_missing_courtyard_anchors(self):
+        # Increment 270: completeness was probe-archive only
+        # (268/269); a live two-building courtyard receipt
+        # must name the absent east wing / gatehouse to the
+        # user receiving it, without grading the composition.
+        comp = self._comp([
+            self._building("Hall", footprint_width_m=24,
+                           footprint_depth_m=16),
+            self._building("West")],
+            layout="courtyard_complex")
+        spec, _degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        receipt, text = declared_vs_actual_receipt(
+            comp, spec, result)
+        completeness = receipt["completeness"]
+        self.assertEqual(
+            completeness["composition_building_count"], 2)
+        self.assertEqual(
+            completeness["placed_building_count"], 2)
+        self.assertEqual(
+            completeness["undeclared_footprint_count"], 1)
+        self.assertEqual(
+            [b["anchor_role"]
+             for b in completeness["buildings"]],
+            ["north_main_hall", "west_wing"])
+        self.assertEqual(completeness["missing_anchor_roles"],
+                         ["east_wing", "south_gatehouse"])
+        self.assertEqual(
+            completeness["verdict"],
+            "missing_anchor_roles_named_not_graded")
+        self.assertIn("missing anchor roles "
+                      "['east_wing', 'south_gatehouse']", text)
+
+    def test_live_receipt_completeness_complete_and_street(self):
+        comp = self._comp([
+            self._building(name) for name in
+            ("Hall", "West", "East", "Gate")],
+            layout="courtyard_complex")
+        spec, _degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese")
+        receipt, _text = declared_vs_actual_receipt(
+            comp, spec, solve_masterplan(spec, seed=0))
+        self.assertEqual(
+            receipt["completeness"]["missing_anchor_roles"], [])
+        self.assertEqual(
+            receipt["completeness"]["verdict"],
+            "all_courtyard_anchor_roles_present_not_graded")
+        street = self._comp([self._building("A"),
+                             self._building("B")])
+        spec, _degs = composition_to_spec(
+            street, 60.0, 40.0, "neo_chinese")
+        receipt, _text = declared_vs_actual_receipt(
+            street, spec, solve_masterplan(spec, seed=0))
+        # No fixed anchors is named, never read as complete.
+        self.assertEqual(
+            receipt["completeness"]["verdict"],
+            "no_fixed_anchor_roles_for_layout_named")
+        self.assertEqual(
+            [b["anchor_role"]
+             for b in receipt["completeness"]["buildings"]],
+            [None, None])
+
     def test_oversize_declaration_capped_and_named(self):
         # Increment 256 attribution: street cells now
         # reallocate first (40m frontage honoured, neighbour

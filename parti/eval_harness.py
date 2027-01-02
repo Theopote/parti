@@ -177,6 +177,7 @@ from .gene_expression import (EVIDENCE_ADJACENCY_CHECK_STATUSES,
                               self_report_scene_diff_receipt)
 from .gene_retrieval import select_genes_for_intent
 from .iteration_context import iteration_brief
+from .masterplan_llm import COURTYARD_ANCHOR_ROLES as _COURTYARD_ANCHOR_ROLES
 from .site import NeighborBuilding, Setbacks, SiteContext
 from .site_strategy import derive_site_strategies, strategy_brief
 from .style import PRESETS
@@ -898,8 +899,7 @@ def score_footprint_reallocation_probe(probe, result) -> dict:
     comp_buildings = (comp_buildings
                       if isinstance(comp_buildings, list)
                       else [])
-    _courtyard_anchors = ("north_main_hall", "west_wing",
-                          "east_wing", "south_gatehouse")
+    _courtyard_anchors = _COURTYARD_ANCHOR_ROLES
     composition_buildings = [{
         "position": i,
         "name": b.get("name") if isinstance(b, dict) else None,
@@ -1054,8 +1054,9 @@ def summarize_footprint_reallocation_scores(rows) -> dict:
     }
 
 
-_COURTYARD_ANCHOR_ROLES = ("north_main_hall", "west_wing",
-                           "east_wing", "south_gatehouse")
+# Anchor roles are single-sourced from masterplan_llm
+# (increment 270) so the probe archive and the live receipt
+# cannot drift apart.
 
 
 def recompute_footprint_completeness_from_archive(archive):
