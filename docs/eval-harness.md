@@ -612,3 +612,14 @@ brief_required；省略例不提锚点，2–4 栋均接受具名、模型自发
 
 本简报不预判定：选 A/B/C 待 Navi/Mlin 定夺；定夺前完整性
 verdict 保持 *_not_graded，257 判据与 267 判定不变。
+
+增量 272：定夺已落——2027-01-02 22:38 Navi 选 A：footprint
+线收尾，composition 完整性只呈现、不成 graded 通道（Mlin
+升级判据建议未采纳）。生效口径：不再同判据复跑 footprint
+三布局探针（无可证伪假设时）；完整性 verdict 保持
+*_not_graded，活回执 completeness 段常驻具名监测；出现
+未声明栋、或 brief 明确要求四锚点却缺失的真实例时重开
+议题，届时才按选项 B 草案预写新判据。257 判据与 267
+判定不事后改判。下一推理层方向转 bespoke 换风格二次
+供给与同一 session_id 会话合并两项待定夺，UE 清单
+5–10 项待真机 verdict 可插队。

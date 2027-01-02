@@ -18,7 +18,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 class ReadmeStatusTests(unittest.TestCase):
     def test_status_date_and_increment_are_current(self):
-        self.assertIn("当前状态（2027-01-02，增量 271）", README)  # inc.271
+        self.assertIn("当前状态（2027-01-02，增量 272）", README)  # inc.272
         self.assertNotIn("当前状态（2026-12-26）", README)
 
     def test_stale_claims_removed(self):
@@ -75,16 +75,35 @@ class ReadmeStatusTests(unittest.TestCase):
         self.assertIn("footprint 线可议收尾、不记设计质量", README)
 
     def test_footprint_closeout_brief_undecided(self):
-        # Increment 271: close-out / graded-completeness options are
-        # briefed with a recommendation, not decided; docs must not
-        # drift into claiming the line closed or completeness graded
-        # before Navi/Mlin decide.
-        self.assertIn("271 收尾/graded 定夺简报备选项、未定夺", README)
+        # Increment 271 briefed the options undecided; increment 272
+        # lands Navi's 2027-01-02 decision for option A (close the
+        # footprint line, completeness presentation-only, not
+        # graded). Docs must keep the brief's options and the
+        # no-retroactive-regrade rule, and must not drift back to
+        # undecided or forward to graded.
+        self.assertIn("272 Navi 选 A 定夺 footprint 收尾", README)
+        self.assertIn("完整性只呈现不成 graded", README)
+        self.assertNotIn("271 收尾/graded 定夺简报备选项、未定夺",
+                         README)
         harness = (ROOT / "docs" / "eval-harness.md").read_text(
             encoding="utf-8")
         for marker in ("选项 A（建议）", "选项 B", "选项 C",
-                       "未定夺、未生效", "不得事后改判"):
+                       "不得事后改判", "增量 272：定夺已落",
+                       "Navi 选 A", "只呈现、不成 graded",
+                       "真实例时重开"):
             self.assertIn(marker, harness)
+
+    def test_footprint_closeout_decision_recorded(self):
+        # Increment 272: the decision, its reopen trigger and the
+        # next directions are recorded in CHANGELOG so the closed
+        # line is not silently reopened or read as graded.
+        changelog = (ROOT / "CHANGELOG.md").read_text(
+            encoding="utf-8")
+        for marker in ("## 增量 272", "Navi 2027-01-02 22:38 选 A",
+                       "Mlin 升级判据建议未采纳",
+                       "bespoke 换风格二次供给与同一 session_id "
+                       "会话合并待定夺"):
+            self.assertIn(marker, changelog)
 
     def test_verified_milestones_named(self):
         for claim in (
