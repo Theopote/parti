@@ -1221,6 +1221,12 @@ class DeclaredFootprintChannelTests(unittest.TestCase):
         self.assertIn("A 14x12m vs actual 14x12m", text)
 
     def test_oversize_declaration_capped_and_named(self):
+        # Increment 256 attribution: street cells now
+        # reallocate first (40m frontage honoured, neighbour
+        # yields to 12m, depth expands to the 6m rear-garden
+        # floor at 27m); only the still-oversize depth is
+        # capped-and-named. Previously capped to the formula
+        # 26x20.8m cell.
         comp = self._comp([
             self._building("A", footprint_width_m=40,
                            footprint_depth_m=30),
@@ -1230,10 +1236,10 @@ class DeclaredFootprintChannelTests(unittest.TestCase):
         result = solve_masterplan(spec, seed=0)
         self.assertEqual(
             (result.buildings[0].w_m, result.buildings[0].d_m),
-            (26.0, 20.8))
+            (40.0, 27.0))
         self.assertTrue(any(
             "A declared footprint 40.00x30.00m exceeds its "
-            "layout anchor 26.00x20.80m; slot capped" in d.detail
+            "layout anchor 40.00x27.00m; slot capped" in d.detail
             for d in result.degradations))
         receipt, _text = declared_vs_actual_receipt(
             comp, spec, result)
@@ -1340,6 +1346,115 @@ class DeclaredFootprintChannelTests(unittest.TestCase):
         self.assertEqual((plaza.x_m, plaza.y_m, plaza.w_m,
                           plaza.d_m),
                          (13.44, 12.18, 21.12, 17.64))
+        self.assertFalse(any(
+            "reallocation" in d.element_id
+            for d in result.degradations))
+
+    def test_street_cells_reallocate_to_declared_sizes(self):
+        # Increment 256: four formula cells on the default
+        # 48x42m site are 8m wide; a declared 14x24m
+        # principal takes frontage from the undeclared cells
+        # (floor 6m) and depth from the rear garden, named.
+        comp = self._comp([
+            self._building("Main", footprint_width_m=14,
+                           footprint_depth_m=24),
+            self._building("B"), self._building("C"),
+            self._building("D")])
+        spec, _degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        self.assertEqual(
+            [(b.x_m, b.w_m, b.d_m) for b in result.buildings],
+            [(2.0, 14.0, 24.0), (20.0, 6.0, 24.0),
+             (30.0, 6.0, 24.0), (40.0, 6.0, 24.0)])
+        garden = result.public_spaces[1]
+        self.assertEqual((garden.y_m, garden.d_m), (30.0, 11.0))
+        self.assertTrue(any(
+            d.element_id
+            == "masterplan:street_anchor_reallocation"
+            for d in result.degradations))
+        receipt, _text = declared_vs_actual_receipt(
+            comp, spec, result)
+        self.assertEqual(receipt["footprints"][0]["verdict"],
+                         "honored_as_declared")
+
+    def test_hillside_rows_reallocate_to_declared_sizes(self):
+        # Increment 256: six buildings -> three formula rows
+        # 8.67m deep; the declared top row (18x12m) takes
+        # step from the undeclared rows and widens toward
+        # the spine outside the protected corridor.
+        comp = self._comp(
+            [self._building(name) for name in "ABCD"] + [
+                self._building("E", footprint_width_m=18,
+                               footprint_depth_m=12),
+                self._building("F", footprint_width_m=18,
+                               footprint_depth_m=12)],
+            layout="hillside_cluster")
+        spec, _degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        self.assertEqual(
+            [(b.w_m, b.d_m) for b in result.buildings],
+            [(17.28, 7.0)] * 4 + [(18.0, 12.0)] * 2)
+        self.assertEqual(result.buildings[4].y_m, 24.0)
+        self.assertTrue(any(
+            d.element_id
+            == "masterplan:hillside_anchor_reallocation"
+            for d in result.degradations))
+        self.assertFalse(any(
+            "view corridor" in d.detail
+            for d in result.degradations))
+
+    def test_hillside_width_still_capped_at_corridor(self):
+        # Increment 256 boundary: widening stops at the
+        # protected corridor edge (19m on a 48m site); a
+        # wider declaration is capped-and-named, the
+        # corridor is not traded away.
+        comp = self._comp([
+            self._building("A", footprint_width_m=30,
+                           footprint_depth_m=10),
+            self._building("B")],
+            layout="hillside_cluster")
+        spec, _degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        self.assertEqual(result.buildings[0].w_m, 19.0)
+        self.assertTrue(any(
+            "A declared footprint 30.00x10.00m exceeds its "
+            "layout anchor 19.00x" in d.detail
+            for d in result.degradations))
+        self.assertFalse(any(
+            "intrudes" in d.detail
+            for d in result.degradations))
+
+    def test_street_hillside_formula_unchanged_without_excess(
+            self):
+        # Increment 256: no excess declaration -> formula
+        # cells/rows exactly as before, no reallocation
+        # degradation.
+        comp = self._comp([
+            self._building("A", footprint_width_m=6,
+                           footprint_depth_m=8),
+            self._building("B")])
+        spec, _degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        self.assertEqual(
+            [(b.x_m, b.w_m, b.d_m) for b in result.buildings],
+            [(9.0, 6.0, 8.0), (26.0, 20.0, 21.84)])
+        comp = self._comp(
+            [self._building(name) for name in "ABCD"],
+            layout="hillside_cluster")
+        spec, _degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        self.assertEqual(
+            [(b.x_m, b.y_m, b.w_m, b.d_m)
+             for b in result.buildings],
+            [(2.0, 2.0, 17.28, 15.0),
+             (28.72, 3.5, 17.28, 15.0),
+             (2.0, 21.0, 17.28, 15.0),
+             (28.72, 22.5, 17.28, 15.0)])
         self.assertFalse(any(
             "reallocation" in d.element_id
             for d in result.degradations))

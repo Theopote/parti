@@ -590,13 +590,15 @@ hall wider than its wings, a narrow gatehouse, a deep street \
 shop) -- the solver honours the declared size exactly inside \
 that building's layout anchor, positioned against the public \
 space the anchor frames, and the per-building program is then \
-designed for that size. In a courtyard complex a declaration \
-larger than its formula anchor reallocates the anchors first \
--- the central plaza yields ground (to a named floor) so a \
-declared hall depth or wing width fits -- and only what the \
+designed for that size. A declaration larger than its \
+formula anchor reallocates the anchors first -- the courtyard \
+plaza yields ground (to a named floor) for a declared hall \
+depth or wing width, street cells yield frontage from \
+undeclared neighbours and depth from the rear garden, \
+hillside rows yield step and anchors widen toward the view \
+spine outside the protected corridor -- and only what the \
 site still cannot hold is capped to its anchor and named in \
-the receipt, never enlarged into a neighbour, so compose \
-sizes the site can hold. Omit both fields only when the layout formula's slot \
+the receipt, so compose sizes the site can hold. Omit both fields only when the layout formula's slot \
 genuinely fits -- omission is recorded as not declared and \
 the formula slot then applies without your say, so a \
 rationale that talks building sizes without declaring them \

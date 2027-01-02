@@ -599,6 +599,57 @@ def _fit_declared_footprint(spec: MasterplanSpec, name: str,
     return (round(x, 3), round(y, 3), w, d)
 
 
+def _allocate_declared(needs: list, floors: list,
+                       declared: list, total: float) -> list:
+    """Split ``total`` among cells whose sizes were declared.
+
+    Increment 256 (street cells / hillside rows, after the
+    courtyard reallocation of increment 255): a declared size
+    is the architect's decision, a formula cell is not, so
+    undeclared cells yield first -- down to their floor --
+    before any declared cell is shrunk. Declared cells that
+    still do not fit shrink proportionally to their need and
+    are then capped-and-named per building by
+    _fit_declared_footprint. Surplus ground goes to the
+    undeclared cells (or equally when every cell declared)
+    so the row still fills its band."""
+    alloc = [float(v) for v in needs]
+    total = float(total)
+    if sum(alloc) <= total + 1e-9:
+        surplus = total - sum(alloc)
+        targets = [i for i, d in enumerate(declared)
+                   if not d] or list(range(len(alloc)))
+        for i in targets:
+            alloc[i] += surplus / len(targets)
+        return [round(v, 3) for v in alloc]
+    excess = sum(alloc) - total
+    # Phase 1: undeclared cells shrink to their floor.
+    shrinkable = [max(0.0, alloc[i] - floors[i])
+                  if not declared[i] else 0.0
+                  for i in range(len(alloc))]
+    pool = sum(shrinkable)
+    if pool > 0:
+        take = min(excess, pool)
+        for i in range(len(alloc)):
+            alloc[i] -= take * shrinkable[i] / pool
+        excess -= take
+    # Phase 2: declared cells shrink proportionally to need.
+    if excess > 1e-9:
+        pool = sum(alloc[i] for i in range(len(alloc))
+                   if declared[i])
+        if pool > 0:
+            for i in range(len(alloc)):
+                if declared[i]:
+                    alloc[i] -= excess * alloc[i] / pool
+            excess = 0.0
+    # Phase 3 (tiny sites): floors themselves overflow --
+    # scale everything proportionally rather than overflow.
+    if excess > 1e-9 and sum(alloc) > 0:
+        scale = total / sum(alloc)
+        alloc = [v * scale for v in alloc]
+    return [round(max(0.0, v), 3) for v in alloc]
+
+
 def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
     """Deterministically lay out axes, public spaces, and buildings on a site."""
     if spec.layout not in MASTERPLAN_LAYOUTS:
@@ -895,6 +946,53 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         usable_w = W - 4.0 - gap * max(0, n - 1)
         slot_w = round(max(6.0, usable_w / max(1, n)), 3)
         slot_d = round(min(D * 0.52, max(6.0, D - street_d - 6.0)), 3)
+        # Increment 256: declared footprints reallocate the
+        # street cells, as courtyard anchors did in 255.
+        # Audit: equal formula cells cap a reasonable wide
+        # principal by construction (four buildings on the
+        # default 48m site get 8m cells each), and the
+        # formula depth (52% of site) caps a deep shop while
+        # a formula rear garden holds the rest. Declared
+        # widths take frontage from undeclared cells (floor
+        # 6m); declared depth expands into the rear garden
+        # (floor 6m deep). Whatever still does not fit is
+        # capped-and-named per building. No excess
+        # declaration -> formula cells unchanged.
+        _declared = {e[0]: (float(e[1]), float(e[2]))
+                     for e in spec.declared_footprints}
+        cell_ws = [slot_w] * n
+        if any(name in _declared
+               and (_declared[name][0] > slot_w + 0.01
+                    or _declared[name][1] > slot_d + 0.01)
+               for name, _p, _t, _s in spec.building_programs):
+            _needs = [_declared[name][0] if name in _declared
+                      else slot_w
+                      for name, _p, _t, _s
+                      in spec.building_programs]
+            _floors = [0.0 if name in _declared
+                       else min(6.0, slot_w)
+                       for name, _p, _t, _s
+                       in spec.building_programs]
+            cell_ws = _allocate_declared(
+                _needs, _floors,
+                [name in _declared
+                 for name, _p, _t, _s in spec.building_programs],
+                usable_w)
+            _need_d = max(d for _w, d in _declared.values())
+            _max_d = D - 13.0  # 5m frontage line + 1m + 6m garden + 1m
+            _new_d = round(min(max(slot_d, _need_d),
+                               max(slot_d, _max_d)), 3)
+            degs.append(Degradation(
+                "capability_gap",
+                "masterplan:street_anchor_reallocation",
+                f"declared footprints exceed the formula "
+                f"street cells {slot_w:.2f}x{slot_d:.2f}m; "
+                f"frontage reallocated to cells "
+                f"{[round(v, 2) for v in cell_ws]}m and depth "
+                f"to {_new_d:.2f}m (undeclared cell floor "
+                f"6m, rear garden floor 6m; anything still "
+                f"oversize is capped and named per building)"))
+            slot_d = _new_d
         rear_y = round(street_d + slot_d + 2.0, 3)
         if D - rear_y > 2.0:
             public_spaces.append(_public_space(
@@ -906,13 +1004,15 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
                 "skyline gradient not applied to street_block: a street "
                 "wall reads as equal-height frontage; vary floors in "
                 "the programs if a stepped skyline is wanted"))
+        _cell_x = 2.0
         for i, (name, prog, typ, sid) in enumerate(spec.building_programs):
-            bx = round(2.0 + i * (slot_w + gap), 3)
+            bx = round(_cell_x, 3)
+            _cell_x += cell_ws[i] + gap
             # Increment 252: declared footprint centred in its
             # street cell, frontage line (south edge) kept.
             bx, by, bw, bd = _fit_declared_footprint(
                 spec, name, f"bldg_{i}",
-                (bx, street_d + 1.0, slot_w, slot_d), degs,
+                (bx, street_d + 1.0, cell_ws[i], slot_d), degs,
                 align_x="center", align_y="south")
             slots.append(_place_slot(spec, f"bldg_{i}", name, bx, by, bw, bd, prog, typ, sid, seed + i, degs))
 
@@ -929,14 +1029,73 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         principal_floors = max(
             (e[1].site.max_floors
              for e in spec.building_programs[top_row_start:]), default=1)
+        # Increment 256: declared footprints reallocate the
+        # hillside anchors, as courtyard did in 255. Audit:
+        # the formula width (36% of site) stops short of the
+        # view corridor it frames, and equal row steps cap a
+        # deep declared building while an undeclared row
+        # holds formula depth. A declared width widens its
+        # anchor toward the spine, never into the protected
+        # corridor (half width honoured); declared row depth
+        # takes step from undeclared rows (floor 5.5m deep).
+        # Whatever still does not fit is capped-and-named
+        # per building. No excess -> formula anchors
+        # unchanged.
+        _formula_bw = round(W * 0.36, 3)
+        _formula_bd = round(max(5.5, row_step - gap), 3)
+        _declared = {e[0]: (float(e[1]), float(e[2]))
+                     for e in spec.declared_footprints}
+        row_steps = [row_step] * rows
+        if any(name in _declared
+               and (_declared[name][0] > _formula_bw + 0.01
+                    or _declared[name][1] > _formula_bd + 0.01)
+               for name, _p, _t, _s in spec.building_programs):
+            _needs, _floors, _flags = [], [], []
+            for _r in range(rows):
+                _row_declared = [
+                    _declared[e[0]][1]
+                    for e in spec.building_programs[_r * 2:_r * 2 + 2]
+                    if e[0] in _declared]
+                if _row_declared:
+                    _needs.append(max(_row_declared) + gap)
+                    _floors.append(max(_row_declared) + gap)
+                    _flags.append(True)
+                else:
+                    _needs.append(row_step)
+                    _floors.append(min(row_step, 5.5 + gap))
+                    _flags.append(False)
+            row_steps = _allocate_declared(
+                _needs, _floors, _flags, D - 4.0)
+            degs.append(Degradation(
+                "capability_gap",
+                "masterplan:hillside_anchor_reallocation",
+                f"declared footprints exceed the formula "
+                f"hillside anchors "
+                f"{_formula_bw:.2f}x{_formula_bd:.2f}m; row "
+                f"steps reallocated from {row_step:.2f}m to "
+                f"{[round(v, 2) for v in row_steps]}m and "
+                f"declared widths widen toward the view spine "
+                f"outside the protected corridor (undeclared "
+                f"row floor 5.5m deep; anything still "
+                f"oversize is capped and named per building)"))
+        _row_y = [2.0]
+        for _step in row_steps[:-1]:
+            _row_y.append(round(_row_y[-1] + _step, 3))
+        _max_bw = max(_formula_bw,
+                      W / 2.0 - spec.corridor_half_width_m - 2.0)
         for i, (name, prog, typ, sid) in enumerate(spec.building_programs):
             row = i // 2
             col = i % 2
             role = "principal" if row == rows - 1 else "secondary"
-            bw = round(W * 0.36, 3)
-            bd = round(max(5.5, row_step - gap), 3)
+            bw = _formula_bw
+            if name in _declared:
+                bw = round(min(max(_formula_bw,
+                                   _declared[name][0]),
+                               _max_bw), 3)
+            bd = round(max(5.5, row_steps[row] - gap), 3)
             bx = round(2.0 if col == 0 else W - bw - 2.0, 3)
-            by = round(2.0 + row * row_step + (1.5 if col == 1 else 0.0), 3)
+            by = round(_row_y[row]
+                       + (1.5 if col == 1 else 0.0), 3)
             # Increment 252: declared footprint hugs the view
             # spine (west column east edge, east column west).
             bx, by, bw, bd = _fit_declared_footprint(
