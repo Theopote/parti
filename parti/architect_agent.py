@@ -348,9 +348,44 @@ def _extract_dimensions(
     report it instead of silently designing a different building.
     """
     notes: list[str] = []
-    # Match patterns like "24x20", "24*20", "24m x 18m"
+    # Match patterns like "24x20", "24*20", "24m x 18m".
+    # Increment 259: a dimension the brief attributes to a
+    # building ("主楼占地24x16米", "main hall footprint 24x16")
+    # is a footprint declaration, not the site; the
+    # footprint-reallocation probe run measured caps on a
+    # site silently shrunk to the principal's footprint.
+    # Such matches are skipped and named, and a later
+    # site-attributed dimension still wins. A dimension
+    # with a site marker nearby, or no marker at all, keeps
+    # the pre-259 reading as the site size.
+    _site_markers = ("用地", "场地", "地块", "红线", "基地",
+                     "site", "plot", "lot")
+    _building_markers = ("占地", "主楼", "副楼", "翼楼", "门房",
+                         "建筑", "footprint", "building",
+                         "hall", "wing")
     w_m = d_m = None
-    m = re.search(r"(\d+(?:\.\d+)?)\s*[m米]?\s*[xX×\*]\s*(\d+(?:\.\d+)?)", text)
+    m = None
+    for cand in re.finditer(
+            r"(\d+(?:\.\d+)?)\s*[m米]?\s*[xX×\*]\s*(\d+(?:\.\d+)?)",
+            text):
+        before = text[max(0, cand.start() - 16):cand.start()].lower()
+        # A site marker after the dimension counts only
+        # when it directly labels this dimension
+        # ("48x42米场地"); a later clause's marker belongs
+        # to the next dimension, not this one.
+        after = text[cand.end():cand.end() + 8].lower().lstrip(
+            "m米 \t")
+        if (any(k in before for k in _building_markers)
+                and not any(k in before for k in _site_markers)
+                and not any(after.startswith(k)
+                            for k in _site_markers)):
+            notes.append(
+                f"building footprint {cand.group(1)}x"
+                f"{cand.group(2)}m in brief not read as site "
+                "size (increment 259)")
+            continue
+        m = cand
+        break
     if m:
         for label, raw in (("site width", m.group(1)), ("site depth", m.group(2))):
             value = float(raw)
