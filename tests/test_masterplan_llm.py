@@ -1392,6 +1392,25 @@ class DeclaredFootprintChannelTests(unittest.TestCase):
             "an undeclared gatehouse still reserves a 4.5m "
             "band", system)
 
+    def test_spacing_is_decision_variable_in_prompt(self):
+        # Increment 265: the inc264 rerun archive proved the
+        # model explicitly declared 4.0m spacing (not an
+        # omission) and the courtyard wings capped again --
+        # the budget formula alone did not make it treat
+        # spacing as adjustable. The prompt now says so.
+        system = build_masterplan_messages(
+            "合院建筑群总图", 48.0, 42.0)[0]["content"]
+        self.assertIn(
+            "Spacing itself is your decision variable in "
+            "that budget", system)
+        self.assertIn(
+            "declare a smaller min_building_spacing_m that "
+            "makes the budget fit instead of keeping 4.0m "
+            "and letting the wings cap", system)
+        self.assertIn(
+            "brief-fixed sizes outrank the default spacing",
+            system)
+
     def test_hillside_and_street_budgets_in_prompt(self):
         # Increment 262: the footprint rerun met courtyard
         # (260 budget) and street (261 layout prior) but the

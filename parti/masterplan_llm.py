@@ -619,7 +619,13 @@ depth takes what remains (floor 6m) -- a gatehouse sized \
 generously is paid for by the wings, so when the brief \
 fixes the hall and wing depths, size the gatehouse to the \
 residual (an undeclared gatehouse still reserves a 4.5m \
-band). In hillside_cluster buildings pair into rows in \
+band). Spacing itself is your decision variable in that \
+budget: when brief-fixed depths do not fit at 4.0m spacing, \
+declare a smaller min_building_spacing_m that makes the \
+budget fit instead of keeping 4.0m and letting the wings \
+cap -- brief-fixed sizes outrank the default spacing, and \
+the receipt names the spacing you chose. In \
+hillside_cluster buildings pair into rows in \
 composition order, two per row, and the rows share the site \
 depth: the sum over rows of (deepest declared depth in the \
 row + your declared spacing) + 4m of edge margins must fit \
