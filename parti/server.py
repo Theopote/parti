@@ -2189,12 +2189,15 @@ def _post_v1_session_restore(body, ctx, route):
                       "replace_existing=true to overwrite it "
                       "explicitly",
             "session_status": "exists"})
+    # Increment 251: summary counts come from the detached
+    # read-only view, not the live mutable containers.
+    view = sess.state_view()
     return (200, {
         "status": "ok",
-        "session_id": sess.session_id,
-        "version": sess.version,
-        "snapshot_count": len(sess.snapshots),
-        "lock_count": len(sess.locks),
+        "session_id": view.session_id,
+        "version": view.version,
+        "snapshot_count": len(view.snapshots),
+        "lock_count": len(view.locks),
         "replaced_existing": outcome == "replaced",
         "restore_note": (
             "decision records restored; LLM programs are not "

@@ -98,6 +98,7 @@ from .server import (PartiLocalServer, handle_candidates_request,
                      handle_compile_request, handle_masterplan_request)
 from .architect_agent import (SESSION_STATE_SCHEMA, ArchitectSession,
                               ArchitectSessionState,
+                              ArchitectSessionStateView,
                               DesignBrief, DesignResult,
                               DesignSnapshot, LockedElement, PartiDecision,
                               plan_from_brief)

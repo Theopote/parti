@@ -40,7 +40,8 @@ from .masterplan_llm import (bespoke_building_brief,
                              masterplan_style_catalogue,
                              translate_masterplan_description)
 from .session_state import (MAX_SNAPSHOTS, SESSION_STATE_SCHEMA,
-                            ArchitectSessionState, DesignSnapshot,
+                            ArchitectSessionState,
+                            ArchitectSessionStateView, DesignSnapshot,
                             LockedElement, PartiDecision)
 from .site import SiteContext
 from .site_strategy import derive_site_strategies, strategy_brief
@@ -927,6 +928,19 @@ class ArchitectSession(DesignStagesMixin):
         # public session methods below against concurrent HTTP
         # handler threads sharing this session.
         self._lock = threading.RLock()
+
+    @_serialized_by_instance_lock
+    def state_view(self) -> ArchitectSessionStateView:
+        """Detached read-only snapshot of the session state.
+
+        Taken under the instance lock (increment 251) so the
+        fields agree with each other even while another thread is
+        mid-design; mutating the view cannot reach the session.
+        This is the read surface for code outside the session --
+        ``session.state`` and the delegating properties remain
+        the session's own working surface.
+        """
+        return self.state.read_only_view()
 
     @_serialized_by_instance_lock
     def export_state_dict(self) -> dict:

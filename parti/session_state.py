@@ -16,9 +16,11 @@ and validated without pulling in the design pipeline.
 """
 from __future__ import annotations
 
+import copy
 import math
 from dataclasses import asdict, dataclass, field, fields
-from typing import Optional
+from types import MappingProxyType
+from typing import Mapping, Optional
 
 from .llm import summarize_capability_gap_records
 from .site import Setbacks, SiteContext
@@ -548,6 +550,50 @@ def _snapshot_from_state_dict(raw, label):
         external_asset_mapping=mapping)
 
 
+
+def _freeze_plain(value):
+    """Recursively freeze JSON-plain data (dict/list) for a view.
+
+    Dicts become mapping proxies, lists/tuples become tuples;
+    scalars pass through. Anything else is deep-copied so the
+    view never aliases live session objects.
+    """
+    if isinstance(value, dict):
+        return MappingProxyType(
+            {k: _freeze_plain(v) for k, v in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_plain(v) for v in value)
+    return copy.deepcopy(value)
+
+
+@dataclass(frozen=True)
+class ArchitectSessionStateView:
+    """Detached read-only view of session state (increment 251).
+
+    Mlin's residual from the container extraction (218/221): the
+    container is one named home, but anyone holding ``session``
+    could still reach the live mutable fields through
+    ``session.state`` / the delegating properties and mutate them
+    bypassing the session lock and its log. This view is the
+    supported read surface for outsiders: a frozen dataclass whose
+    containers are mapping proxies / tuples over deep copies, so
+    neither attribute assignment nor nested mutation through the
+    view can reach the live session, and later session changes do
+    not leak into an already-taken view. It is a snapshot, not a
+    live window -- take a fresh view for fresh values.
+    """
+
+    session_id: str
+    version: int
+    locks: Mapping
+    snapshots: tuple
+    design_log: tuple
+    evicted_versions: tuple
+    last_proposal_context: Optional[Mapping]
+    last_candidate_comparison: Optional[Mapping]
+    last_candidate_source_version: Optional[int]
+
+
 @dataclass
 class ArchitectSessionState:
     """All mutable state of one co-design session (increment 218).
@@ -576,6 +622,32 @@ class ArchitectSessionState:
     # selected round's decision record).
     last_candidate_comparison: Optional[dict] = None
     last_candidate_source_version: Optional[int] = None
+
+
+    def read_only_view(self) -> ArchitectSessionStateView:
+        """Snapshot this state as a detached read-only view.
+
+        Locks and snapshots are deep copies (their nested records
+        stay mutable dataclasses, but detached: editing them edits
+        only the view's copy); the plain-data fields are frozen
+        recursively. Callers that need consistency against a
+        concurrent design should go through
+        ``ArchitectSession.state_view``, which takes the view
+        under the instance lock.
+        """
+        return ArchitectSessionStateView(
+            session_id=self.session_id,
+            version=self.version,
+            locks=MappingProxyType(copy.deepcopy(self.locks)),
+            snapshots=tuple(copy.deepcopy(self.snapshots)),
+            design_log=_freeze_plain(self.design_log),
+            evicted_versions=tuple(self.evicted_versions),
+            last_proposal_context=_freeze_plain(
+                self.last_proposal_context),
+            last_candidate_comparison=_freeze_plain(
+                self.last_candidate_comparison),
+            last_candidate_source_version=(
+                self.last_candidate_source_version))
 
     def to_dict(self) -> dict:
         """Versioned JSON-plain export of this state (inc. 219).
