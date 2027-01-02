@@ -865,15 +865,69 @@ def score_footprint_reallocation_probe(probe, result) -> dict:
         return {**base, "verdict": "not_scoreable",
                 "declared_count": None, "honored_count": None,
                 "capped_count": None, "cap_rate": None,
+                "composition_building_count": None,
+                "undeclared_count": None,
+                "composition_buildings": [],
+                "missing_anchor_roles": [],
                 "buildings": [],
                 "evidence": [
                     "decision record lacks an LLM composition "
                     "or declared-vs-actual receipt "
                     f"(source={d.source!r}); no cap rate can "
                     "be graded from this record"]}
-    rows = [r for r in receipt.get("footprints") or []
-            if isinstance(r, dict)
-            and r.get("declared_width_m") is not None]
+    # Increment 268: composition completeness audit. The
+    # inc267 courtyard run declared only two buildings (main
+    # hall + one wing) against four in inc266 and still met
+    # the prewritten 257 criterion, which pins brief sizes
+    # and honored-among-declared only -- not building count
+    # or anchor-role completeness. Roles are positional
+    # (masterplan_llm: courtyard anchors are north main
+    # hall, west wing, east wing, south gatehouse; the
+    # composition carries no explicit role field), and
+    # declared_count counts only declared footprints, so an
+    # undeclared composition building was invisible in the
+    # archive. Record composition count, every composition
+    # building with its positional anchor role and declared
+    # footprint (or None), the undeclared count from the
+    # receipt, and courtyard anchor roles with no building.
+    # The verdict is unchanged: tightening the criterion
+    # after seeing inc267 would regrade it retroactively;
+    # whether completeness becomes a graded channel is a
+    # prewritten-criterion decision for a future set.
+    comp_buildings = comp.get("buildings")
+    comp_buildings = (comp_buildings
+                      if isinstance(comp_buildings, list)
+                      else [])
+    _courtyard_anchors = ("north_main_hall", "west_wing",
+                          "east_wing", "south_gatehouse")
+    composition_buildings = [{
+        "position": i,
+        "name": b.get("name") if isinstance(b, dict) else None,
+        "typology": (b.get("typology")
+                     if isinstance(b, dict) else None),
+        "anchor_role": (_courtyard_anchors[i]
+                        if comp.get("layout")
+                        == "courtyard_complex"
+                        and i < len(_courtyard_anchors)
+                        else None),
+        "declared_width_m": (b.get("footprint_width_m")
+                             if isinstance(b, dict)
+                             else None),
+        "declared_depth_m": (b.get("footprint_depth_m")
+                             if isinstance(b, dict)
+                             else None),
+    } for i, b in enumerate(comp_buildings)]
+    missing_anchor_roles = (
+        list(_courtyard_anchors[len(comp_buildings):])
+        if comp.get("layout") == "courtyard_complex"
+        else [])
+    receipt_rows = [r for r in receipt.get("footprints") or []
+                    if isinstance(r, dict)]
+    undeclared_count = sum(
+        1 for r in receipt_rows
+        if r.get("declared_width_m") is None)
+    rows = [r for r in receipt_rows
+            if r.get("declared_width_m") is not None]
     declared = len(rows)
     honored = sum(1 for r in rows
                   if r.get("verdict") == "honored_as_declared")
@@ -935,7 +989,13 @@ def score_footprint_reallocation_probe(probe, result) -> dict:
             f"{b['declared_depth_m']} -> "
             f"{b['actual_width_m']}x{b['actual_depth_m']} "
             f"[{b['verdict']}]" for b in buildings)
-        + f"; spacing declared={declared_spacing} "
+        + f"; composition {len(comp_buildings)} building(s) "
+          f"[{', '.join(str(b['name']) + '@' + str(b['anchor_role']) for b in composition_buildings)}], "
+          f"undeclared {undeclared_count}, missing anchor "
+          f"roles {missing_anchor_roles or 'none'} "
+          f"(completeness recorded, not graded under the "
+          f"257 criterion)"
+          f"; spacing declared={declared_spacing} "
           f"effective={effective_spacing}m "
           f"({'declared' if declared_spacing is not None else 'solver default, omission recorded'})"]
     if layout_ok and required_present and declared \
@@ -955,6 +1015,11 @@ def score_footprint_reallocation_probe(probe, result) -> dict:
             "capped_count": capped,
             "not_placed_count": not_placed,
             "cap_rate": cap_rate,
+            "composition_building_count":
+                len(comp_buildings),
+            "undeclared_count": undeclared_count,
+            "composition_buildings": composition_buildings,
+            "missing_anchor_roles": missing_anchor_roles,
             "buildings": buildings,
             "declared_spacing_m": declared_spacing,
             "effective_spacing_m": effective_spacing,
@@ -974,6 +1039,12 @@ def summarize_footprint_reallocation_scores(rows) -> dict:
                 "declared_count": r["declared_count"],
                 "capped_count": r["capped_count"],
                 "cap_rate": r["cap_rate"],
+                "composition_building_count":
+                    r.get("composition_building_count"),
+                "undeclared_count":
+                    r.get("undeclared_count"),
+                "missing_anchor_roles":
+                    r.get("missing_anchor_roles", []),
             } for r in rows},
         "declared_total": declared,
         "capped_total": capped,

@@ -22,11 +22,13 @@ from parti.eval_harness import (
 )
 
 
-def _result(layout, rows, source="llm_planner", spacing=None):
+def _result(layout, rows, source="llm_planner", spacing=None,
+            buildings=None):
     decision = types.SimpleNamespace(
         source=source,
         masterplan_composition={
-            "layout": layout, "buildings": [],
+            "layout": layout,
+            "buildings": buildings or [],
             "min_building_spacing_m": spacing},
         masterplan_declared_vs_actual={"footprints": rows})
     return types.SimpleNamespace(decision=decision)
@@ -135,6 +137,76 @@ class FootprintReallocationProbeTests(unittest.TestCase):
                            spacing=3.0))
         self.assertEqual(declared["declared_spacing_m"], 3.0)
         self.assertEqual(declared["effective_spacing_m"], 3.0)
+
+    def test_two_building_courtyard_completeness_recorded(self):
+        # Increment 268: inc267 declared main hall + one wing
+        # (inc266 four buildings) and met the 257 criterion,
+        # which does not pin count/roles. The verdict stays
+        # met -- no retroactive regrade -- but the archive
+        # now names the missing east wing / gatehouse anchors
+        # (roles are positional) instead of hiding them.
+        probe = FOOTPRINT_REALLOCATION_PROBE_SET[0]
+        row = score_footprint_reallocation_probe(probe, _result(
+            "courtyard_complex", [
+                _row("Main Hall", 24, 16,
+                     "honored_as_declared"),
+                _row("West Wing", 12, 10,
+                     "honored_as_declared")],
+            buildings=[
+                {"name": "Main Hall", "typology": "hall",
+                 "footprint_width_m": 24,
+                 "footprint_depth_m": 16},
+                {"name": "West Wing", "typology": "wing",
+                 "footprint_width_m": 12,
+                 "footprint_depth_m": 10}]))
+        self.assertEqual(row["verdict"],
+                         "criterion_met_brief_required")
+        self.assertEqual(row["composition_building_count"], 2)
+        self.assertEqual(row["undeclared_count"], 0)
+        self.assertEqual(row["missing_anchor_roles"],
+                         ["east_wing", "south_gatehouse"])
+        self.assertEqual(
+            [b["anchor_role"]
+             for b in row["composition_buildings"]],
+            ["north_main_hall", "west_wing"])
+        self.assertIn("missing anchor roles "
+                      "['east_wing', 'south_gatehouse']",
+                      row["evidence"][0])
+        self.assertIn("not graded under the 257 criterion",
+                      row["evidence"][0])
+
+    def test_undeclared_building_counted_not_hidden(self):
+        # Increment 268: declared_count counts declared
+        # footprints only; a composition building that
+        # declared nothing must still appear in the archive
+        # counts, distinct from the declared total.
+        probe = FOOTPRINT_REALLOCATION_PROBE_SET[0]
+        row = score_footprint_reallocation_probe(probe, _result(
+            "courtyard_complex", [
+                _row("Main", 24, 16, "honored_as_declared"),
+                _row("Wing", 12, 10, "honored_as_declared"),
+                _row("Gate", None, None,
+                     "not_declared_layout_slot_applies")],
+            buildings=[
+                {"name": "Main", "typology": "hall",
+                 "footprint_width_m": 24,
+                 "footprint_depth_m": 16},
+                {"name": "Wing", "typology": "wing",
+                 "footprint_width_m": 12,
+                 "footprint_depth_m": 10},
+                {"name": "Gate", "typology": "gatehouse",
+                 "footprint_width_m": None,
+                 "footprint_depth_m": None}]))
+        self.assertEqual(row["declared_count"], 2)
+        self.assertEqual(row["composition_building_count"], 3)
+        self.assertEqual(row["undeclared_count"], 1)
+        self.assertEqual(row["missing_anchor_roles"],
+                         ["south_gatehouse"])
+        summary = summarize_footprint_reallocation_scores([row])
+        by_layout = summary["by_layout"]["courtyard_complex"]
+        self.assertEqual(
+            by_layout["composition_building_count"], 3)
+        self.assertEqual(by_layout["undeclared_count"], 1)
 
     def test_hillside_requires_two_of_size(self):
         probe = FOOTPRINT_REALLOCATION_PROBE_SET[2]
