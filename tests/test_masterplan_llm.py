@@ -1259,6 +1259,91 @@ class DeclaredFootprintChannelTests(unittest.TestCase):
         self.assertEqual((west.x_m, west.y_m, west.w_m, west.d_m),
                          (10.4, 24.0, 8.0, 12.0))
 
+    def test_courtyard_anchors_reallocate_to_declared_sizes(self):
+        # Increment 255: the increment-254 probe declarations
+        # on the default 48x42m site were capped 3/4 by the
+        # formula plaza; now the plaza yields ground and all
+        # four declared sizes are honoured, named in the
+        # receipt.
+        comp = self._comp([
+            self._building("Hall", footprint_width_m=24,
+                           footprint_depth_m=16),
+            self._building("West", footprint_width_m=12,
+                           footprint_depth_m=10),
+            self._building("East", footprint_width_m=12,
+                           footprint_depth_m=10),
+            self._building("Gate", footprint_width_m=8,
+                           footprint_depth_m=4)],
+            layout="courtyard_complex")
+        spec, _degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        self.assertEqual(
+            [(b.w_m, b.d_m) for b in result.buildings],
+            [(24.0, 16.0), (12.0, 10.0), (12.0, 10.0),
+             (8.0, 4.0)])
+        plaza = result.public_spaces[0]
+        self.assertEqual((plaza.w_m, plaza.d_m), (12.0, 10.0))
+        self.assertTrue(any(
+            d.element_id
+            == "masterplan:courtyard_plaza_reallocation"
+            and "21.12x17.64m to 12.00x10.00m" in d.detail
+            for d in result.degradations))
+        receipt, _text = declared_vs_actual_receipt(
+            comp, spec, result)
+        self.assertEqual(
+            [f["verdict"] for f in receipt["footprints"]],
+            ["honored_as_declared"] * 4)
+
+    def test_courtyard_reallocation_still_caps_what_cannot_fit(
+            self):
+        # Increment 255 boundary: a wing depth the site
+        # cannot hold even after reallocation is still
+        # capped-and-named, plaza floors respected.
+        comp = self._comp([
+            self._building("Hall", footprint_width_m=30,
+                           footprint_depth_m=12),
+            self._building("West", footprint_width_m=10,
+                           footprint_depth_m=22),
+            self._building("East", footprint_width_m=10,
+                           footprint_depth_m=22),
+            self._building("Gate", footprint_width_m=12,
+                           footprint_depth_m=6)],
+            layout="courtyard_complex")
+        spec, _degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        hall, west, _east, gate = result.buildings
+        self.assertEqual((hall.w_m, hall.d_m), (30.0, 12.0))
+        self.assertEqual((gate.w_m, gate.d_m), (12.0, 6.0))
+        self.assertLess(west.d_m, 22.0)
+        self.assertTrue(any(
+            "West declared footprint 10.00x22.00m exceeds"
+            in d.detail for d in result.degradations))
+        plaza = result.public_spaces[0]
+        self.assertGreaterEqual(plaza.w_m, 8.0)
+        self.assertGreaterEqual(plaza.d_m, 6.0)
+
+    def test_courtyard_formula_anchors_unchanged_without_excess(
+            self):
+        # Increment 255: declarations inside the formula
+        # anchors (or none) keep the formula plaza exactly.
+        comp = self._comp([
+            self._building("Hall", footprint_width_m=20,
+                           footprint_depth_m=5),
+            self._building("West")],
+            layout="courtyard_complex")
+        spec, _degs = composition_to_spec(
+            comp, 48.0, 42.0, "neo_chinese")
+        result = solve_masterplan(spec, seed=0)
+        plaza = result.public_spaces[0]
+        self.assertEqual((plaza.x_m, plaza.y_m, plaza.w_m,
+                          plaza.d_m),
+                         (13.44, 12.18, 21.12, 17.64))
+        self.assertFalse(any(
+            "reallocation" in d.element_id
+            for d in result.degradations))
+
     def test_invalid_footprint_collected_not_coerced(self):
         for extra in (
                 {"footprint_width_m": 14},

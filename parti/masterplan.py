@@ -749,21 +749,119 @@ def solve_masterplan(spec: MasterplanSpec, seed: int = 0) -> MasterplanResult:
         plaza_d = round(D * 0.42, 3)
         px = round((W - plaza_w) / 2.0, 3)
         py = round((D - plaza_d) / 2.0, 3)
+        # Increment 255: declared footprints reallocate the
+        # courtyard anchors. Audit of the increment-254 real
+        # run: on the default 48x42m masterplan site the
+        # formula plaza (44% x 42%) leaves the north hall a
+        # ~6.2m-deep anchor and each wing ~7.4m wide, so a
+        # reasonable declared hall (24x16m) or wing (12x10m)
+        # was capped by construction -- 3 of 4 buildings in
+        # both probe cases. The plaza is formula, the declared
+        # sizes are the architect's decision, so when a
+        # declaration exceeds its formula anchor the bands
+        # reallocate: north depth first, plaza depth (wing
+        # depth) next, gatehouse takes the remainder, plaza
+        # width yields to declared wing widths, and hall/gate
+        # anchors widen to a declared width. Floors keep a
+        # real plaza and gate band; whatever still does not
+        # fit is capped-and-named by _fit_declared_footprint
+        # as before. No excess declaration -> formula anchors
+        # unchanged, byte for byte.
+        _declared_by_pos = {}
+        for _i, _entry in enumerate(spec.building_programs[:4]):
+            for _d in spec.declared_footprints:
+                if _d[0] == _entry[0]:
+                    _declared_by_pos[_i] = (float(_d[1]),
+                                            float(_d[2]))
+        _formula_anchors = [
+            (W * 0.56, max(5.0, D - (py + plaza_d + gap) - 2.0)),
+            (max(5.0, px - gap - 2.0), plaza_d),
+            (max(5.0, W - (px + plaza_w + gap) - 2.0), plaza_d),
+            (W * 0.48, max(4.5, py - gap - 2.0)),
+        ]
+        _excess = any(
+            _declared_by_pos[_i][0] > _formula_anchors[_i][0] + 0.01
+            or _declared_by_pos[_i][1]
+            > _formula_anchors[_i][1] + 0.01
+            for _i in _declared_by_pos)
+        _hall_w = round(W * 0.56, 3)
+        _gate_w = round(W * 0.48, 3)
+        if _excess:
+            _min_plaza_d, _min_plaza_w = 6.0, 8.0
+            # A declared gatehouse depth reserves its band
+            # (below the formula floor it frees ground, above
+            # it the plaza yields); undeclared keeps 4.5m.
+            _min_gate_d = (_declared_by_pos[3][1]
+                           if 3 in _declared_by_pos else 4.5)
+            _avail_d = D - 4.0 - 2.0 * gap
+            _north_need = (_declared_by_pos[0][1]
+                           if 0 in _declared_by_pos
+                           else _formula_anchors[0][1])
+            _wing_depth_need = max(
+                [_declared_by_pos[_i][1]
+                 for _i in (1, 2) if _i in _declared_by_pos]
+                or [plaza_d])
+            _north_d = min(_north_need,
+                           _avail_d - _min_plaza_d - _min_gate_d)
+            _plaza_d_new = min(
+                max(_wing_depth_need, _min_plaza_d),
+                _avail_d - _north_d - _min_gate_d)
+            _plaza_d_new = max(_min_plaza_d, _plaza_d_new)
+            _south_d = _avail_d - _north_d - _plaza_d_new
+            _avail_w = W - 4.0 - 2.0 * gap
+            _wing_width_need = max(
+                [_declared_by_pos[_i][0]
+                 for _i in (1, 2) if _i in _declared_by_pos]
+                or [_formula_anchors[1][0]])
+            _wing_w = min(_wing_width_need,
+                          (_avail_w - _min_plaza_w) / 2.0)
+            _wing_w = max(_formula_anchors[1][0]
+                          if _wing_width_need
+                          <= _formula_anchors[1][0] + 0.01
+                          else 0.0, _wing_w)
+            _plaza_w_new = _avail_w - 2.0 * _wing_w
+            if _plaza_w_new < _min_plaza_w:
+                _plaza_w_new = _min_plaza_w
+                _wing_w = (_avail_w - _plaza_w_new) / 2.0
+            degs.append(Degradation(
+                "capability_gap",
+                "masterplan:courtyard_plaza_reallocation",
+                f"declared footprints exceed the formula "
+                f"courtyard anchors; plaza reallocated from "
+                f"{plaza_w:.2f}x{plaza_d:.2f}m to "
+                f"{_plaza_w_new:.2f}x{_plaza_d_new:.2f}m so "
+                f"declared sizes fit their anchors (plaza "
+                f"floors {_min_plaza_w:.0f}x{_min_plaza_d:.0f}m; "
+                f"anything still oversize is capped and named "
+                f"per building)"))
+            plaza_w = round(_plaza_w_new, 3)
+            plaza_d = round(_plaza_d_new, 3)
+            px = round(2.0 + gap + _wing_w, 3)
+            py = round(2.0 + gap + _south_d, 3)
+            if 0 in _declared_by_pos:
+                _hall_w = round(min(
+                    max(_hall_w, _declared_by_pos[0][0]),
+                    W - 4.0), 3)
+            if 3 in _declared_by_pos:
+                _gate_w = round(min(
+                    max(_gate_w, _declared_by_pos[3][0]),
+                    W - 4.0), 3)
         public_spaces.append(_public_space(
             spec, degs, "central_plaza", "plaza",
             px, py, plaza_w, plaza_d))
         anchors = [
             # North main building
-            (round(W * 0.22, 3), round(py + plaza_d + gap, 3),
-             round(W * 0.56, 3), round(max(5.0, D - (py + plaza_d + gap) - 2.0), 3)),
+            (round((W - _hall_w) / 2.0, 3),
+             round(py + plaza_d + gap, 3),
+             _hall_w, round(max(5.0, D - (py + plaza_d + gap) - 2.0), 3)),
             # West wing building
             (2.0, py, round(max(5.0, px - gap - 2.0), 3), plaza_d),
             # East wing building
             (round(px + plaza_w + gap, 3), py,
              round(max(5.0, W - (px + plaza_w + gap) - 2.0), 3), plaza_d),
             # South gate / reception building
-            (round(W * 0.26, 3), 2.0,
-             round(W * 0.48, 3), round(max(4.5, py - gap - 2.0), 3)),
+            (round((W - _gate_w) / 2.0, 3), 2.0,
+             _gate_w, round(max(4.5, py - gap - 2.0), 3)),
         ]
         roles = ["principal", "secondary", "secondary", "tertiary"]
         # Increment 252: a smaller declared footprint hugs the
